@@ -1,7 +1,7 @@
 //! Turning what the user typed into an FTS5 `MATCH` expression.
 
-/// Most words one query may use. FTS5 limits expression depth (256), and a
-/// longer chain of implicit ANDs fails to parse; nobody types more.
+/// Most words one query may use. Bounds the work a single query can cause;
+/// nobody types more.
 pub const MAX_TERMS: usize = 32;
 
 /// Longest word, in characters, that is searched for. Longer words are cut.
@@ -15,8 +15,8 @@ pub const MAX_WORD_CHARS: usize = 64;
 /// contain the `"` that would end a quoted term.
 ///
 /// Queries are bounded: only the first 32 words count ([`MAX_TERMS`]), each
-/// cut to 64 characters ([`MAX_WORD_CHARS`]); longer queries would exceed
-/// FTS5's expression limits.
+/// cut to 64 characters ([`MAX_WORD_CHARS`]); this is to
+/// bound the work a single query can cause.
 ///
 /// Returns `None` when there is nothing to search for.
 #[must_use]

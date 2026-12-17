@@ -1,0 +1,188 @@
+//! Conversation and chat-list cases of the [`Store`] contract.
+
+use super::setup;
+use crate::model::{Category, CategorySource, Direction, MessageStatus};
+use crate::ports::Store;
+use crate::testing::fixtures::{OWNER, batch, incoming, mailbox};
+use crate::views::ChatListQuery;
+use crate::{AccountId, ConversationId, CoreError, Timestamp};
+
+/// A category chosen by the user survives new mail until reset.
+pub async fn manual_category_is_sticky(store: &dyn Store) {
+    let account = setup(store).await;
+    let mut news = incoming("n1@pulse.example", "news@shop.example", &[OWNER], 1_000);
+    news.headers.list_unsubscribe = true;
+    let mut more_news = incoming("n2@pulse.example", "news@shop.example", &[OWNER], 2_000);
+    more_news.headers.list_unsubscribe = true;
+    let id = store
+        .ingest(&batch(&account, vec![news], None))
+        .await
+        .unwrap()
+        .conversations[0];
+
+    store.set_category(id, Some(Category::Chat)).await.unwrap();
+    store
+        .ingest(&batch(&account, vec![more_news], None))
+        .await
+        .unwrap();
+    let conversation = store.conversation(id).await.unwrap();
+    assert_eq!(conversation.category, Category::Chat);
+    assert_eq!(conversation.category_source, CategorySource::Manual);
+
+    store.set_category(id, None).await.unwrap();
+    let conversation = store.conversation(id).await.unwrap();
+    assert_eq!(conversation.category, Category::Newsletter);
+    assert_eq!(conversation.category_source, CategorySource::Auto);
+    assert!(matches!(
+        store.set_category(ConversationId::new(), None).await,
+        Err(CoreError::NotFound(_))
+    ));
+}
+
+/// Archiving hides a conversation; new incoming mail brings it back.
+pub async fn incoming_message_unarchives(store: &dyn Store) {
+    let account = setup(store).await;
+    let first = incoming("a1@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+    let id = store
+        .ingest(&batch(&account, vec![first], None))
+        .await
+        .unwrap()
+        .conversations[0];
+
+    store.set_archived(id, true).await.unwrap();
+    let chats = ChatListQuery::new(Category::Chat);
+    assert!(store.chat_list(&chats).await.unwrap().is_empty());
+    assert_eq!(
+        store
+            .chat_list(&chats.clone().archived())
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+
+    let second = incoming("a2@pulse.example", "anna@pulse.example", &[OWNER], 2_000);
+    store
+        .ingest(&batch(&account, vec![second], None))
+        .await
+        .unwrap();
+    assert_eq!(store.chat_list(&chats).await.unwrap().len(), 1);
+    assert!(matches!(
+        store.set_archived(ConversationId::new(), true).await,
+        Err(CoreError::NotFound(_))
+    ));
+}
+
+/// Marking read returns exactly the unread incoming messages, oldest first.
+pub async fn mark_read_returns_unread_messages(store: &dyn Store) {
+    let account = setup(store).await;
+    let first = incoming("a1@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+    let second = incoming("a2@pulse.example", "anna@pulse.example", &[OWNER], 2_000);
+    let mut already_read = incoming("a3@pulse.example", "anna@pulse.example", &[OWNER], 3_000);
+    already_read.seen = true;
+    let outcome = store
+        .ingest(&batch(&account, vec![first, second, already_read], None))
+        .await
+        .unwrap();
+    let id = outcome.conversations[0];
+    assert_eq!(store.conversation(id).await.unwrap().unread_count, 2);
+
+    assert_eq!(
+        store.mark_read(id).await.unwrap(),
+        outcome.inserted[..2].to_vec()
+    );
+    assert_eq!(store.conversation(id).await.unwrap().unread_count, 0);
+    assert!(store.mark_read(id).await.unwrap().is_empty());
+    assert!(
+        store
+            .messages_page(id, None, 10)
+            .await
+            .unwrap()
+            .iter()
+            .all(|message| message.seen)
+    );
+    assert!(matches!(
+        store.mark_read(ConversationId::new()).await,
+        Err(CoreError::NotFound(_))
+    ));
+}
+
+/// "New chat" creates one empty chat per person, listed under Chats.
+pub async fn open_direct_is_idempotent_and_listed(store: &dyn Store) {
+    let account = setup(store).await;
+    let julia = mailbox("julia@pulse.example", Some("Julia"));
+    let first = store
+        .open_direct(account.id, &julia, Timestamp::from_millis(5))
+        .await
+        .unwrap();
+    let second = store
+        .open_direct(account.id, &julia, Timestamp::from_millis(6))
+        .await
+        .unwrap();
+    assert_eq!(first.id, second.id);
+    assert_eq!(first.category, Category::Chat);
+
+    let chats = store
+        .chat_list(&ChatListQuery::new(Category::Chat))
+        .await
+        .unwrap();
+    assert_eq!(chats.len(), 1);
+    assert_eq!(chats[0].title.as_deref(), Some("Julia"));
+    assert_eq!(chats[0].preview, None);
+    assert_eq!(chats[0].last_status, None);
+    let missing = store
+        .open_direct(AccountId::new(), &julia, Timestamp::from_millis(7))
+        .await;
+    assert!(matches!(missing, Err(CoreError::NotFound(_))));
+}
+
+/// The chat list is ordered by activity, filtered by category and account,
+/// limited, and shows the newest message.
+pub async fn chat_list_orders_by_activity_and_filters(store: &dyn Store) {
+    let account = setup(store).await;
+    let anna = incoming("a1@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+    let marek = incoming("m1@pulse.example", "marek@pulse.example", &[OWNER], 2_000);
+    let mut news = incoming("n1@pulse.example", "news@shop.example", &[OWNER], 3_000);
+    news.headers.list_unsubscribe = true;
+    store
+        .ingest(&batch(&account, vec![anna, marek, news], None))
+        .await
+        .unwrap();
+
+    let chats = store
+        .chat_list(&ChatListQuery::new(Category::Chat))
+        .await
+        .unwrap();
+    let titles: Vec<_> = chats
+        .iter()
+        .map(|item| item.title.clone().unwrap())
+        .collect();
+    assert_eq!(titles, vec!["marek@pulse.example", "anna@pulse.example"]);
+    assert_eq!(
+        chats[0].preview.as_deref(),
+        Some("Body of m1@pulse.example")
+    );
+    assert_eq!(chats[0].last_direction, Some(Direction::Incoming));
+    assert_eq!(chats[0].last_status, Some(MessageStatus::Received));
+    assert_eq!(chats[0].unread_count, 1);
+    assert_eq!(chats[0].account_id, account.id);
+
+    assert_eq!(
+        store
+            .chat_list(&ChatListQuery::new(Category::Newsletter))
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    let limited = ChatListQuery {
+        limit: 1,
+        ..ChatListQuery::new(Category::Chat)
+    };
+    assert_eq!(store.chat_list(&limited).await.unwrap().len(), 1);
+    let other_account = ChatListQuery {
+        account: Some(AccountId::new()),
+        ..ChatListQuery::new(Category::Chat)
+    };
+    assert!(store.chat_list(&other_account).await.unwrap().is_empty());
+}

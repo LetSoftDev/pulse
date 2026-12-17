@@ -1,6 +1,9 @@
 //! Builders for synthetic test data. Only `*.example` addresses — never real
 //! people (`docs/ENGINEERING.md` §5).
 
+// Fixture builders are test code: a panic *is* the failure report.
+#![allow(clippy::unwrap_used)]
+
 use crate::model::{
     Account, AuthMethod, Endpoint, FiledMessage, FolderCursor, HeaderFacts, IncomingMessage,
     IngestBatch, ProviderKind, SecretRef, Security,

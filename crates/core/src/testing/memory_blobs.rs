@@ -24,7 +24,7 @@ impl InMemoryBlobStore {
     fn blobs(&self) -> std::sync::MutexGuard<'_, HashMap<BlobId, Vec<u8>>> {
         self.blobs
             .lock()
-            .expect("in-memory blob store lock poisoned")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 

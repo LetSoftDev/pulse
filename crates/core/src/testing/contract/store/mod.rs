@@ -1,0 +1,25 @@
+//! [`Store`] contract (spec §3, §3.1, §4), grouped by area. Every `pub`
+//! function is one case; the list lives in `store_contract_tests!`.
+
+use crate::model::Account;
+use crate::ports::Store;
+use crate::testing::fixtures::account;
+
+mod accounts;
+mod conversations;
+mod ingest;
+mod messages;
+mod sync;
+
+pub use accounts::*;
+pub use conversations::*;
+pub use ingest::*;
+pub use messages::*;
+pub use sync::*;
+
+/// Connects a fresh account: the starting point of most cases.
+async fn setup(store: &dyn Store) -> Account {
+    let account = account();
+    store.insert_account(&account).await.unwrap();
+    account
+}

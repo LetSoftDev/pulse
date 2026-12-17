@@ -37,6 +37,13 @@ impl State {
         }
     }
 
+    fn conversation(&self, id: ConversationId) -> CoreResult<&Conversation> {
+        self.conversations
+            .iter()
+            .find(|conversation| conversation.id == id)
+            .ok_or_else(|| CoreError::NotFound("conversation".into()))
+    }
+
     fn conversation_mut(&mut self, id: ConversationId) -> CoreResult<&mut Conversation> {
         self.conversations
             .iter_mut()
@@ -119,7 +126,9 @@ impl InMemoryStore {
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
-        self.state.lock().expect("in-memory store lock poisoned")
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 }
 
@@ -212,7 +221,7 @@ impl ConversationRepo for InMemoryStore {
     }
 
     async fn conversation(&self, id: ConversationId) -> CoreResult<Conversation> {
-        self.lock().conversation_mut(id).cloned()
+        self.lock().conversation(id).cloned()
     }
 
     async fn chat_list(&self, query: &ChatListQuery) -> CoreResult<Vec<ChatListItem>> {
@@ -421,6 +430,7 @@ impl SyncStateRepo for InMemoryStore {
         Ok(())
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;

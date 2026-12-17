@@ -13,6 +13,9 @@
 //! the implementation. The calling crate needs `tokio` with `macros` and `rt`
 //! in its dev-dependencies.
 
+// Contract cases are test code: a panic *is* the failure report.
+#![allow(clippy::unwrap_used)]
+
 pub mod blobs;
 pub mod store;
 

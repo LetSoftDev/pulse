@@ -6,6 +6,7 @@
 //! work runs on tokio's blocking pool through [`Database::call`], so async
 //! callers never block.
 
+mod blobs;
 mod database;
 mod error;
 mod migrations;
@@ -13,6 +14,7 @@ mod migrations;
 mod schema_tests;
 mod store;
 
+pub use blobs::FileBlobStore;
 pub use database::Database;
 pub use error::StorageError;
 pub use store::SqliteStore;

@@ -4,20 +4,20 @@ use std::sync::LazyLock;
 
 use async_trait::async_trait;
 use pulse_core::model::{
-    Conversation, FiledMessage, IngestBatch, IngestOutcome, Message, MessageLocation,
+    Attachment, Conversation, FiledMessage, IngestBatch, IngestOutcome, Message, MessageLocation,
 };
 use pulse_core::ports::MessageRepo;
 use pulse_core::rules::conversation_title;
-use pulse_core::{AccountId, ConversationId, CoreResult, MessageId};
+use pulse_core::{AccountId, AttachmentId, BlobId, ConversationId, CoreResult, MessageId};
 use rusqlite::{Connection, params};
 
 use super::SqliteStore;
 use super::accounts::require_account;
-use super::codec::{first_row, limit};
+use super::codec::{first_row, limit, parse, text};
 use super::contacts::upsert_contact;
 use super::rows::{
-    MESSAGE_COLUMNS, find_conversation, insert_message, load_message, load_message_details,
-    message_from_row, save_conversation,
+    MESSAGE_COLUMNS, attachment_from_row, find_conversation, insert_message, load_message,
+    load_message_details, message_from_row, save_conversation,
 };
 use super::sync_state::save_cursor;
 use crate::StorageError;
@@ -103,7 +103,57 @@ impl MessageRepo for SqliteStore {
             .await?)
     }
     // [/plan:locations-sqlite]
+
+    // [plan:attachment-sqlite]
+    async fn attachment(&self, id: AttachmentId) -> CoreResult<Attachment> {
+        Ok(self
+            .db
+            .call(move |conn| {
+                first_row(
+                    &mut conn.prepare_cached(SELECT_ATTACHMENT_SQL)?,
+                    [id.to_string()],
+                    |row| attachment_from_row(row, parse(&text(row, 6)?, "message id")?),
+                )?
+                .ok_or(StorageError::NotFound("attachment"))
+            })
+            .await?)
+    }
+
+    async fn set_attachment_blob(
+        &self,
+        id: AttachmentId,
+        blob: Option<BlobId>,
+    ) -> CoreResult<Option<BlobId>> {
+        Ok(self
+            .db
+            .call(move |conn| {
+                let transaction = conn.transaction()?;
+                let previous: Option<String> = first_row(
+                    &mut transaction
+                        .prepare_cached("SELECT blob_id FROM attachments WHERE id = ?1")?,
+                    [id.to_string()],
+                    |row| Ok(row.get(0)?),
+                )?
+                .ok_or(StorageError::NotFound("attachment"))?;
+                transaction.execute(
+                    "UPDATE attachments SET blob_id = ?2 WHERE id = ?1",
+                    params![id.to_string(), blob.map(|blob| blob.to_string())],
+                )?;
+                transaction.commit()?;
+                previous.map(|id| parse(&id, "blob id")).transpose()
+            })
+            .await?)
+    }
+    // [/plan:attachment-sqlite]
 }
+
+// [plan:attachment-sql]
+/// The columns of `attachment_from_row`, then the message id.
+const SELECT_ATTACHMENT_SQL: &str = "\
+    SELECT a.id, a.part_path, a.file_name, a.mime_type, a.size, a.blob_id, m.id
+    FROM attachments a JOIN messages m ON m.seq = a.message_seq
+    WHERE a.id = ?1";
+// [/plan:attachment-sql]
 
 // [plan:locations-sql]
 /// Folder names compare as bytes (SQLite's BINARY collation), like Rust's

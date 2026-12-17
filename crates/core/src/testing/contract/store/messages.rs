@@ -1,9 +1,10 @@
 //! Message paging cases of the [`Store`] contract.
 
 use super::setup;
+use crate::model::{Account, AttachmentMeta};
 use crate::ports::Store;
-use crate::testing::fixtures::{OWNER, batch, incoming};
-use crate::{ConversationId, MessageId};
+use crate::testing::fixtures::{OWNER, account_at, batch, incoming};
+use crate::{AttachmentId, BlobId, ConversationId, CoreError, MessageId};
 
 /// Pages hold the newest messages before a given message, returned oldest
 /// first. Messages sharing a date are never skipped (Date headers have
@@ -61,3 +62,90 @@ pub async fn messages_page_is_oldest_first_and_paginates(store: &dyn Store) {
         "unknown `before`"
     );
 }
+
+// [plan:attachment-cases]
+/// Stores a message from Anna to `account` with one attachment; returns
+/// the attachment's id.
+async fn with_attachment(store: &dyn Store, account: &Account, id: &str) -> AttachmentId {
+    let mut message = incoming(id, "anna@pulse.example", &[account.address.as_str()], 1_000);
+    message.attachments = vec![AttachmentMeta {
+        part_path: "2".into(),
+        file_name: "plan.pdf".into(),
+        mime_type: "application/pdf".into(),
+        size: 3,
+    }];
+    let outcome = store
+        .ingest(&batch(account, vec![message], None))
+        .await
+        .unwrap();
+    store
+        .message(outcome.inserted[0])
+        .await
+        .unwrap()
+        .attachments[0]
+        .id
+}
+
+/// A downloaded attachment is linked to its blob, the link can be
+/// replaced or removed, and each change returns the blob it replaced.
+pub async fn attachment_blob_can_be_linked_and_unlinked(store: &dyn Store) {
+    let account = setup(store).await;
+    let id = with_attachment(store, &account, "a1@pulse.example").await;
+    let attachment = store.attachment(id).await.unwrap();
+    assert_eq!(attachment.meta.file_name, "plan.pdf");
+    assert_eq!(attachment.blob, None);
+
+    let (first, second) = (BlobId::new(), BlobId::new());
+    assert_eq!(
+        store.set_attachment_blob(id, Some(first)).await.unwrap(),
+        None
+    );
+    assert_eq!(store.attachment(id).await.unwrap().blob, Some(first));
+    let message = store.message(attachment.message_id).await.unwrap();
+    assert_eq!(message.attachments[0].blob, Some(first));
+    assert_eq!(
+        store.set_attachment_blob(id, Some(second)).await.unwrap(),
+        Some(first)
+    );
+    assert_eq!(
+        store.set_attachment_blob(id, None).await.unwrap(),
+        Some(second)
+    );
+    assert_eq!(store.attachment(id).await.unwrap().blob, None);
+
+    let unknown = AttachmentId::new();
+    assert!(matches!(
+        store.attachment(unknown).await,
+        Err(CoreError::NotFound(_))
+    ));
+    assert!(matches!(
+        store.set_attachment_blob(unknown, Some(first)).await,
+        Err(CoreError::NotFound(_))
+    ));
+}
+
+/// Deleting an account returns exactly the blobs its attachments used, so
+/// the caller can delete the files; other accounts' blobs are untouched.
+pub async fn delete_account_returns_its_blobs(store: &dyn Store) {
+    let doomed = setup(store).await;
+    let kept = account_at("second@pulse.example");
+    store.insert_account(&kept).await.unwrap();
+    let (first, second, other) = (BlobId::new(), BlobId::new(), BlobId::new());
+    for (account, id, blob) in [
+        (&doomed, "d1@pulse.example", Some(first)),
+        (&doomed, "d2@pulse.example", Some(second)),
+        (&doomed, "d3@pulse.example", None),
+        (&kept, "k1@pulse.example", Some(other)),
+    ] {
+        let attachment = with_attachment(store, account, id).await;
+        store.set_attachment_blob(attachment, blob).await.unwrap();
+    }
+
+    let mut blobs = store.delete_account(doomed.id).await.unwrap();
+    blobs.sort();
+    let mut expected = vec![first, second];
+    expected.sort();
+    assert_eq!(blobs, expected);
+    assert_eq!(store.delete_account(kept.id).await.unwrap(), vec![other]);
+}
+// [/plan:attachment-cases]

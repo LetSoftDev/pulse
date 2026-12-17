@@ -216,23 +216,32 @@ pub(super) fn load_message_details(
     let mut attachments = conn.prepare_cached(SELECT_ATTACHMENTS_SQL)?;
     let message_id = message.id;
     message.attachments = attachments
-        .query_and_then([seq], |row| -> Result<_, StorageError> {
-            let blob: Option<String> = row.get(5)?;
-            Ok(Attachment {
-                id: parse(&text(row, 0)?, "attachment id")?,
-                message_id,
-                meta: AttachmentMeta {
-                    part_path: row.get(1)?,
-                    file_name: row.get(2)?,
-                    mime_type: row.get(3)?,
-                    size: to_u64(row.get(4)?, "attachment size")?,
-                },
-                blob: blob.map(|id| parse(&id, "blob id")).transpose()?,
-            })
-        })?
+        .query_and_then([seq], |row| attachment_from_row(row, message_id))?
         .collect::<Result<_, _>>()?;
     Ok(())
 }
+
+// [plan:attachment-row]
+/// An attachment of `message_id` from the columns `id, part_path,
+/// file_name, mime_type, size, blob_id`, in that order.
+pub(super) fn attachment_from_row(
+    row: &Row<'_>,
+    message_id: MessageId,
+) -> Result<Attachment, StorageError> {
+    let blob: Option<String> = row.get(5)?;
+    Ok(Attachment {
+        id: parse(&text(row, 0)?, "attachment id")?,
+        message_id,
+        meta: AttachmentMeta {
+            part_path: row.get(1)?,
+            file_name: row.get(2)?,
+            mime_type: row.get(3)?,
+            size: to_u64(row.get(4)?, "attachment size")?,
+        },
+        blob: blob.map(|id| parse(&id, "blob id")).transpose()?,
+    })
+}
+// [/plan:attachment-row]
 
 /// Loads a full message by id, or `NotFound`.
 pub(super) fn load_message(conn: &Connection, id: MessageId) -> Result<Message, StorageError> {

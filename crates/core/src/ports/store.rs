@@ -5,11 +5,13 @@
 use async_trait::async_trait;
 
 use crate::model::{
-    Account, Category, Contact, Conversation, FolderCursor, IngestBatch, IngestOutcome, Message,
-    MessageLocation,
+    Account, Attachment, Category, Contact, Conversation, FolderCursor, IngestBatch, IngestOutcome,
+    Message, MessageLocation,
 };
 use crate::views::{ChatListItem, ChatListQuery};
-use crate::{AccountId, ConversationId, CoreResult, Mailbox, MessageId, Timestamp};
+use crate::{
+    AccountId, AttachmentId, BlobId, ConversationId, CoreResult, Mailbox, MessageId, Timestamp,
+};
 
 /// Accounts.
 #[async_trait]
@@ -28,9 +30,16 @@ pub trait AccountRepo: Send + Sync {
     /// `NotFound` if missing.
     async fn update_account(&self, account: &Account) -> CoreResult<()>;
     // [/plan:update-port]
+    // [plan:delete-port]
     /// Deletes the account and everything stored for it, plus contacts no
-    /// remaining conversation refers to. `NotFound` if missing.
-    async fn delete_account(&self, id: AccountId) -> CoreResult<()>;
+    /// remaining conversation refers to. Returns the blobs its rows
+    /// referred to (downloaded attachments; outbox MIME once the outbox
+    /// exists), in no particular order: the caller deletes them from the
+    /// [`BlobStore`](crate::ports::BlobStore) after this call, so a crash in
+    /// between leaves orphan files (collected later), never rows pointing
+    /// at deleted files. `NotFound` if missing.
+    async fn delete_account(&self, id: AccountId) -> CoreResult<Vec<BlobId>>;
+    // [/plan:delete-port]
 }
 
 /// Contacts (people with a direct conversation).
@@ -110,6 +119,19 @@ pub trait MessageRepo: Send + Sync {
     /// missing.
     async fn message_locations(&self, id: MessageId) -> CoreResult<Vec<MessageLocation>>;
     // [/plan:locations-port]
+    // [plan:attachment-port]
+    /// The attachment; `NotFound` if missing.
+    async fn attachment(&self, id: AttachmentId) -> CoreResult<Attachment>;
+    /// Records where the attachment's downloaded content is stored
+    /// (`Some`), or that it was evicted from the cache (`None`). Returns the
+    /// blob it replaces, which the caller deletes from the
+    /// [`BlobStore`](crate::ports::BlobStore). `NotFound` if missing.
+    async fn set_attachment_blob(
+        &self,
+        id: AttachmentId,
+        blob: Option<BlobId>,
+    ) -> CoreResult<Option<BlobId>>;
+    // [/plan:attachment-port]
 }
 
 /// Sync progress.

@@ -6,10 +6,10 @@ use async_trait::async_trait;
 
 use super::InMemoryStore;
 use super::state::to_usize;
-use crate::model::{IngestBatch, IngestOutcome, Message, MessageLocation};
+use crate::model::{Attachment, IngestBatch, IngestOutcome, Message, MessageLocation};
 use crate::ports::MessageRepo;
 use crate::rules::conversation_title;
-use crate::{ConversationId, CoreError, CoreResult, MessageId, Timestamp};
+use crate::{AttachmentId, BlobId, ConversationId, CoreError, CoreResult, MessageId, Timestamp};
 
 #[async_trait]
 impl MessageRepo for InMemoryStore {
@@ -150,4 +150,31 @@ impl MessageRepo for InMemoryStore {
         Ok(locations)
     }
     // [/plan:locations-fake]
+
+    // [plan:attachment-fake]
+    async fn attachment(&self, id: AttachmentId) -> CoreResult<Attachment> {
+        self.lock()
+            .messages
+            .iter()
+            .flat_map(|message| &message.attachments)
+            .find(|attachment| attachment.id == id)
+            .cloned()
+            .ok_or_else(|| CoreError::NotFound("attachment".into()))
+    }
+
+    async fn set_attachment_blob(
+        &self,
+        id: AttachmentId,
+        blob: Option<BlobId>,
+    ) -> CoreResult<Option<BlobId>> {
+        let mut state = self.lock();
+        let attachment = state
+            .messages
+            .iter_mut()
+            .flat_map(|message| &mut message.attachments)
+            .find(|attachment| attachment.id == id)
+            .ok_or_else(|| CoreError::NotFound("attachment".into()))?;
+        Ok(std::mem::replace(&mut attachment.blob, blob))
+    }
+    // [/plan:attachment-fake]
 }

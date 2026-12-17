@@ -3,11 +3,11 @@
 use async_trait::async_trait;
 use pulse_core::model::Account;
 use pulse_core::ports::AccountRepo;
-use pulse_core::{AccountId, CoreResult};
+use pulse_core::{AccountId, BlobId, CoreResult};
 use rusqlite::{Connection, params};
 
 use super::SqliteStore;
-use super::codec::first_row;
+use super::codec::{first_row, parse, text};
 use super::contacts::prune_contacts;
 use super::rows::{ACCOUNT_COLUMNS, account_from_row};
 use crate::StorageError;
@@ -60,11 +60,13 @@ impl AccountRepo for SqliteStore {
     }
     // [/plan:update-sqlite]
 
-    async fn delete_account(&self, id: AccountId) -> CoreResult<()> {
+    // [plan:delete-sqlite]
+    async fn delete_account(&self, id: AccountId) -> CoreResult<Vec<BlobId>> {
         Ok(self
             .db
             .call(move |conn| {
                 let transaction = conn.transaction()?;
+                let blobs = account_blobs(&transaction, id)?;
                 // Conversations, messages, locations and cursors go with it
                 // (ON DELETE CASCADE); the FTS triggers clean the index.
                 if transaction.execute("DELETE FROM accounts WHERE id = ?1", [id.to_string()])? == 0
@@ -73,11 +75,28 @@ impl AccountRepo for SqliteStore {
                 }
                 prune_contacts(&transaction)?;
                 transaction.commit()?;
-                Ok(())
+                Ok(blobs)
             })
             .await?)
     }
+    // [/plan:delete-sqlite]
 }
+
+// [plan:account-blobs]
+/// Blobs referenced by the rows of `account`. Read inside the deleting
+/// transaction, before the cascade removes the rows.
+const ACCOUNT_BLOBS_SQL: &str = "\
+    SELECT a.blob_id FROM attachments a JOIN messages m ON m.seq = a.message_seq
+    WHERE m.account_id = ?1 AND a.blob_id IS NOT NULL";
+
+fn account_blobs(conn: &Connection, account: AccountId) -> Result<Vec<BlobId>, StorageError> {
+    conn.prepare_cached(ACCOUNT_BLOBS_SQL)?
+        .query_and_then([account.to_string()], |row| {
+            parse(&text(row, 0)?, "blob id")
+        })?
+        .collect()
+}
+// [/plan:account-blobs]
 
 fn insert_account(conn: &Connection, a: &Account) -> Result<(), StorageError> {
     conn.execute(

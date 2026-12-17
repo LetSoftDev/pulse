@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use super::InMemoryStore;
 use crate::model::Account;
 use crate::ports::AccountRepo;
-use crate::{AccountId, CoreError, CoreResult};
+use crate::{AccountId, BlobId, CoreError, CoreResult};
 
 #[async_trait]
 impl AccountRepo for InMemoryStore {
@@ -60,9 +60,17 @@ impl AccountRepo for InMemoryStore {
     }
     // [/plan:update-fake]
 
-    async fn delete_account(&self, id: AccountId) -> CoreResult<()> {
+    // [plan:delete-fake]
+    async fn delete_account(&self, id: AccountId) -> CoreResult<Vec<BlobId>> {
         let mut state = self.lock();
         state.require_account(id)?;
+        let blobs = state
+            .messages
+            .iter()
+            .filter(|message| message.account_id == id)
+            .flat_map(|message| &message.attachments)
+            .filter_map(|attachment| attachment.blob)
+            .collect();
         state.accounts.retain(|account| account.id != id);
         state
             .conversations
@@ -71,6 +79,7 @@ impl AccountRepo for InMemoryStore {
         state.locations.retain(|(account, _, _)| *account != id);
         state.cursors.retain(|cursor| cursor.account_id != id);
         state.prune_contacts();
-        Ok(())
+        Ok(blobs)
     }
+    // [/plan:delete-fake]
 }

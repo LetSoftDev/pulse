@@ -52,6 +52,8 @@ macro_rules! store_contract_tests {
             incoming_message_unarchives,
             mark_read_returns_unread_messages,
             messages_page_is_oldest_first_and_paginates,
+            attachment_blob_can_be_linked_and_unlinked,
+            delete_account_returns_its_blobs,
             open_direct_is_idempotent_and_listed,
             chat_list_orders_by_activity_and_filters,
             cursor_is_saved_with_the_batch_and_reset,

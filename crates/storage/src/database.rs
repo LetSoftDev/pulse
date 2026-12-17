@@ -47,6 +47,8 @@ impl Database {
                 other?;
             }
         }
+        // WAL makes commits cheaper (appends to a log) and crash-safe;
+        // SQLCipher encrypts WAL pages like the main file.
         connection.pragma_update(None, "journal_mode", "WAL")?;
         Self::prepare(connection)
     }
@@ -57,10 +59,14 @@ impl Database {
     }
 
     fn prepare(mut connection: Connection) -> Result<Self, StorageError> {
+        // SQLite ignores the schema's foreign keys (and their cascades)
+        // unless this is on for the connection.
         connection.pragma_update(None, "foreign_keys", "ON")?;
         // Keep temporary tables and sort spills in memory, never on disk
         // unencrypted (spec §6).
         connection.pragma_update(None, "temp_store", "MEMORY")?;
+        // Overwrite deleted content with zeros instead of leaving it in free
+        // pages (FTS5 needs its own option, set in the migration).
         connection.pragma_update(None, "secure_delete", "ON")?;
         // `INSERT OR REPLACE` deletes rows without firing DELETE triggers
         // otherwise, corrupting the FTS index.

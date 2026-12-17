@@ -5,6 +5,17 @@ use crate::{EmailAddress, Mailbox};
 
 /// Decides the kind of `message` for the account whose address is `owner`.
 ///
+/// - `Bulk` if any of these holds: a `List-Id` header, a `List-Unsubscribe`
+///   header, `Precedence` of `bulk`, `list` or `junk`, `Auto-Submitted`
+///   other than `no` (all case-insensitive), or a no-reply sender. For the
+///   sender check, `-`, `_` and `.` are removed from the local part first;
+///   it then matches if it starts with `noreply` or `donotreply`, or equals
+///   `mailerdaemon` or `postmaster`. So `no-reply@`, `do_not_reply@` and
+///   `mailer_daemon@` all count.
+/// - `Multi` if more than one participant besides `owner` appears in
+///   From/To/Cc (see [`other_participants`]).
+/// - `Direct` otherwise.
+///
 /// Order matters: bulk signals win over participant counting, so a newsletter
 /// sent to many people is still `Bulk` (and lands under its sender).
 #[must_use]

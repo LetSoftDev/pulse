@@ -23,9 +23,23 @@ pub fn normalize_message_id(raw: &str) -> Option<String> {
 /// seen twice gets the same id, so it is not duplicated; messages that differ
 /// in any of those fields (including recipients) get different ids.
 ///
-/// Every variable-length field is length-prefixed so no shuffling of bytes
-/// between fields can produce the same input. The output is a storage format:
-/// see the golden test.
+/// The output is `pulse-fallback-<64 hex digits>@local`. The hash input is,
+/// in order:
+///
+/// 1. the version tag `pulse-fallback-v1`, length-prefixed;
+/// 2. the sender address, length-prefixed;
+/// 3. the date as fixed-width milliseconds (`i64`, big-endian);
+/// 4. a presence byte for the subject (`0` none, `1` present), then the
+///    length-prefixed subject if present, so "no subject" and an empty
+///    subject differ;
+/// 5. the To list, then the Cc list, each as a count (`u64`, big-endian)
+///    followed by its length-prefixed addresses;
+/// 6. the body text, length-prefixed.
+///
+/// Every length prefix is a `u64`, big-endian, so no shifting of bytes
+/// between fields can produce the same input. The output is a storage
+/// format (ADR 0003): see the golden test, and change the tag if the layout
+/// ever changes.
 #[must_use]
 pub fn fallback_message_id(message: &IncomingMessage) -> String {
     let mut hasher = Sha256::new();

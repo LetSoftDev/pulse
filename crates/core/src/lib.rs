@@ -16,6 +16,7 @@ pub mod model;
 pub mod ports;
 pub mod redact;
 pub mod rules;
+pub mod services;
 pub mod time;
 pub mod views;
 

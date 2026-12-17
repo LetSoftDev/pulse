@@ -64,7 +64,9 @@ impl fmt::Debug for FiledMessage {
 /// so a crash never leaves the cursor ahead of the data.
 ///
 /// One folder per batch (it carries one cursor). `received_at` comes from
-/// `Clock::now()`.
+/// `Clock::now()`. [`crate::services::IngestService`] enforces the one-folder
+/// and same-account rules, so sync code goes through the service rather than
+/// calling [`crate::ports::MessageRepo::ingest`] directly.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IngestBatch {
     /// The account.

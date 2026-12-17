@@ -1,0 +1,64 @@
+//! A message as delivered by the mail transport, before it is filed.
+
+use std::fmt;
+
+use crate::model::{AttachmentMeta, MessageLocation};
+use crate::{Mailbox, Timestamp};
+
+/// Header facts used to recognise bulk mail (spec §3.1). The MIME parser
+/// extracts them; the core decides what they mean.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HeaderFacts {
+    /// The `List-Id` header.
+    pub list_id: Option<String>,
+    /// Whether a `List-Unsubscribe` header is present.
+    pub list_unsubscribe: bool,
+    /// The `Precedence` header.
+    pub precedence: Option<String>,
+    /// The `Auto-Submitted` header.
+    pub auto_submitted: Option<String>,
+}
+
+/// A parsed message from the server (or a local outgoing one).
+#[derive(Clone, PartialEq, Eq)]
+pub struct IncomingMessage {
+    /// The `Message-ID` header, if present (normalization is done by the core).
+    pub message_id: Option<String>,
+    /// The `In-Reply-To` header, normalized.
+    pub in_reply_to: Option<String>,
+    /// The `References` header, normalized, oldest first.
+    pub references: Vec<String>,
+    /// Sender.
+    pub from: Mailbox,
+    /// `To` recipients.
+    pub to: Vec<Mailbox>,
+    /// `Cc` recipients.
+    pub cc: Vec<Mailbox>,
+    /// The `Date` header.
+    pub date: Timestamp,
+    /// Subject.
+    pub subject: Option<String>,
+    /// New text, quote removed.
+    pub body_text: String,
+    /// Quoted text split off from the body.
+    pub quoted_text: Option<String>,
+    /// Original HTML part, if any.
+    pub body_html: Option<String>,
+    /// Bulk-mail header facts.
+    pub headers: HeaderFacts,
+    /// The server's `\Seen` flag.
+    pub seen: bool,
+    /// Attachment metadata.
+    pub attachments: Vec<AttachmentMeta>,
+    /// Where it was found on the server; `None` for local outgoing mail.
+    pub location: Option<MessageLocation>,
+}
+
+impl fmt::Debug for IncomingMessage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("IncomingMessage")
+            .field("date", &self.date)
+            .field("location", &self.location)
+            .finish_non_exhaustive()
+    }
+}

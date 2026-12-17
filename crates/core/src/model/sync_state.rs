@@ -1,0 +1,123 @@
+//! Per-folder sync progress (spec §4).
+
+use std::ops::RangeInclusive;
+
+use crate::AccountId;
+
+/// How far a folder has been synced.
+///
+/// Incremental sync fetches UIDs above `high_uid`. The initial history is
+/// *backfilled* downward from `high_uid` in batches; `low_uid` remembers where
+/// an interrupted backfill resumes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderCursor {
+    /// Account.
+    pub account_id: AccountId,
+    /// Folder name.
+    pub folder: String,
+    /// UIDVALIDITY the UIDs below belong to.
+    pub uidvalidity: u32,
+    /// Newest UID synced.
+    pub high_uid: u32,
+    /// Oldest UID synced by backfill; `None` before the first backfill batch.
+    pub low_uid: Option<u32>,
+    /// Backfill reached the start of the history window.
+    pub backfill_done: bool,
+    /// CONDSTORE `HIGHESTMODSEQ`, when the server supports it.
+    pub highest_modseq: Option<u64>,
+}
+
+impl FolderCursor {
+    /// A cursor for a folder seen for the first time: everything below
+    /// `uid_next` is history to backfill.
+    #[must_use]
+    pub fn new(
+        account_id: AccountId,
+        folder: impl Into<String>,
+        uidvalidity: u32,
+        uid_next: u32,
+    ) -> Self {
+        Self {
+            account_id,
+            folder: folder.into(),
+            uidvalidity,
+            high_uid: uid_next.saturating_sub(1),
+            low_uid: None,
+            backfill_done: false,
+            highest_modseq: None,
+        }
+    }
+
+    /// The next UID range to backfill (newest first), at most `batch` UIDs,
+    /// or `None` when backfill is complete.
+    #[must_use]
+    pub fn next_backfill_range(&self, batch: u32) -> Option<RangeInclusive<u32>> {
+        if self.backfill_done || batch == 0 {
+            return None;
+        }
+        let top = match self.low_uid {
+            Some(low) => low.checked_sub(1)?,
+            None => self.high_uid,
+        };
+        if top == 0 {
+            return None;
+        }
+        let bottom = top.saturating_sub(batch - 1).max(1);
+        Some(bottom..=top)
+    }
+
+    /// Records a finished backfill batch whose lowest UID was `lowest`.
+    /// `reached_window_start` is true when older mail is outside the history
+    /// window.
+    pub fn record_backfill(&mut self, lowest: u32, reached_window_start: bool) {
+        self.low_uid = Some(lowest);
+        self.backfill_done = reached_window_start || lowest <= 1;
+    }
+
+    /// Records that incremental sync has seen UIDs up to `uid`.
+    pub fn advance_high(&mut self, uid: u32) {
+        self.high_uid = self.high_uid.max(uid);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cursor(uid_next: u32) -> FolderCursor {
+        FolderCursor::new(AccountId::new(), "INBOX", 7, uid_next)
+    }
+
+    #[test]
+    fn backfill_walks_down_in_batches_and_resumes() {
+        let mut cursor = cursor(251);
+        assert_eq!(cursor.next_backfill_range(100), Some(151..=250));
+        cursor.record_backfill(151, false);
+        assert_eq!(cursor.next_backfill_range(100), Some(51..=150));
+        cursor.record_backfill(51, false);
+        assert_eq!(cursor.next_backfill_range(100), Some(1..=50));
+        cursor.record_backfill(1, false);
+        assert!(cursor.backfill_done);
+        assert_eq!(cursor.next_backfill_range(100), None);
+    }
+
+    #[test]
+    fn backfill_stops_at_the_history_window() {
+        let mut cursor = cursor(1_000);
+        cursor.record_backfill(900, true);
+        assert_eq!(cursor.next_backfill_range(100), None);
+    }
+
+    #[test]
+    fn empty_folder_has_nothing_to_backfill() {
+        assert_eq!(cursor(1).next_backfill_range(100), None);
+    }
+
+    #[test]
+    fn advance_high_never_moves_back() {
+        let mut cursor = cursor(11);
+        cursor.advance_high(20);
+        cursor.advance_high(15);
+        assert_eq!(cursor.high_uid, 20);
+    }
+}

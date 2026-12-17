@@ -52,3 +52,40 @@ macro_rules! define_id {
         }
     };
 }
+
+/// Defines a fieldless enum with a stable lowercase string form, used by
+/// storage and exports. The strings are a storage format: never change an
+/// existing one, only add new variants.
+macro_rules! string_enum {
+    (
+        $(#[$meta:meta])*
+        pub enum $name:ident {
+            $( $(#[$vmeta:meta])* $variant:ident => $text:literal ),+ $(,)?
+        }
+    ) => {
+        $(#[$meta])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        pub enum $name {
+            $( $(#[$vmeta])* $variant ),+
+        }
+
+        impl $name {
+            /// The stable string form, e.g. for storage.
+            #[must_use]
+            pub const fn as_str(self) -> &'static str {
+                match self {
+                    $( Self::$variant => $text ),+
+                }
+            }
+
+            /// Parses a value produced by [`Self::as_str`].
+            #[must_use]
+            pub fn parse(value: &str) -> Option<Self> {
+                match value {
+                    $( $text => Some(Self::$variant), )+
+                    _ => None,
+                }
+            }
+        }
+    };
+}

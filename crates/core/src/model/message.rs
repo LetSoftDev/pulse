@@ -1,0 +1,112 @@
+//! Stored messages.
+
+use std::fmt;
+
+use crate::model::Attachment;
+use crate::{AccountId, ConversationId, Mailbox, MessageId, Timestamp};
+
+string_enum! {
+    /// Whether the account owner sent or received a message.
+    pub enum Direction {
+        /// Received from someone else.
+        Incoming => "in",
+        /// Sent by the account owner.
+        Outgoing => "out",
+    }
+}
+
+string_enum! {
+    /// The kind of a message, decided from its own headers (spec §3.1).
+    pub enum MessageKind {
+        /// Exactly one other participant.
+        Direct => "direct",
+        /// More than one other participant.
+        Multi => "multi",
+        /// Mailing list, newsletter or automated sender.
+        Bulk => "bulk",
+    }
+}
+
+string_enum! {
+    /// What the UI shows about a message's delivery (spec §5).
+    pub enum MessageStatus {
+        /// An incoming message.
+        Received => "received",
+        /// Queued or being sent.
+        Sending => "sending",
+        /// Accepted by the server (not "delivered" or "read").
+        Sent => "sent",
+        /// Not sent; the user may try again.
+        Failed => "failed",
+        /// The result is unknown; the user decides whether to send again.
+        Uncertain => "uncertain",
+    }
+}
+
+/// Where a message lives on the server. One message can live in several
+/// folders (Gmail's INBOX and All Mail) without being stored twice.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct MessageLocation {
+    /// Folder (mailbox) name.
+    pub folder: String,
+    /// The folder's UIDVALIDITY when the UID was seen.
+    pub uidvalidity: u32,
+    /// The message UID in that folder.
+    pub uid: u32,
+}
+
+/// A stored message.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Message {
+    /// Identifier.
+    pub id: MessageId,
+    /// Owning account.
+    pub account_id: AccountId,
+    /// Conversation it is filed into.
+    pub conversation_id: ConversationId,
+    /// The `Message-ID` header without angle brackets (or a fallback id).
+    pub message_id_header: String,
+    /// The `In-Reply-To` header.
+    pub in_reply_to: Option<String>,
+    /// The `References` header, oldest first.
+    pub references: Vec<String>,
+    /// Sent or received.
+    pub direction: Direction,
+    /// Direct, multi-party or bulk.
+    pub kind: MessageKind,
+    /// Delivery status shown in the UI.
+    pub status: MessageStatus,
+    /// Sender.
+    pub from: Mailbox,
+    /// `To` recipients.
+    pub to: Vec<Mailbox>,
+    /// `Cc` recipients.
+    pub cc: Vec<Mailbox>,
+    /// The `Date` header.
+    pub date: Timestamp,
+    /// Subject.
+    pub subject: Option<String>,
+    /// New text of the message (quote removed), shown in the bubble.
+    pub body_text: String,
+    /// The quoted part split off from the body.
+    pub quoted_text: Option<String>,
+    /// Original HTML, sanitized only when rendered ("Show original").
+    pub body_html: Option<String>,
+    /// Read by the user.
+    pub seen: bool,
+    /// Attachments.
+    pub attachments: Vec<Attachment>,
+}
+
+impl fmt::Debug for Message {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Message")
+            .field("id", &self.id)
+            .field("conversation_id", &self.conversation_id)
+            .field("direction", &self.direction)
+            .field("kind", &self.kind)
+            .field("status", &self.status)
+            .field("date", &self.date)
+            .finish_non_exhaustive()
+    }
+}

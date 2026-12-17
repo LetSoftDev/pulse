@@ -34,5 +34,8 @@ pub trait SearchIndex: Send + Sync {
     /// Messages matching every word of `query` (prefix match, case and
     /// diacritics ignored), newest first, at most `limit`. A query without
     /// words returns nothing.
+    ///
+    /// Queries are bounded: only the first 32 words count, each cut to 64
+    /// characters (longer queries would exceed FTS5's expression limits).
     async fn search(&self, query: &str, limit: u32) -> CoreResult<Vec<SearchHit>>;
 }

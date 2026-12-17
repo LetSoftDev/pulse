@@ -9,6 +9,10 @@ search never writes plaintext anywhere.
   always bound as a SQL parameter, never spliced into SQL.
 - `FtsSearch` — implements `pulse_core::ports::SearchIndex`.
 
+Queries are bounded: only the first 32 words count (`MAX_TERMS`), each cut to
+64 characters (`MAX_WORD_CHARS`); longer queries would exceed FTS5's
+expression limits.
+
 Scope: a search covers every account in the database. Account-scoped search
 is planned for milestone 2. Snippets come only from the matched message.
 

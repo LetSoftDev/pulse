@@ -2,10 +2,10 @@
 
 /// Most words one query may use. FTS5 limits expression depth (256), and a
 /// longer chain of implicit ANDs fails to parse; nobody types more.
-const MAX_TERMS: usize = 32;
+pub const MAX_TERMS: usize = 32;
 
 /// Longest word, in characters, that is searched for. Longer words are cut.
-const MAX_WORD_CHARS: usize = 64;
+pub const MAX_WORD_CHARS: usize = 64;
 
 /// Builds an FTS5 query from free text: every word becomes a quoted prefix
 /// term, and all terms must match. Anything that is not a letter or digit
@@ -13,6 +13,10 @@ const MAX_WORD_CHARS: usize = 64;
 /// `"`, `-`, `:`, `^`, parentheses) are searched for literally instead of
 /// being interpreted. Words contain only alphanumerics, so they can never
 /// contain the `"` that would end a quoted term.
+///
+/// Queries are bounded: only the first 32 words count ([`MAX_TERMS`]), each
+/// cut to 64 characters ([`MAX_WORD_CHARS`]); longer queries would exceed
+/// FTS5's expression limits.
 ///
 /// Returns `None` when there is nothing to search for.
 #[must_use]

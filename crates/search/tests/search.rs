@@ -79,7 +79,32 @@ async fn cyrillic_names_ignore_case() {
     assert_eq!(search.search("анна", 10).await.unwrap().len(), 2);
     assert_eq!(search.search("АННА", 10).await.unwrap().len(), 2);
     assert_eq!(search.search("Анна", 10).await.unwrap().len(), 2);
-    assert_eq!(search.search("cafe", 10).await.unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn latin_query_does_not_match_cyrillic_text() {
+    let (_store, search, _) = setup(vec![message(
+        "m1@pulse.example",
+        1_000,
+        "S",
+        "Встречаемся в кафе",
+    )])
+    .await;
+    assert!(search.search("cafe", 10).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn words_beyond_the_cap_are_ignored_but_the_message_still_matches() {
+    let words: Vec<String> = (0..40).map(|i| format!("word{i}")).collect();
+    let (_store, search, _) = setup(vec![message(
+        "m1@pulse.example",
+        1_000,
+        "S",
+        &words.join(" "),
+    )])
+    .await;
+    let hits = search.search(&words.join(" "), 10).await.unwrap();
+    assert_eq!(hits.len(), 1, "a superset of the exact result");
 }
 
 #[tokio::test]

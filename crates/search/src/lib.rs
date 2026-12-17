@@ -6,4 +6,4 @@ mod fts;
 mod query;
 
 pub use fts::FtsSearch;
-pub use query::to_match_expression;
+pub use query::{MAX_TERMS, MAX_WORD_CHARS, to_match_expression};

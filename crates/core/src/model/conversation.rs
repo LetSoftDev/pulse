@@ -27,7 +27,7 @@ string_enum! {
 }
 
 /// What makes a conversation unique within an account (spec §3.1).
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub enum ConversationKey {
     /// One-to-one conversation with `peer`.
     Direct {
@@ -39,6 +39,17 @@ pub enum ConversationKey {
         /// Message-ID of the thread root (without angle brackets).
         root: String,
     },
+}
+
+/// Peer addresses and Message-IDs can identify people, so the value never
+/// reaches logs (`docs/ENGINEERING.md` §2).
+impl fmt::Debug for ConversationKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Direct { .. } => f.write_str("Direct([redacted])"),
+            Self::Thread { .. } => f.write_str("Thread([redacted])"),
+        }
+    }
 }
 
 impl ConversationKey {
@@ -144,5 +155,17 @@ mod tests {
             );
         }
         assert_eq!(ConversationKey::from_parts("group", "x"), None);
+    }
+
+    #[test]
+    fn key_debug_hides_the_value() {
+        let direct = ConversationKey::Direct {
+            peer: EmailAddress::parse("anna@pulse.example").unwrap(),
+        };
+        let thread = ConversationKey::Thread {
+            root: "root@pulse.example".into(),
+        };
+        assert_eq!(format!("{direct:?}"), "Direct([redacted])");
+        assert_eq!(format!("{thread:?}"), "Thread([redacted])");
     }
 }

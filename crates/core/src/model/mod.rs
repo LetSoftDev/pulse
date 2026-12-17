@@ -19,3 +19,36 @@ pub use conversation::{
 pub use incoming::{HeaderFacts, IncomingMessage};
 pub use message::{Direction, Message, MessageKind, MessageLocation, MessageStatus};
 pub use sync_state::FolderCursor;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The strings are a storage format: this test pins them.
+    #[test]
+    fn string_enum_storage_forms_are_stable() {
+        macro_rules! check {
+            ($ty:ty, $( $variant:expr => $text:literal ),+ $(,)?) => {
+                $(
+                    assert_eq!($variant.as_str(), $text);
+                    assert_eq!(<$ty>::parse($text), Some($variant));
+                )+
+                assert_eq!(<$ty>::parse("no-such-value"), None);
+            };
+        }
+        check!(ProviderKind, ProviderKind::Gmail => "gmail", ProviderKind::Outlook => "outlook", ProviderKind::Generic => "generic");
+        check!(Security, Security::Tls => "tls", Security::StartTls => "starttls");
+        check!(Category, Category::Chat => "chat", Category::OtherMail => "other_mail", Category::Newsletter => "newsletter");
+        check!(CategorySource, CategorySource::Auto => "auto", CategorySource::Manual => "manual");
+        check!(Direction, Direction::Incoming => "in", Direction::Outgoing => "out");
+        check!(MessageKind, MessageKind::Direct => "direct", MessageKind::Multi => "multi", MessageKind::Bulk => "bulk");
+        check!(
+            MessageStatus,
+            MessageStatus::Received => "received",
+            MessageStatus::Sending => "sending",
+            MessageStatus::Sent => "sent",
+            MessageStatus::Failed => "failed",
+            MessageStatus::Uncertain => "uncertain",
+        );
+    }
+}

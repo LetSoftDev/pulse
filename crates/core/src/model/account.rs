@@ -49,6 +49,9 @@ pub struct Endpoint {
 
 /// The name of a secret in the OS keychain. The secret itself never enters
 /// the database (`docs/ENGINEERING.md` §2).
+///
+/// Names must be opaque (e.g. `pulse-<account uuid>`), never an address,
+/// because they appear in logs.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SecretRef(String);
 

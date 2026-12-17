@@ -13,6 +13,7 @@ pub mod error;
 pub mod ids;
 pub mod model;
 pub mod redact;
+pub mod rules;
 pub mod time;
 
 pub use address::{AddressError, EmailAddress, Mailbox};

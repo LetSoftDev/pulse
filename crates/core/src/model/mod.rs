@@ -1,6 +1,6 @@
 //! Domain entities (spec §3). Plain data plus the behaviour that keeps them
 //! consistent; the rules that decide *where* a message goes live in
-//! `crate::rules`.
+//! [`crate::rules`].
 
 mod account;
 mod attachment;

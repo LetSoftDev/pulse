@@ -2,7 +2,9 @@
 
 use std::fmt;
 
-use crate::{AccountId, ConversationId, EmailAddress, Timestamp};
+use crate::model::{Direction, MessageKind};
+use crate::rules::auto_category;
+use crate::{AccountId, ConversationId, EmailAddress, Mailbox, Timestamp};
 
 string_enum! {
     /// Which list a conversation appears in.
@@ -43,6 +45,81 @@ pub enum ConversationKey {
 
 /// Peer addresses and Message-IDs can identify people, so the value never
 /// reaches logs (`docs/ENGINEERING.md` §2).
+impl Conversation {
+    /// A new, empty conversation with an automatic category.
+    #[must_use]
+    pub fn new(
+        account_id: AccountId,
+        key: ConversationKey,
+        title: Option<String>,
+        now: Timestamp,
+    ) -> Self {
+        let stats = ConversationStats::default();
+        Self {
+            id: ConversationId::new(),
+            account_id,
+            category: auto_category(&key, &stats),
+            key,
+            title,
+            category_source: CategorySource::Auto,
+            archived: false,
+            created_at: now,
+            last_message_at: None,
+            unread_count: 0,
+            stats,
+        }
+    }
+
+    /// Updates counters, unread state, archive state and the automatic
+    /// category for one newly stored message (spec §2.3, §3.1).
+    pub fn record_message(
+        &mut self,
+        direction: Direction,
+        kind: MessageKind,
+        seen: bool,
+        date: Timestamp,
+    ) {
+        self.stats.record(direction, kind);
+        if direction == Direction::Incoming {
+            if !seen {
+                self.unread_count = self.unread_count.saturating_add(1);
+            }
+            self.archived = false;
+        }
+        self.last_message_at = Some(self.last_message_at.map_or(date, |last| last.max(date)));
+        self.recompute_category();
+    }
+
+    /// `Some` pins a category chosen by the user; `None` returns to the
+    /// automatic category.
+    pub fn set_manual_category(&mut self, category: Option<Category>) {
+        match category {
+            Some(category) => {
+                self.category = category;
+                self.category_source = CategorySource::Manual;
+            }
+            None => {
+                self.category_source = CategorySource::Auto;
+                self.recompute_category();
+            }
+        }
+    }
+
+    /// Uses the peer's display name as the title of a direct conversation
+    /// when the peer has one.
+    pub fn update_title_from_peer(&mut self, peer: &Mailbox) {
+        if let (ConversationKey::Direct { .. }, Some(name)) = (&self.key, &peer.name) {
+            self.title = Some(name.clone());
+        }
+    }
+
+    fn recompute_category(&mut self) {
+        if self.category_source == CategorySource::Auto {
+            self.category = auto_category(&self.key, &self.stats);
+        }
+    }
+}
+
 impl fmt::Debug for ConversationKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -95,6 +172,15 @@ pub struct ConversationStats {
     pub has_direct: bool,
     /// Whether the user has sent any message in this conversation.
     pub user_sent: bool,
+}
+
+impl ConversationStats {
+    /// Counts one newly stored message.
+    pub fn record(&mut self, direction: Direction, kind: MessageKind) {
+        self.message_count = self.message_count.saturating_add(1);
+        self.has_direct |= kind == MessageKind::Direct;
+        self.user_sent |= direction == Direction::Outgoing;
+    }
 }
 
 /// A chat (with one person) or a thread (several people).
@@ -167,5 +253,121 @@ mod tests {
         };
         assert_eq!(format!("{direct:?}"), "Direct([redacted])");
         assert_eq!(format!("{thread:?}"), "Thread([redacted])");
+    }
+
+    fn direct(peer: &str) -> Conversation {
+        let key = ConversationKey::Direct {
+            peer: EmailAddress::parse(peer).unwrap(),
+        };
+        Conversation::new(
+            AccountId::new(),
+            key,
+            Some(peer.into()),
+            Timestamp::from_millis(5),
+        )
+    }
+
+    #[test]
+    fn new_direct_conversation_is_a_chat() {
+        let conversation = direct("anna@pulse.example");
+        assert_eq!(conversation.category, Category::Chat);
+        assert_eq!(conversation.category_source, CategorySource::Auto);
+        assert_eq!(conversation.last_message_at, None);
+    }
+
+    #[test]
+    fn bulk_only_becomes_newsletter_and_a_reply_makes_it_a_chat() {
+        let mut conversation = direct("news@shop.example");
+        conversation.record_message(
+            Direction::Incoming,
+            MessageKind::Bulk,
+            false,
+            Timestamp::from_millis(10),
+        );
+        assert_eq!(conversation.category, Category::Newsletter);
+        assert_eq!(conversation.unread_count, 1);
+        conversation.record_message(
+            Direction::Outgoing,
+            MessageKind::Direct,
+            true,
+            Timestamp::from_millis(20),
+        );
+        assert_eq!(conversation.category, Category::Chat);
+        assert_eq!(
+            conversation.last_message_at,
+            Some(Timestamp::from_millis(20))
+        );
+    }
+
+    #[test]
+    fn older_messages_do_not_move_last_message_at_back() {
+        let mut conversation = direct("anna@pulse.example");
+        conversation.record_message(
+            Direction::Incoming,
+            MessageKind::Direct,
+            true,
+            Timestamp::from_millis(20),
+        );
+        conversation.record_message(
+            Direction::Incoming,
+            MessageKind::Direct,
+            true,
+            Timestamp::from_millis(10),
+        );
+        assert_eq!(
+            conversation.last_message_at,
+            Some(Timestamp::from_millis(20))
+        );
+        assert_eq!(conversation.unread_count, 0);
+    }
+
+    #[test]
+    fn manual_category_is_sticky_until_reset() {
+        let mut conversation = direct("news@shop.example");
+        conversation.set_manual_category(Some(Category::Chat));
+        conversation.record_message(
+            Direction::Incoming,
+            MessageKind::Bulk,
+            false,
+            Timestamp::from_millis(10),
+        );
+        assert_eq!(conversation.category, Category::Chat);
+        conversation.set_manual_category(None);
+        assert_eq!(conversation.category, Category::Newsletter);
+        assert_eq!(conversation.category_source, CategorySource::Auto);
+    }
+
+    #[test]
+    fn incoming_mail_unarchives() {
+        let mut conversation = direct("anna@pulse.example");
+        conversation.archived = true;
+        conversation.record_message(
+            Direction::Outgoing,
+            MessageKind::Direct,
+            true,
+            Timestamp::from_millis(10),
+        );
+        assert!(conversation.archived, "own messages keep it archived");
+        conversation.record_message(
+            Direction::Incoming,
+            MessageKind::Direct,
+            false,
+            Timestamp::from_millis(11),
+        );
+        assert!(!conversation.archived);
+    }
+
+    #[test]
+    fn peer_name_updates_direct_titles_only() {
+        let mut conversation = direct("anna@pulse.example");
+        let anna = Mailbox::new(
+            EmailAddress::parse("anna@pulse.example").unwrap(),
+            Some("Anna Nowak".into()),
+        );
+        conversation.update_title_from_peer(&anna);
+        assert_eq!(conversation.title.as_deref(), Some("Anna Nowak"));
+        let nameless = Mailbox::new(EmailAddress::parse("anna@pulse.example").unwrap(), None);
+        conversation.update_title_from_peer(&nameless);
+        assert_eq!(conversation.title.as_deref(), Some("Anna Nowak"));
     }
 }

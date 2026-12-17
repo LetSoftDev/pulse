@@ -9,7 +9,9 @@ use pulse_core::model::{
 use pulse_core::{AccountId, ConversationId, MessageId, Timestamp};
 use rusqlite::{Connection, Row, params};
 
-use super::codec::{address, enum_value, mailbox, parse, text, to_i64, to_u64};
+use super::codec::{
+    address, decode_references, encode_references, enum_value, mailbox, parse, text, to_i64, to_u64,
+};
 use crate::StorageError;
 
 pub(super) const ACCOUNT_COLUMNS: &str = "id, address, display_name, provider, imap_host, imap_port, \
@@ -70,21 +72,23 @@ pub(super) fn conversation_from_row(row: &Row<'_>) -> Result<Conversation, Stora
     })
 }
 
+const SAVE_CONVERSATION_SQL: &str = "\
+    INSERT INTO conversations (id, account_id, key_kind, key_value, title, category,
+        category_source, archived, created_at, last_message_at, unread_count,
+        message_count, has_direct, user_sent)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+    ON CONFLICT (id) DO UPDATE SET
+        title = excluded.title, category = excluded.category,
+        category_source = excluded.category_source, archived = excluded.archived,
+        last_message_at = excluded.last_message_at, unread_count = excluded.unread_count,
+        message_count = excluded.message_count, has_direct = excluded.has_direct,
+        user_sent = excluded.user_sent";
+
 /// Inserts or updates a conversation. Never use `INSERT OR REPLACE` here:
 /// a replace deletes the row first and would cascade-delete its messages.
 pub(super) fn save_conversation(conn: &Connection, c: &Conversation) -> Result<(), StorageError> {
-    conn.execute(
-        &format!(
-            "INSERT INTO conversations ({CONVERSATION_COLUMNS})
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
-             ON CONFLICT (id) DO UPDATE SET
-                 title = excluded.title, category = excluded.category,
-                 category_source = excluded.category_source, archived = excluded.archived,
-                 last_message_at = excluded.last_message_at, unread_count = excluded.unread_count,
-                 message_count = excluded.message_count, has_direct = excluded.has_direct,
-                 user_sent = excluded.user_sent"
-        ),
-        params![
+    conn.prepare_cached(SAVE_CONVERSATION_SQL)?
+        .execute(params![
             c.id.to_string(),
             c.account_id.to_string(),
             c.key.kind_str(),
@@ -99,8 +103,7 @@ pub(super) fn save_conversation(conn: &Connection, c: &Conversation) -> Result<(
             c.stats.message_count,
             c.stats.has_direct,
             c.stats.user_sent,
-        ],
-    )?;
+        ])?;
     Ok(())
 }
 
@@ -150,7 +153,7 @@ pub(super) fn message_from_row(row: &Row<'_>) -> Result<(i64, Message), StorageE
         conversation_id: parse(&text(row, 3)?, "conversation id")?,
         message_id_header: row.get(4)?,
         in_reply_to: row.get(5)?,
-        references: references.lines().map(str::to_owned).collect(),
+        references: decode_references(&references),
         direction: enum_value(&text(row, 7)?, Direction::parse, "direction")?,
         kind: enum_value(&text(row, 8)?, MessageKind::parse, "message kind")?,
         status: enum_value(&text(row, 9)?, MessageStatus::parse, "message status")?,
@@ -224,33 +227,33 @@ pub(super) fn load_message(conn: &Connection, id: MessageId) -> Result<Message, 
     Ok(message)
 }
 
+const INSERT_MESSAGE_SQL: &str = "\
+    INSERT INTO messages (id, account_id, conversation_id, message_id_header, in_reply_to,
+        references_list, direction, kind, status, from_address, from_name, date, subject,
+        body_text, quoted_text, body_html, seen)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)";
+
 /// Inserts a message with its recipients and attachments; returns its `seq`.
 pub(super) fn insert_message(conn: &Connection, m: &Message) -> Result<i64, StorageError> {
-    conn.execute(
-        "INSERT INTO messages (id, account_id, conversation_id, message_id_header, in_reply_to,
-             references_list, direction, kind, status, from_address, from_name, date, subject,
-             body_text, quoted_text, body_html, seen)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
-        params![
-            m.id.to_string(),
-            m.account_id.to_string(),
-            m.conversation_id.to_string(),
-            m.message_id_header,
-            m.in_reply_to,
-            m.references.join("\n"),
-            m.direction.as_str(),
-            m.kind.as_str(),
-            m.status.as_str(),
-            m.from.address.as_str(),
-            m.from.name,
-            m.date.as_millis(),
-            m.subject,
-            m.body_text,
-            m.quoted_text,
-            m.body_html,
-            m.seen,
-        ],
-    )?;
+    conn.prepare_cached(INSERT_MESSAGE_SQL)?.execute(params![
+        m.id.to_string(),
+        m.account_id.to_string(),
+        m.conversation_id.to_string(),
+        m.message_id_header,
+        m.in_reply_to,
+        encode_references(&m.references)?,
+        m.direction.as_str(),
+        m.kind.as_str(),
+        m.status.as_str(),
+        m.from.address.as_str(),
+        m.from.name,
+        m.date.as_millis(),
+        m.subject,
+        m.body_text,
+        m.quoted_text,
+        m.body_html,
+        m.seen,
+    ])?;
     let seq = conn.last_insert_rowid();
     let mut recipient = conn.prepare_cached(
         "INSERT INTO message_recipients (message_seq, role, position, address, name)

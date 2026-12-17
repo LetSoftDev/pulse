@@ -1,5 +1,7 @@
 //! [`MessageRepo`] on SQLite, including the atomic ingest (spec §4).
 
+use std::sync::LazyLock;
+
 use async_trait::async_trait;
 use pulse_core::model::{
     Conversation, FiledMessage, IngestBatch, IngestOutcome, Message, MessageLocation,
@@ -19,6 +21,25 @@ use super::rows::{
 };
 use super::sync_state::save_cursor;
 use crate::StorageError;
+
+/// Conversation order is (date, seq). Two plain queries instead of one with
+/// `?2 IS NULL OR …`, so SQLite can range-search `messages_by_conversation`.
+static PAGE_NEWEST_SQL: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "SELECT {MESSAGE_COLUMNS} FROM messages WHERE conversation_id = ?1
+         ORDER BY date DESC, seq DESC LIMIT ?2"
+    )
+});
+
+/// Like [`PAGE_NEWEST_SQL`], but only messages before `?2` in conversation order.
+static PAGE_BEFORE_SQL: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "SELECT {MESSAGE_COLUMNS} FROM messages
+         WHERE conversation_id = ?1
+           AND (date, seq) < (SELECT date, seq FROM messages WHERE id = ?2 AND conversation_id = ?1)
+         ORDER BY date DESC, seq DESC LIMIT ?3"
+    )
+});
 
 #[async_trait]
 impl MessageRepo for SqliteStore {
@@ -44,28 +65,9 @@ impl MessageRepo for SqliteStore {
         Ok(self
             .db
             .call(move |conn| {
-                // Conversation order is (date, seq). An unknown `before` makes
-                // the sub-select NULL, so the comparison is NULL and the page
-                // is empty, as the port requires.
-                let sql = format!(
-                    "SELECT {MESSAGE_COLUMNS} FROM messages
-                     WHERE conversation_id = ?1
-                       AND (?2 IS NULL OR (date, seq) < (
-                            SELECT date, seq FROM messages
-                            WHERE id = ?2 AND conversation_id = ?1))
-                     ORDER BY date DESC, seq DESC LIMIT ?3"
-                );
-                let rows: Vec<(i64, Message)> = conn
-                    .prepare_cached(&sql)?
-                    .query_and_then(
-                        params![
-                            conversation.to_string(),
-                            before.map(|id| id.to_string()),
-                            limit(limit_count)
-                        ],
-                        message_from_row,
-                    )?
-                    .collect::<Result<_, _>>()?;
+                // An unknown `before` makes the sub-select NULL, so the
+                // comparison is NULL and the page is empty, as the port requires.
+                let rows = page_rows(conn, conversation, before, limit(limit_count))?;
                 // At most 200 rows (ConversationService clamps the limit),
                 // so loading details per row is fine.
                 let mut page = Vec::with_capacity(rows.len());
@@ -173,4 +175,26 @@ fn save_location(
     )?
     .execute(params![account.to_string(), location.folder, location.uidvalidity, location.uid, seq])?;
     Ok(())
+}
+
+fn page_rows(
+    conn: &Connection,
+    conversation: ConversationId,
+    before: Option<MessageId>,
+    limit: i64,
+) -> Result<Vec<(i64, Message)>, StorageError> {
+    let conversation = conversation.to_string();
+    match before {
+        Some(before) => conn
+            .prepare_cached(PAGE_BEFORE_SQL.as_str())?
+            .query_and_then(
+                params![conversation, before.to_string(), limit],
+                message_from_row,
+            )?
+            .collect(),
+        None => conn
+            .prepare_cached(PAGE_NEWEST_SQL.as_str())?
+            .query_and_then(params![conversation, limit], message_from_row)?
+            .collect(),
+    }
 }

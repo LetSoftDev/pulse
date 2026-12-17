@@ -65,6 +65,9 @@ impl Database {
         // `INSERT OR REPLACE` deletes rows without firing DELETE triggers
         // otherwise, corrupting the FTS index.
         connection.pragma_update(None, "recursive_triggers", "ON")?;
+        // The store reuses ~30 statements; ingest runs them thousands of
+        // times per batch, so keep them all prepared (default is 16).
+        connection.set_prepared_statement_cache_capacity(64);
         migrate(&mut connection)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),

@@ -51,3 +51,56 @@ pub(super) fn to_u64(value: i64, what: &'static str) -> Result<u64, StorageError
 pub(super) fn limit(value: u32) -> i64 {
     i64::from(value)
 }
+
+/// Joins Message-IDs for the `references_list` column. A reference that is
+/// empty or contains a line break would not survive the round trip.
+pub(super) fn encode_references(references: &[String]) -> Result<String, StorageError> {
+    if references
+        .iter()
+        .any(|reference| reference.is_empty() || reference.contains(['\n', '\r']))
+    {
+        return Err(StorageError::OutOfRange("reference"));
+    }
+    Ok(references.join("\n"))
+}
+
+/// The inverse of [`encode_references`]; an empty column is an empty list.
+pub(super) fn decode_references(stored: &str) -> Vec<String> {
+    if stored.is_empty() {
+        Vec::new()
+    } else {
+        stored.split('\n').map(str::to_owned).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn refs(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_owned()).collect()
+    }
+
+    #[test]
+    fn references_roundtrip() {
+        for list in [refs(&[]), refs(&["a"]), refs(&["a", "b"])] {
+            let stored = encode_references(&list).unwrap();
+            assert_eq!(decode_references(&stored), list);
+        }
+    }
+
+    #[test]
+    fn references_that_cannot_roundtrip_are_rejected() {
+        for list in [
+            refs(&[""]),
+            refs(&["a\nb"]),
+            refs(&["a\r"]),
+            refs(&["a", ""]),
+        ] {
+            assert!(matches!(
+                encode_references(&list),
+                Err(StorageError::OutOfRange("reference"))
+            ));
+        }
+    }
+}

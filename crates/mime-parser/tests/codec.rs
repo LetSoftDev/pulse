@@ -1,0 +1,47 @@
+//! `MailCodec` through the core port, as the sync engine and the outbox
+//! will use it.
+
+// Test code: a panic *is* the failure report.
+#![allow(clippy::unwrap_used)]
+
+use pulse_core::model::{Composition, OutgoingMessage};
+use pulse_core::ports::MimeCodec;
+use pulse_core::testing::fixtures::{OWNER, mailbox};
+use pulse_core::{CoreError, Timestamp};
+use pulse_mime::MailCodec;
+
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(format!(
+        "{}/tests/fixtures/{name}",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap()
+}
+
+#[test]
+fn the_port_parses_builds_and_maps_errors() {
+    let codec: &dyn MimeCodec = &MailCodec;
+    let message = OutgoingMessage {
+        message_id: "port-1@pulse.example".into(),
+        from: mailbox(OWNER, None),
+        to: vec![mailbox("anna@pulse.example", None)],
+        cc: Vec::new(),
+        date: Timestamp::from_millis(0),
+        subject: None,
+        body_text: "Hi".into(),
+        composition: Composition::New,
+        attachments: Vec::new(),
+    };
+    let raw = codec.build(&message).unwrap();
+    let parsed = codec.parse(&raw, Timestamp::from_millis(0)).unwrap();
+    assert_eq!(parsed.body_text, "Hi");
+
+    assert!(matches!(
+        codec.parse(&fixture("no_sender.eml"), Timestamp::from_millis(0)),
+        Err(CoreError::Protocol(_))
+    ));
+    assert!(matches!(
+        codec.attachment_content(&raw, "5"),
+        Err(CoreError::NotFound(_))
+    ));
+}

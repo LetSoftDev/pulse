@@ -22,6 +22,12 @@ async-trait = "0.1.92"
 chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
 getrandom = "0.4"
 hkdf = "0.13"
+# Without default features: `gethostname` is only for Message-IDs, which
+# Pulse always sets itself (`pulse_core::rules::new_message_id`).
+mail-builder = { version = "2.0.2", default-features = false }
+# `full_encoding`: legacy charsets (KOI8-R, Windows-1251, Shift_JIS, ...)
+# through `encoding_rs`.
+mail-parser = { version = "1.0.6", features = ["full_encoding"] }
 rusqlite = { version = "0.44", default-features = false, features = ["bundled-sqlcipher", "cache", "functions"] }
 sha2 = { version = "0.11", features = ["zeroize"] }
 tempfile = "3.27"

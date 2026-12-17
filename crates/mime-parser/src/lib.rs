@@ -1,0 +1,10 @@
+//! Pulse MIME codec (spec §3, §5): turns received mail into
+//! `pulse_core::model::IncomingMessage` and outgoing messages into MIME
+//! bytes. Pure functions over bytes; no I/O.
+//!
+//! The crate lives in `crates/mime-parser`; its package name is
+//! `pulse-mime`.
+
+mod error;
+
+pub use error::MimeError;

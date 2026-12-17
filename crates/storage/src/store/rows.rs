@@ -222,7 +222,6 @@ pub(super) fn load_message_details(
     Ok(())
 }
 
-// [plan:attachment-row]
 /// An attachment of `message_id` from the columns `id, part_path,
 /// file_name, mime_type, size, blob_id`, in that order.
 pub(super) fn attachment_from_row(
@@ -242,7 +241,6 @@ pub(super) fn attachment_from_row(
         blob: blob.map(|id| parse(&id, "blob id")).transpose()?,
     })
 }
-// [/plan:attachment-row]
 
 /// Loads a full message by id, or `NotFound`.
 pub(super) fn load_message(conn: &Connection, id: MessageId) -> Result<Message, StorageError> {

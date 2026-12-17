@@ -56,7 +56,6 @@ async fn bidi_isolates_around_words_do_not_hide_them() {
     assert_eq!(find(&search, "commented").await.len(), 1);
 }
 
-// [plan:flipped]
 /// `ё` and `е`, and Greek letters with and without accents, match each
 /// other in both directions (ADR 0005); the snippet keeps the message's own
 /// spelling.
@@ -76,4 +75,3 @@ async fn yo_and_greek_accents_are_folded() {
     assert_eq!(find(&search, "ωρα").await.len(), 1);
     assert_eq!(find(&search, "ΚΑΛΗ").await.len(), 1);
 }
-// [/plan:flipped]

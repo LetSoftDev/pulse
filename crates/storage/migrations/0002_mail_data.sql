@@ -1,8 +1,7 @@
--- Pulse schema v2 (milestone 2.1, "Mail data"). Each section belongs to
--- one task of the M2.1 plan; the file is unreleased until that plan is
--- merged, so tasks append to it. After release, never edit it again.
+-- Pulse schema v2 ("Mail data"): search folding, the account login,
+-- folder roles, the outbox and `html_omitted`. Once released, never edit
+-- this file again; change the schema in a new migration.
 
--- [plan:fold]
 -- Search folding (ADR 0005). The index is fed from a view that folds the
 -- text with `pulse_fold` (`ё` -> `е`, Greek accents removed), a function
 -- that pulse-storage registers on every connection (src/search_fold.rs).
@@ -55,15 +54,11 @@ END;
 
 -- Index the mail stored before this migration.
 INSERT INTO messages_fts (messages_fts) VALUES ('rebuild');
--- [/plan:fold]
 
--- [plan:login]
 -- The user name for IMAP/SMTP when it is not the address (`Account::login`);
 -- NULL logs in with the address.
 ALTER TABLE accounts ADD COLUMN login TEXT;
--- [/plan:login]
 
--- [plan:folders]
 -- The folder list of each account as last discovered, with what each
 -- folder is for (`FolderRole`). At most one folder per role, so "the Sent
 -- folder" is never ambiguous.
@@ -75,9 +70,7 @@ CREATE TABLE folders (
 ) STRICT;
 
 CREATE UNIQUE INDEX folders_one_per_role ON folders (account_id, role) WHERE role IS NOT NULL;
--- [/plan:folders]
 
--- [plan:outbox]
 -- The persistent outbox (spec §5, `OutboxJob`). `mime_blob` names the
 -- built message in the blob directory.
 -- A job goes with its message: deleting the message (or its conversation,
@@ -104,13 +97,10 @@ CREATE TABLE outbox_jobs (
 
 CREATE INDEX outbox_jobs_by_schedule ON outbox_jobs (next_attempt_at)
     WHERE state IN ('queued', 'uncertain');
--- [/plan:outbox]
 
--- [plan:mime-port]
 -- Set when the message's HTML was too large to keep
 -- (`Message::html_omitted`): the UI offers the original (.eml) instead.
 -- Omitted HTML is never stored.
 ALTER TABLE messages ADD COLUMN html_omitted INTEGER NOT NULL DEFAULT 0
     CHECK (html_omitted IN (0, 1))
     CHECK (html_omitted = 0 OR body_html IS NULL);
--- [/plan:mime-port]

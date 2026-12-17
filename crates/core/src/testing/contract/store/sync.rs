@@ -86,7 +86,6 @@ pub async fn cursor_is_replaced_per_account_and_folder(store: &dyn Store) {
     );
 }
 
-// [plan:locations-cases]
 fn located(id: &str, folder: &str, uidvalidity: u32, uid: u32) -> crate::model::IncomingMessage {
     let mut message = incoming(id, "anna@pulse.example", &[OWNER], 1_000);
     message.location = Some(MessageLocation {
@@ -181,9 +180,7 @@ pub async fn reset_folder_drops_its_locations(store: &dyn Store) {
     assert_eq!(locations.len(), 1);
     assert_eq!(locations[0].folder, "Archive");
 }
-// [/plan:locations-cases]
 
-// [plan:folders-cases]
 fn folder(name: &str, role: Option<FolderRole>) -> Folder {
     Folder {
         name: name.into(),
@@ -250,4 +247,3 @@ pub async fn invalid_folder_lists_are_rejected(store: &dyn Store) {
         Err(crate::CoreError::NotFound(_))
     ));
 }
-// [/plan:folders-cases]

@@ -67,7 +67,6 @@ impl MessageRepo for InMemoryStore {
             .ok_or_else(|| CoreError::NotFound("message".into()))
     }
 
-    // [plan:locations-fake]
     async fn message_locations(&self, id: MessageId) -> CoreResult<Vec<MessageLocation>> {
         let state = self.lock();
         if !state.messages.iter().any(|message| message.id == id) {
@@ -84,9 +83,7 @@ impl MessageRepo for InMemoryStore {
         });
         Ok(locations)
     }
-    // [/plan:locations-fake]
 
-    // [plan:attachment-fake]
     async fn attachment(&self, id: AttachmentId) -> CoreResult<Attachment> {
         self.lock()
             .messages
@@ -111,7 +108,6 @@ impl MessageRepo for InMemoryStore {
             .ok_or_else(|| CoreError::NotFound("attachment".into()))?;
         Ok(std::mem::replace(&mut attachment.blob, blob))
     }
-    // [/plan:attachment-fake]
 }
 
 /// The contract of [`MessageRepo::ingest`] under the caller's lock; the

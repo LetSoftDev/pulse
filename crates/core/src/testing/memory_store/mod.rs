@@ -43,7 +43,6 @@ mod tests {
 
     crate::store_contract_tests!(std::sync::Arc::new(InMemoryStore::new()));
 
-    // [plan:search-run]
     mod search {
         use super::*;
 
@@ -52,5 +51,4 @@ mod tests {
             (store.clone(), store)
         });
     }
-    // [/plan:search-run]
 }

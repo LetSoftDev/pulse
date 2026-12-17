@@ -84,7 +84,6 @@ impl MessageRepo for SqliteStore {
         Ok(self.db.call(move |conn| load_message(conn, id)).await?)
     }
 
-    // [plan:locations-sqlite]
     async fn message_locations(&self, id: MessageId) -> CoreResult<Vec<MessageLocation>> {
         Ok(self
             .db
@@ -102,9 +101,7 @@ impl MessageRepo for SqliteStore {
             })
             .await?)
     }
-    // [/plan:locations-sqlite]
 
-    // [plan:attachment-sqlite]
     async fn attachment(&self, id: AttachmentId) -> CoreResult<Attachment> {
         Ok(self
             .db
@@ -144,18 +141,14 @@ impl MessageRepo for SqliteStore {
             })
             .await?)
     }
-    // [/plan:attachment-sqlite]
 }
 
-// [plan:attachment-sql]
 /// The columns of `attachment_from_row`, then the message id.
 const SELECT_ATTACHMENT_SQL: &str = "\
     SELECT a.id, a.part_path, a.file_name, a.mime_type, a.size, a.blob_id, m.id
     FROM attachments a JOIN messages m ON m.seq = a.message_seq
     WHERE a.id = ?1";
-// [/plan:attachment-sql]
 
-// [plan:locations-sql]
 /// Folder names compare as bytes (SQLite's BINARY collation), like Rust's
 /// `str` ordering in the in-memory store.
 const SELECT_LOCATIONS_SQL: &str = "\
@@ -170,7 +163,6 @@ fn message_seq(conn: &Connection, id: MessageId) -> Result<Option<i64>, StorageE
         |row| Ok(row.get(0)?),
     )
 }
-// [/plan:locations-sql]
 
 /// The contract of [`MessageRepo::ingest`], inside the caller's transaction.
 fn ingest(conn: &Connection, batch: &IngestBatch) -> Result<IngestOutcome, StorageError> {

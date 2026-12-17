@@ -63,7 +63,6 @@ pub async fn messages_page_is_oldest_first_and_paginates(store: &dyn Store) {
     );
 }
 
-// [plan:attachment-cases]
 /// Stores a message from Anna to `account` with one attachment; returns
 /// the attachment's id.
 async fn with_attachment(store: &dyn Store, account: &Account, id: &str) -> AttachmentId {
@@ -148,4 +147,3 @@ pub async fn delete_account_returns_its_blobs(store: &dyn Store) {
     assert_eq!(blobs, expected);
     assert_eq!(store.delete_account(kept.id).await.unwrap(), vec![other]);
 }
-// [/plan:attachment-cases]

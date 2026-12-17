@@ -39,7 +39,6 @@ impl AccountRepo for InMemoryStore {
         Ok(accounts)
     }
 
-    // [plan:update-fake]
     async fn update_account(&self, account: &Account) -> CoreResult<()> {
         let mut state = self.lock();
         let stored = state
@@ -58,9 +57,7 @@ impl AccountRepo for InMemoryStore {
         };
         Ok(())
     }
-    // [/plan:update-fake]
 
-    // [plan:delete-fake]
     async fn delete_account(&self, id: AccountId) -> CoreResult<Vec<BlobId>> {
         let mut state = self.lock();
         state.require_account(id)?;
@@ -88,5 +85,4 @@ impl AccountRepo for InMemoryStore {
         state.prune_contacts();
         Ok(blobs)
     }
-    // [/plan:delete-fake]
 }

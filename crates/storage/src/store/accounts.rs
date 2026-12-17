@@ -50,7 +50,6 @@ impl AccountRepo for SqliteStore {
             .await?)
     }
 
-    // [plan:update-sqlite]
     async fn update_account(&self, account: &Account) -> CoreResult<()> {
         let account = account.clone();
         Ok(self
@@ -58,9 +57,7 @@ impl AccountRepo for SqliteStore {
             .call(move |conn| update_account(conn, &account))
             .await?)
     }
-    // [/plan:update-sqlite]
 
-    // [plan:delete-sqlite]
     async fn delete_account(&self, id: AccountId) -> CoreResult<Vec<BlobId>> {
         Ok(self
             .db
@@ -79,10 +76,8 @@ impl AccountRepo for SqliteStore {
             })
             .await?)
     }
-    // [/plan:delete-sqlite]
 }
 
-// [plan:account-blobs]
 /// Blobs referenced by the rows of `account`: downloaded attachments and
 /// outbox MIME. Read inside the deleting transaction, before the cascade
 /// removes the rows.
@@ -99,7 +94,6 @@ fn account_blobs(conn: &Connection, account: AccountId) -> Result<Vec<BlobId>, S
         })?
         .collect()
 }
-// [/plan:account-blobs]
 
 fn insert_account(conn: &Connection, a: &Account) -> Result<(), StorageError> {
     conn.execute(
@@ -140,7 +134,6 @@ fn insert_account(conn: &Connection, a: &Account) -> Result<(), StorageError> {
     Ok(())
 }
 
-// [plan:update-sql]
 /// Every column except the identity (`id`, `address`, `created_at`).
 const UPDATE_ACCOUNT_SQL: &str = "\
     UPDATE accounts SET display_name = ?2, provider = ?3, imap_host = ?4, imap_port = ?5,
@@ -184,7 +177,6 @@ fn update_account(conn: &mut Connection, a: &Account) -> Result<(), StorageError
     transaction.commit()?;
     Ok(())
 }
-// [/plan:update-sql]
 
 /// `NotFound` unless the account exists.
 pub(super) fn require_account(conn: &Connection, id: AccountId) -> Result<(), StorageError> {

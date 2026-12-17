@@ -106,7 +106,6 @@ macro_rules! blob_store_contract_tests {
     };
 }
 
-// [plan:search-macro]
 /// Generates one `#[tokio::test]` per [`search`] contract case.
 #[macro_export]
 macro_rules! search_contract_tests {
@@ -130,7 +129,6 @@ macro_rules! search_contract_tests {
         );
     };
 }
-// [/plan:search-macro]
 
 /// Guards against a case being written but never run: every `pub async fn`
 /// in the suites must be listed in its macro, and the other way round.
@@ -183,11 +181,9 @@ mod tests {
         assert_eq!(functions, listed_cases("blob_store_contract_tests"));
     }
 
-    // [plan:search-guard]
     #[test]
     fn every_search_case_is_listed_in_the_macro() {
         let functions = case_functions(&[include_str!("search.rs")]);
         assert_eq!(functions, listed_cases("search_contract_tests"));
     }
-    // [/plan:search-guard]
 }

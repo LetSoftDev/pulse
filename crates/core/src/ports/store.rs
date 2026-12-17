@@ -23,15 +23,12 @@ pub trait AccountRepo: Send + Sync {
     async fn account(&self, id: AccountId) -> CoreResult<Account>;
     /// All accounts, oldest first.
     async fn accounts(&self) -> CoreResult<Vec<Account>>;
-    // [plan:update-port]
     /// Replaces the settings of the stored account `account.id`: display
     /// name, provider, servers, authentication, history window and login.
     /// The address and `created_at` identify the account and never change:
     /// `Validation` if `account.address` differs from the stored one.
     /// `NotFound` if missing.
     async fn update_account(&self, account: &Account) -> CoreResult<()>;
-    // [/plan:update-port]
-    // [plan:delete-port]
     /// Deletes the account and everything stored for it, plus contacts no
     /// remaining conversation refers to. Returns the blobs its rows
     /// referred to (downloaded attachments and outbox MIME), in no
@@ -40,7 +37,6 @@ pub trait AccountRepo: Send + Sync {
     /// between leaves orphan files (collected later), never rows pointing
     /// at deleted files. `NotFound` if missing.
     async fn delete_account(&self, id: AccountId) -> CoreResult<Vec<BlobId>>;
-    // [/plan:delete-port]
 }
 
 /// Contacts (people with a direct conversation).
@@ -113,14 +109,11 @@ pub trait MessageRepo: Send + Sync {
     ) -> CoreResult<Vec<Message>>;
     /// The message with attachments and recipients; `NotFound` if missing.
     async fn message(&self, id: MessageId) -> CoreResult<Message>;
-    // [plan:locations-port]
     /// Where the message lives on the server, ordered by folder, then
     /// UIDVALIDITY, then UID; empty for local mail never seen on the server.
     /// Used to set flags such as `\Seen` there. `NotFound` if the message is
     /// missing.
     async fn message_locations(&self, id: MessageId) -> CoreResult<Vec<MessageLocation>>;
-    // [/plan:locations-port]
-    // [plan:attachment-port]
     /// The attachment; `NotFound` if missing.
     async fn attachment(&self, id: AttachmentId) -> CoreResult<Attachment>;
     /// Records where the attachment's downloaded content is stored
@@ -132,7 +125,6 @@ pub trait MessageRepo: Send + Sync {
         id: AttachmentId,
         blob: Option<BlobId>,
     ) -> CoreResult<Option<BlobId>>;
-    // [/plan:attachment-port]
 }
 
 /// Sync progress.
@@ -143,7 +135,6 @@ pub trait SyncStateRepo: Send + Sync {
     /// Forgets a folder after its UIDVALIDITY changed: deletes its cursor and
     /// message locations. Messages themselves stay.
     async fn reset_folder(&self, account: AccountId, folder: &str) -> CoreResult<()>;
-    // [plan:folders-port]
     /// Replaces the folder list of `account` with the one just discovered
     /// on the server. Cursors and locations are not touched: a folder that
     /// disappeared is reset by sync, which knows why. `Validation` if
@@ -152,10 +143,8 @@ pub trait SyncStateRepo: Send + Sync {
     async fn save_folders(&self, account: AccountId, folders: &[Folder]) -> CoreResult<()>;
     /// The folders of `account` by name (byte order); empty if never saved.
     async fn folders(&self, account: AccountId) -> CoreResult<Vec<Folder>>;
-    // [/plan:folders-port]
 }
 
-// [plan:store-trait]
 /// Every persistence port as one trait object (`Arc<dyn Store>`). An
 /// `Arc<dyn Store>` coerces to any single repo trait object (trait
 /// upcasting), so one handle is enough.
@@ -168,4 +157,3 @@ impl<T> Store for T where
     T: AccountRepo + ContactRepo + ConversationRepo + MessageRepo + OutboxRepo + SyncStateRepo
 {
 }
-// [/plan:store-trait]

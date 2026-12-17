@@ -138,25 +138,21 @@ pub struct Account {
     pub history_days: Option<u32>,
     /// When the account was added.
     pub created_at: Timestamp,
-    // [plan:login-field]
     /// The user name for IMAP and SMTP when it is not the address (some
     /// corporate servers and hosting providers); `None` logs in with
     /// `address`. Use [`Account::login_name`].
     pub login: Option<String>,
-    // [/plan:login-field]
 }
 
 impl Account {
     /// Default history window for a new account (spec §4).
     pub const DEFAULT_HISTORY_DAYS: u32 = 90;
 
-    // [plan:login-name]
     /// The user name to log in with: `login`, or the address without one.
     #[must_use]
     pub fn login_name(&self) -> &str {
         self.login.as_deref().unwrap_or(self.address.as_str())
     }
-    // [/plan:login-name]
 }
 
 impl fmt::Debug for Endpoint {
@@ -221,7 +217,6 @@ mod tests {
         assert_ne!(secret, SecretRef::for_account(AccountId::new()));
     }
 
-    // [plan:login-tests]
     fn account(login: Option<&str>) -> Account {
         let id = AccountId::new();
         Account {
@@ -258,7 +253,6 @@ mod tests {
         assert!(!debug.contains("anna"), "{debug}");
         assert!(!debug.contains("anovak"), "{debug}");
     }
-    // [/plan:login-tests]
 
     #[test]
     fn only_big_providers_save_sent_mail_themselves() {

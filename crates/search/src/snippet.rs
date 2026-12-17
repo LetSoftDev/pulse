@@ -8,7 +8,6 @@
 
 use pulse_core::rules::fold_search_char;
 
-// [plan:impl]
 /// What FTS5 puts around a snippet that does not start or end with its
 /// column (the `…` passed to `snippet()` in `SEARCH_SQL`).
 pub(crate) const ELLIPSIS: &str = "…";
@@ -46,7 +45,6 @@ fn find_folded(original: &str, folded: &str) -> Option<usize> {
                 .is_some_and(|candidate| candidate.chars().map(fold_search_char).eq(folded.chars()))
         })
 }
-// [/plan:impl]
 
 #[cfg(test)]
 mod tests {

@@ -115,7 +115,6 @@ fn assert_bidi_separators(migration: &str) {
     }
 }
 
-// [plan:fold-tests]
 /// The index holds folded text (ADR 0005), and stays consistent with its
 /// content, the `messages_search` view, through every kind of change.
 #[tokio::test]
@@ -174,7 +173,6 @@ fn the_fold_table_matches_the_last_index_rebuild() {
         "rebuilt by migration 0002"
     );
 }
-// [/plan:fold-tests]
 
 /// What a connection without `pulse_fold` can still do (ADR 0005), for
 /// example the `sqlcipher` shell: read every table, change columns the

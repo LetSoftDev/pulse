@@ -77,7 +77,6 @@ mod tests {
         assert_eq!(expression, "\"x\"* \"y\"*");
     }
 
-    // [plan:query-test]
     #[test]
     fn words_are_folded_like_the_index() {
         assert_eq!(
@@ -85,7 +84,6 @@ mod tests {
             Some("\"Отчет\"* \"ωρα\"*")
         );
     }
-    // [/plan:query-test]
 
     #[test]
     fn nothing_to_search_for() {

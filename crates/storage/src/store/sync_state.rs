@@ -73,7 +73,6 @@ impl SyncStateRepo for SqliteStore {
             .await?)
     }
 
-    // [plan:folders-sqlite]
     async fn save_folders(&self, account: AccountId, folders: &[Folder]) -> CoreResult<()> {
         Folder::check_list(folders)?;
         let folders = folders.to_vec();
@@ -103,10 +102,8 @@ impl SyncStateRepo for SqliteStore {
             })
             .await?)
     }
-    // [/plan:folders-sqlite]
 }
 
-// [plan:folders-sql]
 /// Replaces the list in one transaction, so readers never see half of it.
 fn save_folders(
     conn: &mut Connection,
@@ -137,7 +134,6 @@ fn save_folders(
     transaction.commit()?;
     Ok(())
 }
-// [/plan:folders-sql]
 
 /// Inserts or replaces the cursor of one folder (no other table references
 /// cursors, so the upsert has no cascade risk).

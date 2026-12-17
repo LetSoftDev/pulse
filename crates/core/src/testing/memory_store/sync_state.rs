@@ -29,7 +29,6 @@ impl SyncStateRepo for InMemoryStore {
         Ok(())
     }
 
-    // [plan:folders-fake]
     async fn save_folders(&self, account: AccountId, folders: &[Folder]) -> CoreResult<()> {
         Folder::check_list(folders)?;
         let mut state = self.lock();
@@ -52,5 +51,4 @@ impl SyncStateRepo for InMemoryStore {
         folders.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(folders)
     }
-    // [/plan:folders-fake]
 }

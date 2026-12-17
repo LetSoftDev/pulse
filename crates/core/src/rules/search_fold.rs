@@ -2,7 +2,6 @@
 //! (ADR 0005). The store indexes folded text and the search adapters fold
 //! the query with the same table, so `отчет` finds `Отчёт`.
 
-// [plan:impl]
 /// Pairs `(letter, replacement)` applied by [`fold_for_search`].
 ///
 /// SQLite's `unicode61 remove_diacritics 2` already ignores case and Latin
@@ -72,7 +71,6 @@ pub fn fold_search_char(c: char) -> char {
         .find(|(letter, _)| *letter == c)
         .map_or(c, |(_, replacement)| *replacement)
 }
-// [/plan:impl]
 
 #[cfg(test)]
 mod tests {

@@ -137,7 +137,6 @@ pub async fn delete_account_keeps_shared_contacts_and_other_accounts(store: &dyn
     );
 }
 
-// [plan:update-case]
 /// Settings can change; the address and creation time cannot.
 pub async fn update_account_changes_settings_but_not_identity(store: &dyn Store) {
     let account = setup(store).await;
@@ -187,4 +186,3 @@ pub async fn update_account_changes_settings_but_not_identity(store: &dyn Store)
         Err(CoreError::NotFound(_))
     ));
 }
-// [/plan:update-case]

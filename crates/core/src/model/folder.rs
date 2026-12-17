@@ -5,7 +5,6 @@ use std::fmt;
 use crate::redact::FolderName;
 use crate::{CoreError, CoreResult};
 
-// [plan:impl]
 string_enum! {
     /// What a folder is for, from IMAP SPECIAL-USE (RFC 6154) or a
     /// provider preset. Sync uses it to find INBOX, Sent and Gmail's All
@@ -68,7 +67,6 @@ impl fmt::Debug for Folder {
             .finish()
     }
 }
-// [/plan:impl]
 
 #[cfg(test)]
 mod tests {

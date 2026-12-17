@@ -35,6 +35,12 @@ impl From<AddressError> for CoreError {
     }
 }
 
+impl From<crate::model::InvalidTransition> for CoreError {
+    fn from(error: crate::model::InvalidTransition) -> Self {
+        Self::Validation(error.to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

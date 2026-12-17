@@ -8,6 +8,7 @@ mod contact;
 mod conversation;
 mod incoming;
 mod message;
+mod outbox;
 mod sync_state;
 
 pub use account::{Account, AuthMethod, Endpoint, ProviderKind, SecretRef, Security};
@@ -18,6 +19,7 @@ pub use conversation::{
 };
 pub use incoming::{HeaderFacts, IncomingMessage};
 pub use message::{Direction, Message, MessageKind, MessageLocation, MessageStatus};
+pub use outbox::{InvalidTransition, OutboxJob, OutboxState, SendOutcome, retry_delay};
 pub use sync_state::FolderCursor;
 
 #[cfg(test)]

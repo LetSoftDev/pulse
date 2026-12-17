@@ -6,5 +6,7 @@
 //! `pulse-mime`.
 
 mod error;
+mod file_name;
 
 pub use error::MimeError;
+pub use file_name::{MAX_FILE_NAME_BYTES, safe_file_name};

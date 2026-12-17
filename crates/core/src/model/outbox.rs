@@ -50,6 +50,8 @@ pub struct InvalidTransition {
 }
 
 /// A message waiting to be sent, persisted so it survives restarts.
+/// Change `state` only through the methods below; storage rehydrates the
+/// fields directly.
 /// `Debug` omits the Message-ID header and the last server reply.
 #[derive(Clone, PartialEq, Eq)]
 pub struct OutboxJob {
@@ -68,15 +70,14 @@ pub struct OutboxJob {
     pub mime_blob: BlobId,
     /// Current state.
     pub state: OutboxState,
-    /// Attempts that failed transiently or permanently since the last user
-    /// retry.
+    /// Send attempts since creation or the last user retry.
     pub attempts: u32,
     /// When to act next (send or check Sent); `None` when waiting for the
     /// user or done.
     pub next_attempt_at: Option<Timestamp>,
     /// Sent-folder checks done while uncertain.
     pub reconcile_checks: u8,
-    /// Last error message from the server (no mail content).
+    /// Server reply text; may contain addresses — never log it.
     pub last_error: Option<String>,
     /// When the job was created.
     pub created_at: Timestamp,
@@ -128,7 +129,9 @@ impl OutboxJob {
         matches!(self.state, OutboxState::Queued | OutboxState::Uncertain) && scheduled
     }
 
-    /// Marks the start of an SMTP attempt.
+    /// Marks the start of an SMTP attempt. Only a `Queued` job may start: an
+    /// `Uncertain` job is never re-sent automatically, and a job found in
+    /// `Sending` after a restart goes through [`Self::recover_interrupted`].
     pub fn start_sending(&mut self) -> Result<(), InvalidTransition> {
         self.require("start sending", &[OutboxState::Queued])?;
         self.state = OutboxState::Sending;
@@ -182,6 +185,23 @@ impl OutboxJob {
         Ok(())
     }
 
+    /// A job found in `Sending` after a restart: the attempt's result was
+    /// lost, so the mail may already be out. It becomes `Uncertain` (and is
+    /// reconciled against Sent where the provider saves sent mail) — never
+    /// `Queued`, which would risk a duplicate send.
+    pub fn recover_interrupted(
+        &mut self,
+        now: Timestamp,
+        provider: ProviderKind,
+    ) -> Result<(), InvalidTransition> {
+        self.require("recover", &[OutboxState::Sending])?;
+        self.record_outcome(
+            SendOutcome::Unknown("interrupted by restart".into()),
+            now,
+            provider,
+        )
+    }
+
     /// Records one Sent-folder check of an uncertain job.
     pub fn record_reconcile(
         &mut self,
@@ -193,6 +213,10 @@ impl OutboxJob {
             self.state = OutboxState::Accepted;
             self.next_attempt_at = None;
             self.last_error = None;
+            return Ok(());
+        }
+        if usize::from(self.reconcile_checks) >= Self::RECONCILE_GAPS.len() {
+            // All checks are used up: wait for the user, never re-send.
             return Ok(());
         }
         self.reconcile_checks = self.reconcile_checks.saturating_add(1);
@@ -231,6 +255,7 @@ impl OutboxJob {
         }
     }
 
+    /// Fails with [`InvalidTransition`] unless the job is in one of `allowed`.
     fn require(
         &self,
         action: &'static str,
@@ -271,7 +296,8 @@ impl std::fmt::Debug for OutboxJob {
 }
 
 /// Delay before automatic retry number `attempt` (1-based): 30 s, doubling,
-/// capped at 15 minutes. The worker adds jitter.
+/// capped at 15 minutes. The worker adds jitter. `attempt` 0 is treated like
+/// 1 (30 s).
 #[must_use]
 pub fn retry_delay(attempt: u32) -> Duration {
     let doublings = attempt.saturating_sub(1).min(10);
@@ -282,6 +308,7 @@ pub fn retry_delay(attempt: u32) -> Duration {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::CoreError;
 
     fn job() -> OutboxJob {
         OutboxJob::new(
@@ -438,15 +465,153 @@ mod tests {
         assert!(job.can_cancel());
     }
 
-    #[test]
-    fn invalid_transitions_are_rejected() {
+    /// One table row: operation name, states that accept it, the call.
+    type Row = (
+        &'static str,
+        &'static [OutboxState],
+        fn(&mut OutboxJob) -> bool,
+    );
+
+    /// A job in the given state, built through the public transitions.
+    fn job_in(state: OutboxState) -> OutboxJob {
         let mut job = job();
-        assert!(
-            job.record_outcome(SendOutcome::Accepted, at(0), ProviderKind::Generic)
-                .is_err()
+        match state {
+            OutboxState::Queued => {}
+            OutboxState::Sending => job.start_sending().unwrap(),
+            OutboxState::Accepted => {
+                job.start_sending().unwrap();
+                job.record_outcome(SendOutcome::Accepted, at(0), ProviderKind::Generic)
+                    .unwrap();
+            }
+            OutboxState::Failed => {
+                job.start_sending().unwrap();
+                job.record_outcome(
+                    SendOutcome::Permanent("550".into()),
+                    at(0),
+                    ProviderKind::Generic,
+                )
+                .unwrap();
+            }
+            OutboxState::Uncertain => {
+                job.start_sending().unwrap();
+                job.record_outcome(
+                    SendOutcome::Unknown("eof".into()),
+                    at(0),
+                    ProviderKind::Gmail,
+                )
+                .unwrap();
+            }
+        }
+        assert_eq!(job.state, state);
+        job
+    }
+
+    #[test]
+    fn every_operation_is_allowed_only_in_its_states() {
+        use OutboxState::{Accepted, Failed, Queued, Sending, Uncertain};
+        let all = [Queued, Sending, Uncertain, Failed, Accepted];
+        let table: [Row; 5] = [
+            ("start_sending", &[Queued], |j| j.start_sending().is_ok()),
+            ("record_outcome", &[Sending], |j| {
+                j.record_outcome(SendOutcome::Accepted, at(1), ProviderKind::Generic)
+                    .is_ok()
+            }),
+            ("record_reconcile", &[Uncertain], |j| {
+                j.record_reconcile(false, at(1)).is_ok()
+            }),
+            ("retry_by_user", &[Failed, Uncertain], |j| {
+                j.retry_by_user(at(1)).is_ok()
+            }),
+            ("recover_interrupted", &[Sending], |j| {
+                j.recover_interrupted(at(1), ProviderKind::Generic).is_ok()
+            }),
+        ];
+        for (name, allowed, run) in table {
+            for state in all {
+                let mut job = job_in(state);
+                assert_eq!(
+                    run(&mut job),
+                    allowed.contains(&state),
+                    "{name} from {state:?}"
+                );
+            }
+        }
+
+        let cancellable = [Queued, Failed];
+        for state in all {
+            assert_eq!(
+                job_in(state).can_cancel(),
+                cancellable.contains(&state),
+                "{state:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn uncertain_job_is_never_sent_again_automatically() {
+        let mut job = job_in(OutboxState::Uncertain);
+        assert!(job.start_sending().is_err());
+        assert_eq!(job.state, OutboxState::Uncertain);
+    }
+
+    #[test]
+    fn recovery_makes_an_interrupted_send_uncertain_and_checks_sent_for_gmail() {
+        let mut job = job_in(OutboxState::Sending);
+        job.recover_interrupted(at(0), ProviderKind::Gmail).unwrap();
+        assert_eq!(job.state, OutboxState::Uncertain);
+        assert_eq!(job.next_attempt_at, Some(at(60)));
+    }
+
+    #[test]
+    fn recovery_waits_for_the_user_with_a_generic_provider() {
+        let mut job = job_in(OutboxState::Sending);
+        job.recover_interrupted(at(0), ProviderKind::Generic)
+            .unwrap();
+        assert_eq!(job.state, OutboxState::Uncertain);
+        assert_eq!(job.next_attempt_at, None);
+        assert!(!job.is_due(at(1_000_000)));
+    }
+
+    #[test]
+    fn recovery_is_rejected_from_queued() {
+        let mut job = job_in(OutboxState::Queued);
+        assert!(job.recover_interrupted(at(0), ProviderKind::Gmail).is_err());
+        assert_eq!(job.state, OutboxState::Queued);
+    }
+
+    #[test]
+    fn user_retry_from_failed_resets_the_counters() {
+        let mut job = job_in(OutboxState::Failed);
+        job.reconcile_checks = 2;
+        assert!(job.attempts > 0 && job.last_error.is_some());
+        job.retry_by_user(at(7)).unwrap();
+        assert_eq!(job.state, OutboxState::Queued);
+        assert_eq!(job.attempts, 0);
+        assert_eq!(job.reconcile_checks, 0);
+        assert_eq!(job.last_error, None);
+        assert!(job.is_due(at(7)));
+    }
+
+    #[test]
+    fn exhausted_reconcile_checks_change_nothing() {
+        let mut job = job_in(OutboxState::Uncertain);
+        job.reconcile_checks = u8::try_from(OutboxJob::RECONCILE_GAPS.len()).unwrap();
+        job.next_attempt_at = None;
+        job.record_reconcile(false, at(5)).unwrap();
+        assert_eq!(job.next_attempt_at, None);
+        assert_eq!(
+            usize::from(job.reconcile_checks),
+            OutboxJob::RECONCILE_GAPS.len()
         );
-        assert!(job.record_reconcile(true, at(0)).is_err());
-        assert!(job.retry_by_user(at(0)).is_err());
+    }
+
+    #[test]
+    fn invalid_transition_maps_to_a_validation_error() {
+        let error = CoreError::from(InvalidTransition {
+            action: "retry",
+            state: OutboxState::Sending,
+        });
+        assert!(matches!(error, CoreError::Validation(_)));
     }
 
     #[test]
@@ -465,6 +630,13 @@ mod tests {
         assert_eq!(retry_delay(1), Duration::from_secs(30));
         assert_eq!(retry_delay(2), Duration::from_secs(60));
         assert_eq!(retry_delay(3), Duration::from_secs(120));
+        assert_eq!(retry_delay(6), Duration::from_secs(900));
         assert_eq!(retry_delay(10), Duration::from_secs(900));
+        assert_eq!(retry_delay(u32::MAX), Duration::from_secs(900));
+    }
+
+    #[test]
+    fn retry_delay_treats_attempt_zero_like_the_first() {
+        assert_eq!(retry_delay(0), Duration::from_secs(30));
     }
 }

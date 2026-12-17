@@ -45,81 +45,6 @@ pub enum ConversationKey {
 
 /// Peer addresses and Message-IDs can identify people, so the value never
 /// reaches logs (`docs/ENGINEERING.md` §2).
-impl Conversation {
-    /// A new, empty conversation with an automatic category.
-    #[must_use]
-    pub fn new(
-        account_id: AccountId,
-        key: ConversationKey,
-        title: Option<String>,
-        now: Timestamp,
-    ) -> Self {
-        let stats = ConversationStats::default();
-        Self {
-            id: ConversationId::new(),
-            account_id,
-            category: auto_category(&key, &stats),
-            key,
-            title,
-            category_source: CategorySource::Auto,
-            archived: false,
-            created_at: now,
-            last_message_at: None,
-            unread_count: 0,
-            stats,
-        }
-    }
-
-    /// Updates counters, unread state, archive state and the automatic
-    /// category for one newly stored message (spec §2.3, §3.1).
-    pub fn record_message(
-        &mut self,
-        direction: Direction,
-        kind: MessageKind,
-        seen: bool,
-        date: Timestamp,
-    ) {
-        self.stats.record(direction, kind);
-        if direction == Direction::Incoming {
-            if !seen {
-                self.unread_count = self.unread_count.saturating_add(1);
-            }
-            self.archived = false;
-        }
-        self.last_message_at = Some(self.last_message_at.map_or(date, |last| last.max(date)));
-        self.recompute_category();
-    }
-
-    /// `Some` pins a category chosen by the user; `None` returns to the
-    /// automatic category.
-    pub fn set_manual_category(&mut self, category: Option<Category>) {
-        match category {
-            Some(category) => {
-                self.category = category;
-                self.category_source = CategorySource::Manual;
-            }
-            None => {
-                self.category_source = CategorySource::Auto;
-                self.recompute_category();
-            }
-        }
-    }
-
-    /// Uses the peer's display name as the title of a direct conversation
-    /// when the peer has one.
-    pub fn update_title_from_peer(&mut self, peer: &Mailbox) {
-        if let (ConversationKey::Direct { .. }, Some(name)) = (&self.key, &peer.name) {
-            self.title = Some(name.clone());
-        }
-    }
-
-    fn recompute_category(&mut self) {
-        if self.category_source == CategorySource::Auto {
-            self.category = auto_category(&self.key, &self.stats);
-        }
-    }
-}
-
 impl fmt::Debug for ConversationKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -208,6 +133,81 @@ pub struct Conversation {
     pub unread_count: u32,
     /// Counters for the category rules.
     pub stats: ConversationStats,
+}
+
+impl Conversation {
+    /// A new, empty conversation with an automatic category.
+    #[must_use]
+    pub fn new(
+        account_id: AccountId,
+        key: ConversationKey,
+        title: Option<String>,
+        now: Timestamp,
+    ) -> Self {
+        let stats = ConversationStats::default();
+        Self {
+            id: ConversationId::new(),
+            account_id,
+            category: auto_category(&key, &stats),
+            key,
+            title,
+            category_source: CategorySource::Auto,
+            archived: false,
+            created_at: now,
+            last_message_at: None,
+            unread_count: 0,
+            stats,
+        }
+    }
+
+    /// Updates counters, unread state, archive state and the automatic
+    /// category for one newly stored message (spec §2.3, §3.1).
+    pub fn record_message(
+        &mut self,
+        direction: Direction,
+        kind: MessageKind,
+        seen: bool,
+        date: Timestamp,
+    ) {
+        self.stats.record(direction, kind);
+        if direction == Direction::Incoming {
+            if !seen {
+                self.unread_count = self.unread_count.saturating_add(1);
+            }
+            self.archived = false;
+        }
+        self.last_message_at = Some(self.last_message_at.map_or(date, |last| last.max(date)));
+        self.recompute_category();
+    }
+
+    /// `Some` pins a category chosen by the user; `None` returns to the
+    /// automatic category.
+    pub fn set_manual_category(&mut self, category: Option<Category>) {
+        match category {
+            Some(category) => {
+                self.category = category;
+                self.category_source = CategorySource::Manual;
+            }
+            None => {
+                self.category_source = CategorySource::Auto;
+                self.recompute_category();
+            }
+        }
+    }
+
+    /// Uses the peer's display name as the title of a direct conversation
+    /// when the peer has one.
+    pub fn update_title_from_peer(&mut self, peer: &Mailbox) {
+        if let (ConversationKey::Direct { .. }, Some(name)) = (&self.key, &peer.name) {
+            self.title = Some(name.clone());
+        }
+    }
+
+    fn recompute_category(&mut self) {
+        if self.category_source == CategorySource::Auto {
+            self.category = auto_category(&self.key, &self.stats);
+        }
+    }
 }
 
 impl fmt::Debug for Conversation {

@@ -6,6 +6,7 @@ use async_trait::async_trait;
 
 use crate::model::{
     Account, Category, Contact, Conversation, FolderCursor, IngestBatch, IngestOutcome, Message,
+    MessageLocation,
 };
 use crate::views::{ChatListItem, ChatListQuery};
 use crate::{AccountId, ConversationId, CoreResult, Mailbox, MessageId, Timestamp};
@@ -102,6 +103,13 @@ pub trait MessageRepo: Send + Sync {
     ) -> CoreResult<Vec<Message>>;
     /// The message with attachments and recipients; `NotFound` if missing.
     async fn message(&self, id: MessageId) -> CoreResult<Message>;
+    // [plan:locations-port]
+    /// Where the message lives on the server, ordered by folder, then
+    /// UIDVALIDITY, then UID; empty for local mail never seen on the server.
+    /// Used to set flags such as `\Seen` there. `NotFound` if the message is
+    /// missing.
+    async fn message_locations(&self, id: MessageId) -> CoreResult<Vec<MessageLocation>>;
+    // [/plan:locations-port]
 }
 
 /// Sync progress.

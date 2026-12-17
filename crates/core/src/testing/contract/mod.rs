@@ -62,6 +62,8 @@ macro_rules! store_contract_tests {
             dedup_is_per_account,
             re_ingesting_a_known_location_adds_nothing,
             cursor_is_replaced_per_account_and_folder,
+            locations_are_listed_once_per_folder,
+            reset_folder_drops_its_locations,
             mark_read_is_oldest_first_and_skips_outgoing,
             delete_account_keeps_shared_contacts_and_other_accounts,
             open_direct_refreshes_title_and_ingest_keeps_known_name,

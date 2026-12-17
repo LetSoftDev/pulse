@@ -83,7 +83,44 @@ impl MessageRepo for SqliteStore {
     async fn message(&self, id: MessageId) -> CoreResult<Message> {
         Ok(self.db.call(move |conn| load_message(conn, id)).await?)
     }
+
+    // [plan:locations-sqlite]
+    async fn message_locations(&self, id: MessageId) -> CoreResult<Vec<MessageLocation>> {
+        Ok(self
+            .db
+            .call(move |conn| {
+                let seq = message_seq(conn, id)?.ok_or(StorageError::NotFound("message"))?;
+                conn.prepare_cached(SELECT_LOCATIONS_SQL)?
+                    .query_and_then([seq], |row| {
+                        Ok(MessageLocation {
+                            folder: row.get(0)?,
+                            uidvalidity: row.get(1)?,
+                            uid: row.get(2)?,
+                        })
+                    })?
+                    .collect()
+            })
+            .await?)
+    }
+    // [/plan:locations-sqlite]
 }
+
+// [plan:locations-sql]
+/// Folder names compare as bytes (SQLite's BINARY collation), like Rust's
+/// `str` ordering in the in-memory store.
+const SELECT_LOCATIONS_SQL: &str = "\
+    SELECT folder, uidvalidity, uid FROM message_locations
+    WHERE message_seq = ?1 ORDER BY folder, uidvalidity, uid";
+
+/// The storage `seq` of message `id`, if it exists.
+fn message_seq(conn: &Connection, id: MessageId) -> Result<Option<i64>, StorageError> {
+    first_row(
+        &mut conn.prepare_cached("SELECT seq FROM messages WHERE id = ?1")?,
+        [id.to_string()],
+        |row| Ok(row.get(0)?),
+    )
+}
+// [/plan:locations-sql]
 
 /// The contract of [`MessageRepo::ingest`], inside the caller's transaction.
 fn ingest(conn: &Connection, batch: &IngestBatch) -> Result<IngestOutcome, StorageError> {

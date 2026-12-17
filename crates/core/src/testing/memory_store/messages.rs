@@ -6,7 +6,7 @@ use async_trait::async_trait;
 
 use super::InMemoryStore;
 use super::state::to_usize;
-use crate::model::{IngestBatch, IngestOutcome, Message};
+use crate::model::{IngestBatch, IngestOutcome, Message, MessageLocation};
 use crate::ports::MessageRepo;
 use crate::rules::conversation_title;
 use crate::{ConversationId, CoreError, CoreResult, MessageId, Timestamp};
@@ -131,4 +131,23 @@ impl MessageRepo for InMemoryStore {
             .cloned()
             .ok_or_else(|| CoreError::NotFound("message".into()))
     }
+
+    // [plan:locations-fake]
+    async fn message_locations(&self, id: MessageId) -> CoreResult<Vec<MessageLocation>> {
+        let state = self.lock();
+        if !state.messages.iter().any(|message| message.id == id) {
+            return Err(CoreError::NotFound("message".into()));
+        }
+        let mut locations: Vec<MessageLocation> = state
+            .locations
+            .iter()
+            .filter(|(_, _, message)| *message == id)
+            .map(|(_, location, _)| location.clone())
+            .collect();
+        locations.sort_by(|a, b| {
+            (&a.folder, a.uidvalidity, a.uid).cmp(&(&b.folder, b.uidvalidity, b.uid))
+        });
+        Ok(locations)
+    }
+    // [/plan:locations-fake]
 }

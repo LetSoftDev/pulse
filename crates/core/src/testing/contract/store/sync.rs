@@ -84,3 +84,100 @@ pub async fn cursor_is_replaced_per_account_and_folder(store: &dyn Store) {
         Some(other_inbox)
     );
 }
+
+// [plan:locations-cases]
+fn located(id: &str, folder: &str, uidvalidity: u32, uid: u32) -> crate::model::IncomingMessage {
+    let mut message = incoming(id, "anna@pulse.example", &[OWNER], 1_000);
+    message.location = Some(MessageLocation {
+        folder: folder.into(),
+        uidvalidity,
+        uid,
+    });
+    message
+}
+
+/// One message seen in two folders (Gmail's INBOX and All Mail) has both
+/// locations, each once however often it is synced; other messages' and
+/// local mail's locations stay separate.
+pub async fn locations_are_listed_once_per_folder(store: &dyn Store) {
+    let account = setup(store).await;
+    let first = store
+        .ingest(&batch(
+            &account,
+            vec![located("l1@pulse.example", "INBOX", 7, 10)],
+            None,
+        ))
+        .await
+        .unwrap();
+    let id = first.inserted[0];
+    for message in [
+        located("l1@pulse.example", "[Gmail]/All Mail", 3, 99),
+        located("l1@pulse.example", "INBOX", 7, 10),
+        located("l2@pulse.example", "INBOX", 7, 11),
+    ] {
+        store
+            .ingest(&batch(&account, vec![message], None))
+            .await
+            .unwrap();
+    }
+    let local = store
+        .ingest(&batch(
+            &account,
+            vec![incoming(
+                "l3@pulse.example",
+                OWNER,
+                &["anna@pulse.example"],
+                2_000,
+            )],
+            None,
+        ))
+        .await
+        .unwrap();
+
+    let locations = store.message_locations(id).await.unwrap();
+    let found: Vec<_> = locations
+        .iter()
+        .map(|location| (location.folder.as_str(), location.uidvalidity, location.uid))
+        .collect();
+    assert_eq!(found, [("INBOX", 7, 10), ("[Gmail]/All Mail", 3, 99)]);
+    assert!(
+        store
+            .message_locations(local.inserted[0])
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(matches!(
+        store.message_locations(crate::MessageId::new()).await,
+        Err(crate::CoreError::NotFound(_))
+    ));
+}
+
+/// Resetting a folder drops its locations and keeps the message's
+/// locations in other folders.
+pub async fn reset_folder_drops_its_locations(store: &dyn Store) {
+    let account = setup(store).await;
+    let outcome = store
+        .ingest(&batch(
+            &account,
+            vec![located("r1@pulse.example", "INBOX", 7, 10)],
+            None,
+        ))
+        .await
+        .unwrap();
+    store
+        .ingest(&batch(
+            &account,
+            vec![located("r1@pulse.example", "Archive", 2, 5)],
+            None,
+        ))
+        .await
+        .unwrap();
+
+    store.reset_folder(account.id, "INBOX").await.unwrap();
+
+    let locations = store.message_locations(outcome.inserted[0]).await.unwrap();
+    assert_eq!(locations.len(), 1);
+    assert_eq!(locations[0].folder, "Archive");
+}
+// [/plan:locations-cases]

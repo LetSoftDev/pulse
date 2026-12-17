@@ -19,22 +19,44 @@ pub fn normalize_message_id(raw: &str) -> Option<String> {
 }
 
 /// A stable stand-in id for a message without `Message-ID` (spec §3): the
-/// SHA-256 of sender, date, subject and body. The same message synced twice
-/// gets the same id, so it is not duplicated.
+/// SHA-256 of sender, date, subject, recipients and body. The same message
+/// seen twice gets the same id, so it is not duplicated; messages that differ
+/// in any of those fields (including recipients) get different ids.
+///
+/// Every variable-length field is length-prefixed so no shuffling of bytes
+/// between fields can produce the same input. The output is a storage format:
+/// see the golden test.
 #[must_use]
 pub fn fallback_message_id(message: &IncomingMessage) -> String {
     let mut hasher = Sha256::new();
-    hasher.update(message.from.address.as_str().as_bytes());
-    hasher.update([0]);
+    put(&mut hasher, b"pulse-fallback-v1");
+    put(&mut hasher, message.from.address.as_str().as_bytes());
     hasher.update(message.date.as_millis().to_be_bytes());
-    hasher.update(message.subject.as_deref().unwrap_or_default().as_bytes());
-    hasher.update([0]);
-    hasher.update(message.body_text.as_bytes());
+    match &message.subject {
+        None => hasher.update([0]),
+        Some(subject) => {
+            hasher.update([1]);
+            put(&mut hasher, subject.as_bytes());
+        }
+    }
+    for list in [&message.to, &message.cc] {
+        hasher.update((list.len() as u64).to_be_bytes());
+        for mailbox in list {
+            put(&mut hasher, mailbox.address.as_str().as_bytes());
+        }
+    }
+    put(&mut hasher, message.body_text.as_bytes());
     let mut hex = String::with_capacity(64);
     for byte in hasher.finalize() {
         let _ = write!(hex, "{byte:02x}");
     }
     format!("pulse-fallback-{hex}@local")
+}
+
+/// Feeds `bytes` to the hasher preceded by their length.
+fn put(hasher: &mut Sha256, bytes: &[u8]) {
+    hasher.update((bytes.len() as u64).to_be_bytes());
+    hasher.update(bytes);
 }
 
 /// The id used to deduplicate `message`: its normalized `Message-ID`, or the
@@ -98,5 +120,65 @@ mod tests {
         assert_eq!(first, resolve_message_id(&message(None, "same")));
         assert_ne!(first, resolve_message_id(&message(None, "different")));
         assert!(first.starts_with("pulse-fallback-") && first.ends_with("@local"));
+    }
+
+    fn with_subject(subject: Option<&str>, body: &str) -> IncomingMessage {
+        let mut msg = message(None, body);
+        msg.subject = subject.map(str::to_owned);
+        msg
+    }
+
+    #[test]
+    fn fallback_fields_cannot_be_shuffled_into_a_collision() {
+        let a = with_subject(Some("a\0b"), "c");
+        let b = with_subject(Some("a"), "b\0c");
+        assert_ne!(fallback_message_id(&a), fallback_message_id(&b));
+    }
+
+    #[test]
+    fn fallback_distinguishes_missing_and_empty_subject() {
+        let none = with_subject(None, "x");
+        let empty = with_subject(Some(""), "x");
+        assert_ne!(fallback_message_id(&none), fallback_message_id(&empty));
+    }
+
+    #[test]
+    fn fallback_depends_on_recipients() {
+        let mut a = message(None, "same");
+        let mut b = message(None, "same");
+        a.to = vec![Mailbox::new(
+            EmailAddress::parse("x@pulse.example").unwrap(),
+            None,
+        )];
+        b.to = vec![Mailbox::new(
+            EmailAddress::parse("y@pulse.example").unwrap(),
+            None,
+        )];
+        assert_ne!(fallback_message_id(&a), fallback_message_id(&b));
+        // To vs Cc with the same address must differ too.
+        let mut c = message(None, "same");
+        c.cc = a.to.clone();
+        assert_ne!(fallback_message_id(&a), fallback_message_id(&c));
+    }
+
+    /// Pins the exact output. Stored messages are deduplicated by this id, so
+    /// changing the hash input breaks dedup of already-synced messages: if
+    /// this test fails, bump the version tag and plan a migration instead of
+    /// editing the expected value.
+    #[test]
+    fn fallback_golden_value() {
+        let mut msg = message(None, "Hello");
+        msg.to = vec![Mailbox::new(
+            EmailAddress::parse("me@pulse.example").unwrap(),
+            None,
+        )];
+        msg.cc = vec![Mailbox::new(
+            EmailAddress::parse("bob@pulse.example").unwrap(),
+            None,
+        )];
+        assert_eq!(
+            fallback_message_id(&msg),
+            "pulse-fallback-8652b09280fea84543848660825870cf35f751b9458f03ea60b575b5519eb291@local"
+        );
     }
 }

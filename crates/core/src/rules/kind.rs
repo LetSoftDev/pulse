@@ -180,4 +180,55 @@ mod tests {
             assert_eq!(classify_kind(&msg, &owner()), MessageKind::Bulk, "{sender}");
         }
     }
+
+    #[test]
+    fn bulk_wins_over_many_recipients() {
+        let mut msg = message(
+            "news@shop.example",
+            &["me@pulse.example", "a@pulse.example", "b@pulse.example"],
+            &[],
+        );
+        msg.headers.list_id = Some("<news.shop.example>".into());
+        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Bulk);
+    }
+
+    #[test]
+    fn same_person_in_to_and_cc_is_direct() {
+        let msg = message(
+            "me@pulse.example",
+            &["marek@pulse.example"],
+            &["marek@pulse.example"],
+        );
+        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Direct);
+    }
+
+    #[test]
+    fn other_participants_keep_header_order_and_drop_duplicates() {
+        let msg = message(
+            "anna@pulse.example",
+            &["me@pulse.example", "marek@pulse.example"],
+            &["ANNA@pulse.example", "zoe@pulse.example"],
+        );
+        let addresses: Vec<&str> = other_participants(&msg, &owner())
+            .iter()
+            .map(|m| m.address.as_str())
+            .collect();
+        assert_eq!(
+            addresses,
+            [
+                "anna@pulse.example",
+                "marek@pulse.example",
+                "zoe@pulse.example"
+            ]
+        );
+    }
+
+    /// RFC 3834 §5: any `Auto-Submitted` value other than `no` marks an
+    /// automatic message; an empty value is not `no`, so it counts as bulk.
+    #[test]
+    fn empty_auto_submitted_value_is_bulk() {
+        let mut msg = message("anna@pulse.example", &["me@pulse.example"], &[]);
+        msg.headers.auto_submitted = Some(String::new());
+        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Bulk);
+    }
 }

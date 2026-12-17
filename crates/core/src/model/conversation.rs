@@ -3,6 +3,8 @@
 use std::fmt;
 
 use crate::model::{Direction, MessageKind};
+// Rules are pure functions over model types; the model only calls them to
+// recompute the automatic category, so this mutual reference is intentional.
 use crate::rules::auto_category;
 use crate::{AccountId, ConversationId, EmailAddress, Mailbox, Timestamp};
 

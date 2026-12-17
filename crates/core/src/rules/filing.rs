@@ -3,7 +3,7 @@
 use crate::model::{
     Category, ConversationKey, ConversationStats, Direction, IncomingMessage, MessageKind,
 };
-use crate::rules::{classify_kind, other_participants};
+use crate::rules::{classify_kind, normalize_message_id, other_participants};
 use crate::{EmailAddress, Mailbox};
 
 /// Where a message goes: its direction, kind, conversation key and — for
@@ -45,6 +45,8 @@ pub fn file_message(message: &IncomingMessage, message_id: &str, owner: &EmailAd
             peer: None,
         };
     }
+    // With no other participant (a note to self, or a Bcc-only copy in Sent)
+    // the owner is the peer: such mail is filed under "Notes to self" on purpose.
     let peer = match direction {
         Direction::Incoming => message.from.clone(),
         Direction::Outgoing => other_participants(message, owner)
@@ -69,7 +71,7 @@ pub fn thread_root(message: &IncomingMessage, message_id: &str) -> String {
         .references
         .first()
         .or(message.in_reply_to.as_ref())
-        .cloned()
+        .and_then(|id| normalize_message_id(id))
         .unwrap_or_else(|| message_id.to_owned())
 }
 
@@ -244,5 +246,47 @@ mod tests {
         assert_eq!(auto_category(&direct, &only_bulk), Category::Newsletter);
         assert_eq!(auto_category(&direct, &replied), Category::Chat);
         assert_eq!(auto_category(&direct, &personal), Category::Chat);
+    }
+
+    #[test]
+    fn thread_root_ignores_angle_brackets() {
+        let to = vec![
+            mailbox("me@pulse.example", None),
+            mailbox("marek@pulse.example", None),
+        ];
+        let mut msg = message(mailbox("anna@pulse.example", None), to);
+        msg.references = vec!["<root@pulse.example>".into()];
+        assert_eq!(thread_root(&msg, "m1@pulse.example"), "root@pulse.example");
+        msg.references = vec!["<>".into()];
+        assert_eq!(thread_root(&msg, "m1@pulse.example"), "m1@pulse.example");
+    }
+
+    #[test]
+    fn outgoing_direct_and_bulk_use_the_recipient_as_peer() {
+        let mut msg = message(
+            mailbox("me@pulse.example", None),
+            vec![mailbox("anna@pulse.example", Some("Anna"))],
+        );
+        let filing = file_message(&msg, "m1@pulse.example", &owner());
+        assert_eq!(filing.kind, MessageKind::Direct);
+        assert_eq!(filing.peer.unwrap().address.as_str(), "anna@pulse.example");
+
+        msg.headers.list_unsubscribe = true;
+        let filing = file_message(&msg, "m1@pulse.example", &owner());
+        assert_eq!(filing.kind, MessageKind::Bulk);
+        assert_eq!(
+            filing.key,
+            ConversationKey::Direct {
+                peer: EmailAddress::parse("anna@pulse.example").unwrap()
+            }
+        );
+    }
+
+    #[test]
+    fn outgoing_without_recipients_is_filed_under_the_owner() {
+        let msg = message(mailbox("me@pulse.example", None), Vec::new());
+        let filing = file_message(&msg, "m1@pulse.example", &owner());
+        assert_eq!(filing.direction, Direction::Outgoing);
+        assert_eq!(filing.key, ConversationKey::Direct { peer: owner() });
     }
 }

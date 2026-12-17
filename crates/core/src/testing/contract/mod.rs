@@ -68,6 +68,13 @@ macro_rules! store_contract_tests {
             reset_folder_drops_its_locations,
             folders_are_replaced_as_a_list,
             invalid_folder_lists_are_rejected,
+            enqueue_files_the_message_as_sending,
+            enqueue_rejects_what_cannot_be_sent,
+            save_job_is_compare_and_set,
+            save_job_rejects_moves_the_state_machine_forbids,
+            the_worker_finds_due_and_scheduled_jobs,
+            remove_job_only_after_sending,
+            delete_account_returns_its_outbox_blobs,
             mark_read_is_oldest_first_and_skips_outgoing,
             delete_account_keeps_shared_contacts_and_other_accounts,
             open_direct_refreshes_title_and_ingest_keeps_known_name,
@@ -163,6 +170,7 @@ mod tests {
             include_str!("store/conversations.rs"),
             include_str!("store/ingest.rs"),
             include_str!("store/messages.rs"),
+            include_str!("store/outbox.rs"),
             include_str!("store/sync.rs"),
         ]);
         assert_eq!(functions, listed_cases("store_contract_tests"));

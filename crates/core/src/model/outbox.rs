@@ -2,25 +2,11 @@
 
 use std::time::Duration;
 
+use super::outbox_state::{
+    Operation, OutboxState, RECONCILE, RECORD_OUTCOME, RECOVER, RETRY, START_SENDING,
+};
 use crate::model::{MessageStatus, ProviderKind};
 use crate::{AccountId, BlobId, ConversationId, MessageId, OutboxJobId, Timestamp};
-
-string_enum! {
-    /// Where an outbox job is in its life (spec §5).
-    pub enum OutboxState {
-        /// Waiting to be sent (now or at `next_attempt_at`).
-        Queued => "queued",
-        /// An SMTP attempt is running.
-        Sending => "sending",
-        /// The server accepted the message. Final.
-        Accepted => "accepted",
-        /// Gave up; the user may try again.
-        Failed => "failed",
-        /// The result of the last attempt is unknown. Never re-sent
-        /// automatically.
-        Uncertain => "uncertain",
-    }
-}
 
 /// The classified result of one SMTP attempt, produced by the mail
 /// transport (spec §5). The strings are server replies, which can echo
@@ -133,7 +119,7 @@ impl OutboxJob {
     /// `Uncertain` job is never re-sent automatically, and a job found in
     /// `Sending` after a restart goes through [`Self::recover_interrupted`].
     pub fn start_sending(&mut self) -> Result<(), InvalidTransition> {
-        self.require("start sending", &[OutboxState::Queued])?;
+        self.require(&START_SENDING)?;
         self.state = OutboxState::Sending;
         Ok(())
     }
@@ -146,7 +132,7 @@ impl OutboxJob {
         now: Timestamp,
         provider: ProviderKind,
     ) -> Result<(), InvalidTransition> {
-        self.require("record a send outcome for", &[OutboxState::Sending])?;
+        self.require(&RECORD_OUTCOME)?;
         match outcome {
             SendOutcome::Accepted => {
                 self.state = OutboxState::Accepted;
@@ -194,7 +180,7 @@ impl OutboxJob {
         now: Timestamp,
         provider: ProviderKind,
     ) -> Result<(), InvalidTransition> {
-        self.require("recover", &[OutboxState::Sending])?;
+        self.require(&RECOVER)?;
         self.record_outcome(
             SendOutcome::Unknown("interrupted by restart".into()),
             now,
@@ -208,7 +194,7 @@ impl OutboxJob {
         found_in_sent: bool,
         now: Timestamp,
     ) -> Result<(), InvalidTransition> {
-        self.require("reconcile", &[OutboxState::Uncertain])?;
+        self.require(&RECONCILE)?;
         if found_in_sent {
             self.state = OutboxState::Accepted;
             self.next_attempt_at = None;
@@ -228,7 +214,7 @@ impl OutboxJob {
 
     /// The user's "Try again" / "Send again": queues the job afresh.
     pub fn retry_by_user(&mut self, now: Timestamp) -> Result<(), InvalidTransition> {
-        self.require("retry", &[OutboxState::Failed, OutboxState::Uncertain])?;
+        self.require(&RETRY)?;
         self.state = OutboxState::Queued;
         self.attempts = 0;
         self.reconcile_checks = 0;
@@ -255,17 +241,14 @@ impl OutboxJob {
         }
     }
 
-    /// Fails with [`InvalidTransition`] unless the job is in one of `allowed`.
-    fn require(
-        &self,
-        action: &'static str,
-        allowed: &[OutboxState],
-    ) -> Result<(), InvalidTransition> {
-        if allowed.contains(&self.state) {
+    /// Fails with [`InvalidTransition`] unless `operation` may start from
+    /// the job's state.
+    fn require(&self, operation: &Operation) -> Result<(), InvalidTransition> {
+        if operation.from.contains(&self.state) {
             Ok(())
         } else {
             Err(InvalidTransition {
-                action,
+                action: operation.action,
                 state: self.state,
             })
         }

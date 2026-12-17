@@ -83,11 +83,14 @@ impl AccountRepo for SqliteStore {
 }
 
 // [plan:account-blobs]
-/// Blobs referenced by the rows of `account`. Read inside the deleting
-/// transaction, before the cascade removes the rows.
+/// Blobs referenced by the rows of `account`: downloaded attachments and
+/// outbox MIME. Read inside the deleting transaction, before the cascade
+/// removes the rows.
 const ACCOUNT_BLOBS_SQL: &str = "\
     SELECT a.blob_id FROM attachments a JOIN messages m ON m.seq = a.message_seq
-    WHERE m.account_id = ?1 AND a.blob_id IS NOT NULL";
+    WHERE m.account_id = ?1 AND a.blob_id IS NOT NULL
+    UNION ALL
+    SELECT mime_blob FROM outbox_jobs WHERE account_id = ?1";
 
 fn account_blobs(conn: &Connection, account: AccountId) -> Result<Vec<BlobId>, StorageError> {
     conn.prepare_cached(ACCOUNT_BLOBS_SQL)?

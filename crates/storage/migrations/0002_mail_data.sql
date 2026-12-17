@@ -76,3 +76,32 @@ CREATE TABLE folders (
 
 CREATE UNIQUE INDEX folders_one_per_role ON folders (account_id, role) WHERE role IS NOT NULL;
 -- [/plan:folders]
+
+-- [plan:outbox]
+-- The persistent outbox (spec §5, `OutboxJob`). `mime_blob` names the
+-- built message in the blob directory.
+-- A job goes with its message: deleting the message (or its conversation,
+-- or its account) deletes the job, and the blob is left for the orphan GC.
+-- Code that deletes messages must therefore refuse while a job is
+-- `sending` or `uncertain`, or the record that the mail may be out is lost.
+CREATE TABLE outbox_jobs (
+    id                TEXT PRIMARY KEY,
+    account_id        TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    conversation_id   TEXT NOT NULL,
+    message_id        TEXT NOT NULL UNIQUE REFERENCES messages(id) ON DELETE CASCADE,
+    message_id_header TEXT NOT NULL,
+    mime_blob         TEXT NOT NULL,
+    state             TEXT NOT NULL
+        CHECK (state IN ('queued', 'sending', 'accepted', 'failed', 'uncertain')),
+    attempts          INTEGER NOT NULL CHECK (attempts >= 0),
+    next_attempt_at   INTEGER,
+    reconcile_checks  INTEGER NOT NULL CHECK (reconcile_checks BETWEEN 0 AND 255),
+    last_error        TEXT,
+    created_at        INTEGER NOT NULL,
+    FOREIGN KEY (conversation_id, account_id)
+        REFERENCES conversations (id, account_id) ON DELETE CASCADE
+) STRICT;
+
+CREATE INDEX outbox_jobs_by_schedule ON outbox_jobs (next_attempt_at)
+    WHERE state IN ('queued', 'uncertain');
+-- [/plan:outbox]

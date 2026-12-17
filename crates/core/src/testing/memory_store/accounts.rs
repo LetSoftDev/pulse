@@ -64,13 +64,18 @@ impl AccountRepo for InMemoryStore {
     async fn delete_account(&self, id: AccountId) -> CoreResult<Vec<BlobId>> {
         let mut state = self.lock();
         state.require_account(id)?;
-        let blobs = state
+        let attachments = state
             .messages
             .iter()
             .filter(|message| message.account_id == id)
             .flat_map(|message| &message.attachments)
-            .filter_map(|attachment| attachment.blob)
-            .collect();
+            .filter_map(|attachment| attachment.blob);
+        let outbox = state
+            .outbox
+            .iter()
+            .filter(|job| job.account_id == id)
+            .map(|job| job.mime_blob);
+        let blobs = attachments.chain(outbox).collect();
         state.accounts.retain(|account| account.id != id);
         state
             .conversations
@@ -79,6 +84,7 @@ impl AccountRepo for InMemoryStore {
         state.locations.retain(|(account, _, _)| *account != id);
         state.cursors.retain(|cursor| cursor.account_id != id);
         state.folders.retain(|(account, _)| *account != id);
+        state.outbox.retain(|job| job.account_id != id);
         state.prune_contacts();
         Ok(blobs)
     }

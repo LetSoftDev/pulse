@@ -8,6 +8,7 @@ mod accounts;
 mod contacts;
 mod conversations;
 mod messages;
+mod outbox;
 mod search;
 mod state;
 mod sync_state;

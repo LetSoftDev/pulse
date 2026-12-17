@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use async_trait::async_trait;
 
 use super::InMemoryStore;
-use super::state::to_usize;
+use super::state::{State, to_usize};
 use crate::model::{Attachment, IngestBatch, IngestOutcome, Message, MessageLocation};
 use crate::ports::MessageRepo;
 use crate::rules::conversation_title;
@@ -14,72 +14,7 @@ use crate::{AttachmentId, BlobId, ConversationId, CoreError, CoreResult, Message
 #[async_trait]
 impl MessageRepo for InMemoryStore {
     async fn ingest(&self, batch: &IngestBatch) -> CoreResult<IngestOutcome> {
-        let mut state = self.lock();
-        state.require_account(batch.account_id)?;
-        let mut outcome = IngestOutcome::default();
-        for filed in &batch.messages {
-            let existing = state
-                .messages
-                .iter()
-                .find(|m| {
-                    m.account_id == batch.account_id
-                        && m.message_id_header == filed.message_id_header
-                })
-                .map(|message| message.id);
-            let message_id = if let Some(id) = existing {
-                outcome.duplicates += 1;
-                id
-            } else {
-                if let Some(peer) = &filed.filing.peer {
-                    state.upsert_contact(peer);
-                }
-                let title = conversation_title(&filed.filing, &filed.incoming);
-                let index = state.conversation_index(
-                    batch.account_id,
-                    &filed.filing.key,
-                    title,
-                    batch.received_at,
-                );
-                let conversation = &mut state.conversations[index];
-                if let Some(peer) = &filed.filing.peer {
-                    conversation.update_title_from_peer(peer);
-                }
-                let incoming = &filed.incoming;
-                conversation.record_message(
-                    filed.filing.direction,
-                    filed.filing.kind,
-                    incoming.seen,
-                    incoming.date,
-                );
-                let conversation_id = conversation.id;
-                let message = Message::from_filed(filed, batch.account_id, conversation_id);
-                let id = message.id;
-                state.messages.push(message);
-                outcome.inserted.push(id);
-                if !outcome.conversations.contains(&conversation_id) {
-                    outcome.conversations.push(conversation_id);
-                }
-                id
-            };
-            if let Some(location) = &filed.incoming.location {
-                let known = state
-                    .locations
-                    .iter()
-                    .any(|(account, known, _)| *account == batch.account_id && known == location);
-                if !known {
-                    state
-                        .locations
-                        .push((batch.account_id, location.clone(), message_id));
-                }
-            }
-        }
-        if let Some(cursor) = &batch.cursor {
-            state
-                .cursors
-                .retain(|c| !(c.account_id == cursor.account_id && c.folder == cursor.folder));
-            state.cursors.push(cursor.clone());
-        }
-        Ok(outcome)
+        ingest(&mut self.lock(), batch)
     }
 
     async fn messages_page(
@@ -177,4 +112,73 @@ impl MessageRepo for InMemoryStore {
         Ok(std::mem::replace(&mut attachment.blob, blob))
     }
     // [/plan:attachment-fake]
+}
+
+/// The contract of [`MessageRepo::ingest`] under the caller's lock; the
+/// outbox files its messages with it too.
+pub(super) fn ingest(state: &mut State, batch: &IngestBatch) -> CoreResult<IngestOutcome> {
+    state.require_account(batch.account_id)?;
+    let mut outcome = IngestOutcome::default();
+    for filed in &batch.messages {
+        let existing = state
+            .messages
+            .iter()
+            .find(|m| {
+                m.account_id == batch.account_id && m.message_id_header == filed.message_id_header
+            })
+            .map(|message| message.id);
+        let message_id = if let Some(id) = existing {
+            outcome.duplicates += 1;
+            id
+        } else {
+            if let Some(peer) = &filed.filing.peer {
+                state.upsert_contact(peer);
+            }
+            let title = conversation_title(&filed.filing, &filed.incoming);
+            let index = state.conversation_index(
+                batch.account_id,
+                &filed.filing.key,
+                title,
+                batch.received_at,
+            );
+            let conversation = &mut state.conversations[index];
+            if let Some(peer) = &filed.filing.peer {
+                conversation.update_title_from_peer(peer);
+            }
+            let incoming = &filed.incoming;
+            conversation.record_message(
+                filed.filing.direction,
+                filed.filing.kind,
+                incoming.seen,
+                incoming.date,
+            );
+            let conversation_id = conversation.id;
+            let message = Message::from_filed(filed, batch.account_id, conversation_id);
+            let id = message.id;
+            state.messages.push(message);
+            outcome.inserted.push(id);
+            if !outcome.conversations.contains(&conversation_id) {
+                outcome.conversations.push(conversation_id);
+            }
+            id
+        };
+        if let Some(location) = &filed.incoming.location {
+            let known = state
+                .locations
+                .iter()
+                .any(|(account, known, _)| *account == batch.account_id && known == location);
+            if !known {
+                state
+                    .locations
+                    .push((batch.account_id, location.clone(), message_id));
+            }
+        }
+    }
+    if let Some(cursor) = &batch.cursor {
+        state
+            .cursors
+            .retain(|c| !(c.account_id == cursor.account_id && c.folder == cursor.folder));
+        state.cursors.push(cursor.clone());
+    }
+    Ok(outcome)
 }

@@ -8,6 +8,7 @@ use crate::model::{
     Account, Attachment, Category, Contact, Conversation, Folder, FolderCursor, IngestBatch,
     IngestOutcome, Message, MessageLocation,
 };
+use crate::ports::OutboxRepo;
 use crate::views::{ChatListItem, ChatListQuery};
 use crate::{
     AccountId, AttachmentId, BlobId, ConversationId, CoreResult, Mailbox, MessageId, Timestamp,
@@ -33,8 +34,8 @@ pub trait AccountRepo: Send + Sync {
     // [plan:delete-port]
     /// Deletes the account and everything stored for it, plus contacts no
     /// remaining conversation refers to. Returns the blobs its rows
-    /// referred to (downloaded attachments; outbox MIME once the outbox
-    /// exists), in no particular order: the caller deletes them from the
+    /// referred to (downloaded attachments and outbox MIME), in no
+    /// particular order: the caller deletes them from the
     /// [`BlobStore`](crate::ports::BlobStore) after this call, so a crash in
     /// between leaves orphan files (collected later), never rows pointing
     /// at deleted files. `NotFound` if missing.
@@ -154,15 +155,17 @@ pub trait SyncStateRepo: Send + Sync {
     // [/plan:folders-port]
 }
 
+// [plan:store-trait]
 /// Every persistence port as one trait object (`Arc<dyn Store>`). An
 /// `Arc<dyn Store>` coerces to any single repo trait object (trait
 /// upcasting), so one handle is enough.
 pub trait Store:
-    AccountRepo + ContactRepo + ConversationRepo + MessageRepo + SyncStateRepo
+    AccountRepo + ContactRepo + ConversationRepo + MessageRepo + OutboxRepo + SyncStateRepo
 {
 }
 
 impl<T> Store for T where
-    T: AccountRepo + ContactRepo + ConversationRepo + MessageRepo + SyncStateRepo
+    T: AccountRepo + ContactRepo + ConversationRepo + MessageRepo + OutboxRepo + SyncStateRepo
 {
 }
+// [/plan:store-trait]

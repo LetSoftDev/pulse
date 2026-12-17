@@ -11,6 +11,7 @@ mod incoming;
 mod ingest;
 mod message;
 mod outbox;
+mod outbox_state;
 mod sync_state;
 
 pub use account::{Account, AuthMethod, Endpoint, ProviderKind, SecretRef, Security};
@@ -23,7 +24,8 @@ pub use folder::{Folder, FolderRole};
 pub use incoming::{HeaderFacts, IncomingMessage};
 pub use ingest::{FiledMessage, IngestBatch, IngestOutcome};
 pub use message::{Direction, Message, MessageKind, MessageLocation, MessageStatus};
-pub use outbox::{InvalidTransition, OutboxJob, OutboxState, SendOutcome, retry_delay};
+pub use outbox::{InvalidTransition, OutboxJob, SendOutcome, retry_delay};
+pub use outbox_state::OutboxState;
 pub use sync_state::FolderCursor;
 
 #[cfg(test)]

@@ -6,6 +6,7 @@ mod codec;
 mod contacts;
 mod conversations;
 mod messages;
+mod outbox;
 mod rows;
 mod sync_state;
 

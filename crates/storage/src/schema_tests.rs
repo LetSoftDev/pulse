@@ -5,7 +5,7 @@
 use pulse_core::EmailAddress;
 use pulse_core::model::{
     AuthMethod, Category, CategorySource, ConversationKey, Direction, FolderRole, MessageKind,
-    MessageStatus, ProviderKind, SecretRef, Security,
+    MessageStatus, OutboxState, ProviderKind, SecretRef, Security,
 };
 
 use crate::{Database, StorageError};
@@ -296,5 +296,64 @@ async fn every_enum_variant_fits_its_check_list() {
             "INSERT INTO folders VALUES ('a0','f{i}','{role}');"
         ));
     }
+    sql.push_str(&outbox_rows(message_rows));
     run(&db, &sql).await.unwrap();
+}
+
+/// One outbox job in every `OutboxState`, for messages `m0`, `m1`, … of
+/// [`every_enum_variant_fits_its_check_list`] (one job per message:
+/// `message_id` is unique).
+fn outbox_rows(message_rows: usize) -> String {
+    let outbox_states = all_variants!(OutboxState: Queued, Sending, Accepted, Failed, Uncertain);
+    assert!(outbox_states.len() <= message_rows);
+    outbox_states
+        .iter()
+        .enumerate()
+        .map(|(i, state)| {
+            format!(
+                "INSERT INTO outbox_jobs VALUES ('j{i}','a0','c0','m{i}','<{i}@pulse.example>','b','{state}',0,NULL,0,NULL,0);"
+            )
+        })
+        .collect()
+}
+
+/// `INSERT` of an outbox job for message `m1`, in conversation `c` of
+/// account `account`.
+fn outbox_job(account: &str) -> String {
+    format!(
+        "INSERT INTO outbox_jobs VALUES ('j1','{account}','c','m1','<1@pulse.example>','b','sending',1,NULL,0,NULL,0)"
+    )
+}
+
+#[tokio::test]
+async fn an_outbox_job_must_belong_to_its_conversations_account() {
+    let db = seeded().await;
+    run(&db, &message(1, "m1", "<1@pulse.example>", "Hi", "body"))
+        .await
+        .unwrap();
+    run(
+        &db,
+        "INSERT INTO accounts VALUES ('b','b@pulse.example',NULL,'generic','imap.pulse.example',993,'tls','smtp.pulse.example',465,'tls','password','secret-b',NULL,0,NULL)",
+    )
+    .await
+    .unwrap();
+    // Conversation 'c' belongs to account 'a'.
+    assert!(run(&db, &outbox_job("b")).await.is_err());
+    run(&db, &outbox_job("a")).await.unwrap();
+}
+
+/// Pins the cascade the outbox relies on, and its danger: deleting a
+/// message deletes its job whatever the job's state, here `sending`. Delete
+/// paths must check for a live job first (M2.3).
+#[tokio::test]
+async fn deleting_a_message_deletes_its_outbox_job() {
+    let db = seeded().await;
+    run(&db, &message(1, "m1", "<1@pulse.example>", "Hi", "body"))
+        .await
+        .unwrap();
+    run(&db, &outbox_job("a")).await.unwrap();
+    run(&db, "DELETE FROM messages WHERE id = 'm1'")
+        .await
+        .unwrap();
+    assert_eq!(count(&db, "outbox_jobs").await, 0);
 }

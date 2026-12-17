@@ -9,12 +9,14 @@ mod accounts;
 mod conversations;
 mod ingest;
 mod messages;
+mod outbox;
 mod sync;
 
 pub use accounts::*;
 pub use conversations::*;
 pub use ingest::*;
 pub use messages::*;
+pub use outbox::*;
 pub use sync::*;
 
 /// Connects a fresh account: the starting point of most cases.

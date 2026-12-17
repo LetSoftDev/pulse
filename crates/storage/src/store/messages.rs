@@ -204,7 +204,7 @@ fn ingest(conn: &Connection, batch: &IngestBatch) -> Result<IngestOutcome, Stora
 const EXISTING_SEQ_SQL: &str =
     "SELECT seq FROM messages WHERE account_id = ?1 AND message_id_header = ?2";
 
-fn existing_seq(
+pub(super) fn existing_seq(
     conn: &Connection,
     account: AccountId,
     message_id_header: &str,
@@ -216,7 +216,9 @@ fn existing_seq(
     )
 }
 
-fn insert_new(
+/// Files one new message (contact, conversation, row) and returns its
+/// `seq`, id and conversation; shared with the outbox.
+pub(super) fn insert_new(
     conn: &Connection,
     batch: &IngestBatch,
     filed: &FiledMessage,

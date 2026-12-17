@@ -7,10 +7,12 @@
 
 mod blobs;
 mod clock;
+mod outbox;
 mod search;
 mod store;
 
 pub use blobs::BlobStore;
 pub use clock::{Clock, SystemClock};
+pub use outbox::{OutboxRepo, QueuedSend};
 pub use search::{SearchHit, SearchIndex, SearchQuery};
 pub use store::{AccountRepo, ContactRepo, ConversationRepo, MessageRepo, Store, SyncStateRepo};

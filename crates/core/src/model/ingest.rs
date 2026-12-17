@@ -1,5 +1,7 @@
 //! The unit of work a sync step hands to the store (spec §4).
 
+use std::fmt;
+
 use crate::model::{FolderCursor, IncomingMessage};
 use crate::rules::{Filing, file_message, resolve_message_id};
 use crate::{AccountId, ConversationId, EmailAddress, MessageId, Timestamp};
@@ -8,7 +10,9 @@ use crate::{AccountId, ConversationId, EmailAddress, MessageId, Timestamp};
 ///
 /// Build it with the filing rules ([`FiledMessage::new`], which calls
 /// `file_message`), never by hand, so that `filing` and the headers agree.
-#[derive(Clone, Debug, PartialEq, Eq)]
+///
+/// `Debug` omits the Message-ID, which usually names the sender's domain.
+#[derive(Clone, PartialEq, Eq)]
 pub struct FiledMessage {
     /// Normalized `Message-ID` or the fallback id.
     pub message_id_header: String,
@@ -29,6 +33,15 @@ impl FiledMessage {
             filing,
             incoming,
         }
+    }
+}
+
+impl fmt::Debug for FiledMessage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FiledMessage")
+            .field("filing", &self.filing)
+            .field("incoming", &self.incoming)
+            .finish_non_exhaustive()
     }
 }
 
@@ -58,4 +71,20 @@ pub struct IngestOutcome {
     pub duplicates: u32,
     /// Conversations that received new messages, in first-touched order.
     pub conversations: Vec<ConversationId>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::fixtures::{OWNER, addr, incoming};
+
+    #[test]
+    fn filed_message_debug_hides_the_message_id() {
+        let mut message = incoming("m1@anna.example", "anna@anna.example", &[OWNER], 1_000);
+        message.headers.list_id = Some("<news.anna.example>".into());
+        let filed = FiledMessage::new(&addr(OWNER), message);
+        let debug = format!("{filed:?}");
+        assert!(!debug.contains("anna.example"), "{debug}");
+        assert!(!debug.contains("m1@"), "{debug}");
+    }
 }

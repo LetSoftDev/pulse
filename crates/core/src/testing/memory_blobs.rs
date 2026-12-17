@@ -8,10 +8,17 @@ use async_trait::async_trait;
 use crate::ports::BlobStore;
 use crate::{BlobId, CoreError, CoreResult};
 
-/// Keeps blobs in a map. No encryption: test use only.
-#[derive(Debug, Default)]
+/// Keeps blobs in a map. No encryption: test use only. `Debug` omits the
+/// contents, which are attachments and outgoing mail.
+#[derive(Default)]
 pub struct InMemoryBlobStore {
     blobs: Mutex<HashMap<BlobId, Vec<u8>>>,
+}
+
+impl std::fmt::Debug for InMemoryBlobStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InMemoryBlobStore").finish_non_exhaustive()
+    }
 }
 
 impl InMemoryBlobStore {
@@ -59,4 +66,14 @@ mod tests {
     use super::*;
 
     crate::blob_store_contract_tests!(std::sync::Arc::new(InMemoryBlobStore::new()));
+
+    #[test]
+    fn debug_never_shows_blob_contents() {
+        let store = InMemoryBlobStore::new();
+        store
+            .blobs()
+            .insert(BlobId::new(), b"Subject: secret plans".to_vec());
+        let debug = format!("{store:?}");
+        assert!(!debug.contains("secret"), "{debug}");
+    }
 }

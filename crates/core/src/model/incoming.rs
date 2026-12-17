@@ -7,7 +7,10 @@ use crate::{Mailbox, Timestamp};
 
 /// Header facts used to recognise bulk mail (spec §3.1). The MIME parser
 /// extracts them; the core decides what they mean.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+///
+/// `Debug` shows only which headers are present: their values (a list id
+/// names the sender's domain) are mail content.
+#[derive(Clone, Default, PartialEq, Eq)]
 pub struct HeaderFacts {
     /// The `List-Id` header.
     pub list_id: Option<String>,
@@ -58,11 +61,41 @@ pub struct IncomingMessage {
     pub location: Option<MessageLocation>,
 }
 
+impl fmt::Debug for HeaderFacts {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("HeaderFacts")
+            .field("has_list_id", &self.list_id.is_some())
+            .field("list_unsubscribe", &self.list_unsubscribe)
+            .field("has_precedence", &self.precedence.is_some())
+            .field("has_auto_submitted", &self.auto_submitted.is_some())
+            .finish()
+    }
+}
+
 impl fmt::Debug for IncomingMessage {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("IncomingMessage")
             .field("date", &self.date)
             .field("location", &self.location)
             .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn header_facts_debug_hides_header_values() {
+        let facts = HeaderFacts {
+            list_id: Some("<news.shop.example>".into()),
+            list_unsubscribe: true,
+            precedence: Some("bulk".into()),
+            auto_submitted: Some("auto-generated".into()),
+        };
+        let debug = format!("{facts:?}");
+        assert!(!debug.contains("shop.example"), "{debug}");
+        assert!(!debug.contains("bulk"), "{debug}");
+        assert!(!debug.contains("auto-generated"), "{debug}");
     }
 }

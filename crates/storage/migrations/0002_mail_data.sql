@@ -74,9 +74,11 @@ CREATE UNIQUE INDEX folders_one_per_role ON folders (account_id, role) WHERE rol
 -- The persistent outbox (spec §5, `OutboxJob`). `mime_blob` names the
 -- built message in the blob directory.
 -- A job goes with its message: deleting the message (or its conversation,
--- or its account) deletes the job, and the blob is left for the orphan GC.
--- Code that deletes messages must therefore refuse while a job is
--- `sending` or `uncertain`, or the record that the mail may be out is lost.
+-- or its account) deletes the job. Code that deletes messages must
+-- therefore refuse while a job is `sending` or `uncertain`, or the record
+-- that the mail may be out is lost. Deleting the message or its
+-- conversation leaves the blob for the orphan GC; `delete_account` returns
+-- it to the caller to delete.
 CREATE TABLE outbox_jobs (
     id                TEXT PRIMARY KEY,
     account_id        TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,

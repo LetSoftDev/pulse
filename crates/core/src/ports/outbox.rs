@@ -38,10 +38,14 @@ impl fmt::Debug for QueuedSend {
 /// the chat never shows a status the outbox disagrees with.
 ///
 /// A job goes with its message: deleting the message, its conversation or
-/// its account deletes the job too, and its MIME blob is left for the
-/// orphan GC. Code that deletes messages must therefore refuse while the
-/// job is `Sending` or `Uncertain` (M2.3), or the only record that the mail
-/// may be out is lost.
+/// its account deletes the job too. Code that deletes messages must
+/// therefore refuse while the job is `Sending` or `Uncertain` (M2.3), or
+/// the only record that the mail may be out is lost.
+///
+/// The job's MIME blob: deleting the message or its conversation leaves it
+/// for the orphan GC;
+/// [`delete_account`](crate::ports::AccountRepo::delete_account) returns it
+/// to the caller to delete.
 ///
 /// Contract: `pulse_core::testing::contract::store` (outbox cases).
 #[async_trait]

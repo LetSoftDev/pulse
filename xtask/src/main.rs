@@ -32,6 +32,15 @@ fn main() -> ExitCode {
 
 /// Runs the same checks as CI, in the same order.
 fn ci() -> Result<(), String> {
+    // Checked first so a contributor without cargo-deny gets the hint at once,
+    // not after minutes of clippy and tests.
+    let deny_installed = Command::new("cargo")
+        .args(["deny", "--version"])
+        .output()
+        .is_ok_and(|output| output.status.success());
+    if !deny_installed {
+        return Err("cargo-deny is not installed: run `cargo install --locked cargo-deny`".into());
+    }
     run("cargo", &["fmt", "--all", "--check"])?;
     run(
         "cargo",
@@ -46,13 +55,6 @@ fn ci() -> Result<(), String> {
         ],
     )?;
     run("cargo", &["test", "--workspace", "--all-features"])?;
-    let deny_installed = Command::new("cargo")
-        .args(["deny", "--version"])
-        .output()
-        .is_ok_and(|output| output.status.success());
-    if !deny_installed {
-        return Err("cargo-deny is not installed: run `cargo install --locked cargo-deny`".into());
-    }
     run("cargo", &["deny", "check"])
 }
 

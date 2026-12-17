@@ -121,6 +121,8 @@ mod tests {
 
     #[test]
     fn every_store_case_is_listed_in_the_macro() {
+        // Add new case files here; every `pub async fn` in a case file is a
+        // contract case.
         let functions = case_functions(&[
             include_str!("store/accounts.rs"),
             include_str!("store/conversations.rs"),

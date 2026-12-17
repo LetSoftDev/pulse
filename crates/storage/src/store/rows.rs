@@ -50,6 +50,9 @@ pub(super) fn contact_from_row(row: &Row<'_>) -> Result<Contact, StorageError> {
     })
 }
 
+/// Columns read into a `Conversation`, by position in `conversation_from_row`.
+/// Must change together with `SAVE_CONVERSATION_SQL` (same columns, same
+/// order) when a conversation field is added.
 pub(super) const CONVERSATION_COLUMNS: &str = "id, account_id, key_kind, key_value, title, \
      category, category_source, archived, created_at, last_message_at, unread_count, \
      message_count, has_direct, user_sent";
@@ -75,6 +78,8 @@ pub(super) fn conversation_from_row(row: &Row<'_>) -> Result<Conversation, Stora
     })
 }
 
+/// Writes every column of `CONVERSATION_COLUMNS`. The two must change
+/// together, or a new field is read but never saved (or the other way round).
 const SAVE_CONVERSATION_SQL: &str = "\
     INSERT INTO conversations (id, account_id, key_kind, key_value, title, category,
         category_source, archived, created_at, last_message_at, unread_count,

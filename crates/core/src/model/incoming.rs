@@ -27,6 +27,10 @@ pub struct IncomingMessage {
     /// The `In-Reply-To` header, normalized.
     pub in_reply_to: Option<String>,
     /// The `References` header, normalized, oldest first.
+    ///
+    /// Invariant: every entry is non-empty and has no line breaks. Storage
+    /// rejects a batch that breaks it (the whole batch fails), so the parser
+    /// must normalize the ids and drop invalid entries first.
     pub references: Vec<String>,
     /// Sender.
     pub from: Mailbox,

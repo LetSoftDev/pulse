@@ -14,6 +14,7 @@
 //! File names are built from the [`BlobId`] (a UUID we generate) only, never
 //! from attachment names or other untrusted input.
 
+use std::fmt;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -31,10 +32,18 @@ const EXTENSION: &str = "blob";
 const TEMP_EXTENSION: &str = "tmp";
 
 /// Encrypted blob files in one private directory.
-#[derive(Debug)]
+///
+/// `Debug` prints the type name only, like `Database`: the directory path
+/// usually contains the OS user name.
 pub struct FileBlobStore {
     dir: PathBuf,
     key: Arc<PurposeKey>,
+}
+
+impl fmt::Debug for FileBlobStore {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FileBlobStore").finish_non_exhaustive()
+    }
 }
 
 impl FileBlobStore {

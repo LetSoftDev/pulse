@@ -3,6 +3,7 @@
 use std::fmt;
 
 use crate::model::{Attachment, FiledMessage};
+use crate::redact::FolderName;
 use crate::{AccountId, ConversationId, Mailbox, MessageId, Timestamp};
 
 string_enum! {
@@ -45,7 +46,10 @@ string_enum! {
 
 /// Where a message lives on the server. One message can live in several
 /// folders (Gmail's INBOX and All Mail) without being stored twice.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+///
+/// `Debug` hides the folder name (except `INBOX`): users name folders after
+/// people and projects.
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct MessageLocation {
     /// Folder (mailbox) name.
     pub folder: String,
@@ -96,6 +100,16 @@ pub struct Message {
     pub seen: bool,
     /// Attachments.
     pub attachments: Vec<Attachment>,
+}
+
+impl fmt::Debug for MessageLocation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("MessageLocation")
+            .field("folder", &FolderName(&self.folder))
+            .field("uidvalidity", &self.uidvalidity)
+            .field("uid", &self.uid)
+            .finish()
+    }
 }
 
 impl fmt::Debug for Message {
@@ -185,6 +199,31 @@ mod tests {
         };
         let owner = EmailAddress::parse("me@pulse.example").unwrap();
         FiledMessage::new(&owner, incoming)
+    }
+
+    #[test]
+    fn location_debug_hides_the_folder_name() {
+        let location = MessageLocation {
+            folder: "Clients/Anna Novak".into(),
+            uidvalidity: 7,
+            uid: 42,
+        };
+        let debug = format!("{location:?}");
+        assert!(!debug.contains("Anna"), "{debug}");
+        assert!(!debug.contains("Clients"), "{debug}");
+        assert!(debug.contains("42"), "{debug}");
+        assert!(debug.contains('7'), "{debug}");
+    }
+
+    #[test]
+    fn location_debug_shows_the_inbox() {
+        let location = MessageLocation {
+            folder: "Inbox".into(),
+            uidvalidity: 7,
+            uid: 42,
+        };
+        let debug = format!("{location:?}");
+        assert!(debug.contains("Inbox"), "{debug}");
     }
 
     #[test]

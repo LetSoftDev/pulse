@@ -1,15 +1,19 @@
 //! Per-folder sync progress (spec §4).
 
+use std::fmt;
 use std::ops::RangeInclusive;
 
 use crate::AccountId;
+use crate::redact::FolderName;
 
 /// How far a folder has been synced.
 ///
 /// Incremental sync fetches UIDs above `high_uid`. The initial history is
 /// *backfilled* downward from `high_uid` in batches; `low_uid` remembers where
 /// an interrupted backfill resumes.
-#[derive(Clone, Debug, PartialEq, Eq)]
+///
+/// `Debug` hides the folder name (except `INBOX`), like [`MessageLocation`](crate::model::MessageLocation).
+#[derive(Clone, PartialEq, Eq)]
 pub struct FolderCursor {
     /// Account.
     pub account_id: AccountId,
@@ -84,12 +88,38 @@ impl FolderCursor {
     }
 }
 
+impl fmt::Debug for FolderCursor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("FolderCursor")
+            .field("account_id", &self.account_id)
+            .field("folder", &FolderName(&self.folder))
+            .field("uidvalidity", &self.uidvalidity)
+            .field("high_uid", &self.high_uid)
+            .field("low_uid", &self.low_uid)
+            .field("backfill_done", &self.backfill_done)
+            .field("highest_modseq", &self.highest_modseq)
+            .finish()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn cursor(uid_next: u32) -> FolderCursor {
         FolderCursor::new(AccountId::new(), "INBOX", 7, uid_next)
+    }
+
+    #[test]
+    fn cursor_debug_hides_the_folder_name() {
+        let private = FolderCursor::new(AccountId::new(), "Clients/Anna Novak", 7, 251);
+        let debug = format!("{private:?}");
+        assert!(!debug.contains("Anna"), "{debug}");
+        assert!(!debug.contains("Clients"), "{debug}");
+        assert!(debug.contains("250"), "{debug}");
+        assert!(debug.contains(&private.account_id.to_string()), "{debug}");
+        let inbox = format!("{:?}", cursor(251));
+        assert!(inbox.contains("INBOX"), "{inbox}");
     }
 
     #[test]

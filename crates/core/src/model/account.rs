@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::{AccountId, EmailAddress, Timestamp};
+use crate::{AccountId, EmailAddress, Redacted, Timestamp};
 
 string_enum! {
     /// The provider an account belongs to. Decides presets and
@@ -37,7 +37,9 @@ string_enum! {
 }
 
 /// Host and port of a mail server.
-#[derive(Clone, Debug, PartialEq, Eq)]
+///
+/// `Debug` hides the host: a custom domain identifies the user.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Endpoint {
     /// Server host name.
     pub host: String,
@@ -50,13 +52,21 @@ pub struct Endpoint {
 /// The name of a secret in the OS keychain. The secret itself never enters
 /// the database (`docs/ENGINEERING.md` §2).
 ///
-/// Names must be opaque (e.g. `pulse-<account uuid>`), never an address,
-/// because they appear in logs.
+/// Names must be opaque, never an address, because they appear in logs:
+/// create them with [`SecretRef::for_account`].
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct SecretRef(String);
 
 impl SecretRef {
-    /// Creates a reference to the keychain entry called `name`.
+    /// The keychain entry for `account`'s credentials: `pulse-<account
+    /// uuid>`. Opaque by construction, so it is safe in logs.
+    #[must_use]
+    pub fn for_account(account: AccountId) -> Self {
+        Self(format!("pulse-{account}"))
+    }
+
+    /// Rehydrates a name that was stored earlier (by the database layer).
+    /// New names come from [`SecretRef::for_account`].
     #[must_use]
     pub fn new(name: impl Into<String>) -> Self {
         Self(name.into())
@@ -135,6 +145,16 @@ impl Account {
     pub const DEFAULT_HISTORY_DAYS: u32 = 90;
 }
 
+impl fmt::Debug for Endpoint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Endpoint")
+            .field("host", &Redacted(&self.host))
+            .field("port", &self.port)
+            .field("security", &self.security)
+            .finish()
+    }
+}
+
 impl fmt::Debug for Account {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Account")
@@ -163,6 +183,28 @@ mod tests {
             AuthMethod::from_parts(auth.kind(), auth.secret().clone()),
             Some(auth)
         );
+    }
+
+    #[test]
+    fn endpoint_debug_hides_the_host() {
+        let endpoint = Endpoint {
+            host: "imap.anna.example".into(),
+            port: 993,
+            security: Security::Tls,
+        };
+        let debug = format!("{endpoint:?}");
+        assert!(!debug.contains("anna.example"), "{debug}");
+        assert!(debug.contains("993"), "{debug}");
+        assert!(debug.contains("Tls"), "{debug}");
+    }
+
+    #[test]
+    fn secret_ref_for_account_is_opaque_and_stable() {
+        let id = AccountId::new();
+        let secret = SecretRef::for_account(id);
+        assert_eq!(secret, SecretRef::for_account(id));
+        assert_eq!(secret.as_str(), format!("pulse-{id}"));
+        assert_ne!(secret, SecretRef::for_account(AccountId::new()));
     }
 
     #[test]

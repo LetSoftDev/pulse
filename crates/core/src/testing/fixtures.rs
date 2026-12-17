@@ -28,8 +28,9 @@ pub fn mailbox(address: &str, name: Option<&str>) -> Mailbox {
 /// A generic IMAP account for [`OWNER`] with a fresh id.
 #[must_use]
 pub fn account() -> Account {
+    let id = AccountId::new();
     Account {
-        id: AccountId::new(),
+        id,
         address: addr(OWNER),
         display_name: Some("Me".into()),
         provider: ProviderKind::Generic,
@@ -43,7 +44,7 @@ pub fn account() -> Account {
             port: 465,
             security: Security::Tls,
         },
-        auth: AuthMethod::Password(SecretRef::new("pulse-test-account")),
+        auth: AuthMethod::Password(SecretRef::for_account(id)),
         history_days: Some(Account::DEFAULT_HISTORY_DAYS),
         created_at: Timestamp::from_millis(1_000),
     }

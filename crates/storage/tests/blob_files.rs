@@ -14,6 +14,14 @@ fn blob_key() -> PurposeKey {
     MasterKey::generate().unwrap().derive(KeyPurpose::Blob)
 }
 
+#[test]
+fn debug_hides_the_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = FileBlobStore::open(dir.path().join("blobs"), blob_key()).unwrap();
+    let debug = format!("{store:?}");
+    assert_eq!(debug, "FileBlobStore { .. }");
+}
+
 #[tokio::test]
 async fn usage_bytes_survives_concurrent_deletes() {
     let dir = tempfile::tempdir().unwrap();

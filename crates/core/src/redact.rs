@@ -36,6 +36,21 @@ impl<T> fmt::Display for Redacted<T> {
     }
 }
 
+/// `Debug` for an IMAP folder name. `INBOX` (any case) is a protocol
+/// constant and stays visible; every other name is user content ("Clients/
+/// Anna Novak") and is redacted.
+pub(crate) struct FolderName<'a>(pub(crate) &'a str);
+
+impl fmt::Debug for FolderName<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.0.eq_ignore_ascii_case("INBOX") {
+            fmt::Debug::fmt(self.0, f)
+        } else {
+            f.write_str("[redacted]")
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

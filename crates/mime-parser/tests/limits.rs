@@ -115,8 +115,9 @@ const HTML_LARGE: usize = 16 * HTML_SMALL;
 /// 205 MB of text from 200 KiB, so ingest uses neither. Sixteen times the
 /// HTML may take at most three times sixteen times as long (at least
 /// 50 ms, below which timing is noise), and never [`TIME_LIMIT`]: a ratio,
-/// so a slow or busy machine does not fail it. The text is never longer
-/// than the HTML, and the stored body is capped.
+/// so a slow machine does not fail it, of the fastest of [`RUNS`] runs, so
+/// a run slowed by the tests running beside it does not either. The text
+/// is never longer than the HTML, and the stored body is capped.
 #[test]
 fn html_mail_reads_in_linear_time() {
     for name in hostile::html::HTML {
@@ -130,22 +131,31 @@ fn html_mail_reads_in_linear_time() {
     }
 }
 
-/// How long reading the `name` HTML mail of `bytes` takes, on a thread
-/// with the stack of a `spawn_blocking` thread; checks what it gives.
+/// How many times each size is read; the fastest run counts.
+const RUNS: usize = 3;
+
+/// The fastest of [`RUNS`] readings of the `name` HTML mail of `bytes`, on
+/// a thread with the stack of a `spawn_blocking` thread; checks what each
+/// reading gives.
 fn reads_html_mail(name: &'static str, bytes: usize) -> Duration {
     let (raw, html) = hostile::html::html_mail(name, bytes);
     std::thread::Builder::new()
         .stack_size(2 * 1024 * 1024)
         .spawn(move || {
-            let started = Instant::now();
-            let message = parse_message(&raw, Timestamp::from_millis(0)).unwrap();
-            let text = html_to_text(&html);
-            let elapsed = started.elapsed();
-            assert!(text.len() <= html.len(), "{name}: {} bytes", text.len());
-            let stored =
-                message.body_text.len() + message.quoted_text.as_ref().map_or(0, String::len);
-            assert!(stored <= MAX_BODY_TEXT_BYTES + 8, "{name}: {stored} bytes");
-            elapsed
+            (0..RUNS)
+                .map(|_| {
+                    let started = Instant::now();
+                    let message = parse_message(&raw, Timestamp::from_millis(0)).unwrap();
+                    let text = html_to_text(&html);
+                    let elapsed = started.elapsed();
+                    assert!(text.len() <= html.len(), "{name}: {} bytes", text.len());
+                    let stored = message.body_text.len()
+                        + message.quoted_text.as_ref().map_or(0, String::len);
+                    assert!(stored <= MAX_BODY_TEXT_BYTES + 8, "{name}: {stored} bytes");
+                    elapsed
+                })
+                .min()
+                .unwrap_or(Duration::MAX)
         })
         .unwrap()
         .join()

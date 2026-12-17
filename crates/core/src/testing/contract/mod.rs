@@ -45,6 +45,7 @@ macro_rules! store_contract_tests {
             ingest_creates_direct_conversation_and_contact,
             message_roundtrip_keeps_all_fields,
             html_omitted_is_kept,
+            omitted_html_is_never_stored,
             invalid_references_are_dropped_and_the_message_is_stored,
             ingest_is_idempotent_across_folders,
             newsletter_becomes_chat_when_user_writes,

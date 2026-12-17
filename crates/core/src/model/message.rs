@@ -97,7 +97,8 @@ pub struct Message {
     /// Original HTML, sanitized only when rendered ("Show original").
     pub body_html: Option<String>,
     /// The message has HTML too large to keep (see
-    /// [`IncomingMessage::html_omitted`](crate::model::IncomingMessage)).
+    /// [`IncomingMessage::html_omitted`](crate::model::IncomingMessage)),
+    /// so `body_html` is `None`.
     pub html_omitted: bool,
     /// Read by the user.
     pub seen: bool,
@@ -131,6 +132,7 @@ impl fmt::Debug for Message {
 impl Message {
     /// Builds the stored message for a filed one. Incoming mail is
     /// `Received`; outgoing mail found on the server is `Sent` and read.
+    /// A message with `html_omitted` keeps no `body_html`.
     #[must_use]
     pub fn from_filed(
         filed: &FiledMessage,
@@ -161,7 +163,13 @@ impl Message {
             subject: incoming.subject.clone(),
             body_text: incoming.body_text.clone(),
             quoted_text: incoming.quoted_text.clone(),
-            body_html: incoming.body_html.clone(),
+            // The flag says the HTML was not kept, so a parser that set it
+            // but left HTML behind must not store it; one rule here keeps
+            // every store consistent (SQLite also enforces it with a CHECK).
+            body_html: incoming
+                .body_html
+                .clone()
+                .filter(|_| !incoming.html_omitted),
             html_omitted: incoming.html_omitted,
             seen: incoming.seen || outgoing,
             attachments: incoming

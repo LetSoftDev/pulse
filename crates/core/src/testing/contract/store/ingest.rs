@@ -125,6 +125,27 @@ pub async fn html_omitted_is_kept(store: &dyn Store) {
     );
 }
 
+/// A message whose HTML was omitted keeps no HTML, even when the parsed
+/// message still carries some: the flag wins.
+pub async fn omitted_html_is_never_stored(store: &dyn Store) {
+    let account = setup(store).await;
+    let mut message = incoming(
+        "omitted-with-html@pulse.example",
+        "anna@pulse.example",
+        &[OWNER],
+        1_000,
+    );
+    message.html_omitted = true;
+    message.body_html = Some("<p>too large</p>".into());
+    let outcome = store
+        .ingest(&batch(&account, vec![message], None))
+        .await
+        .unwrap();
+    let stored = store.message(outcome.inserted[0]).await.unwrap();
+    assert!(stored.html_omitted);
+    assert_eq!(stored.body_html, None);
+}
+
 /// A `References` header with broken entries does not block the batch: the
 /// ids are normalized when the message is filed, broken entries are dropped
 /// and the message is stored with the valid ones.

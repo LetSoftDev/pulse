@@ -1,0 +1,20 @@
+From: =?UTF-8?B?0JDQvdC90LAg0J3QvtCy0LDQug==?= <anna@pulse.example>
+To: =?ISO-8859-1?Q?J=F6rg?= <joerg@pulse.example>
+Subject: =?UTF-8?B?0J7RgtGH0ZHRgiDQt9CwINC00LXQutCw0LHRgNGM?=
+Date: Thu, 17 Dec 2026 13:00:00 +0300
+Message-ID: <unicode-1@pulse.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b"
+
+--b
+Content-Type: text/plain; charset=koi8-r
+Content-Transfer-Encoding: base64
+
+8NLJ18XUISDv1N6j1CDHz9TP1y4K
+--b
+Content-Type: application/pdf
+Content-Disposition: attachment; filename*=UTF-8''%D0%9E%D1%82%D1%87%D1%91%D1%82.pdf
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgZmFrZQ==
+--b--

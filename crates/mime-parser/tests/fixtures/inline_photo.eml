@@ -1,0 +1,23 @@
+From: Anna Novak <anna@pulse.example>
+To: me@pulse.example
+Subject: Our new office
+Date: Thu, 17 Dec 2026 13:00:00 +0100
+Message-ID: <photo-1@pulse.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mixed"
+
+--mixed
+Content-Type: text/plain; charset=utf-8
+
+Look at this view:
+--mixed
+Content-Type: image/jpeg; name="office.jpg"
+Content-Disposition: inline; filename="office.jpg"
+Content-Transfer-Encoding: base64
+
+/9j/4AAQ
+--mixed
+Content-Type: text/plain; charset=utf-8
+
+Nice, right?
+--mixed--

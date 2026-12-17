@@ -1,0 +1,39 @@
+From: Anna Novak <anna@pulse.example>
+To: me@pulse.example
+Subject: Files
+Date: Thu, 17 Dec 2026 12:00:00 +0100
+Message-ID: <files-1@pulse.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mixed"
+
+--mixed
+Content-Type: multipart/related; boundary="related"
+
+--related
+Content-Type: text/html; charset=utf-8
+
+<p>Here you go.</p><img src="cid:logo@pulse.example" alt="Pulse">
+--related
+Content-Type: image/png
+Content-ID: <logo@pulse.example>
+Content-Disposition: inline; filename="logo.png"
+Content-Transfer-Encoding: base64
+
+iVBORyBmYWtl
+--related--
+--mixed
+Content-Type: application/pdf; name="plan.pdf"
+Content-Disposition: attachment; filename="plan.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgZmFrZQ==
+--mixed
+Content-Type: message/rfc822
+
+From: Bob <bob@pulse.example>
+To: anna@pulse.example
+Subject: Old thread
+Message-ID: <old-1@pulse.example>
+
+Forwarded as an attachment.
+--mixed--

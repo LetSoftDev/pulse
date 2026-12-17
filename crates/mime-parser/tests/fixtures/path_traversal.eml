@@ -1,0 +1,36 @@
+From: Anna Novak <anna@pulse.example>
+To: me@pulse.example
+Subject: Hostile names
+Date: Thu, 17 Dec 2026 20:00:00 +0100
+Message-ID: <names-1@pulse.example>
+Content-Type: multipart/mixed; boundary="n"
+
+--n
+Content-Type: text/plain
+
+See attached.
+--n
+Content-Type: application/octet-stream
+Content-Disposition: attachment; filename="../../.ssh/authorized_keys"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgZmFrZQ==
+--n
+Content-Type: application/octet-stream
+Content-Disposition: attachment; filename="C:\\Windows\\System32\\evil.exe"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgZmFrZQ==
+--n
+Content-Type: application/octet-stream
+Content-Disposition: attachment; filename*=UTF-8''invoice%E2%80%AEfdp.exe
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgZmFrZQ==
+--n
+Content-Type: application/octet-stream
+Content-Disposition: attachment; filename="CON.txt"
+Content-Transfer-Encoding: base64
+
+JVBERi0xLjQgZmFrZQ==
+--n--

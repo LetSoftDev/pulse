@@ -1,0 +1,44 @@
+From: Anna Novak <anna@pulse.example>
+To: me@pulse.example
+Subject: Everything at once
+Date: Thu, 17 Dec 2026 12:00:00 +0100
+Message-ID: <structure-1@pulse.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="mixed"
+
+--mixed
+Content-Type: text/plain; charset=utf-8
+
+See the attached.
+--mixed
+Content-Type: multipart/appledouble; boundary="double"
+
+--double
+Content-Type: application/applefile
+
+AF
+--double
+Content-Type: application/pdf; name="plan.pdf"
+
+%PDF
+--double--
+--mixed
+Content-Type: text/calendar; method=REQUEST
+
+BEGIN:VCALENDAR
+--mixed
+Content-Type: multipart/digest; boundary="digest"
+
+--digest
+
+From: list@pulse.example
+Subject: First
+
+digest one
+--digest
+
+From: list@pulse.example
+
+digest two
+--digest--
+--mixed--

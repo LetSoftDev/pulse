@@ -1,9 +1,11 @@
-//! Pure rules that decide where a message belongs (spec §3.1). No I/O, no
-//! state: easy to read, easy to test, shared by every store.
+//! Pure rules that decide where a message belongs (spec §3.1) and how
+//! replies are threaded. No I/O, no state: easy to read, easy to test,
+//! shared by every store and adapter.
 
 mod filing;
 mod kind;
 mod message_id;
+mod reply;
 mod search_fold;
 
 pub use filing::{
@@ -11,4 +13,8 @@ pub use filing::{
 };
 pub use kind::{classify_kind, other_participants};
 pub use message_id::{fallback_message_id, normalize_message_id, resolve_message_id};
+pub use reply::{
+    MAX_REFERENCES, forward_subject, has_subject_prefix, is_forward_subject, new_message_id,
+    reply_references, reply_subject,
+};
 pub use search_fold::{SEARCH_FOLDS, fold_for_search, fold_search_char};

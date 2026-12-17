@@ -1,0 +1,110 @@
+//! The data behind [`InMemoryStore`](super::InMemoryStore) and the helpers
+//! several ports share.
+
+use crate::model::{
+    Account, Contact, Conversation, ConversationKey, FolderCursor, Message, MessageLocation,
+};
+use crate::{
+    AccountId, ContactId, ConversationId, CoreError, CoreResult, EmailAddress, Mailbox, MessageId,
+    Timestamp,
+};
+
+/// Everything the store holds, behind one lock like a SQLite transaction.
+#[derive(Default)]
+pub(super) struct State {
+    pub(super) accounts: Vec<Account>,
+    pub(super) contacts: Vec<Contact>,
+    pub(super) conversations: Vec<Conversation>,
+    /// Insertion order is the storage order used to break date ties.
+    pub(super) messages: Vec<Message>,
+    pub(super) locations: Vec<(AccountId, MessageLocation, MessageId)>,
+    pub(super) cursors: Vec<FolderCursor>,
+}
+
+impl State {
+    pub(super) fn require_account(&self, id: AccountId) -> CoreResult<()> {
+        if self.accounts.iter().any(|account| account.id == id) {
+            Ok(())
+        } else {
+            Err(CoreError::NotFound("account".into()))
+        }
+    }
+
+    pub(super) fn conversation(&self, id: ConversationId) -> CoreResult<&Conversation> {
+        self.conversations
+            .iter()
+            .find(|conversation| conversation.id == id)
+            .ok_or_else(|| CoreError::NotFound("conversation".into()))
+    }
+
+    pub(super) fn conversation_mut(&mut self, id: ConversationId) -> CoreResult<&mut Conversation> {
+        self.conversations
+            .iter_mut()
+            .find(|conversation| conversation.id == id)
+            .ok_or_else(|| CoreError::NotFound("conversation".into()))
+    }
+
+    pub(super) fn upsert_contact(&mut self, peer: &Mailbox) {
+        if let Some(contact) = self
+            .contacts
+            .iter_mut()
+            .find(|contact| contact.address == peer.address)
+        {
+            if peer.name.is_some() {
+                contact.name.clone_from(&peer.name);
+            }
+        } else {
+            self.contacts.push(Contact {
+                id: ContactId::new(),
+                address: peer.address.clone(),
+                name: peer.name.clone(),
+            });
+        }
+    }
+
+    /// Index of the conversation with `key`, created if missing.
+    pub(super) fn conversation_index(
+        &mut self,
+        account: AccountId,
+        key: &ConversationKey,
+        title: Option<String>,
+        now: Timestamp,
+    ) -> usize {
+        if let Some(index) = self
+            .conversations
+            .iter()
+            .position(|conversation| conversation.account_id == account && conversation.key == *key)
+        {
+            return index;
+        }
+        self.conversations
+            .push(Conversation::new(account, key.clone(), title, now));
+        self.conversations.len() - 1
+    }
+
+    pub(super) fn last_message(&self, conversation: ConversationId) -> Option<&Message> {
+        // `max_by_key` returns the last of equal maxima: newest date, then
+        // latest stored, like `ORDER BY date DESC, seq DESC`.
+        self.messages
+            .iter()
+            .filter(|message| message.conversation_id == conversation)
+            .max_by_key(|message| message.date)
+    }
+
+    pub(super) fn prune_contacts(&mut self) {
+        let peers: Vec<EmailAddress> = self
+            .conversations
+            .iter()
+            .filter_map(|conversation| match &conversation.key {
+                ConversationKey::Direct { peer } => Some(peer.clone()),
+                ConversationKey::Thread { .. } => None,
+            })
+            .collect();
+        self.contacts
+            .retain(|contact| peers.contains(&contact.address));
+    }
+}
+
+pub(super) fn to_usize(limit: u32) -> usize {
+    usize::try_from(limit).unwrap_or(usize::MAX)
+}

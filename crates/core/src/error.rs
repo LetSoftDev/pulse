@@ -34,3 +34,15 @@ impl From<AddressError> for CoreError {
         Self::Validation(error.to_string())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn address_errors_become_validation_without_the_input() {
+        let error = CoreError::from(AddressError::MissingAt);
+        assert!(matches!(error, CoreError::Validation(_)));
+        assert!(!error.to_string().contains("anna@pulse.example"));
+    }
+}

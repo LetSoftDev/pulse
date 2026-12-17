@@ -12,11 +12,13 @@ pub struct Redacted<T>(pub T);
 
 impl<T> Redacted<T> {
     /// The wrapped value. Do not pass it to logging.
+    #[must_use]
     pub const fn expose(&self) -> &T {
         &self.0
     }
 
     /// Unwraps the value.
+    #[must_use]
     pub fn into_inner(self) -> T {
         self.0
     }

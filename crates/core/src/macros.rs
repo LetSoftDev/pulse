@@ -29,6 +29,8 @@ macro_rules! define_id {
             }
         }
 
+        /// Generates a new random id, like `new()` (do not rely on it in
+        /// struct-update syntax).
         impl Default for $name {
             fn default() -> Self {
                 Self::new()

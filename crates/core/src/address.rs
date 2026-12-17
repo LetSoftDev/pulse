@@ -19,11 +19,18 @@ pub enum AddressError {
     InvalidCharacter,
 }
 
+/// Characters that can never appear in an address once the optional outer
+/// angle brackets are removed.
+const FORBIDDEN: &str = "<>\"(),;:\\[]";
+
 /// A normalized email address: trimmed, without angle brackets, lowercase.
 ///
 /// Lowercasing the local part is technically lossy (RFC 5321 allows
 /// case-sensitive local parts), but every major provider treats them
 /// case-insensitively and one person must map to one conversation.
+///
+/// Validation is deliberately lightweight (structure plus forbidden
+/// characters); full RFC 5322 parsing is the MIME parser's job.
 ///
 /// `Debug` is redacted so addresses cannot leak into logs by accident
 /// (`docs/ENGINEERING.md` §2); `Display` shows the address for the UI.
@@ -46,7 +53,7 @@ impl EmailAddress {
         }
         if unbracketed
             .chars()
-            .any(|c| c.is_whitespace() || c.is_control())
+            .any(|c| c.is_whitespace() || c.is_control() || FORBIDDEN.contains(c))
         {
             return Err(AddressError::InvalidCharacter);
         }
@@ -54,7 +61,7 @@ impl EmailAddress {
         let (Some(local), Some(domain), None) = (parts.next(), parts.next(), parts.next()) else {
             return Err(AddressError::MissingAt);
         };
-        if local.is_empty() || domain.is_empty() {
+        if local.is_empty() || domain.split('.').any(str::is_empty) {
             return Err(AddressError::EmptyPart);
         }
         Ok(Self(unbracketed.to_lowercase()))
@@ -93,6 +100,9 @@ impl fmt::Display for EmailAddress {
 
 /// An address together with the display name it was seen with
 /// (`"Anna" <anna@example.org>`).
+///
+/// [`Mailbox::new`] is the normalizing constructor; use it instead of a struct
+/// literal. The fields stay public so callers can read them.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Mailbox {
     /// The normalized address.
@@ -150,6 +160,52 @@ mod tests {
             EmailAddress::parse("an na@pulse.example"),
             Err(AddressError::InvalidCharacter)
         );
+    }
+
+    #[test]
+    fn parse_rejects_forbidden_characters() {
+        for input in [
+            "<<a@b.example>>",
+            "a<b@c.example",
+            "a\"b@c.example",
+            "<a@b.example",
+            "a>b@c.example",
+            "a(b)@c.example",
+            "a,b@c.example",
+            "a;b@c.example",
+            "a:b@c.example",
+            "a\\b@c.example",
+            "a[b]@c.example",
+        ] {
+            assert_eq!(
+                EmailAddress::parse(input),
+                Err(AddressError::InvalidCharacter),
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn parse_rejects_empty_domain_labels() {
+        for input in ["a@.", "a@b..c", "a@b.", "a@.b"] {
+            assert_eq!(
+                EmailAddress::parse(input),
+                Err(AddressError::EmptyPart),
+                "{input}"
+            );
+        }
+    }
+
+    #[test]
+    fn parse_accepts_common_real_world_shapes() {
+        for input in [
+            "do_not_reply@shop.example",
+            "MAILER-DAEMON@shop.example",
+            "anna.nowak@pulse.example",
+            "a+tag@b.example",
+        ] {
+            assert!(EmailAddress::parse(input).is_ok(), "{input}");
+        }
     }
 
     #[test]

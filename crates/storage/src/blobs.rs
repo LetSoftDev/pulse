@@ -72,7 +72,8 @@ impl BlobStore for FileBlobStore {
         let temporary = self.temporary_path(id);
         let target = self.path(id);
         // Sealing and writing share one blocking task: CPU-heavy work stays
-        // off the async threads and the plaintext copy dies with the closure.
+        // off the async threads; the plaintext copy is freed (not wiped)
+        // when the closure ends.
         // TODO(M2): a cancelled `put` can leave a blob nothing references;
         // sweep orphans by comparing files with DB references (runtime GC).
         tokio::task::spawn_blocking(move || {
@@ -247,7 +248,12 @@ fn prepare_private_dir(dir: &Path) -> Result<(), StorageError> {
 
 fn remove_stale_temporary_files(dir: &Path) -> Result<(), StorageError> {
     for entry in std::fs::read_dir(dir)? {
-        let path = entry?.path();
+        let entry = entry?;
+        // Only files we could have written; anything else is not ours.
+        if !entry.file_type()?.is_file() {
+            continue;
+        }
+        let path = entry.path();
         if path
             .extension()
             .is_some_and(|extension| extension == TEMP_EXTENSION)

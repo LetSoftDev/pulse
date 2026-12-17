@@ -54,6 +54,15 @@ fn open_removes_stale_temporary_files() {
     assert!(blobs.join("keep.blob").exists());
 }
 
+#[test]
+fn a_directory_named_like_a_temporary_file_is_left_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let blobs = dir.path().join("blobs");
+    std::fs::create_dir_all(blobs.join("weird.tmp")).unwrap();
+    FileBlobStore::open(&blobs, blob_key()).unwrap();
+    assert!(blobs.join("weird.tmp").is_dir());
+}
+
 #[cfg(unix)]
 mod unix {
     use std::os::unix::fs::{PermissionsExt, symlink};

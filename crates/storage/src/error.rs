@@ -25,7 +25,7 @@ pub enum StorageError {
     /// A stored file (not a row) has a bad header or format.
     #[error("corrupt stored file: {0}")]
     CorruptFile(&'static str),
-    /// The data directory is not a plain directory owned by the user.
+    /// The data directory is a symlink or not a directory at all.
     #[error("unsafe storage directory: {0}")]
     UnsafeDirectory(&'static str),
     /// A number does not fit the storage type.

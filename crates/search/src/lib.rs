@@ -5,5 +5,5 @@
 mod fts;
 mod query;
 
-pub use fts::FtsSearch;
+pub use fts::{FtsSearch, MAX_RESULTS};
 pub use query::{MAX_TERMS, MAX_WORD_CHARS, to_match_expression};

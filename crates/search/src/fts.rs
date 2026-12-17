@@ -30,6 +30,10 @@ const SEARCH_SQL: &str = "
     WHERE messages_fts MATCH ?1
     ORDER BY top.date DESC, top.seq DESC";
 
+/// The most hits one search returns, whatever `limit` asks for: every hit
+/// costs a snippet, so this bounds the work one query can cause.
+pub const MAX_RESULTS: u32 = 200;
+
 /// Full-text search over the store's database.
 ///
 /// Searches every account in the database; account-scoped search arrives
@@ -49,10 +53,12 @@ impl FtsSearch {
 
 #[async_trait]
 impl SearchIndex for FtsSearch {
+    /// See [`SearchIndex::search`]; `limit` is capped at [`MAX_RESULTS`].
     async fn search(&self, query: &str, limit: u32) -> CoreResult<Vec<SearchHit>> {
         let Some(expression) = to_match_expression(query) else {
             return Ok(Vec::new());
         };
+        let limit = limit.min(MAX_RESULTS);
         Ok(self
             .db
             .call(move |conn| {

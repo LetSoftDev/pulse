@@ -48,9 +48,14 @@ impl ConversationService {
         Ok(conversation.id)
     }
 
-    /// Rows of a chat list.
+    /// Rows of a chat list; `query.limit` is capped at
+    /// [`ChatListQuery::MAX_LIMIT`].
     pub async fn chat_list(&self, query: &ChatListQuery) -> CoreResult<Vec<ChatListItem>> {
-        self.store.chat_list(query).await
+        let query = ChatListQuery {
+            limit: query.limit.min(ChatListQuery::MAX_LIMIT),
+            ..query.clone()
+        };
+        self.store.chat_list(&query).await
     }
 
     /// Messages of a conversation, oldest first; `limit` is clamped to
@@ -334,6 +339,32 @@ mod tests {
             .conversations[0];
         let page = s.service.messages_page(id, None, 10_000).await.unwrap();
         assert_eq!(page.len(), ConversationService::MAX_PAGE as usize);
+    }
+
+    #[tokio::test]
+    async fn chat_list_caps_the_limit_at_max_limit() {
+        let s = setup().await;
+        let total = i64::from(ChatListQuery::MAX_LIMIT) + 1;
+        let messages = (0..total)
+            .map(|n| {
+                incoming(
+                    &format!("m{n}@pulse.example"),
+                    &format!("peer{n}@pulse.example"),
+                    &[OWNER],
+                    1_000 + n,
+                )
+            })
+            .collect();
+        s.store
+            .ingest(&batch(&s.account, messages, None))
+            .await
+            .unwrap();
+        let query = ChatListQuery {
+            limit: u32::MAX,
+            ..ChatListQuery::new(Category::Chat)
+        };
+        let rows = s.service.chat_list(&query).await.unwrap();
+        assert_eq!(rows.len(), ChatListQuery::MAX_LIMIT as usize);
     }
 
     #[tokio::test]

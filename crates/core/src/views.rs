@@ -17,13 +17,18 @@ pub struct ChatListQuery {
     pub category: Category,
     /// The archive instead of the main list.
     pub archived: bool,
-    /// Maximum number of rows.
+    /// Maximum number of rows; `ConversationService::chat_list` caps it at
+    /// [`ChatListQuery::MAX_LIMIT`].
     pub limit: u32,
 }
 
 impl ChatListQuery {
     /// Default maximum number of rows.
     pub const DEFAULT_LIMIT: u32 = 200;
+
+    /// The most rows one query returns, so one call cannot load every
+    /// conversation into memory.
+    pub const MAX_LIMIT: u32 = 500;
 
     /// The main (non-archived) list of `category` across all accounts.
     #[must_use]

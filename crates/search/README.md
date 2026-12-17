@@ -10,7 +10,8 @@ search never writes plaintext anywhere.
 - `FtsSearch` — implements `pulse_core::ports::SearchIndex`.
 
 Queries are bounded: only the first `MAX_TERMS` words count, each cut to
-`MAX_WORD_CHARS` characters, to bound the work a single query can cause.
+`MAX_WORD_CHARS` characters, and at most `MAX_RESULTS` hits come back, to
+bound the work a single query can cause.
 
 Behaviour to know about:
 

@@ -8,7 +8,7 @@ use std::time::Instant;
 use pulse_core::model::{Account, IncomingMessage};
 use pulse_core::ports::{AccountRepo, MessageRepo, SearchIndex};
 use pulse_core::testing::fixtures::{OWNER, account, batch, incoming};
-use pulse_search::FtsSearch;
+use pulse_search::{FtsSearch, MAX_RESULTS};
 use pulse_storage::SqliteStore;
 
 async fn setup(messages: Vec<IncomingMessage>) -> (SqliteStore, FtsSearch, Account) {
@@ -179,6 +179,17 @@ async fn very_long_queries_do_not_fail() {
 async fn limit_zero_returns_nothing() {
     let (_store, search, _) = setup(vec![message("m1@pulse.example", 1_000, "S", "alpha")]).await;
     assert!(search.search("alpha", 0).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn the_limit_is_capped_at_max_results() {
+    let total = i64::from(MAX_RESULTS) + 1;
+    let messages = (0..total)
+        .map(|n| message(&format!("m{n}@pulse.example"), 1_000 + n, "S", "alpha"))
+        .collect();
+    let (_store, search, _) = setup(messages).await;
+    let hits = search.search("alpha", u32::MAX).await.unwrap();
+    assert_eq!(hits.len(), MAX_RESULTS as usize);
 }
 
 #[tokio::test]

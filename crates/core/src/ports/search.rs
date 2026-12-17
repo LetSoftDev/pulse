@@ -39,7 +39,8 @@ pub trait SearchIndex: Send + Sync {
     /// `limit`. A query without words returns nothing.
     ///
     /// Queries are bounded: only the first words count and each is cut short
-    /// (see `pulse_search::MAX_TERMS` and `pulse_search::MAX_WORD_CHARS`) to
-    /// bound the work a single query can cause.
+    /// (see `pulse_search::MAX_TERMS` and `pulse_search::MAX_WORD_CHARS`),
+    /// and adapters may cap `limit` (`pulse_search::MAX_RESULTS`), to bound
+    /// the work a single query can cause.
     async fn search(&self, query: &str, limit: u32) -> CoreResult<Vec<SearchHit>>;
 }

@@ -12,3 +12,6 @@
 
 # Docs stay local
 /docs/
+
+# Claude Code local settings
+.claude/

@@ -8,12 +8,23 @@ The encrypted local store (spec §2.2, §6).
 - `Database` — one SQLCipher connection (raw 256-bit key from
   `pulse-crypto`), WAL mode, foreign keys on, temp data in memory,
   migrations in `migrations/` tracked by `PRAGMA user_version`.
-- `SqliteStore` — implements every store port of `pulse-core`.
+- `SqliteStore` — implements every store port of `pulse-core`, the
+  outbox (`OutboxRepo`) included.
 - `FileBlobStore` — encrypted files for attachments and outbox MIME.
 
 May depend on: `pulse-core`, `pulse-crypto`, `rusqlite`, `tokio`
 (`rt`, `fs`). Must not depend on other adapters, do network I/O, or log
 mail content.
+
+`delete_account` returns the blob ids the account's rows referred to
+(downloaded attachments, outbox MIME); the caller deletes those files after
+the transaction, so a crash leaves orphan files, never dangling rows.
+
+An outbox job goes with its message: deleting the message, its
+conversation or its account deletes the job (`ON DELETE CASCADE`, pinned
+by `schema_tests::deleting_a_message_deletes_its_outbox_job`). Code that
+deletes messages must refuse while the job is `sending` or `uncertain`,
+or the only record that the mail may be out is lost (M2.3).
 
 Schema changes: add a new `migrations/NNNN_name.sql` and list it in
 `src/migrations.rs`. Never edit a released migration. Migration files must
@@ -24,11 +35,24 @@ migration: the column has a CHECK list.
 
 The full-text index reads messages through the `messages_search` view,
 which calls `pulse_fold` (`src/search_fold.rs`), a SQL function registered
-on every connection by the migration runner. Tools that open the database
-without Pulse (the `sqlcipher` shell) can read every table but cannot write
-`messages` or build snippets. Changing
-`pulse_core::rules::SEARCH_FOLDS` needs a migration that rebuilds the index
-(ADR 0005).
+on every connection by the migration runner (ADR 0005). A connection
+without it, such as the `sqlcipher` shell, can still read every table,
+change columns the index does not hold (a message's status, say) and
+match words in `messages_fts`. Everything that reads the view fails with
+an SQL error: storing or deleting messages, changing a subject or body,
+deleting an account that has messages, snippets, and the index's
+`rebuild` and `integrity-check`.
+`fts_schema_tests::without_pulse_fold_reads_work_and_index_writes_fail`
+pins this.
+
+Changing `pulse_core::rules::SEARCH_FOLDS` needs a migration that rebuilds
+the index. A migration that rebuilds the `messages` table (to widen a CHECK
+list, for example) must recreate the `messages_search` view and the four
+triggers `messages_fts_insert`, `messages_fts_delete`,
+`messages_fts_update_old` and `messages_fts_update_new` exactly as
+`0002_mail_data.sql` defines them, then rebuild the index: SQLite drops a
+table's triggers with it, and the index would silently stop following
+`messages`.
 
 `open_data_dir`, `Database::open` and `FileBlobStore::open` block (file
 I/O and migrations): call them through `spawn_blocking` from async code.

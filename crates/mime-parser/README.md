@@ -1,10 +1,82 @@
 # pulse-mime
 
-The MIME codec of Pulse (crate directory `crates/mime-parser`, package
-`pulse-mime`). It implements `pulse_core::ports::MimeCodec`: it parses
-received mail into `IncomingMessage` and builds outgoing mail.
+The MIME codec of Pulse (spec §3, §5). The crate directory is
+`crates/mime-parser`; the package is `pulse-mime`. `MailCodec` implements
+`pulse_core::ports::MimeCodec`:
+
+- `parse` — raw mail → `IncomingMessage`: decoded headers and addresses
+  (RFC 2047), bodies in any charset `encoding_rs` knows (`mail-parser`'s
+  `full_encoding`: KOI8-R, Windows-1251, ISO-8859-5, CP866, x-mac-cyrillic,
+  Shift_JIS, GBK, Big5, EUC-KR, …), the plain text (from `text/plain`,
+  else converted from the HTML), the new text split from a trailing quote
+  (in text: `>` lines with their "On … wrote:" line, Outlook header blocks
+  and separators; in HTML-only mail: the markup Gmail, Apple Mail,
+  Thunderbird and Outlook put around the quote, in `class`, `id`, `type`
+  or `style` values, or a trailing `<blockquote>` right after an "On …
+  wrote:" line; when in doubt, nothing is split; forwards, by subject or by their "Forwarded message"
+  line, are never split), the HTML (without its `data:` images; HTML over
+  2 MiB is not kept and `html_omitted` is set, so the UI offers the
+  original .eml), attachments with IMAP part numbers and
+  safe file names (inline photos included; images the HTML shows through
+  `cid:` are left to the HTML), and the list headers the kind rules read. A missing Message-ID
+  stays `None`: the core derives the fallback id.
+- `attachment_content` — the decoded bytes of one part, by part number.
+- `build` — `OutgoingMessage` → MIME with `mail-builder`: the typed text,
+  then the quote of a reply ("On <date>, <sender> wrote:" and `> ` lines)
+  or the header block of a forward; attachments with safe names and
+  checked MIME types. The local copy of a sent message is these bytes
+  parsed back.
+
+Every function is CPU work on untrusted input: async callers run the codec
+through `spawn_blocking`. Hostile input is bounded:
+
+- **Structure.** `mail-parser` 1.x parses without recursion, so no
+  nesting can overflow the stack, and within limits set in one place,
+  `src/parser.rs`: 32 nested containers, 2,000 parts, 10,000 header
+  fields, 512 KiB per header block, 50,000 header values. What lies past a
+  limit stays in one unparsed part, which is not listed as an attachment;
+  the rest of the message reads. Base64 or quoted-printable attached
+  messages are not parsed: an attached message is one attachment. Messages
+  over `MAX_MESSAGE_BYTES` (32 MiB) are refused with `MimeError::TooLarge`
+  (`Protocol`). It is permanent: the sync engine must store a placeholder
+  and move on, not retry. `tests/limits.rs` checks every known hostile
+  construction (ADR 0006).
+- **HTML.** Ingest never runs an HTML parser: the text comes from
+  `mail-parser`'s converter and the quote from one pass over the tags,
+  both linear in the input, with text never longer than the HTML. A
+  tree-building parser takes time in the square of the nesting, which
+  stray end tags, comments, attribute values and scripts hide from any
+  cheap check. HTML over 2 MiB without its `data:` URLs is not stored
+  (`html_omitted`); the UI offers "Save original (.eml)". Cleaning HTML
+  for display comes with the message view (milestone 3).
+- **Text.** The stored text body and quote together are cut to
+  `MAX_BODY_TEXT_BYTES` (1 MiB) at a character boundary, from the end, and
+  the cut one ends with `BODY_CUT_MARKER`, which the UI replaces with a
+  localized notice. Text parts past the structure limits are dropped, not
+  read as raw MIME.
 
 May depend on: `pulse-core`, `mail-parser`, `mail-builder`. Must not: do
 I/O, depend on other adapter crates, or log mail content.
 
-Test: `cargo test -p pulse-mime`.
+Known limits:
+
+- The attribution line of a reply's quote is always English ("On <date>,
+  <sender> wrote:"), and its date is in UTC: the core has no locale or time
+  zone yet.
+- A forward carries the original's text, not its attachments.
+- File names lose zero-width joiners with every other invisible character,
+  so a few Persian and Indic names and emoji sequences look slightly
+  different.
+- `cid:` references are matched as written; percent-encoded ones
+  (`cid:a%40b`) are not decoded.
+- Text from HTML has no list bullets or indentation, and images lose
+  their alt text; quotes found in HTML have no `> ` prefixes.
+- An HTML quote is split only when it ends the message: replies written
+  between quoted parts keep the whole text in the body.
+- `mail-parser` 1.x follows RFC 8621, which does not count inline media
+  shown in the body (a pasted photo) as an attachment. Pulse lists those
+  parts anyway, except images the HTML shows through `cid:`.
+
+Test: `cargo test -p pulse-mime`. Fixtures are synthetic `.eml` files in
+`tests/fixtures/` using only `*.example` addresses; add one for every new
+kind of mail the parser must handle.

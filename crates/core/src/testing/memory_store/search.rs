@@ -1,6 +1,6 @@
 //! [`SearchIndex`] of the in-memory store: a plain scan with the same
-//! matching rules as `pulse-search` (words, prefixes, case and
-//! [`fold_for_search`]). Like SQLite, where the index lives in the store's
+//! matching rules as `pulse-search` (words, prefixes, case, Latin accents
+//! and [`fold_for_search`]). Like SQLite, where the index lives in the store's
 //! database, the fake searches the store's own messages.
 
 use std::cmp::Reverse;
@@ -8,6 +8,7 @@ use std::cmp::Reverse;
 use async_trait::async_trait;
 
 use super::InMemoryStore;
+use super::latin_fold::strip_latin_accent;
 use super::state::to_usize;
 use crate::model::Message;
 use crate::ports::{SearchHit, SearchIndex, SearchQuery};
@@ -46,11 +47,17 @@ impl SearchIndex for InMemoryStore {
     }
 }
 
-/// Lowercased, folded words: what both the index and the query compare.
+/// Lowercased, folded words without Latin accents: what both the index and
+/// the query compare.
 fn words(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
-        .map(|word| fold_for_search(&word.to_lowercase()))
+        .map(|word| {
+            fold_for_search(&word.to_lowercase())
+                .chars()
+                .map(strip_latin_accent)
+                .collect()
+        })
         .collect()
 }
 

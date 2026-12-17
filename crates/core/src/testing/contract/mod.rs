@@ -122,6 +122,7 @@ macro_rules! search_contract_tests {
         $crate::search_contract_tests!(@cases $make;
             every_word_must_match_as_a_prefix,
             yo_and_greek_accents_are_folded,
+            latin_accents_are_ignored,
             account_filter_limits_the_hits,
             newest_first_up_to_the_limit,
             a_query_without_words_finds_nothing,

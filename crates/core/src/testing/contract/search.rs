@@ -2,8 +2,8 @@
 //! reads from and the index itself; data goes in through the store.
 //!
 //! Only behaviour every adapter shares is pinned here. FTS5 specifics
-//! (Latin accents, bidi separators, query bounds, snippet length) are
-//! tested in `pulse-search`.
+//! (bidi separators, query bounds, snippet length) are tested in
+//! `pulse-search`.
 
 use crate::model::{Account, IncomingMessage};
 use crate::ports::{SearchIndex, SearchQuery, Store};
@@ -80,6 +80,24 @@ pub async fn yo_and_greek_accents_are_folded(store: &dyn Store, search: &dyn Sea
     assert_eq!(dates(search, SearchQuery::new("ёлка")).await, [3]);
     assert_eq!(dates(search, SearchQuery::new("ωρα")).await, [2]);
     assert_eq!(dates(search, SearchQuery::new("ΚΑΛΉ")).await, [2]);
+}
+
+/// Latin diacritics are ignored both ways, whatever the case.
+pub async fn latin_accents_are_ignored(store: &dyn Store, search: &dyn SearchIndex) {
+    seed(
+        store,
+        &[
+            ("m1@pulse.example", 1, "Café", "see you there"),
+            ("m2@pulse.example", 2, "CV", "my résumé"),
+            ("m3@pulse.example", 3, "Idea", "a naïve plan"),
+            ("m4@pulse.example", 4, "Lunch", "plain cafe"),
+        ],
+    )
+    .await;
+    assert_eq!(dates(search, SearchQuery::new("cafe")).await, [4, 1]);
+    assert_eq!(dates(search, SearchQuery::new("CAFÉ")).await, [4, 1]);
+    assert_eq!(dates(search, SearchQuery::new("resume")).await, [2]);
+    assert_eq!(dates(search, SearchQuery::new("naive")).await, [3]);
 }
 
 /// A query can be limited to one account; every hit names its account.

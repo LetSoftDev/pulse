@@ -7,6 +7,7 @@
 mod accounts;
 mod contacts;
 mod conversations;
+mod latin_fold;
 mod messages;
 mod outbox;
 mod search;

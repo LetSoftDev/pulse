@@ -38,8 +38,8 @@ const FORBIDDEN: &str = "<>\"(),;:\\[]";
 pub struct EmailAddress(String);
 
 impl EmailAddress {
-    /// Parses and normalizes an address such as `Anna@Example.org` or
-    /// `<anna@example.org>`. Display names are not accepted here; see
+    /// Parses and normalizes an address such as `Anna@Pulse.Example` or
+    /// `<anna@pulse.example>`. Display names are not accepted here; see
     /// [`Mailbox`].
     pub fn parse(input: &str) -> Result<Self, AddressError> {
         let trimmed = input.trim();
@@ -99,7 +99,7 @@ impl fmt::Display for EmailAddress {
 }
 
 /// An address together with the display name it was seen with
-/// (`"Anna" <anna@example.org>`).
+/// (`"Anna" <anna@pulse.example>`).
 ///
 /// [`Mailbox::new`] is the normalizing constructor; use it instead of a struct
 /// literal. The fields stay public so callers can read them.

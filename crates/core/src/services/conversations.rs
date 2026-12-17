@@ -31,6 +31,7 @@ impl ConversationService {
 
     /// Opens (or creates) the chat with `address` — "New chat" (P11).
     /// `Validation` for a malformed address.
+    /// Publishes `ConversationsChanged` even if nothing changed.
     pub async fn start_chat(
         &self,
         account: AccountId,
@@ -53,7 +54,8 @@ impl ConversationService {
     }
 
     /// Messages of a conversation, oldest first; `limit` is clamped to
-    /// `1..=MAX_PAGE`.
+    /// `1..=MAX_PAGE`. An unknown conversation or `before` gives an empty
+    /// page, not `NotFound`.
     pub async fn messages_page(
         &self,
         conversation: ConversationId,
@@ -68,7 +70,7 @@ impl ConversationService {
     /// Marks the conversation read; returns the messages to flag `\Seen` on
     /// the server.
     pub async fn mark_read(&self, id: ConversationId) -> CoreResult<Vec<MessageId>> {
-        let account = self.store.conversation(id).await?.account_id;
+        let account = self.account_of(id).await?;
         let marked = self.store.mark_read(id).await?;
         if !marked.is_empty() {
             self.events
@@ -80,29 +82,40 @@ impl ConversationService {
     }
 
     /// Hides the conversation from the main list (local only).
+    /// Publishes `ConversationsChanged` even if nothing changed.
     pub async fn archive(&self, id: ConversationId) -> CoreResult<()> {
+        let account = self.account_of(id).await?;
         self.store.set_archived(id, true).await?;
-        self.notify_list_changed(id).await
+        self.events
+            .publish(CoreEvent::ConversationsChanged { account });
+        Ok(())
     }
 
     /// Brings an archived conversation back.
+    /// Publishes `ConversationsChanged` even if nothing changed.
     pub async fn unarchive(&self, id: ConversationId) -> CoreResult<()> {
+        let account = self.account_of(id).await?;
         self.store.set_archived(id, false).await?;
-        self.notify_list_changed(id).await
+        self.events
+            .publish(CoreEvent::ConversationsChanged { account });
+        Ok(())
     }
 
     /// Moves the conversation to `category` (`Some`) or back to the automatic
     /// category (`None`).
+    /// Publishes `ConversationsChanged` even if nothing changed.
     pub async fn classify(&self, id: ConversationId, category: Option<Category>) -> CoreResult<()> {
+        let account = self.account_of(id).await?;
         self.store.set_category(id, category).await?;
-        self.notify_list_changed(id).await
-    }
-
-    async fn notify_list_changed(&self, id: ConversationId) -> CoreResult<()> {
-        let account = self.store.conversation(id).await?.account_id;
         self.events
             .publish(CoreEvent::ConversationsChanged { account });
         Ok(())
+    }
+
+    /// Looks the account up before any change, so an unknown id fails with
+    /// `NotFound` without side effects.
+    async fn account_of(&self, id: ConversationId) -> CoreResult<AccountId> {
+        Ok(self.store.conversation(id).await?.account_id)
     }
 }
 
@@ -197,17 +210,19 @@ mod tests {
         assert!(s.receiver.try_recv().is_none());
     }
 
-    #[tokio::test]
-    async fn archive_classify_and_page() {
-        let mut s = setup().await;
+    async fn chat_with_one_message(s: &Setup) -> ConversationId {
         let message = incoming("a1@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
-        let id = s
-            .store
+        s.store
             .ingest(&batch(&s.account, vec![message], None))
             .await
             .unwrap()
-            .conversations[0];
+            .conversations[0]
+    }
 
+    #[tokio::test]
+    async fn archive_hides_the_conversation_and_notifies() {
+        let mut s = setup().await;
+        let id = chat_with_one_message(&s).await;
         s.service.archive(id).await.unwrap();
         assert!(
             s.service
@@ -216,7 +231,41 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+        assert_eq!(
+            s.receiver.try_recv().unwrap(),
+            CoreEvent::ConversationsChanged {
+                account: s.account.id
+            }
+        );
+    }
+
+    #[tokio::test]
+    async fn unarchive_brings_the_conversation_back() {
+        let mut s = setup().await;
+        let id = chat_with_one_message(&s).await;
+        s.service.archive(id).await.unwrap();
         s.service.unarchive(id).await.unwrap();
+        let chats = s
+            .service
+            .chat_list(&ChatListQuery::new(Category::Chat))
+            .await
+            .unwrap();
+        assert_eq!(chats.len(), 1);
+        assert_eq!(chats[0].conversation_id, id);
+        for _ in 0..2 {
+            assert_eq!(
+                s.receiver.try_recv().unwrap(),
+                CoreEvent::ConversationsChanged {
+                    account: s.account.id
+                }
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn classify_moves_the_conversation_and_none_restores_the_automatic_category() {
+        let mut s = setup().await;
+        let id = chat_with_one_message(&s).await;
         s.service
             .classify(id, Some(Category::OtherMail))
             .await
@@ -229,7 +278,24 @@ mod tests {
                 .len(),
             1
         );
-        for _ in 0..3 {
+        assert!(
+            s.service
+                .chat_list(&ChatListQuery::new(Category::Chat))
+                .await
+                .unwrap()
+                .is_empty()
+        );
+
+        s.service.classify(id, None).await.unwrap();
+        assert_eq!(
+            s.service
+                .chat_list(&ChatListQuery::new(Category::Chat))
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+        for _ in 0..2 {
             assert_eq!(
                 s.receiver.try_recv().unwrap(),
                 CoreEvent::ConversationsChanged {
@@ -237,11 +303,65 @@ mod tests {
                 }
             );
         }
+    }
 
-        assert_eq!(
-            s.service.messages_page(id, None, 0).await.unwrap().len(),
-            1,
-            "limit 0 is raised to 1"
-        );
+    #[tokio::test]
+    async fn messages_page_raises_limit_zero_to_one() {
+        let s = setup().await;
+        let id = chat_with_one_message(&s).await;
+        assert_eq!(s.service.messages_page(id, None, 0).await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn messages_page_caps_the_limit_at_max_page() {
+        let s = setup().await;
+        let total = i64::from(ConversationService::MAX_PAGE) + 1;
+        let messages = (0..total)
+            .map(|n| {
+                incoming(
+                    &format!("m{n}@pulse.example"),
+                    "anna@pulse.example",
+                    &[OWNER],
+                    1_000 + n,
+                )
+            })
+            .collect();
+        let id = s
+            .store
+            .ingest(&batch(&s.account, messages, None))
+            .await
+            .unwrap()
+            .conversations[0];
+        let page = s.service.messages_page(id, None, 10_000).await.unwrap();
+        assert_eq!(page.len(), ConversationService::MAX_PAGE as usize);
+    }
+
+    #[tokio::test]
+    async fn unknown_ids_are_not_found_and_publish_nothing() {
+        let mut s = setup().await;
+        let missing = ConversationId::new();
+        assert!(matches!(
+            s.service.mark_read(missing).await,
+            Err(CoreError::NotFound(_))
+        ));
+        assert!(matches!(
+            s.service.archive(missing).await,
+            Err(CoreError::NotFound(_))
+        ));
+        assert!(matches!(
+            s.service.unarchive(missing).await,
+            Err(CoreError::NotFound(_))
+        ));
+        assert!(matches!(
+            s.service.classify(missing, None).await,
+            Err(CoreError::NotFound(_))
+        ));
+        let unknown_account = AccountId::new();
+        let started = s
+            .service
+            .start_chat(unknown_account, "julia@pulse.example", None)
+            .await;
+        assert!(matches!(started, Err(CoreError::NotFound(_))));
+        assert!(s.receiver.try_recv().is_none());
     }
 }

@@ -29,6 +29,9 @@ impl IngestService {
 
     /// Files `messages` for `account` and stores them together with `cursor`
     /// in one transaction, then tells the UI what changed.
+    ///
+    /// Pass the current account: its address decides which participant is
+    /// the owner.
     pub async fn ingest(
         &self,
         account: &Account,
@@ -64,7 +67,7 @@ mod tests {
     use super::*;
     // Repo traits must be in scope to call their methods on a concrete store.
     use crate::Timestamp;
-    use crate::ports::{AccountRepo, ConversationRepo};
+    use crate::ports::{AccountRepo, ConversationRepo, SyncStateRepo};
     use crate::testing::fixtures::{OWNER, account, incoming};
     use crate::testing::{FixedClock, InMemoryStore};
 
@@ -109,5 +112,65 @@ mod tests {
         let again = service.ingest(&account, vec![message], None).await.unwrap();
         assert_eq!(again.duplicates, 1);
         assert!(receiver.try_recv().is_none(), "duplicates change nothing");
+    }
+
+    #[tokio::test]
+    async fn two_conversations_in_one_batch_notify_the_list_once() {
+        let store = Arc::new(InMemoryStore::new());
+        let account = account();
+        store.insert_account(&account).await.unwrap();
+        let events = EventBus::default();
+        let mut receiver = events.subscribe();
+        let service = IngestService::new(
+            store,
+            Arc::new(FixedClock::new(Timestamp::from_millis(50))),
+            events,
+        );
+
+        let messages = vec![
+            incoming("a1@pulse.example", "anna@pulse.example", &[OWNER], 1_000),
+            incoming("b1@pulse.example", "boris@pulse.example", &[OWNER], 2_000),
+        ];
+        let outcome = service.ingest(&account, messages, None).await.unwrap();
+        assert_eq!(outcome.conversations.len(), 2);
+        assert_eq!(
+            receiver.try_recv().unwrap(),
+            CoreEvent::ConversationsChanged {
+                account: account.id
+            }
+        );
+        for conversation in outcome.conversations {
+            assert_eq!(
+                receiver.try_recv().unwrap(),
+                CoreEvent::MessagesChanged { conversation }
+            );
+        }
+        assert!(receiver.try_recv().is_none());
+    }
+
+    #[tokio::test]
+    async fn cursor_only_batch_saves_the_cursor_and_publishes_nothing() {
+        let store = Arc::new(InMemoryStore::new());
+        let account = account();
+        store.insert_account(&account).await.unwrap();
+        let events = EventBus::default();
+        let mut receiver = events.subscribe();
+        let service = IngestService::new(
+            store.clone(),
+            Arc::new(FixedClock::new(Timestamp::from_millis(50))),
+            events,
+        );
+
+        let cursor = FolderCursor::new(account.id, "INBOX", 7, 12);
+        let outcome = service
+            .ingest(&account, Vec::new(), Some(cursor.clone()))
+            .await
+            .unwrap();
+        assert!(outcome.inserted.is_empty());
+        assert_eq!(
+            store.cursor(account.id, "INBOX").await.unwrap(),
+            Some(cursor)
+        );
+        assert!(receiver.try_recv().is_none());
     }
 }

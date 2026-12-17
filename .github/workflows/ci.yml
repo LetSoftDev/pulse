@@ -33,7 +33,7 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         with:
           tool: cargo-cyclonedx
-      - name: Checks (fmt, clippy, tests, cargo-deny)
+      - name: Checks (fmt, clippy, tests, rustdoc, cargo-deny)
         run: cargo xtask ci
       - name: Software bill of materials
         if: matrix.os == 'ubuntu-latest'

@@ -1,6 +1,7 @@
 //! Project chores for contributors: `cargo xtask <task>`.
 //!
-//! - `ci` — exactly what CI runs: format check, clippy, tests, cargo-deny.
+//! - `ci` — exactly what CI runs: format check, clippy, tests, rustdoc,
+//!   cargo-deny.
 //! - `test-integration` — the `#[ignore]`d tests (Docker mail server,
 //!   performance smoke tests).
 //!
@@ -55,14 +56,31 @@ fn ci() -> Result<(), String> {
         ],
     )?;
     run("cargo", &["test", "--workspace", "--all-features"])?;
+    // Broken intra-doc links and malformed doc comments are warnings in
+    // rustdoc; `missing_docs` alone does not catch them.
+    run_with_env(
+        "cargo",
+        &["doc", "--workspace", "--no-deps", "--all-features"],
+        &[("RUSTDOCFLAGS", "-D warnings")],
+    )?;
     run("cargo", &["deny", "check"])
 }
 
 /// Runs a command, echoing it first, and fails if it exits unsuccessfully.
 fn run(program: &str, args: &[&str]) -> Result<(), String> {
-    eprintln!("$ {program} {}", args.join(" "));
+    run_with_env(program, args, &[])
+}
+
+/// Like [`run`], with extra environment variables for the command.
+fn run_with_env(program: &str, args: &[&str], env: &[(&str, &str)]) -> Result<(), String> {
+    let shown_env: String = env
+        .iter()
+        .map(|(name, value)| format!("{name}=\"{value}\" "))
+        .collect();
+    eprintln!("$ {shown_env}{program} {}", args.join(" "));
     let status = Command::new(program)
         .args(args)
+        .envs(env.iter().copied())
         .status()
         .map_err(|error| format!("cannot start `{program}`: {error}"))?;
     if status.success() {

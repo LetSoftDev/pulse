@@ -5,8 +5,9 @@ Conversations with people look like chats; the other side can answer from
 any ordinary mail client. Your mail, contacts, passwords and keys stay on
 your device and with your mail provider — Pulse has no server that sees them.
 
-> **Status:** pre-alpha. The core and storage are being built (milestone 1 of
-> the MVP). Nothing here is ready for daily use yet.
+> **Status:** pre-alpha. Milestone 1 of the MVP (domain core, encryption,
+> encrypted storage, search) is in place; mail sync and the desktop app come
+> in milestones 2 and 3. Nothing here is ready for daily use yet.
 
 ## The data boundary
 
@@ -14,10 +15,11 @@ Letsoft, the company behind Pulse, never receives mail content, names,
 addresses, contacts, passwords, OAuth tokens, keys or company data. The
 personal client works without any Letsoft server. Pulse is designed so that
 all local data is encrypted (SQLCipher for the database, XChaCha20-Poly1305
-for files) with keys kept in the operating system's keychain; this storage
-layer is being built in milestone 1. See
-[`docs/architecture.md`](docs/architecture.md) and
-[`docs/threat-model.md`](docs/threat-model.md).
+for files) with keys kept in the operating system's keychain. The encrypted
+storage exists; keychain integration arrives with milestone 2. See
+[`docs/architecture.md`](docs/architecture.md),
+[`docs/threat-model.md`](docs/threat-model.md) and the
+[architecture decision records](docs/adr/README.md).
 
 ## Building
 

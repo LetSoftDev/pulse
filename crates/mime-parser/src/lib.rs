@@ -7,10 +7,22 @@
 
 mod error;
 mod file_name;
+mod headers;
+mod html_limits;
+mod html_quote;
+mod html_tags;
 mod html_text;
+mod parse;
+mod parser;
+mod parts;
 mod quote;
+mod text_cap;
 
 pub use error::MimeError;
 pub use file_name::{MAX_FILE_NAME_BYTES, safe_file_name};
+pub use html_limits::MAX_HTML_BYTES;
 pub use html_text::html_to_text;
+pub use parse::{attachment_content, parse_message};
+pub use parser::MAX_MESSAGE_BYTES;
 pub use quote::split_quote;
+pub use text_cap::{BODY_CUT_MARKER, MAX_BODY_TEXT_BYTES};

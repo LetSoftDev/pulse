@@ -45,11 +45,17 @@ impl MasterKey {
 
     /// Rebuilds the key read from the keychain.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, CryptoError> {
-        let array: [u8; KEY_LEN] = bytes.try_into().map_err(|_| CryptoError::KeyLength {
-            expected: KEY_LEN,
-            actual: bytes.len(),
-        })?;
-        Ok(Self(Zeroizing::new(array)))
+        if bytes.len() != KEY_LEN {
+            return Err(CryptoError::KeyLength {
+                expected: KEY_LEN,
+                actual: bytes.len(),
+            });
+        }
+        // Copy straight into wiped memory: a plain `[u8; 32]` moved into
+        // `Zeroizing` would leave an unwiped copy on the stack.
+        let mut key = Zeroizing::new([0u8; KEY_LEN]);
+        key.copy_from_slice(bytes);
+        Ok(Self(key))
     }
 
     /// The raw key, to store in the keychain. Never log it.

@@ -278,7 +278,7 @@ mod tests {
         let salt = &header[HEADER_LEN - SALT_LEN..];
         let key = derive("pw", salt, FAST).unwrap();
         assert_eq!(open_raw(&key, body, header).unwrap(), b"export");
-        for position in [0, 4, 5, 9, 13] {
+        for position in [0, 4, 5, 9, 13, 17] {
             let mut tampered = header.to_vec();
             tampered[position] ^= 1;
             assert_eq!(

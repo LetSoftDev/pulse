@@ -19,6 +19,14 @@ pub trait AccountRepo: Send + Sync {
     async fn account(&self, id: AccountId) -> CoreResult<Account>;
     /// All accounts, oldest first.
     async fn accounts(&self) -> CoreResult<Vec<Account>>;
+    // [plan:update-port]
+    /// Replaces the settings of the stored account `account.id`: display
+    /// name, provider, servers, authentication, history window and login.
+    /// The address and `created_at` identify the account and never change:
+    /// `Validation` if `account.address` differs from the stored one.
+    /// `NotFound` if missing.
+    async fn update_account(&self, account: &Account) -> CoreResult<()>;
+    // [/plan:update-port]
     /// Deletes the account and everything stored for it, plus contacts no
     /// remaining conversation refers to. `NotFound` if missing.
     async fn delete_account(&self, id: AccountId) -> CoreResult<()>;

@@ -138,11 +138,25 @@ pub struct Account {
     pub history_days: Option<u32>,
     /// When the account was added.
     pub created_at: Timestamp,
+    // [plan:login-field]
+    /// The user name for IMAP and SMTP when it is not the address (some
+    /// corporate servers and hosting providers); `None` logs in with
+    /// `address`. Use [`Account::login_name`].
+    pub login: Option<String>,
+    // [/plan:login-field]
 }
 
 impl Account {
     /// Default history window for a new account (spec §4).
     pub const DEFAULT_HISTORY_DAYS: u32 = 90;
+
+    // [plan:login-name]
+    /// The user name to log in with: `login`, or the address without one.
+    #[must_use]
+    pub fn login_name(&self) -> &str {
+        self.login.as_deref().unwrap_or(self.address.as_str())
+    }
+    // [/plan:login-name]
 }
 
 impl fmt::Debug for Endpoint {
@@ -206,6 +220,45 @@ mod tests {
         assert_eq!(secret.as_str(), format!("pulse-{id}"));
         assert_ne!(secret, SecretRef::for_account(AccountId::new()));
     }
+
+    // [plan:login-tests]
+    fn account(login: Option<&str>) -> Account {
+        let id = AccountId::new();
+        Account {
+            id,
+            address: EmailAddress::parse("anna@pulse.example").unwrap(),
+            display_name: None,
+            provider: ProviderKind::Generic,
+            imap: Endpoint {
+                host: "imap.pulse.example".into(),
+                port: 993,
+                security: Security::Tls,
+            },
+            smtp: Endpoint {
+                host: "smtp.pulse.example".into(),
+                port: 465,
+                security: Security::Tls,
+            },
+            auth: AuthMethod::Password(SecretRef::for_account(id)),
+            history_days: None,
+            created_at: Timestamp::from_millis(0),
+            login: login.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn login_name_falls_back_to_the_address() {
+        assert_eq!(account(None).login_name(), "anna@pulse.example");
+        assert_eq!(account(Some("anovak")).login_name(), "anovak");
+    }
+
+    #[test]
+    fn account_debug_hides_address_and_login() {
+        let debug = format!("{:?}", account(Some("anovak")));
+        assert!(!debug.contains("anna"), "{debug}");
+        assert!(!debug.contains("anovak"), "{debug}");
+    }
+    // [/plan:login-tests]
 
     #[test]
     fn only_big_providers_save_sent_mail_themselves() {

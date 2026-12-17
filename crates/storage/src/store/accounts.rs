@@ -50,6 +50,16 @@ impl AccountRepo for SqliteStore {
             .await?)
     }
 
+    // [plan:update-sqlite]
+    async fn update_account(&self, account: &Account) -> CoreResult<()> {
+        let account = account.clone();
+        Ok(self
+            .db
+            .call(move |conn| update_account(conn, &account))
+            .await?)
+    }
+    // [/plan:update-sqlite]
+
     async fn delete_account(&self, id: AccountId) -> CoreResult<()> {
         Ok(self
             .db
@@ -73,7 +83,7 @@ fn insert_account(conn: &Connection, a: &Account) -> Result<(), StorageError> {
     conn.execute(
         &format!(
             "INSERT INTO accounts ({ACCOUNT_COLUMNS})
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)"
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)"
         ),
         params![
             a.id.to_string(),
@@ -90,6 +100,7 @@ fn insert_account(conn: &Connection, a: &Account) -> Result<(), StorageError> {
             a.auth.secret().as_str(),
             a.history_days,
             a.created_at.as_millis(),
+            a.login,
         ],
     )
     .map_err(|error| {
@@ -106,6 +117,52 @@ fn insert_account(conn: &Connection, a: &Account) -> Result<(), StorageError> {
     })?;
     Ok(())
 }
+
+// [plan:update-sql]
+/// Every column except the identity (`id`, `address`, `created_at`).
+const UPDATE_ACCOUNT_SQL: &str = "\
+    UPDATE accounts SET display_name = ?2, provider = ?3, imap_host = ?4, imap_port = ?5,
+        imap_security = ?6, smtp_host = ?7, smtp_port = ?8, smtp_security = ?9,
+        auth_kind = ?10, auth_secret = ?11, history_days = ?12, login = ?13
+    WHERE id = ?1";
+
+/// The contract of `AccountRepo::update_account`, in one transaction so
+/// the address check and the update see the same row.
+fn update_account(conn: &mut Connection, a: &Account) -> Result<(), StorageError> {
+    let transaction = conn.transaction()?;
+    let stored: Option<String> = first_row(
+        &mut transaction.prepare_cached("SELECT address FROM accounts WHERE id = ?1")?,
+        [a.id.to_string()],
+        |row| Ok(row.get(0)?),
+    )?;
+    match stored {
+        None => return Err(StorageError::NotFound("account")),
+        Some(address) if address != a.address.as_str() => {
+            return Err(StorageError::InvalidValue("account address"));
+        }
+        Some(_) => {}
+    }
+    transaction
+        .prepare_cached(UPDATE_ACCOUNT_SQL)?
+        .execute(params![
+            a.id.to_string(),
+            a.display_name,
+            a.provider.as_str(),
+            a.imap.host,
+            a.imap.port,
+            a.imap.security.as_str(),
+            a.smtp.host,
+            a.smtp.port,
+            a.smtp.security.as_str(),
+            a.auth.kind(),
+            a.auth.secret().as_str(),
+            a.history_days,
+            a.login,
+        ])?;
+    transaction.commit()?;
+    Ok(())
+}
+// [/plan:update-sql]
 
 /// `NotFound` unless the account exists.
 pub(super) fn require_account(conn: &Connection, id: AccountId) -> Result<(), StorageError> {

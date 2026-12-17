@@ -39,6 +39,27 @@ impl AccountRepo for InMemoryStore {
         Ok(accounts)
     }
 
+    // [plan:update-fake]
+    async fn update_account(&self, account: &Account) -> CoreResult<()> {
+        let mut state = self.lock();
+        let stored = state
+            .accounts
+            .iter_mut()
+            .find(|stored| stored.id == account.id)
+            .ok_or_else(|| CoreError::NotFound("account".into()))?;
+        if stored.address != account.address {
+            return Err(CoreError::Validation(
+                "an account's address cannot change".into(),
+            ));
+        }
+        *stored = Account {
+            created_at: stored.created_at,
+            ..account.clone()
+        };
+        Ok(())
+    }
+    // [/plan:update-fake]
+
     async fn delete_account(&self, id: AccountId) -> CoreResult<()> {
         let mut state = self.lock();
         state.require_account(id)?;

@@ -56,3 +56,9 @@ END;
 -- Index the mail stored before this migration.
 INSERT INTO messages_fts (messages_fts) VALUES ('rebuild');
 -- [/plan:fold]
+
+-- [plan:login]
+-- The user name for IMAP/SMTP when it is not the address (`Account::login`);
+-- NULL logs in with the address.
+ALTER TABLE accounts ADD COLUMN login TEXT;
+-- [/plan:login]

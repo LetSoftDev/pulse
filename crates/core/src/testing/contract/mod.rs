@@ -41,6 +41,7 @@ macro_rules! store_contract_tests {
     ($make:expr) => {
         $crate::store_contract_tests!(@cases $make;
             account_roundtrip,
+            update_account_changes_settings_but_not_identity,
             ingest_creates_direct_conversation_and_contact,
             message_roundtrip_keeps_all_fields,
             invalid_references_are_dropped_and_the_message_is_stored,

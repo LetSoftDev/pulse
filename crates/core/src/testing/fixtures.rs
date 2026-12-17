@@ -47,6 +47,7 @@ pub fn account() -> Account {
         auth: AuthMethod::Password(SecretRef::for_account(id)),
         history_days: Some(Account::DEFAULT_HISTORY_DAYS),
         created_at: Timestamp::from_millis(1_000),
+        login: None,
     }
 }
 

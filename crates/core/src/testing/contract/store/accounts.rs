@@ -1,7 +1,7 @@
 //! Account and contact cases of the [`Store`] contract.
 
 use super::setup;
-use crate::model::{Account, Category};
+use crate::model::{Account, AuthMethod, Category, Endpoint, ProviderKind, SecretRef, Security};
 use crate::ports::Store;
 use crate::testing::fixtures::{OWNER, account, account_at, batch, incoming, mailbox};
 use crate::views::ChatListQuery;
@@ -136,3 +136,55 @@ pub async fn delete_account_keeps_shared_contacts_and_other_accounts(store: &dyn
         1
     );
 }
+
+// [plan:update-case]
+/// Settings can change; the address and creation time cannot.
+pub async fn update_account_changes_settings_but_not_identity(store: &dyn Store) {
+    let account = setup(store).await;
+    let changed = Account {
+        display_name: Some("Work".into()),
+        provider: ProviderKind::Outlook,
+        imap: Endpoint {
+            host: "imap.work.example".into(),
+            port: 143,
+            security: Security::StartTls,
+        },
+        smtp: Endpoint {
+            host: "smtp.work.example".into(),
+            port: 587,
+            security: Security::StartTls,
+        },
+        auth: AuthMethod::OAuth2(SecretRef::for_account(account.id)),
+        history_days: None,
+        login: Some("me-at-work".into()),
+        created_at: Timestamp::from_millis(99),
+        ..account.clone()
+    };
+    store.update_account(&changed).await.unwrap();
+    let stored = store.account(account.id).await.unwrap();
+    assert_eq!(
+        stored,
+        Account {
+            created_at: account.created_at,
+            ..changed.clone()
+        }
+    );
+
+    let moved = Account {
+        address: crate::testing::fixtures::addr("other@pulse.example"),
+        ..changed.clone()
+    };
+    assert!(matches!(
+        store.update_account(&moved).await,
+        Err(CoreError::Validation(_))
+    ));
+    let missing = Account {
+        id: AccountId::new(),
+        ..changed
+    };
+    assert!(matches!(
+        store.update_account(&missing).await,
+        Err(CoreError::NotFound(_))
+    ));
+}
+// [/plan:update-case]

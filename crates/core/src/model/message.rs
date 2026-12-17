@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::model::Attachment;
+use crate::model::{Attachment, FiledMessage};
 use crate::{AccountId, ConversationId, Mailbox, MessageId, Timestamp};
 
 string_enum! {
@@ -108,5 +108,49 @@ impl fmt::Debug for Message {
             .field("status", &self.status)
             .field("date", &self.date)
             .finish_non_exhaustive()
+    }
+}
+
+impl Message {
+    /// Builds the stored message for a filed one. Incoming mail is
+    /// `Received`; outgoing mail found on the server is `Sent` and read.
+    #[must_use]
+    pub fn from_filed(
+        filed: &FiledMessage,
+        account_id: AccountId,
+        conversation_id: ConversationId,
+    ) -> Self {
+        let id = MessageId::new();
+        let incoming = &filed.incoming;
+        let outgoing = filed.filing.direction == Direction::Outgoing;
+        Self {
+            id,
+            account_id,
+            conversation_id,
+            message_id_header: filed.message_id_header.clone(),
+            in_reply_to: incoming.in_reply_to.clone(),
+            references: incoming.references.clone(),
+            direction: filed.filing.direction,
+            kind: filed.filing.kind,
+            status: if outgoing {
+                MessageStatus::Sent
+            } else {
+                MessageStatus::Received
+            },
+            from: incoming.from.clone(),
+            to: incoming.to.clone(),
+            cc: incoming.cc.clone(),
+            date: incoming.date,
+            subject: incoming.subject.clone(),
+            body_text: incoming.body_text.clone(),
+            quoted_text: incoming.quoted_text.clone(),
+            body_html: incoming.body_html.clone(),
+            seen: incoming.seen || outgoing,
+            attachments: incoming
+                .attachments
+                .iter()
+                .map(|meta| Attachment::from_meta(meta.clone(), id))
+                .collect(),
+        }
     }
 }

@@ -1,31 +1,31 @@
 //! Typed identifiers for every entity.
 
 define_id!(
-    /// Identifies an `Account`.
+    /// Identifies an [`Account`](crate::model::Account).
     AccountId
 );
 define_id!(
-    /// Identifies a `Contact`.
+    /// Identifies a [`Contact`](crate::model::Contact).
     ContactId
 );
 define_id!(
-    /// Identifies a `Conversation`.
+    /// Identifies a [`Conversation`](crate::model::Conversation).
     ConversationId
 );
 define_id!(
-    /// Identifies a `Message` inside Pulse (not the `Message-ID` header).
+    /// Identifies a [`Message`](crate::model::Message) inside Pulse (not the `Message-ID` header).
     MessageId
 );
 define_id!(
-    /// Identifies an `Attachment`.
+    /// Identifies an [`Attachment`](crate::model::Attachment).
     AttachmentId
 );
 define_id!(
-    /// Identifies an `OutboxJob`.
+    /// Identifies an [`OutboxJob`](crate::model::OutboxJob).
     OutboxJobId
 );
 define_id!(
-    /// Identifies an encrypted blob in the `BlobStore`.
+    /// Identifies an encrypted blob in the [`BlobStore`](crate::ports::BlobStore).
     BlobId
 );
 

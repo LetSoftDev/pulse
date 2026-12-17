@@ -7,6 +7,7 @@ mod attachment;
 mod contact;
 mod conversation;
 mod incoming;
+mod ingest;
 mod message;
 mod outbox;
 mod sync_state;
@@ -18,6 +19,7 @@ pub use conversation::{
     Category, CategorySource, Conversation, ConversationKey, ConversationStats,
 };
 pub use incoming::{HeaderFacts, IncomingMessage};
+pub use ingest::{FiledMessage, IngestBatch, IngestOutcome};
 pub use message::{Direction, Message, MessageKind, MessageLocation, MessageStatus};
 pub use outbox::{InvalidTransition, OutboxJob, OutboxState, SendOutcome, retry_delay};
 pub use sync_state::FolderCursor;

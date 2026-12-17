@@ -5,7 +5,7 @@ use std::time::Duration;
 /// A point in time, as milliseconds since the Unix epoch (UTC).
 ///
 /// The core never reads the system clock itself; it gets "now" from the
-/// `Clock` port so tests are deterministic.
+/// [`Clock`](crate::ports::Clock) port so tests are deterministic.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Timestamp(i64);
 

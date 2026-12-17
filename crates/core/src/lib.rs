@@ -10,11 +10,14 @@ mod macros;
 
 pub mod address;
 pub mod error;
+pub mod events;
 pub mod ids;
 pub mod model;
+pub mod ports;
 pub mod redact;
 pub mod rules;
 pub mod time;
+pub mod views;
 
 pub use address::{AddressError, EmailAddress, Mailbox};
 pub use error::{CoreError, CoreResult};

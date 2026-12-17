@@ -1,0 +1,111 @@
+//! Persistence ports (spec §2.2). Implemented by `pulse-storage` (SQLCipher)
+//! and by the in-memory store in `pulse_core::testing`; both pass the same
+//! contract suite.
+
+use async_trait::async_trait;
+
+use crate::model::{
+    Account, Category, Contact, Conversation, FolderCursor, IngestBatch, IngestOutcome, Message,
+};
+use crate::views::{ChatListItem, ChatListQuery};
+use crate::{AccountId, ConversationId, CoreResult, Mailbox, MessageId, Timestamp};
+
+/// Accounts.
+#[async_trait]
+pub trait AccountRepo: Send + Sync {
+    /// Stores a new account. `Validation` if its address is already connected.
+    async fn insert_account(&self, account: &Account) -> CoreResult<()>;
+    /// The account; `NotFound` if missing.
+    async fn account(&self, id: AccountId) -> CoreResult<Account>;
+    /// All accounts, oldest first.
+    async fn accounts(&self) -> CoreResult<Vec<Account>>;
+    /// Deletes the account and everything stored for it, plus contacts no
+    /// remaining conversation refers to. `NotFound` if missing.
+    async fn delete_account(&self, id: AccountId) -> CoreResult<()>;
+}
+
+/// Contacts (people with a direct conversation).
+#[async_trait]
+pub trait ContactRepo: Send + Sync {
+    /// Contacts for which [`Contact::matches`] is true, ordered by
+    /// [`Contact::sort_key`], at most `limit`.
+    async fn contacts(&self, query: &str, limit: u32) -> CoreResult<Vec<Contact>>;
+}
+
+/// Conversations and the chat list.
+#[async_trait]
+pub trait ConversationRepo: Send + Sync {
+    /// The direct conversation with `peer`, created (with its contact) if
+    /// needed — "New chat" (P11). The title is refreshed from the peer's
+    /// name. `NotFound` if the account is missing.
+    async fn open_direct(
+        &self,
+        account: AccountId,
+        peer: &Mailbox,
+        now: Timestamp,
+    ) -> CoreResult<Conversation>;
+    /// The conversation; `NotFound` if missing.
+    async fn conversation(&self, id: ConversationId) -> CoreResult<Conversation>;
+    /// Rows matching `query`, newest activity first (`last_message_at`, or
+    /// `created_at` for empty conversations).
+    async fn chat_list(&self, query: &ChatListQuery) -> CoreResult<Vec<ChatListItem>>;
+    /// Archives or unarchives (local only). `NotFound` if missing.
+    async fn set_archived(&self, id: ConversationId, archived: bool) -> CoreResult<()>;
+    /// Applies [`Conversation::set_manual_category`]. `NotFound` if missing.
+    async fn set_category(&self, id: ConversationId, category: Option<Category>) -> CoreResult<()>;
+    /// Marks every incoming message read and resets the unread count.
+    /// Returns the messages that were unread, oldest first, so the caller can
+    /// set `\Seen` on the server. `NotFound` if missing.
+    async fn mark_read(&self, id: ConversationId) -> CoreResult<Vec<MessageId>>;
+}
+
+/// Messages.
+#[async_trait]
+pub trait MessageRepo: Send + Sync {
+    /// Stores a batch **atomically** (all or nothing):
+    ///
+    /// 1. Unknown account → `NotFound`.
+    /// 2. A message whose `(account, message_id_header)` is already stored —
+    ///    earlier or earlier in this batch — is a duplicate: only its
+    ///    location is added.
+    /// 3. Otherwise: the peer's contact is upserted (direct conversations),
+    ///    the conversation is found by key or created with
+    ///    [`conversation_title`](crate::rules::conversation_title), its title
+    ///    is refreshed from the peer, [`Conversation::record_message`] is
+    ///    applied, and [`Message::from_filed`] is inserted.
+    /// 4. Locations already known are ignored.
+    /// 5. The cursor, if any, is saved (insert or replace).
+    async fn ingest(&self, batch: &IngestBatch) -> CoreResult<IngestOutcome>;
+    /// Up to `limit` messages of `conversation` dated before `before` (all
+    /// when `None`), the newest ones, returned **oldest first**. Ties on the
+    /// date are broken by storage order. Unknown conversation → empty.
+    async fn messages_page(
+        &self,
+        conversation: ConversationId,
+        before: Option<Timestamp>,
+        limit: u32,
+    ) -> CoreResult<Vec<Message>>;
+    /// The message with attachments and recipients; `NotFound` if missing.
+    async fn message(&self, id: MessageId) -> CoreResult<Message>;
+}
+
+/// Sync progress.
+#[async_trait]
+pub trait SyncStateRepo: Send + Sync {
+    /// The cursor of `folder`, if it was ever synced.
+    async fn cursor(&self, account: AccountId, folder: &str) -> CoreResult<Option<FolderCursor>>;
+    /// Forgets a folder after its UIDVALIDITY changed: deletes its cursor and
+    /// message locations. Messages themselves stay.
+    async fn reset_folder(&self, account: AccountId, folder: &str) -> CoreResult<()>;
+}
+
+/// Every persistence port as one trait object (`Arc<dyn Store>`).
+pub trait Store:
+    AccountRepo + ContactRepo + ConversationRepo + MessageRepo + SyncStateRepo
+{
+}
+
+impl<T> Store for T where
+    T: AccountRepo + ContactRepo + ConversationRepo + MessageRepo + SyncStateRepo
+{
+}

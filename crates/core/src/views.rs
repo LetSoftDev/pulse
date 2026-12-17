@@ -1,0 +1,116 @@
+//! Read models shaped for screens. Stores fill them; the UI renders them.
+
+use std::fmt;
+
+use crate::model::{Category, Direction, MessageStatus};
+use crate::{AccountId, ConversationId, Timestamp};
+
+/// Maximum characters of a chat-list preview.
+pub const PREVIEW_CHARS: usize = 120;
+
+/// Which conversations a chat list shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChatListQuery {
+    /// Only this account; `None` for all accounts.
+    pub account: Option<AccountId>,
+    /// Which list.
+    pub category: Category,
+    /// The archive instead of the main list.
+    pub archived: bool,
+    /// Maximum number of rows.
+    pub limit: u32,
+}
+
+impl ChatListQuery {
+    /// Default maximum number of rows.
+    pub const DEFAULT_LIMIT: u32 = 200;
+
+    /// The main (non-archived) list of `category` across all accounts.
+    #[must_use]
+    pub const fn new(category: Category) -> Self {
+        Self {
+            account: None,
+            category,
+            archived: false,
+            limit: Self::DEFAULT_LIMIT,
+        }
+    }
+
+    /// The same query for the archive.
+    #[must_use]
+    pub const fn archived(mut self) -> Self {
+        self.archived = true;
+        self
+    }
+}
+
+/// One row of the chat list (screen P09).
+#[derive(Clone, PartialEq, Eq)]
+pub struct ChatListItem {
+    /// The conversation.
+    pub conversation_id: ConversationId,
+    /// Its account.
+    pub account_id: AccountId,
+    /// Peer name or thread subject.
+    pub title: Option<String>,
+    /// Its category.
+    pub category: Category,
+    /// Date of the newest message.
+    pub last_message_at: Option<Timestamp>,
+    /// Unread incoming messages.
+    pub unread_count: u32,
+    /// [`preview_of`] the newest message; `None` for an empty conversation.
+    pub preview: Option<String>,
+    /// Direction of the newest message.
+    pub last_direction: Option<Direction>,
+    /// Status of the newest message (shows "Not sent" in the list).
+    pub last_status: Option<MessageStatus>,
+}
+
+impl fmt::Debug for ChatListItem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ChatListItem")
+            .field("conversation_id", &self.conversation_id)
+            .field("category", &self.category)
+            .field("unread_count", &self.unread_count)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The first non-blank line of `body`, at most [`PREVIEW_CHARS`]
+/// characters, with `…` when cut.
+#[must_use]
+pub fn preview_of(body: &str) -> String {
+    let line = body
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default();
+    let mut preview: String = line.chars().take(PREVIEW_CHARS).collect();
+    if line.chars().count() > PREVIEW_CHARS {
+        preview.push('…');
+    }
+    preview
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_is_the_first_non_blank_line() {
+        assert_eq!(
+            preview_of("\n  \n  Shall I say 10?  \nsecond line"),
+            "Shall I say 10?"
+        );
+        assert_eq!(preview_of(""), "");
+    }
+
+    #[test]
+    fn long_previews_are_cut_with_an_ellipsis() {
+        let long = "ж".repeat(PREVIEW_CHARS + 5);
+        let preview = preview_of(&long);
+        assert_eq!(preview.chars().count(), PREVIEW_CHARS + 1);
+        assert!(preview.ends_with('…'));
+    }
+}

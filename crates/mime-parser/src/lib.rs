@@ -7,6 +7,8 @@
 
 mod error;
 mod file_name;
+mod quote;
 
 pub use error::MimeError;
 pub use file_name::{MAX_FILE_NAME_BYTES, safe_file_name};
+pub use quote::split_quote;

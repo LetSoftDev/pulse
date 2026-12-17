@@ -1,0 +1,25 @@
+[package]
+name = "pulse-storage"
+description = "Pulse encrypted local store: SQLCipher database and encrypted blob files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+pulse-core.workspace = true
+pulse-crypto.workspace = true
+rusqlite.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt", "fs"] }
+zeroize.workspace = true
+
+[dev-dependencies]
+pulse-core = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["rt", "fs", "macros"] }
+
+[lints]
+workspace = true

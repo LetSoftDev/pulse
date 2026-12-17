@@ -1,0 +1,19 @@
+# pulse-storage
+
+The encrypted local store (spec §2.2, §6).
+
+- `Database` — one SQLCipher connection (raw 256-bit key from
+  `pulse-crypto`), WAL mode, foreign keys on, temp data in memory,
+  migrations in `migrations/` tracked by `PRAGMA user_version`.
+- `SqliteStore` — implements every store port of `pulse-core`.
+- `FileBlobStore` — encrypted files for attachments and outbox MIME.
+
+May depend on: `pulse-core`, `pulse-crypto`, `rusqlite`, `tokio`
+(`rt`, `fs`). Must not depend on other adapters, do network I/O, or log
+mail content.
+
+Schema changes: add a new `migrations/NNNN_name.sql` and list it in
+`src/migrations.rs`. Never edit a released migration.
+
+Test: `cargo test -p pulse-storage`. The store passes the same contract
+suite as the in-memory fake in `pulse-core` (`tests/contract.rs`).

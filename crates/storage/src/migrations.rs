@@ -1,0 +1,62 @@
+//! Schema migrations, tracked in `PRAGMA user_version`.
+//!
+//! To change the schema, add `migrations/NNNN_name.sql` to [`MIGRATIONS`].
+//! Never edit a migration that has been released.
+
+use rusqlite::Connection;
+
+use crate::StorageError;
+
+/// Every migration, in order. Index + 1 is the schema version it produces.
+const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_init.sql")];
+
+/// Brings the schema up to date, one transaction per migration.
+pub(crate) fn migrate(connection: &mut Connection) -> Result<(), StorageError> {
+    let current: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let current = usize::try_from(current).map_err(|_| StorageError::CorruptRow("user_version"))?;
+    if current > MIGRATIONS.len() {
+        return Err(StorageError::SchemaTooNew {
+            found: current,
+            supported: MIGRATIONS.len(),
+        });
+    }
+    for (version, sql) in (1_i64..).zip(MIGRATIONS).skip(current) {
+        let transaction = connection.transaction()?;
+        transaction.execute_batch(sql)?;
+        transaction.pragma_update(None, "user_version", version)?;
+        transaction.commit()?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn version(connection: &Connection) -> i64 {
+        connection
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap()
+    }
+
+    #[test]
+    fn migrate_is_idempotent() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        migrate(&mut connection).unwrap();
+        migrate(&mut connection).unwrap();
+        assert_eq!(
+            version(&connection),
+            i64::try_from(MIGRATIONS.len()).unwrap()
+        );
+    }
+
+    #[test]
+    fn newer_schema_is_refused() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        connection.pragma_update(None, "user_version", 99).unwrap();
+        assert!(matches!(
+            migrate(&mut connection),
+            Err(StorageError::SchemaTooNew { found: 99, .. })
+        ));
+    }
+}

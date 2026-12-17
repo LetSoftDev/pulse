@@ -2,11 +2,11 @@
 
 use super::setup;
 use crate::model::{
-    AttachmentMeta, Category, ConversationKey, Direction, MessageKind, MessageLocation,
-    MessageStatus,
+    AttachmentMeta, Category, ConversationKey, Direction, FolderCursor, MessageKind,
+    MessageLocation, MessageStatus,
 };
 use crate::ports::Store;
-use crate::testing::fixtures::{OWNER, addr, batch, incoming, mailbox};
+use crate::testing::fixtures::{OWNER, account, account_at, addr, batch, incoming, mailbox};
 use crate::views::ChatListQuery;
 use crate::{CoreError, MessageId, Timestamp};
 
@@ -213,4 +213,108 @@ pub async fn multi_party_messages_form_a_thread(store: &dyn Store) {
         store.contacts("", 10).await.unwrap().is_empty(),
         "threads create no contacts"
     );
+}
+
+/// An unknown account is `NotFound` and nothing of the batch is kept — not
+/// even its cursor (all or nothing).
+pub async fn ingest_with_unknown_account_is_not_found_and_stores_nothing(store: &dyn Store) {
+    let unknown = account();
+    let message = incoming("x1@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+    let cursor = FolderCursor::new(unknown.id, "INBOX", 5, 11);
+    let result = store
+        .ingest(&batch(&unknown, vec![message], Some(cursor)))
+        .await;
+    assert!(matches!(result, Err(CoreError::NotFound(_))));
+
+    assert_eq!(store.cursor(unknown.id, "INBOX").await.unwrap(), None);
+    assert!(
+        store
+            .chat_list(&ChatListQuery::new(Category::Chat))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(store.contacts("", 10).await.unwrap().is_empty());
+}
+
+/// The same message twice in one batch is stored once.
+pub async fn duplicate_message_inside_one_batch_is_stored_once(store: &dyn Store) {
+    let account = setup(store).await;
+    let message = incoming("twice@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+    let outcome = store
+        .ingest(&batch(&account, vec![message.clone(), message], None))
+        .await
+        .unwrap();
+    assert_eq!(outcome.inserted.len(), 1);
+    assert_eq!(outcome.duplicates, 1);
+    let conversation = store.conversation(outcome.conversations[0]).await.unwrap();
+    assert_eq!(conversation.unread_count, 1);
+}
+
+/// Message-ID uniqueness is per account: two accounts may both hold a mail
+/// with the same Message-ID (for example one sent to both of them).
+pub async fn dedup_is_per_account(store: &dyn Store) {
+    let first = setup(store).await;
+    let second = account_at("second@pulse.example");
+    store.insert_account(&second).await.unwrap();
+
+    let copy_for = |owner: &str| {
+        incoming(
+            "shared@pulse.example",
+            "anna@pulse.example",
+            &[owner],
+            1_000,
+        )
+    };
+    let one = store
+        .ingest(&batch(&first, vec![copy_for(OWNER)], None))
+        .await
+        .unwrap();
+    let two = store
+        .ingest(&batch(
+            &second,
+            vec![copy_for("second@pulse.example")],
+            None,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(one.inserted.len(), 1);
+    assert_eq!(two.inserted.len(), 1);
+    assert_eq!(two.duplicates, 0);
+    assert_ne!(one.conversations, two.conversations);
+
+    for account in [&first, &second] {
+        let query = ChatListQuery {
+            account: Some(account.id),
+            ..ChatListQuery::new(Category::Chat)
+        };
+        assert_eq!(store.chat_list(&query).await.unwrap().len(), 1);
+    }
+}
+
+/// A message arriving again at a location we already know is neither an
+/// error nor stored twice.
+pub async fn re_ingesting_a_known_location_adds_nothing(store: &dyn Store) {
+    let account = setup(store).await;
+    let mut message = incoming("loc@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+    message.location = Some(MessageLocation {
+        folder: "INBOX".into(),
+        uidvalidity: 1,
+        uid: 10,
+    });
+    let first = store
+        .ingest(&batch(&account, vec![message.clone()], None))
+        .await
+        .unwrap();
+    let again = store
+        .ingest(&batch(&account, vec![message], None))
+        .await
+        .unwrap();
+    assert!(again.inserted.is_empty());
+    assert_eq!(again.duplicates, 1);
+    let page = store
+        .messages_page(first.conversations[0], None, 10)
+        .await
+        .unwrap();
+    assert_eq!(page.len(), 1);
 }

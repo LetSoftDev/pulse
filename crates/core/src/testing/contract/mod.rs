@@ -9,9 +9,15 @@
 //! }
 //! ```
 //!
-//! The expression is evaluated once per test and must dereference (`&*`) to
-//! the implementation. The calling crate needs `tokio` with `macros` and `rt`
-//! in its dev-dependencies.
+//! The expression is evaluated once per case, inside the async test body, so
+//! it may `.await` and **must return a fresh, isolated store** (cases assume
+//! an empty one). It must dereference (`&*`) to the implementation. Invoke
+//! each macro in its own `mod`: the cases are plain function names. The
+//! calling crate needs `tokio` with `macros` and `rt` in its dev-dependencies.
+//!
+//! Message locations cannot be observed through any port yet, so location
+//! dedup and `reset_folder` dropping locations are not pinned here: location
+//! cases arrive with the M2 locations query.
 
 // Contract cases are test code: a panic *is* the failure report.
 #![allow(clippy::unwrap_used)]
@@ -48,6 +54,16 @@ macro_rules! store_contract_tests {
             cursor_is_saved_with_the_batch_and_reset,
             delete_account_removes_its_data,
             contacts_are_searchable_by_name_and_address,
+            ingest_with_unknown_account_is_not_found_and_stores_nothing,
+            duplicate_message_inside_one_batch_is_stored_once,
+            dedup_is_per_account,
+            re_ingesting_a_known_location_adds_nothing,
+            cursor_is_replaced_per_account_and_folder,
+            mark_read_is_oldest_first_and_skips_outgoing,
+            delete_account_keeps_shared_contacts_and_other_accounts,
+            open_direct_refreshes_title_and_ingest_keeps_known_name,
+            chat_list_orders_empty_conversations_by_creation_time,
+            chat_list_preview_is_latest_message_truncated,
         );
     };
 }
@@ -71,4 +87,53 @@ macro_rules! blob_store_contract_tests {
             delete_is_idempotent_and_frees_space,
         );
     };
+}
+
+/// Guards against a case being written but never run: every `pub async fn`
+/// in the suites must be listed in its macro, and the other way round.
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    const MACROS: &str = include_str!("mod.rs");
+
+    /// Names of the `pub async fn` items in `sources`.
+    fn case_functions(sources: &[&str]) -> BTreeSet<String> {
+        sources
+            .iter()
+            .flat_map(|source| source.lines())
+            .filter_map(|line| line.strip_prefix("pub async fn "))
+            .map(|rest| rest.split('(').next().unwrap().to_owned())
+            .collect()
+    }
+
+    /// The case names listed after `$crate::<macro_name>!(@cases $make;`.
+    fn listed_cases(macro_name: &str) -> BTreeSet<String> {
+        let start = format!("$crate::{macro_name}!(@cases $make;");
+        let after = MACROS.split(&start).nth(1).expect("macro call not found");
+        let list = after.split(");").next().unwrap();
+        list.split(',')
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn every_store_case_is_listed_in_the_macro() {
+        let functions = case_functions(&[
+            include_str!("store/accounts.rs"),
+            include_str!("store/conversations.rs"),
+            include_str!("store/ingest.rs"),
+            include_str!("store/messages.rs"),
+            include_str!("store/sync.rs"),
+        ]);
+        assert_eq!(functions, listed_cases("store_contract_tests"));
+    }
+
+    #[test]
+    fn every_blob_case_is_listed_in_the_macro() {
+        let functions = case_functions(&[include_str!("blobs.rs")]);
+        assert_eq!(functions, listed_cases("blob_store_contract_tests"));
+    }
 }

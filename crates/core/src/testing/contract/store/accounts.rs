@@ -3,7 +3,7 @@
 use super::setup;
 use crate::model::{Account, Category};
 use crate::ports::Store;
-use crate::testing::fixtures::{OWNER, account, batch, incoming, mailbox};
+use crate::testing::fixtures::{OWNER, account, account_at, batch, incoming, mailbox};
 use crate::views::ChatListQuery;
 use crate::{AccountId, CoreError, Timestamp};
 
@@ -85,4 +85,54 @@ pub async fn contacts_are_searchable_by_name_and_address(store: &dyn Store) {
     assert_eq!(names, vec!["anna@pulse.example", "Julia"]);
     assert_eq!(store.contacts("JUL", 10).await.unwrap().len(), 1);
     assert_eq!(store.contacts("pulse.example", 1).await.unwrap().len(), 1);
+}
+
+/// Deleting one account keeps the other account's data and the contacts it
+/// still needs; only contacts nobody refers to any more disappear.
+pub async fn delete_account_keeps_shared_contacts_and_other_accounts(store: &dyn Store) {
+    let doomed = setup(store).await;
+    let kept = account_at("second@pulse.example");
+    store.insert_account(&kept).await.unwrap();
+
+    let from_anna = |id: &str, owner: &str| incoming(id, "anna@pulse.example", &[owner], 1_000);
+    let from_marek = incoming("m1@pulse.example", "marek@pulse.example", &[OWNER], 2_000);
+    store
+        .ingest(&batch(
+            &doomed,
+            vec![from_anna("a1@pulse.example", OWNER), from_marek],
+            None,
+        ))
+        .await
+        .unwrap();
+    let survivor = store
+        .ingest(&batch(
+            &kept,
+            vec![from_anna("a2@pulse.example", "second@pulse.example")],
+            None,
+        ))
+        .await
+        .unwrap();
+
+    store.delete_account(doomed.id).await.unwrap();
+
+    assert_eq!(store.contacts("anna", 10).await.unwrap().len(), 1);
+    assert!(store.contacts("marek", 10).await.unwrap().is_empty());
+    let conversation = store.conversation(survivor.conversations[0]).await.unwrap();
+    assert_eq!(conversation.account_id, kept.id);
+    assert_eq!(
+        store
+            .message(survivor.inserted[0])
+            .await
+            .unwrap()
+            .account_id,
+        kept.id
+    );
+    assert_eq!(
+        store
+            .chat_list(&ChatListQuery::new(Category::Chat))
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
 }

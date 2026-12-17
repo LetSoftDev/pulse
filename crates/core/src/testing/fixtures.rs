@@ -89,3 +89,13 @@ pub fn batch(
         received_at: Timestamp::from_millis(10_000),
     }
 }
+
+/// Like [`account`], but connected under `address`: for tests with two
+/// accounts.
+#[must_use]
+pub fn account_at(address: &str) -> Account {
+    Account {
+        address: addr(address),
+        ..account()
+    }
+}

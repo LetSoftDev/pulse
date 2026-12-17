@@ -49,7 +49,9 @@ pub trait ConversationRepo: Send + Sync {
     /// The conversation; `NotFound` if missing.
     async fn conversation(&self, id: ConversationId) -> CoreResult<Conversation>;
     /// Rows matching `query`, newest activity first (`last_message_at`, or
-    /// `created_at` for empty conversations).
+    /// `created_at` for empty conversations). Rows with equal
+    /// activity time are in unspecified order: callers and contract tests must
+    /// not rely on tie order.
     async fn chat_list(&self, query: &ChatListQuery) -> CoreResult<Vec<ChatListItem>>;
     /// Archives or unarchives (local only). `NotFound` if missing.
     async fn set_archived(&self, id: ConversationId, archived: bool) -> CoreResult<()>;

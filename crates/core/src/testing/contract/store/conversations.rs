@@ -4,7 +4,7 @@ use super::setup;
 use crate::model::{Category, CategorySource, Direction, MessageStatus};
 use crate::ports::Store;
 use crate::testing::fixtures::{OWNER, batch, incoming, mailbox};
-use crate::views::ChatListQuery;
+use crate::views::{ChatListQuery, preview_of};
 use crate::{AccountId, ConversationId, CoreError, Timestamp};
 
 /// A category chosen by the user survives new mail until reset.
@@ -185,4 +185,120 @@ pub async fn chat_list_orders_by_activity_and_filters(store: &dyn Store) {
         ..ChatListQuery::new(Category::Chat)
     };
     assert!(store.chat_list(&other_account).await.unwrap().is_empty());
+}
+
+/// Unread messages come back oldest first however they were stored, and
+/// messages we sent are never among them.
+pub async fn mark_read_is_oldest_first_and_skips_outgoing(store: &dyn Store) {
+    let account = setup(store).await;
+    let newer = incoming("a3@pulse.example", "anna@pulse.example", &[OWNER], 3_000);
+    let sent = incoming("s2@pulse.example", OWNER, &["anna@pulse.example"], 2_000);
+    let older = incoming("a1@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+    let outcome = store
+        .ingest(&batch(&account, vec![newer, sent, older], None))
+        .await
+        .unwrap();
+    let id = outcome.conversations[0];
+
+    let returned = store.mark_read(id).await.unwrap();
+    assert_eq!(returned, vec![outcome.inserted[2], outcome.inserted[0]]);
+}
+
+/// "New chat" with a new name renames the chat; later mail without a name
+/// never erases a known name.
+pub async fn open_direct_refreshes_title_and_ingest_keeps_known_name(store: &dyn Store) {
+    let account = setup(store).await;
+    let now = Timestamp::from_millis(5);
+    let first = store
+        .open_direct(
+            account.id,
+            &mailbox("julia@pulse.example", Some("Julia")),
+            now,
+        )
+        .await
+        .unwrap();
+    let renamed = store
+        .open_direct(
+            account.id,
+            &mailbox("julia@pulse.example", Some("Julia Smith")),
+            now,
+        )
+        .await
+        .unwrap();
+    assert_eq!(renamed.id, first.id);
+    assert_eq!(renamed.title.as_deref(), Some("Julia Smith"));
+    assert_eq!(
+        store.conversation(first.id).await.unwrap().title.as_deref(),
+        Some("Julia Smith")
+    );
+
+    // `incoming` gives the sender no name.
+    let message = incoming("j1@pulse.example", "julia@pulse.example", &[OWNER], 1_000);
+    let outcome = store
+        .ingest(&batch(&account, vec![message], None))
+        .await
+        .unwrap();
+    assert_eq!(outcome.conversations, vec![first.id]);
+    assert_eq!(
+        store.conversation(first.id).await.unwrap().title.as_deref(),
+        Some("Julia Smith")
+    );
+    let contacts = store.contacts("julia", 10).await.unwrap();
+    assert_eq!(contacts.len(), 1);
+    assert_eq!(contacts[0].name.as_deref(), Some("Julia Smith"));
+}
+
+/// An empty chat sorts by its creation time among chats with messages.
+pub async fn chat_list_orders_empty_conversations_by_creation_time(store: &dyn Store) {
+    let account = setup(store).await;
+    let anna = incoming("a1@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+    let marek = incoming("m1@pulse.example", "marek@pulse.example", &[OWNER], 9_000);
+    store
+        .ingest(&batch(&account, vec![anna, marek], None))
+        .await
+        .unwrap();
+    store
+        .open_direct(
+            account.id,
+            &mailbox("julia@pulse.example", Some("Julia")),
+            Timestamp::from_millis(5_000),
+        )
+        .await
+        .unwrap();
+
+    let chats = store
+        .chat_list(&ChatListQuery::new(Category::Chat))
+        .await
+        .unwrap();
+    let titles: Vec<_> = chats
+        .iter()
+        .map(|item| item.title.clone().unwrap())
+        .collect();
+    assert_eq!(
+        titles,
+        vec!["marek@pulse.example", "Julia", "anna@pulse.example"]
+    );
+}
+
+/// The preview is cut from the newest message by date (not by storage
+/// order) the way [`preview_of`] cuts it.
+pub async fn chat_list_preview_is_latest_message_truncated(store: &dyn Store) {
+    let account = setup(store).await;
+    let long_body = "word ".repeat(100);
+    let mut newest = incoming("n@pulse.example", "anna@pulse.example", &[OWNER], 2_000);
+    newest.body_text = long_body.clone();
+    let oldest = incoming("o@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+    store
+        .ingest(&batch(&account, vec![newest, oldest], None))
+        .await
+        .unwrap();
+
+    let chats = store
+        .chat_list(&ChatListQuery::new(Category::Chat))
+        .await
+        .unwrap();
+    let preview = chats[0].preview.clone().unwrap();
+    assert_eq!(preview, preview_of(&long_body));
+    assert!(preview.ends_with('…'));
+    assert!(preview.chars().count() < long_body.chars().count());
 }

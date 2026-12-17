@@ -1,0 +1,18 @@
+[package]
+name = "pulse-core"
+description = "Pulse domain model, rules, ports and use cases. Performs no I/O."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# In-memory fakes of every port plus the shared contract tests that every
+# adapter must pass. Enable it in adapters' [dev-dependencies].
+testing = []
+
+[dependencies]
+
+[lints]
+workspace = true

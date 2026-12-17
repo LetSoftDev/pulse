@@ -1,0 +1,44 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "xtask"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.93"
+license = "MPL-2.0"
+publish = false
+
+# Every dependency is declared once here; crates use `name.workspace = true`
+# (docs/ENGINEERING.md §7). Workspace crates are added by the task that
+# creates them.
+[workspace.dependencies]
+pulse-core = { path = "crates/core" }
+
+argon2 = "0.6"
+async-trait = "0.1.92"
+chacha20poly1305 = "0.11"
+getrandom = "0.4"
+hkdf = "0.13"
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher"] }
+sha2 = "0.11"
+tempfile = "3.27"
+thiserror = "2.0"
+tokio = { version = "1.54", default-features = false }
+uuid = { version = "1.29", features = ["v4"] }
+zeroize = "1.9"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+
+# Dependencies (SQLCipher's C code, Argon2) are slow unoptimised; our own
+# crates stay at opt-level 0 for fast rebuilds.
+[profile.dev.package."*"]
+opt-level = 2

@@ -1,11 +1,14 @@
-//! An in-memory [`Store`](crate::ports::Store). It must behave exactly like
-//! `pulse-storage`; the contract suite checks both. One file per port, like
+//! An in-memory [`Store`](crate::ports::Store), which is also the
+//! [`SearchIndex`](crate::ports::SearchIndex) over its messages. It must
+//! behave exactly like `pulse-storage` and `pulse-search`; the contract
+//! suites check both. One file per port, like
 //! `pulse-storage`'s `store/`; `state.rs` holds the data they share.
 
 mod accounts;
 mod contacts;
 mod conversations;
 mod messages;
+mod search;
 mod state;
 mod sync_state;
 
@@ -38,4 +41,15 @@ mod tests {
     use super::*;
 
     crate::store_contract_tests!(std::sync::Arc::new(InMemoryStore::new()));
+
+    // [plan:search-run]
+    mod search {
+        use super::*;
+
+        crate::search_contract_tests!({
+            let store = std::sync::Arc::new(InMemoryStore::new());
+            (store.clone(), store)
+        });
+    }
+    // [/plan:search-run]
 }

@@ -30,11 +30,14 @@ Behaviour to know about:
 - Each query holds the store's single connection, so the runtime should
   debounce type-ahead searches.
 
-Scope: a search covers every account in the database. Account-scoped search
-is planned for milestone 2. Snippets come only from the matched message.
+Scope: a search covers every account in the database unless
+`SearchQuery::in_account` limits it; every hit names its account. Snippets
+come only from the matched message.
 
 May depend on: `pulse-core`, `pulse-storage` (allowed edge, see
 `docs/ENGINEERING.md` §1), `rusqlite`.
 
-Test: `cargo test -p pulse-search`. Performance check (10 000 messages of
-~300 words, < 500 ms): `cargo test -p pulse-search --release -- --ignored`.
+Test: `cargo test -p pulse-search`. `tests/contract.rs` runs the shared
+search contract from `pulse-core` (the in-memory store runs it too).
+Performance check (10 000 messages of ~300 words, < 500 ms):
+`cargo test -p pulse-search --release -- --ignored`.

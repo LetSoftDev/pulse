@@ -4,7 +4,59 @@ use std::fmt;
 
 use async_trait::async_trait;
 
-use crate::{ConversationId, CoreResult, MessageId, Timestamp};
+use crate::{AccountId, ConversationId, CoreResult, MessageId, Timestamp};
+
+/// What to search for. Build it with [`SearchQuery::new`] and the `in_` /
+/// `with_` methods.
+///
+/// `Debug` hides the text: people search for names and addresses.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SearchQuery {
+    /// What the user typed.
+    pub text: String,
+    /// Only messages of this account; `None` searches every account.
+    pub account: Option<AccountId>,
+    /// Maximum number of hits; adapters may cap it further.
+    pub limit: u32,
+}
+
+impl SearchQuery {
+    /// Hits returned when the caller does not choose a limit.
+    pub const DEFAULT_LIMIT: u32 = 50;
+
+    /// A search for `text` across every account.
+    #[must_use]
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            text: text.into(),
+            account: None,
+            limit: Self::DEFAULT_LIMIT,
+        }
+    }
+
+    /// The same search limited to `account`.
+    #[must_use]
+    pub const fn in_account(mut self, account: AccountId) -> Self {
+        self.account = Some(account);
+        self
+    }
+
+    /// The same search returning at most `limit` hits.
+    #[must_use]
+    pub const fn with_limit(mut self, limit: u32) -> Self {
+        self.limit = limit;
+        self
+    }
+}
+
+impl fmt::Debug for SearchQuery {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SearchQuery")
+            .field("account", &self.account)
+            .field("limit", &self.limit)
+            .finish_non_exhaustive()
+    }
+}
 
 /// One search result.
 #[derive(Clone, PartialEq, Eq)]
@@ -13,6 +65,8 @@ pub struct SearchHit {
     pub message_id: MessageId,
     /// Its conversation.
     pub conversation_id: ConversationId,
+    /// Its account, so a search across accounts can say where a hit is.
+    pub account_id: AccountId,
     /// Plain text taken from the message, untrusted: render it as text,
     /// never as HTML. Highlighting, when added, will come as match ranges,
     /// not markup.
@@ -26,22 +80,61 @@ impl fmt::Debug for SearchHit {
         f.debug_struct("SearchHit")
             .field("message_id", &self.message_id)
             .field("conversation_id", &self.conversation_id)
+            .field("account_id", &self.account_id)
             .finish_non_exhaustive()
     }
 }
 
 /// Searches stored messages. Indexing is the store's job (spec §2.1).
+/// Contract: `pulse_core::testing::contract::search`.
 #[async_trait]
 pub trait SearchIndex: Send + Sync {
-    /// Messages matching every word of `query` (prefix match, case ignored,
-    /// Latin diacritics ignored, and the letters of
+    /// Messages matching every word of `query.text` (prefix match, case
+    /// ignored, Latin diacritics ignored, and the letters of
     /// [`SEARCH_FOLDS`](crate::rules::SEARCH_FOLDS) folded, so `отчет`
-    /// finds `Отчёт`), newest first, at most `limit`. A query without words
-    /// returns nothing.
+    /// finds `Отчёт`), in `query.account` if set, newest first, at most
+    /// `query.limit`. A query without words returns nothing.
     ///
     /// Queries are bounded: only the first words count and each is cut short
     /// (see `pulse_search::MAX_TERMS` and `pulse_search::MAX_WORD_CHARS`),
     /// and adapters may cap `limit` (`pulse_search::MAX_RESULTS`), to bound
     /// the work a single query can cause.
-    async fn search(&self, query: &str, limit: u32) -> CoreResult<Vec<SearchHit>>;
+    async fn search(&self, query: &SearchQuery) -> CoreResult<Vec<SearchHit>>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn query_debug_hides_the_text() {
+        let query = SearchQuery::new("anna@pulse.example contract").with_limit(5);
+        let debug = format!("{query:?}");
+        assert!(!debug.contains("anna"), "{debug}");
+        assert!(!debug.contains("contract"), "{debug}");
+        assert!(debug.contains('5'), "{debug}");
+    }
+
+    #[test]
+    fn hit_debug_hides_the_snippet() {
+        let hit = SearchHit {
+            message_id: MessageId::new(),
+            conversation_id: ConversationId::new(),
+            account_id: AccountId::new(),
+            snippet: "Anna's salary".into(),
+            date: Timestamp::from_millis(1),
+        };
+        let debug = format!("{hit:?}");
+        assert!(!debug.contains("Anna"), "{debug}");
+        assert!(debug.contains("account_id"), "{debug}");
+    }
+
+    #[test]
+    fn builder_sets_account_and_limit() {
+        let account = AccountId::new();
+        let query = SearchQuery::new("x").in_account(account).with_limit(3);
+        assert_eq!(query.account, Some(account));
+        assert_eq!(query.limit, 3);
+        assert_eq!(SearchQuery::new("x").limit, SearchQuery::DEFAULT_LIMIT);
+    }
 }

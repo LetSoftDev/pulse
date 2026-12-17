@@ -15,14 +15,15 @@
 //! each macro in its own `mod`: the cases are plain function names. The
 //! calling crate needs `tokio` with `macros` and `rt` in its dev-dependencies.
 //!
-//! Message locations cannot be observed through any port yet, so location
-//! dedup and `reset_folder` dropping locations are not pinned here: location
-//! cases arrive with the M2 locations query.
+//! `search_contract_tests!` takes an expression returning a `(store,
+//! search)` pair: the store the index reads from, and the index. Each must
+//! dereference (`&*`) to its implementation.
 
 // Contract cases are test code: a panic *is* the failure report.
 #![allow(clippy::unwrap_used)]
 
 pub mod blobs;
+pub mod search;
 pub mod store;
 
 /// Generates one `#[tokio::test]` per [`store`] contract case.
@@ -90,6 +91,32 @@ macro_rules! blob_store_contract_tests {
     };
 }
 
+// [plan:search-macro]
+/// Generates one `#[tokio::test]` per [`search`] contract case.
+#[macro_export]
+macro_rules! search_contract_tests {
+    (@cases $make:expr; $($case:ident),+ $(,)?) => {
+        $(
+            #[tokio::test]
+            async fn $case() {
+                let (store, search) = $make;
+                $crate::testing::contract::search::$case(&*store, &*search).await;
+            }
+        )+
+    };
+    ($make:expr) => {
+        $crate::search_contract_tests!(@cases $make;
+            every_word_must_match_as_a_prefix,
+            yo_and_greek_accents_are_folded,
+            account_filter_limits_the_hits,
+            newest_first_up_to_the_limit,
+            a_query_without_words_finds_nothing,
+            deleted_accounts_are_not_found,
+        );
+    };
+}
+// [/plan:search-macro]
+
 /// Guards against a case being written but never run: every `pub async fn`
 /// in the suites must be listed in its macro, and the other way round.
 #[cfg(test)]
@@ -139,4 +166,12 @@ mod tests {
         let functions = case_functions(&[include_str!("blobs.rs")]);
         assert_eq!(functions, listed_cases("blob_store_contract_tests"));
     }
+
+    // [plan:search-guard]
+    #[test]
+    fn every_search_case_is_listed_in_the_macro() {
+        let functions = case_functions(&[include_str!("search.rs")]);
+        assert_eq!(functions, listed_cases("search_contract_tests"));
+    }
+    // [/plan:search-guard]
 }

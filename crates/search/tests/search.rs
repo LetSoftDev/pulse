@@ -5,7 +5,7 @@
 
 use std::time::Instant;
 
-use pulse_core::ports::{AccountRepo, MessageRepo, SearchIndex};
+use pulse_core::ports::{AccountRepo, MessageRepo, SearchIndex, SearchQuery};
 use pulse_core::testing::fixtures::{OWNER, account, batch, incoming};
 use pulse_search::{FtsSearch, MAX_RESULTS};
 use pulse_storage::SqliteStore;
@@ -43,7 +43,15 @@ async fn finds_by_prefix_case_and_diacritics_newest_first() {
         1,
         "all words must match"
     );
-    assert_eq!(search.search("привет", 1).await.unwrap().len(), 1, "limit");
+    assert_eq!(
+        search
+            .search(&SearchQuery::new("привет").with_limit(1))
+            .await
+            .unwrap()
+            .len(),
+        1,
+        "limit"
+    );
     assert!(find(&search, "   ").await.is_empty());
     assert!(find(&search, "отсутствует").await.is_empty());
 }
@@ -102,7 +110,7 @@ async fn hostile_queries_are_searched_for_literally_and_never_fail() {
         "\u{202e}alpha",
     ];
     for query in hostile {
-        let result = search.search(query, 10).await;
+        let result = search.search(&SearchQuery::new(query).with_limit(10)).await;
         assert!(result.is_ok(), "query {query:?} failed: {result:?}");
     }
 
@@ -133,7 +141,13 @@ async fn very_long_queries_do_not_fail() {
 #[tokio::test]
 async fn limit_zero_returns_nothing() {
     let (_store, search, _) = setup(vec![message("m1@pulse.example", 1_000, "S", "alpha")]).await;
-    assert!(search.search("alpha", 0).await.unwrap().is_empty());
+    assert!(
+        search
+            .search(&SearchQuery::new("alpha").with_limit(0))
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[tokio::test]
@@ -143,7 +157,10 @@ async fn the_limit_is_capped_at_max_results() {
         .map(|n| message(&format!("m{n}@pulse.example"), 1_000 + n, "S", "alpha"))
         .collect();
     let (_store, search, _) = setup(messages).await;
-    let hits = search.search("alpha", u32::MAX).await.unwrap();
+    let hits = search
+        .search(&SearchQuery::new("alpha").with_limit(u32::MAX))
+        .await
+        .unwrap();
     assert_eq!(hits.len(), MAX_RESULTS as usize);
 }
 
@@ -253,7 +270,10 @@ async fn search_over_ten_thousand_messages_is_fast() {
 
     for query in ["проект сроки", "a"] {
         let started = Instant::now();
-        let hits = search.search(query, 50).await.unwrap();
+        let hits = search
+            .search(&SearchQuery::new(query).with_limit(50))
+            .await
+            .unwrap();
         let elapsed = started.elapsed();
         eprintln!("query {query:?}: {} hits in {elapsed:?}", hits.len());
         assert_eq!(hits.len(), 50);

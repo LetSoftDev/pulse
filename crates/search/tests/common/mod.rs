@@ -4,7 +4,7 @@
 #![allow(dead_code)]
 
 use pulse_core::model::{Account, IncomingMessage};
-use pulse_core::ports::{AccountRepo, MessageRepo, SearchHit, SearchIndex};
+use pulse_core::ports::{AccountRepo, MessageRepo, SearchHit, SearchIndex, SearchQuery};
 use pulse_core::testing::fixtures::{OWNER, account, batch, incoming};
 use pulse_search::FtsSearch;
 use pulse_storage::SqliteStore;
@@ -32,5 +32,8 @@ pub fn message(id: &str, date: i64, subject: &str, body: &str) -> IncomingMessag
 
 /// Up to 10 hits for `text`.
 pub async fn find(search: &FtsSearch, text: &str) -> Vec<SearchHit> {
-    search.search(text, 10).await.unwrap()
+    search
+        .search(&SearchQuery::new(text).with_limit(10))
+        .await
+        .unwrap()
 }

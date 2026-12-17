@@ -31,6 +31,10 @@ pub enum StorageError {
     /// A number does not fit the storage type.
     #[error("value out of range: {0}")]
     OutOfRange(&'static str),
+    /// A value from the caller breaks a domain invariant (the core should
+    /// have normalized it), so it cannot be stored.
+    #[error("invalid value: {0}")]
+    InvalidValue(&'static str),
     /// The requested item does not exist.
     #[error("{0} not found")]
     NotFound(&'static str),
@@ -76,7 +80,9 @@ impl From<StorageError> for CoreError {
     fn from(error: StorageError) -> Self {
         match error {
             StorageError::NotFound(what) => Self::NotFound(what.to_owned()),
-            StorageError::Conflict(_) => Self::Validation(error.to_string()),
+            StorageError::Conflict(_) | StorageError::InvalidValue(_) => {
+                Self::Validation(error.to_string())
+            }
             other => Self::Storage(other.to_string()),
         }
     }
@@ -99,6 +105,17 @@ mod tests {
         assert!(matches!(
             CoreError::from(StorageError::WrongKey),
             CoreError::Storage(_)
+        ));
+    }
+
+    /// The core normalizes values before they reach storage, so an invalid
+    /// one is a caller bug: the UI reports it as a validation error, not as a
+    /// broken database.
+    #[test]
+    fn invalid_value_is_a_validation_error() {
+        assert!(matches!(
+            CoreError::from(StorageError::InvalidValue("reference")),
+            CoreError::Validation(_)
         ));
     }
 

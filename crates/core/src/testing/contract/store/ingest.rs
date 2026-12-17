@@ -101,6 +101,31 @@ pub async fn message_roundtrip_keeps_all_fields(store: &dyn Store) {
     ));
 }
 
+/// A `References` header with broken entries does not block the batch: the
+/// ids are normalized when the message is filed, broken entries are dropped
+/// and the message is stored with the valid ones.
+pub async fn invalid_references_are_dropped_and_the_message_is_stored(store: &dyn Store) {
+    let account = setup(store).await;
+    let mut message = incoming("refs@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+    message.references = vec![
+        "<root@pulse.example>".into(),
+        "<>".into(),
+        "broken\r\nid@pulse.example".into(),
+        "  \r\n ".into(),
+        " <parent@pulse.example> ".into(),
+    ];
+    let outcome = store
+        .ingest(&batch(&account, vec![message], None))
+        .await
+        .unwrap();
+
+    let stored = store.message(outcome.inserted[0]).await.unwrap();
+    assert_eq!(
+        stored.references,
+        vec!["root@pulse.example", "parent@pulse.example"]
+    );
+}
+
 /// The same message seen in two folders (or twice in a batch) is stored once.
 pub async fn ingest_is_idempotent_across_folders(store: &dyn Store) {
     let account = setup(store).await;

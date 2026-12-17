@@ -3,7 +3,7 @@
 use std::fmt;
 
 use crate::model::{FolderCursor, IncomingMessage};
-use crate::rules::{Filing, file_message, resolve_message_id};
+use crate::rules::{Filing, file_message, normalize_message_id, resolve_message_id};
 use crate::{AccountId, ConversationId, EmailAddress, MessageId, Timestamp};
 
 /// A message with its resolved id and filing decision, ready to store.
@@ -24,8 +24,14 @@ pub struct FiledMessage {
 
 impl FiledMessage {
     /// Applies the filing rules to `incoming` for the account `owner`.
+    ///
+    /// First it normalizes `incoming.references` and drops entries that are
+    /// empty or contain a line break: one bad header must not fail the
+    /// whole batch (and so block the folder's sync forever), and storage
+    /// cannot round-trip such entries.
     #[must_use]
-    pub fn new(owner: &EmailAddress, incoming: IncomingMessage) -> Self {
+    pub fn new(owner: &EmailAddress, mut incoming: IncomingMessage) -> Self {
+        incoming.references = valid_references(&incoming.references);
         let message_id_header = resolve_message_id(&incoming);
         let filing = file_message(&incoming, &message_id_header, owner);
         Self {
@@ -34,6 +40,15 @@ impl FiledMessage {
             incoming,
         }
     }
+}
+
+/// The normalized references that can be stored, in their original order.
+fn valid_references(references: &[String]) -> Vec<String> {
+    references
+        .iter()
+        .filter_map(|reference| normalize_message_id(reference))
+        .filter(|reference| !reference.contains(['\r', '\n']))
+        .collect()
 }
 
 impl fmt::Debug for FiledMessage {
@@ -87,5 +102,25 @@ mod tests {
         assert!(!debug.contains("anna.example"), "{debug}");
         assert!(!debug.contains("m1@"), "{debug}");
         assert!(debug.contains("Direct"), "{debug}");
+    }
+
+    #[test]
+    fn filed_message_normalizes_references_before_filing() {
+        let mut message = incoming(
+            "m2@pulse.example",
+            "anna@pulse.example",
+            &[OWNER, "marek@pulse.example"],
+            1_000,
+        );
+        message.references = vec!["<>".into(), "a\nb".into(), " <root@pulse.example> ".into()];
+        let filed = FiledMessage::new(&addr(OWNER), message);
+        assert_eq!(filed.incoming.references, vec!["root@pulse.example"]);
+        assert_eq!(
+            filed.filing.key,
+            crate::model::ConversationKey::Thread {
+                root: "root@pulse.example".into()
+            },
+            "broken entries do not hide the thread root"
+        );
     }
 }

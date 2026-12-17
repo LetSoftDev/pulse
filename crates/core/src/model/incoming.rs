@@ -29,11 +29,11 @@ pub struct IncomingMessage {
     pub message_id: Option<String>,
     /// The `In-Reply-To` header, normalized.
     pub in_reply_to: Option<String>,
-    /// The `References` header, normalized, oldest first.
+    /// The `References` header, oldest first.
     ///
-    /// Invariant: every entry is non-empty and has no line breaks. Storage
-    /// rejects a batch that breaks it (the whole batch fails), so the parser
-    /// must normalize the ids and drop invalid entries first.
+    /// [`FiledMessage::new`](crate::model::FiledMessage::new) normalizes the
+    /// ids and drops entries that are empty or contain a line break, so the
+    /// parser may pass the header's ids as they are.
     pub references: Vec<String>,
     /// Sender.
     pub from: Mailbox,

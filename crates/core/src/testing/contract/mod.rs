@@ -42,6 +42,7 @@ macro_rules! store_contract_tests {
             account_roundtrip,
             ingest_creates_direct_conversation_and_contact,
             message_roundtrip_keeps_all_fields,
+            invalid_references_are_dropped_and_the_message_is_stored,
             ingest_is_idempotent_across_folders,
             newsletter_becomes_chat_when_user_writes,
             multi_party_messages_form_a_thread,

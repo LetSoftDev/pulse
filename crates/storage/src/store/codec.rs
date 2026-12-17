@@ -63,12 +63,14 @@ pub(super) fn limit(value: u32) -> i64 {
 
 /// Joins Message-IDs for the `references_list` column. A reference that is
 /// empty or contains a line break would not survive the round trip.
+/// `FiledMessage::new` already drops those, so this is only a backstop
+/// against a hand-built `FiledMessage`.
 pub(super) fn encode_references(references: &[String]) -> Result<String, StorageError> {
     if references
         .iter()
         .any(|reference| reference.is_empty() || reference.contains(['\n', '\r']))
     {
-        return Err(StorageError::OutOfRange("reference"));
+        return Err(StorageError::InvalidValue("reference"));
     }
     Ok(references.join("\n"))
 }
@@ -108,7 +110,7 @@ mod tests {
         ] {
             assert!(matches!(
                 encode_references(&list),
-                Err(StorageError::OutOfRange("reference"))
+                Err(StorageError::InvalidValue("reference"))
             ));
         }
     }

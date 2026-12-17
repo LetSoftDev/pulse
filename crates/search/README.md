@@ -15,11 +15,12 @@ bound the work a single query can cause.
 
 Behaviour to know about:
 
-- Latin diacritics are ignored (`cafe` finds `café`); other scripts match as
-  written, so `отчет` does not find `Отчёт` (`е` and `ё` are different
-  letters to search). Folding inside the triggers would make the index
-  disagree with its content table and break FTS5 `rebuild`/`integrity-check`,
-  so a proper solution is left for M2.
+- Latin diacritics are ignored (`cafe` finds `café`), and so are `ё`/`е`
+  and Greek accents (`отчет` finds `Отчёт`, `ωρα` finds `Ώρα`). The index
+  holds text folded by `pulse_core::rules::fold_for_search` (see
+  `pulse-storage`, ADR 0005); queries are folded the same way, and
+  snippets are mapped back to the message's own spelling. Other marks
+  (Arabic harakat, Hebrew niqqud) still match only as written.
 - Bidi isolate characters (U+2066-U+2069, U+061C) around words are ignored;
   the migration declares them as tokenizer separators.
 - CJK and Thai text matches only at the start of a run of characters (the

@@ -11,12 +11,20 @@
 use rusqlite::Connection;
 
 use crate::StorageError;
+use crate::search_fold::register_search_fold;
 
 /// Every migration, in order. Index + 1 is the schema version it produces.
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_init.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/0001_init.sql"),
+    include_str!("../migrations/0002_mail_data.sql"),
+];
 
 /// Brings the schema up to date, one transaction per migration.
+///
+/// Also registers the SQL functions the schema calls (`pulse_fold`): every
+/// connection runs this before its first query, so none can miss them.
 pub(crate) fn migrate(connection: &mut Connection) -> Result<(), StorageError> {
+    register_search_fold(connection)?;
     apply(connection, MIGRATIONS)
 }
 

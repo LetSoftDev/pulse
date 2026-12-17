@@ -34,9 +34,10 @@ impl fmt::Debug for SearchHit {
 #[async_trait]
 pub trait SearchIndex: Send + Sync {
     /// Messages matching every word of `query` (prefix match, case ignored,
-    /// Latin diacritics ignored; other scripts match as written, so for
-    /// example `е` and `ё` are different letters), newest first, at most
-    /// `limit`. A query without words returns nothing.
+    /// Latin diacritics ignored, and the letters of
+    /// [`SEARCH_FOLDS`](crate::rules::SEARCH_FOLDS) folded, so `отчет`
+    /// finds `Отчёт`), newest first, at most `limit`. A query without words
+    /// returns nothing.
     ///
     /// Queries are bounded: only the first words count and each is cut short
     /// (see `pulse_search::MAX_TERMS` and `pulse_search::MAX_WORD_CHARS`),

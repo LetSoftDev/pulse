@@ -1,7 +1,6 @@
-//! Behaviour of the SQL schema itself: constraints, cascades, triggers and
-//! the full-text index. Runs against an in-memory [`Database`].
-
-use rusqlite::Connection;
+//! Behaviour of the SQL schema itself: constraints, cascades and triggers.
+//! Runs against an in-memory [`Database`]. The full-text index has its own
+//! file, `fts_schema_tests.rs`, which reuses the helpers here.
 
 use pulse_core::EmailAddress;
 use pulse_core::model::{
@@ -11,10 +10,10 @@ use pulse_core::model::{
 
 use crate::{Database, StorageError};
 
-const ACCOUNT: &str = "INSERT INTO accounts VALUES ('a','a@pulse.example',NULL,'generic','imap.pulse.example',993,'tls','smtp.pulse.example',465,'tls','password','secret-a',NULL,0)";
-const CONVERSATION: &str = "INSERT INTO conversations VALUES ('c','a','direct','b@pulse.example',NULL,'chat','auto',0,0,NULL,0,0,0,0)";
+pub(crate) const ACCOUNT: &str = "INSERT INTO accounts VALUES ('a','a@pulse.example',NULL,'generic','imap.pulse.example',993,'tls','smtp.pulse.example',465,'tls','password','secret-a',NULL,0)";
+pub(crate) const CONVERSATION: &str = "INSERT INTO conversations VALUES ('c','a','direct','b@pulse.example',NULL,'chat','auto',0,0,NULL,0,0,0,0)";
 
-fn message(seq: i64, id: &str, header: &str, subject: &str, body: &str) -> String {
+pub(crate) fn message(seq: i64, id: &str, header: &str, subject: &str, body: &str) -> String {
     format!(
         "INSERT INTO messages VALUES ({seq},'{id}','a','c','{header}',NULL,'','in','direct','received',\
          'b@pulse.example',NULL,1,'{subject}','{body}',NULL,NULL,0)"
@@ -22,7 +21,7 @@ fn message(seq: i64, id: &str, header: &str, subject: &str, body: &str) -> Strin
 }
 
 /// An in-memory database holding one account and one conversation.
-async fn seeded() -> Database {
+pub(crate) async fn seeded() -> Database {
     let db = Database::open_in_memory().unwrap();
     run(&db, &format!("{ACCOUNT}; {CONVERSATION}"))
         .await
@@ -30,98 +29,16 @@ async fn seeded() -> Database {
     db
 }
 
-async fn run(db: &Database, sql: &str) -> Result<(), StorageError> {
+pub(crate) async fn run(db: &Database, sql: &str) -> Result<(), StorageError> {
     let sql = sql.to_owned();
     db.call(move |conn| Ok(conn.execute_batch(&sql)?)).await
 }
 
-async fn count(db: &Database, table: &str) -> i64 {
+pub(crate) async fn count(db: &Database, table: &str) -> i64 {
     let sql = format!("SELECT count(*) FROM {table}");
     db.call(move |conn| Ok(conn.query_row(&sql, [], |row| row.get(0))?))
         .await
         .unwrap()
-}
-
-fn integrity_check(conn: &Connection) -> rusqlite::Result<usize> {
-    conn.execute(
-        "INSERT INTO messages_fts(messages_fts, rank) VALUES('integrity-check', 1)",
-        [],
-    )
-}
-
-async fn assert_fts_consistent(db: &Database, step: &'static str) {
-    db.call(move |conn| Ok(integrity_check(conn)?))
-        .await
-        .unwrap_or_else(|error| panic!("FTS index corrupt after {step}: {error}"));
-}
-
-#[tokio::test]
-async fn fts_stays_consistent_through_every_kind_of_change() {
-    let db = seeded().await;
-
-    run(
-        &db,
-        &message(1, "m1", "<1@pulse.example>", "Hello", "first body"),
-    )
-    .await
-    .unwrap();
-    assert_fts_consistent(&db, "insert").await;
-
-    run(&db, "UPDATE messages SET subject = 'Changed' WHERE seq = 1")
-        .await
-        .unwrap();
-    assert_fts_consistent(&db, "update of subject").await;
-
-    run(&db, "DELETE FROM messages WHERE seq = 1")
-        .await
-        .unwrap();
-    assert_fts_consistent(&db, "delete").await;
-
-    run(
-        &db,
-        &message(2, "m2", "<2@pulse.example>", "Second", "second body"),
-    )
-    .await
-    .unwrap();
-    run(&db, "DELETE FROM accounts WHERE id = 'a'")
-        .await
-        .unwrap();
-    assert_fts_consistent(&db, "account cascade").await;
-
-    run(&db, &format!("{ACCOUNT}; {CONVERSATION}"))
-        .await
-        .unwrap();
-    run(
-        &db,
-        &message(3, "m3", "<3@pulse.example>", "Third", "third body"),
-    )
-    .await
-    .unwrap();
-    // Same (account, Message-ID) with a new id: the old row is replaced.
-    let replacing = message(4, "m3b", "<3@pulse.example>", "Replaced", "other body").replacen(
-        "INSERT",
-        "INSERT OR REPLACE",
-        1,
-    );
-    run(&db, &replacing).await.unwrap();
-    assert_fts_consistent(&db, "INSERT OR REPLACE").await;
-    assert_eq!(count(&db, "messages").await, 1);
-}
-
-#[tokio::test]
-async fn fts_secure_delete_is_enabled() {
-    let db = Database::open_in_memory().unwrap();
-    let value: i64 = db
-        .call(|conn| {
-            Ok(conn.query_row(
-                "SELECT v FROM messages_fts_config WHERE k = 'secure-delete'",
-                [],
-                |row| row.get(0),
-            )?)
-        })
-        .await
-        .unwrap();
-    assert_eq!(value, 1);
 }
 
 #[tokio::test]
@@ -374,21 +291,4 @@ async fn every_enum_variant_fits_its_check_list() {
         ));
     }
     run(&db, &sql).await.unwrap();
-}
-
-/// The five bidi controls the FTS tokenizer must treat as separators. They
-/// are invisible in the migration, so an editor that strips them would
-/// silently break search for names wrapped in bidi isolates.
-#[test]
-fn migration_declares_the_bidi_separators() {
-    let migration = include_str!("../migrations/0001_init.sql");
-    for (name, character) in [
-        ("ARABIC LETTER MARK U+061C", '\u{061C}'),
-        ("LEFT-TO-RIGHT ISOLATE U+2066", '\u{2066}'),
-        ("RIGHT-TO-LEFT ISOLATE U+2067", '\u{2067}'),
-        ("FIRST STRONG ISOLATE U+2068", '\u{2068}'),
-        ("POP DIRECTIONAL ISOLATE U+2069", '\u{2069}'),
-    ] {
-        assert!(migration.contains(character), "migration lost {name}");
-    }
 }

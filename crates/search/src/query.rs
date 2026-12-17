@@ -1,5 +1,7 @@
 //! Turning what the user typed into an FTS5 `MATCH` expression.
 
+use pulse_core::rules::fold_for_search;
+
 /// Most words one query may use. Bounds the work a single query can cause;
 /// nobody types more.
 pub const MAX_TERMS: usize = 32;
@@ -14,6 +16,9 @@ pub const MAX_WORD_CHARS: usize = 64;
 /// being interpreted. Words contain only alphanumerics, so they can never
 /// contain the `"` that would end a quoted term.
 ///
+/// Words are folded like the index (`fold_for_search`, ADR 0005), so
+/// `отчёт` and `отчет` are the same query.
+///
 /// Queries are bounded: only the first [`MAX_TERMS`] words count, each cut
 /// to [`MAX_WORD_CHARS`] characters, to bound the work a single query can
 /// cause.
@@ -27,7 +32,7 @@ pub fn to_match_expression(query: &str) -> Option<String> {
         .take(MAX_TERMS)
         .map(|word| {
             let word: String = word.chars().take(MAX_WORD_CHARS).collect();
-            format!("\"{word}\"*")
+            format!("\"{}\"*", fold_for_search(&word))
         })
         .collect();
     (!terms.is_empty()).then(|| terms.join(" "))
@@ -71,6 +76,16 @@ mod tests {
         let expression = to_match_expression(hostile).expect("x and y are words");
         assert_eq!(expression, "\"x\"* \"y\"*");
     }
+
+    // [plan:query-test]
+    #[test]
+    fn words_are_folded_like_the_index() {
+        assert_eq!(
+            to_match_expression("Отчёт ώρα").as_deref(),
+            Some("\"Отчет\"* \"ωρα\"*")
+        );
+    }
+    // [/plan:query-test]
 
     #[test]
     fn nothing_to_search_for() {

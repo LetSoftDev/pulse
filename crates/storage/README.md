@@ -22,6 +22,14 @@ not contain `BEGIN`/`COMMIT` (the runner wraps each in a transaction), and
 Adding a variant to a `pulse-core` string enum needs a pulse-storage
 migration: the column has a CHECK list.
 
+The full-text index reads messages through the `messages_search` view,
+which calls `pulse_fold` (`src/search_fold.rs`), a SQL function registered
+on every connection by the migration runner. Tools that open the database
+without Pulse (the `sqlcipher` shell) can read every table but cannot write
+`messages` or build snippets. Changing
+`pulse_core::rules::SEARCH_FOLDS` needs a migration that rebuilds the index
+(ADR 0005).
+
 `open_data_dir`, `Database::open` and `FileBlobStore::open` block (file
 I/O and migrations): call them through `spawn_blocking` from async code.
 

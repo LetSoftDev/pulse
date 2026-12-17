@@ -4,6 +4,7 @@
 
 mod fts;
 mod query;
+mod snippet;
 
 pub use fts::{FtsSearch, MAX_RESULTS};
 pub use query::{MAX_TERMS, MAX_WORD_CHARS, to_match_expression};

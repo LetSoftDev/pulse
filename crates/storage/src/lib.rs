@@ -10,10 +10,13 @@ mod blobs;
 mod data_dir;
 mod database;
 mod error;
+#[cfg(test)]
+mod fts_schema_tests;
 mod migrations;
 mod private_dir;
 #[cfg(test)]
 mod schema_tests;
+mod search_fold;
 mod store;
 
 pub use blobs::FileBlobStore;

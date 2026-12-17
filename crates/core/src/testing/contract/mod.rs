@@ -66,6 +66,8 @@ macro_rules! store_contract_tests {
             cursor_is_replaced_per_account_and_folder,
             locations_are_listed_once_per_folder,
             reset_folder_drops_its_locations,
+            folders_are_replaced_as_a_list,
+            invalid_folder_lists_are_rejected,
             mark_read_is_oldest_first_and_skips_outgoing,
             delete_account_keeps_shared_contacts_and_other_accounts,
             open_direct_refreshes_title_and_ingest_keeps_known_name,

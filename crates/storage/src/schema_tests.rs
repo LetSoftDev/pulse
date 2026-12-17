@@ -4,8 +4,8 @@
 
 use pulse_core::EmailAddress;
 use pulse_core::model::{
-    AuthMethod, Category, CategorySource, ConversationKey, Direction, MessageKind, MessageStatus,
-    ProviderKind, SecretRef, Security,
+    AuthMethod, Category, CategorySource, ConversationKey, Direction, FolderRole, MessageKind,
+    MessageStatus, ProviderKind, SecretRef, Security,
 };
 
 use crate::{Database, StorageError};
@@ -249,6 +249,7 @@ async fn every_enum_variant_fits_its_check_list() {
     let statuses = all_variants!(
         MessageStatus: Received, Sending, Sent, Failed, Uncertain
     );
+    let roles = all_variants!(FolderRole: Inbox, Sent, All, Drafts, Archive, Trash, Junk);
     let (auth_kinds, key_kinds) = auth_and_key_kinds();
 
     let db = Database::open_in_memory().unwrap();
@@ -288,6 +289,11 @@ async fn every_enum_variant_fits_its_check_list() {
             kinds[i % kinds.len()],
             statuses[i % statuses.len()],
             seq = i + 1,
+        ));
+    }
+    for (i, role) in roles.iter().enumerate() {
+        sql.push_str(&format!(
+            "INSERT INTO folders VALUES ('a0','f{i}','{role}');"
         ));
     }
     run(&db, &sql).await.unwrap();

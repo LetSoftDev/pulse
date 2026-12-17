@@ -1,13 +1,13 @@
 //! [`SyncStateRepo`] on SQLite.
 
 use async_trait::async_trait;
-use pulse_core::model::FolderCursor;
+use pulse_core::model::{Folder, FolderCursor, FolderRole};
 use pulse_core::ports::SyncStateRepo;
 use pulse_core::{AccountId, CoreResult};
 use rusqlite::{Connection, params};
 
 use super::SqliteStore;
-use super::codec::{first_row, parse, text, to_i64, to_u64};
+use super::codec::{enum_value, first_row, parse, text, to_i64, to_u64};
 use crate::StorageError;
 
 const SELECT_CURSOR_SQL: &str = "\
@@ -72,7 +72,72 @@ impl SyncStateRepo for SqliteStore {
             })
             .await?)
     }
+
+    // [plan:folders-sqlite]
+    async fn save_folders(&self, account: AccountId, folders: &[Folder]) -> CoreResult<()> {
+        Folder::check_list(folders)?;
+        let folders = folders.to_vec();
+        Ok(self
+            .db
+            .call(move |conn| save_folders(conn, account, &folders))
+            .await?)
+    }
+
+    async fn folders(&self, account: AccountId) -> CoreResult<Vec<Folder>> {
+        Ok(self
+            .db
+            .call(move |conn| {
+                conn.prepare_cached(
+                    "SELECT name, role FROM folders WHERE account_id = ?1 ORDER BY name",
+                )?
+                .query_and_then([account.to_string()], |row| {
+                    let role: Option<String> = row.get(1)?;
+                    Ok(Folder {
+                        name: row.get(0)?,
+                        role: role
+                            .map(|role| enum_value(&role, FolderRole::parse, "folder role"))
+                            .transpose()?,
+                    })
+                })?
+                .collect()
+            })
+            .await?)
+    }
+    // [/plan:folders-sqlite]
 }
+
+// [plan:folders-sql]
+/// Replaces the list in one transaction, so readers never see half of it.
+fn save_folders(
+    conn: &mut Connection,
+    account: AccountId,
+    folders: &[Folder],
+) -> Result<(), StorageError> {
+    let transaction = conn.transaction()?;
+    let account = account.to_string();
+    let exists = first_row(
+        &mut transaction.prepare_cached("SELECT 1 FROM accounts WHERE id = ?1")?,
+        [&account],
+        |_| Ok(()),
+    )?;
+    if exists.is_none() {
+        return Err(StorageError::NotFound("account"));
+    }
+    transaction.execute("DELETE FROM folders WHERE account_id = ?1", [&account])?;
+    let mut insert = transaction
+        .prepare_cached("INSERT INTO folders (account_id, name, role) VALUES (?1, ?2, ?3)")?;
+    for folder in folders {
+        insert.execute(params![
+            account,
+            folder.name,
+            folder.role.map(|role| role.as_str())
+        ])?;
+    }
+    drop(insert);
+    transaction.commit()?;
+    Ok(())
+}
+// [/plan:folders-sql]
 
 /// Inserts or replaces the cursor of one folder (no other table references
 /// cursors, so the upsert has no cascade risk).

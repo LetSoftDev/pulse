@@ -62,3 +62,17 @@ INSERT INTO messages_fts (messages_fts) VALUES ('rebuild');
 -- NULL logs in with the address.
 ALTER TABLE accounts ADD COLUMN login TEXT;
 -- [/plan:login]
+
+-- [plan:folders]
+-- The folder list of each account as last discovered, with what each
+-- folder is for (`FolderRole`). At most one folder per role, so "the Sent
+-- folder" is never ambiguous.
+CREATE TABLE folders (
+    account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    name       TEXT NOT NULL,
+    role       TEXT CHECK (role IN ('inbox', 'sent', 'all', 'drafts', 'archive', 'trash', 'junk')),
+    PRIMARY KEY (account_id, name)
+) STRICT;
+
+CREATE UNIQUE INDEX folders_one_per_role ON folders (account_id, role) WHERE role IS NOT NULL;
+-- [/plan:folders]

@@ -2,7 +2,7 @@
 //! several ports share.
 
 use crate::model::{
-    Account, Contact, Conversation, ConversationKey, FolderCursor, Message, MessageLocation,
+    Account, Contact, Conversation, ConversationKey, Folder, FolderCursor, Message, MessageLocation,
 };
 use crate::{
     AccountId, ContactId, ConversationId, CoreError, CoreResult, EmailAddress, Mailbox, MessageId,
@@ -19,6 +19,7 @@ pub(super) struct State {
     pub(super) messages: Vec<Message>,
     pub(super) locations: Vec<(AccountId, MessageLocation, MessageId)>,
     pub(super) cursors: Vec<FolderCursor>,
+    pub(super) folders: Vec<(AccountId, Folder)>,
 }
 
 impl State {

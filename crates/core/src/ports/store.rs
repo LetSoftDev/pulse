@@ -5,8 +5,8 @@
 use async_trait::async_trait;
 
 use crate::model::{
-    Account, Attachment, Category, Contact, Conversation, FolderCursor, IngestBatch, IngestOutcome,
-    Message, MessageLocation,
+    Account, Attachment, Category, Contact, Conversation, Folder, FolderCursor, IngestBatch,
+    IngestOutcome, Message, MessageLocation,
 };
 use crate::views::{ChatListItem, ChatListQuery};
 use crate::{
@@ -142,6 +142,16 @@ pub trait SyncStateRepo: Send + Sync {
     /// Forgets a folder after its UIDVALIDITY changed: deletes its cursor and
     /// message locations. Messages themselves stay.
     async fn reset_folder(&self, account: AccountId, folder: &str) -> CoreResult<()>;
+    // [plan:folders-port]
+    /// Replaces the folder list of `account` with the one just discovered
+    /// on the server. Cursors and locations are not touched: a folder that
+    /// disappeared is reset by sync, which knows why. `Validation` if
+    /// [`Folder::check_list`] rejects the list (the stored list is kept);
+    /// `NotFound` if the account is missing.
+    async fn save_folders(&self, account: AccountId, folders: &[Folder]) -> CoreResult<()>;
+    /// The folders of `account` by name (byte order); empty if never saved.
+    async fn folders(&self, account: AccountId) -> CoreResult<Vec<Folder>>;
+    // [/plan:folders-port]
 }
 
 /// Every persistence port as one trait object (`Arc<dyn Store>`). An

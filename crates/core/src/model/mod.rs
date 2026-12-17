@@ -6,6 +6,7 @@ mod account;
 mod attachment;
 mod contact;
 mod conversation;
+mod folder;
 mod incoming;
 mod ingest;
 mod message;
@@ -18,6 +19,7 @@ pub use contact::Contact;
 pub use conversation::{
     Category, CategorySource, Conversation, ConversationKey, ConversationStats,
 };
+pub use folder::{Folder, FolderRole};
 pub use incoming::{HeaderFacts, IncomingMessage};
 pub use ingest::{FiledMessage, IngestBatch, IngestOutcome};
 pub use message::{Direction, Message, MessageKind, MessageLocation, MessageStatus};
@@ -44,6 +46,16 @@ mod tests {
         check!(Security, Security::Tls => "tls", Security::StartTls => "starttls");
         check!(Category, Category::Chat => "chat", Category::OtherMail => "other_mail", Category::Newsletter => "newsletter");
         check!(CategorySource, CategorySource::Auto => "auto", CategorySource::Manual => "manual");
+        check!(
+            FolderRole,
+            FolderRole::Inbox => "inbox",
+            FolderRole::Sent => "sent",
+            FolderRole::All => "all",
+            FolderRole::Drafts => "drafts",
+            FolderRole::Archive => "archive",
+            FolderRole::Trash => "trash",
+            FolderRole::Junk => "junk",
+        );
         check!(Direction, Direction::Incoming => "in", Direction::Outgoing => "out");
         check!(MessageKind, MessageKind::Direct => "direct", MessageKind::Multi => "multi", MessageKind::Bulk => "bulk");
         check!(

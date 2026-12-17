@@ -1,7 +1,8 @@
-//! Sync-cursor cases of the [`Store`] contract.
+//! Sync-state cases of the [`Store`] contract: cursors, locations and
+//! folder lists.
 
 use super::setup;
-use crate::model::{FolderCursor, MessageLocation};
+use crate::model::{Folder, FolderCursor, FolderRole, MessageLocation};
 use crate::ports::Store;
 use crate::testing::fixtures::{OWNER, account_at, batch, incoming};
 
@@ -181,3 +182,72 @@ pub async fn reset_folder_drops_its_locations(store: &dyn Store) {
     assert_eq!(locations[0].folder, "Archive");
 }
 // [/plan:locations-cases]
+
+// [plan:folders-cases]
+fn folder(name: &str, role: Option<FolderRole>) -> Folder {
+    Folder {
+        name: name.into(),
+        role,
+    }
+}
+
+/// A saved list replaces the previous one, comes back sorted by name, and
+/// goes away with its account; other accounts keep theirs.
+pub async fn folders_are_replaced_as_a_list(store: &dyn Store) {
+    let account = setup(store).await;
+    let other = account_at("second@pulse.example");
+    store.insert_account(&other).await.unwrap();
+    assert!(store.folders(account.id).await.unwrap().is_empty());
+
+    let first = [
+        folder("Sent", Some(FolderRole::Sent)),
+        folder("INBOX", Some(FolderRole::Inbox)),
+        folder("Archive", None),
+    ];
+    store.save_folders(account.id, &first).await.unwrap();
+    store
+        .save_folders(other.id, &[folder("INBOX", Some(FolderRole::Inbox))])
+        .await
+        .unwrap();
+    let names = |folders: Vec<Folder>| -> Vec<String> {
+        folders.into_iter().map(|folder| folder.name).collect()
+    };
+    assert_eq!(
+        names(store.folders(account.id).await.unwrap()),
+        ["Archive", "INBOX", "Sent"]
+    );
+
+    let second = [
+        folder("INBOX", Some(FolderRole::Inbox)),
+        folder("Sent Items", Some(FolderRole::Sent)),
+    ];
+    store.save_folders(account.id, &second).await.unwrap();
+    let stored = store.folders(account.id).await.unwrap();
+    assert_eq!(stored, second);
+
+    store.delete_account(account.id).await.unwrap();
+    assert!(store.folders(account.id).await.unwrap().is_empty());
+    assert_eq!(store.folders(other.id).await.unwrap().len(), 1);
+}
+
+/// An ambiguous list is refused and the stored one kept; an unknown
+/// account is `NotFound`.
+pub async fn invalid_folder_lists_are_rejected(store: &dyn Store) {
+    let account = setup(store).await;
+    let good = [folder("Sent", Some(FolderRole::Sent))];
+    store.save_folders(account.id, &good).await.unwrap();
+    let two_sent = [
+        folder("Sent", Some(FolderRole::Sent)),
+        folder("Sent Items", Some(FolderRole::Sent)),
+    ];
+    assert!(matches!(
+        store.save_folders(account.id, &two_sent).await,
+        Err(crate::CoreError::Validation(_))
+    ));
+    assert_eq!(store.folders(account.id).await.unwrap(), good);
+    assert!(matches!(
+        store.save_folders(crate::AccountId::new(), &good).await,
+        Err(crate::CoreError::NotFound(_))
+    ));
+}
+// [/plan:folders-cases]

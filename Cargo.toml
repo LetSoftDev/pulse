@@ -16,13 +16,13 @@ publish = false
 pulse-core = { path = "crates/core" }
 pulse-crypto = { path = "crates/crypto" }
 
-argon2 = "0.6"
+argon2 = { version = "0.6", features = ["zeroize"] }
 async-trait = "0.1.92"
-chacha20poly1305 = "0.11"
+chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
 getrandom = "0.4"
 hkdf = "0.13"
 rusqlite = { version = "0.44", features = ["bundled-sqlcipher"] }
-sha2 = "0.11"
+sha2 = { version = "0.11", features = ["zeroize"] }
 tempfile = "3.27"
 thiserror = "2.0"
 tokio = { version = "1.54", default-features = false }

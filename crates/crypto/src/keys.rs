@@ -150,7 +150,11 @@ mod tests {
     fn debug_never_shows_key_bytes() {
         let master = MasterKey::from_bytes(&[0xAB; 32]).unwrap();
         assert_eq!(format!("{master:?}"), "MasterKey([redacted])");
-        let derived = format!("{:?}", master.derive(KeyPurpose::Blob));
-        assert!(!derived.contains("171") && !derived.to_lowercase().contains("ab, "));
+        let derived = master.derive(KeyPurpose::Blob);
+        assert_eq!(format!("{derived:?}"), "PurposeKey { purpose: Blob, .. }");
+        assert_eq!(
+            format!("{derived:#?}"),
+            "PurposeKey {\n    purpose: Blob,\n    ..\n}"
+        );
     }
 }

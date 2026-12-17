@@ -4,7 +4,10 @@
 //!
 //! This crate only wraps vetted RustCrypto primitives; it never implements
 //! cryptography itself (`docs/ENGINEERING.md` §5). Key material is zeroized
-//! on drop and never printed by `Debug`.
+//! on drop (including the cipher, hash and Argon2 working memory, through the
+//! upstream `zeroize` features) and never printed by `Debug`. Passphrase
+//! key derivation has fixed cost bounds (see [`KdfParams`]) and should run on
+//! a blocking thread.
 
 mod aead;
 mod error;

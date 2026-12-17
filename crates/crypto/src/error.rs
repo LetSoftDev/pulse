@@ -23,7 +23,15 @@ pub enum CryptoError {
         /// Length given.
         actual: usize,
     },
-    /// Key-derivation parameters are out of the accepted range.
+    /// Key-derivation parameters are out of the accepted range, or the memory
+    /// they need could not be allocated.
     #[error("key derivation parameters are out of range")]
     KdfParams,
+    /// A key derived for another purpose was used (for example the database
+    /// key to encrypt a blob).
+    #[error("a key derived for another purpose was used")]
+    KeyPurpose,
+    /// An empty passphrase was given.
+    #[error("the passphrase must not be empty")]
+    EmptyPassphrase,
 }

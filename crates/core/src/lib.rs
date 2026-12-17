@@ -4,3 +4,18 @@
 //! This crate performs no I/O. Adapters (storage, mail transport, keychain…)
 //! implement the traits in [`ports`] and are wired together by the runtime.
 //! See `docs/architecture.md` and `docs/ENGINEERING.md` §1.
+
+#[macro_use]
+mod macros;
+
+pub mod address;
+pub mod error;
+pub mod ids;
+pub mod redact;
+pub mod time;
+
+pub use address::{AddressError, EmailAddress, Mailbox};
+pub use error::{CoreError, CoreResult};
+pub use ids::{AccountId, AttachmentId, BlobId, ContactId, ConversationId, MessageId, OutboxJobId};
+pub use redact::Redacted;
+pub use time::Timestamp;

@@ -19,6 +19,9 @@ pub mod rules;
 pub mod time;
 pub mod views;
 
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
+
 pub use address::{AddressError, EmailAddress, Mailbox};
 pub use error::{CoreError, CoreResult};
 pub use ids::{AccountId, AttachmentId, BlobId, ContactId, ConversationId, MessageId, OutboxJobId};

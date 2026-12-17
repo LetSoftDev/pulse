@@ -1,0 +1,62 @@
+//! An in-memory [`BlobStore`].
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use async_trait::async_trait;
+
+use crate::ports::BlobStore;
+use crate::{BlobId, CoreError, CoreResult};
+
+/// Keeps blobs in a map. No encryption: test use only.
+#[derive(Debug, Default)]
+pub struct InMemoryBlobStore {
+    blobs: Mutex<HashMap<BlobId, Vec<u8>>>,
+}
+
+impl InMemoryBlobStore {
+    /// An empty store.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    fn blobs(&self) -> std::sync::MutexGuard<'_, HashMap<BlobId, Vec<u8>>> {
+        self.blobs
+            .lock()
+            .expect("in-memory blob store lock poisoned")
+    }
+}
+
+#[async_trait]
+impl BlobStore for InMemoryBlobStore {
+    async fn put(&self, bytes: &[u8]) -> CoreResult<BlobId> {
+        let id = BlobId::new();
+        self.blobs().insert(id, bytes.to_vec());
+        Ok(id)
+    }
+
+    async fn get(&self, id: BlobId) -> CoreResult<Vec<u8>> {
+        self.blobs()
+            .get(&id)
+            .cloned()
+            .ok_or_else(|| CoreError::NotFound("blob".into()))
+    }
+
+    async fn delete(&self, id: BlobId) -> CoreResult<()> {
+        self.blobs().remove(&id);
+        Ok(())
+    }
+
+    async fn usage_bytes(&self) -> CoreResult<u64> {
+        let total: usize = self.blobs().values().map(Vec::len).sum();
+        Ok(u64::try_from(total).unwrap_or(u64::MAX))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    crate::blob_store_contract_tests!(std::sync::Arc::new(InMemoryBlobStore::new()));
+}

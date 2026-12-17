@@ -1,0 +1,46 @@
+//! [`SqliteStore`]: every store port of `pulse-core` on top of [`Database`].
+//! One file per port; `rows.rs` holds the SQL ↔ domain mapping they share.
+
+mod accounts;
+mod codec;
+mod contacts;
+mod conversations;
+mod messages;
+mod rows;
+mod sync_state;
+
+use std::path::Path;
+
+use pulse_crypto::PurposeKey;
+
+use crate::{Database, StorageError};
+
+/// The SQLite implementation of [`pulse_core::ports::Store`].
+#[derive(Clone, Debug)]
+pub struct SqliteStore {
+    db: Database,
+}
+
+impl SqliteStore {
+    /// Wraps an open database.
+    #[must_use]
+    pub fn new(db: Database) -> Self {
+        Self { db }
+    }
+
+    /// Opens the encrypted database at `path` (see [`Database::open`]).
+    pub fn open(path: &Path, key: &PurposeKey) -> Result<Self, StorageError> {
+        Database::open(path, key).map(Self::new)
+    }
+
+    /// An in-memory store for tests.
+    pub fn open_in_memory() -> Result<Self, StorageError> {
+        Database::open_in_memory().map(Self::new)
+    }
+
+    /// The underlying database, e.g. to share with `pulse-search`.
+    #[must_use]
+    pub fn database(&self) -> &Database {
+        &self.db
+    }
+}

@@ -11,6 +11,8 @@ mod error;
 mod migrations;
 #[cfg(test)]
 mod schema_tests;
+mod store;
 
 pub use database::Database;
 pub use error::StorageError;
+pub use store::SqliteStore;

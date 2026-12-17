@@ -1,0 +1,287 @@
+//! Reading and writing whole entities. Column lists and the `*_from_row`
+//! functions must stay in the same order.
+
+use pulse_core::model::{
+    Account, Attachment, AttachmentMeta, AuthMethod, Category, CategorySource, Contact,
+    Conversation, ConversationKey, ConversationStats, Direction, Endpoint, Message, MessageKind,
+    MessageStatus, ProviderKind, SecretRef, Security,
+};
+use pulse_core::{AccountId, ConversationId, MessageId, Timestamp};
+use rusqlite::{Connection, Row, params};
+
+use super::codec::{address, enum_value, mailbox, parse, text, to_i64, to_u64};
+use crate::StorageError;
+
+pub(super) const ACCOUNT_COLUMNS: &str = "id, address, display_name, provider, imap_host, imap_port, \
+     imap_security, smtp_host, smtp_port, smtp_security, auth_kind, auth_secret, history_days, created_at";
+
+pub(super) fn account_from_row(row: &Row<'_>) -> Result<Account, StorageError> {
+    Ok(Account {
+        id: parse(&text(row, 0)?, "account id")?,
+        address: address(&text(row, 1)?)?,
+        display_name: row.get(2)?,
+        provider: enum_value(&text(row, 3)?, ProviderKind::parse, "provider")?,
+        imap: Endpoint {
+            host: row.get(4)?,
+            port: row.get(5)?,
+            security: enum_value(&text(row, 6)?, Security::parse, "security")?,
+        },
+        smtp: Endpoint {
+            host: row.get(7)?,
+            port: row.get(8)?,
+            security: enum_value(&text(row, 9)?, Security::parse, "security")?,
+        },
+        auth: AuthMethod::from_parts(&text(row, 10)?, SecretRef::new(text(row, 11)?))
+            .ok_or(StorageError::CorruptRow("auth method"))?,
+        history_days: row.get(12)?,
+        created_at: Timestamp::from_millis(row.get(13)?),
+    })
+}
+
+pub(super) fn contact_from_row(row: &Row<'_>) -> Result<Contact, StorageError> {
+    Ok(Contact {
+        id: parse(&text(row, 0)?, "contact id")?,
+        address: address(&text(row, 1)?)?,
+        name: row.get(2)?,
+    })
+}
+
+pub(super) const CONVERSATION_COLUMNS: &str = "id, account_id, key_kind, key_value, title, category, \
+     category_source, archived, created_at, last_message_at, unread_count, message_count, has_direct, user_sent";
+
+pub(super) fn conversation_from_row(row: &Row<'_>) -> Result<Conversation, StorageError> {
+    Ok(Conversation {
+        id: parse(&text(row, 0)?, "conversation id")?,
+        account_id: parse(&text(row, 1)?, "account id")?,
+        key: ConversationKey::from_parts(&text(row, 2)?, &text(row, 3)?)
+            .ok_or(StorageError::CorruptRow("conversation key"))?,
+        title: row.get(4)?,
+        category: enum_value(&text(row, 5)?, Category::parse, "category")?,
+        category_source: enum_value(&text(row, 6)?, CategorySource::parse, "category source")?,
+        archived: row.get(7)?,
+        created_at: Timestamp::from_millis(row.get(8)?),
+        last_message_at: row.get::<_, Option<i64>>(9)?.map(Timestamp::from_millis),
+        unread_count: row.get(10)?,
+        stats: ConversationStats {
+            message_count: row.get(11)?,
+            has_direct: row.get(12)?,
+            user_sent: row.get(13)?,
+        },
+    })
+}
+
+/// Inserts or updates a conversation. Never use `INSERT OR REPLACE` here:
+/// a replace deletes the row first and would cascade-delete its messages.
+pub(super) fn save_conversation(conn: &Connection, c: &Conversation) -> Result<(), StorageError> {
+    conn.execute(
+        &format!(
+            "INSERT INTO conversations ({CONVERSATION_COLUMNS})
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+             ON CONFLICT (id) DO UPDATE SET
+                 title = excluded.title, category = excluded.category,
+                 category_source = excluded.category_source, archived = excluded.archived,
+                 last_message_at = excluded.last_message_at, unread_count = excluded.unread_count,
+                 message_count = excluded.message_count, has_direct = excluded.has_direct,
+                 user_sent = excluded.user_sent"
+        ),
+        params![
+            c.id.to_string(),
+            c.account_id.to_string(),
+            c.key.kind_str(),
+            c.key.value(),
+            c.title,
+            c.category.as_str(),
+            c.category_source.as_str(),
+            c.archived,
+            c.created_at.as_millis(),
+            c.last_message_at.map(Timestamp::as_millis),
+            c.unread_count,
+            c.stats.message_count,
+            c.stats.has_direct,
+            c.stats.user_sent,
+        ],
+    )?;
+    Ok(())
+}
+
+/// The conversation, or `NotFound`.
+pub(super) fn load_conversation(
+    conn: &Connection,
+    id: ConversationId,
+) -> Result<Conversation, StorageError> {
+    let sql = format!("SELECT {CONVERSATION_COLUMNS} FROM conversations WHERE id = ?1");
+    conn.prepare_cached(&sql)?
+        .query_and_then([id.to_string()], conversation_from_row)?
+        .next()
+        .transpose()?
+        .ok_or(StorageError::NotFound("conversation"))
+}
+
+/// The conversation of `account` with `key`, if it exists.
+pub(super) fn find_conversation(
+    conn: &Connection,
+    account: AccountId,
+    key: &ConversationKey,
+) -> Result<Option<Conversation>, StorageError> {
+    let sql = format!(
+        "SELECT {CONVERSATION_COLUMNS} FROM conversations
+         WHERE account_id = ?1 AND key_kind = ?2 AND key_value = ?3"
+    );
+    conn.prepare_cached(&sql)?
+        .query_and_then(
+            params![account.to_string(), key.kind_str(), key.value()],
+            conversation_from_row,
+        )?
+        .next()
+        .transpose()
+}
+
+pub(super) const MESSAGE_COLUMNS: &str = "seq, id, account_id, conversation_id, message_id_header, \
+     in_reply_to, references_list, direction, kind, status, from_address, from_name, date, subject, \
+     body_text, quoted_text, body_html, seen";
+
+/// A message row without recipients and attachments (see
+/// [`load_message_details`]), with its `seq`.
+pub(super) fn message_from_row(row: &Row<'_>) -> Result<(i64, Message), StorageError> {
+    let references: String = row.get(6)?;
+    let message = Message {
+        id: parse(&text(row, 1)?, "message id")?,
+        account_id: parse(&text(row, 2)?, "account id")?,
+        conversation_id: parse(&text(row, 3)?, "conversation id")?,
+        message_id_header: row.get(4)?,
+        in_reply_to: row.get(5)?,
+        references: references.lines().map(str::to_owned).collect(),
+        direction: enum_value(&text(row, 7)?, Direction::parse, "direction")?,
+        kind: enum_value(&text(row, 8)?, MessageKind::parse, "message kind")?,
+        status: enum_value(&text(row, 9)?, MessageStatus::parse, "message status")?,
+        from: mailbox(&text(row, 10)?, row.get(11)?)?,
+        to: Vec::new(),
+        cc: Vec::new(),
+        date: Timestamp::from_millis(row.get(12)?),
+        subject: row.get(13)?,
+        body_text: row.get(14)?,
+        quoted_text: row.get(15)?,
+        body_html: row.get(16)?,
+        seen: row.get(17)?,
+        attachments: Vec::new(),
+    };
+    Ok((row.get(0)?, message))
+}
+
+/// Fills in recipients and attachments of the message stored at `seq`.
+pub(super) fn load_message_details(
+    conn: &Connection,
+    seq: i64,
+    message: &mut Message,
+) -> Result<(), StorageError> {
+    let mut recipients = conn.prepare_cached(
+        "SELECT role, address, name FROM message_recipients WHERE message_seq = ?1 ORDER BY role, position",
+    )?;
+    for row in recipients.query_and_then([seq], |row| -> Result<_, StorageError> {
+        Ok((text(row, 0)?, mailbox(&text(row, 1)?, row.get(2)?)?))
+    })? {
+        let (role, recipient) = row?;
+        match role.as_str() {
+            "to" => message.to.push(recipient),
+            "cc" => message.cc.push(recipient),
+            _ => return Err(StorageError::CorruptRow("recipient role")),
+        }
+    }
+    let mut attachments = conn.prepare_cached(
+        "SELECT id, part_path, file_name, mime_type, size, blob_id FROM attachments
+         WHERE message_seq = ?1 ORDER BY position",
+    )?;
+    let message_id = message.id;
+    message.attachments = attachments
+        .query_and_then([seq], |row| -> Result<_, StorageError> {
+            let blob: Option<String> = row.get(5)?;
+            Ok(Attachment {
+                id: parse(&text(row, 0)?, "attachment id")?,
+                message_id,
+                meta: AttachmentMeta {
+                    part_path: row.get(1)?,
+                    file_name: row.get(2)?,
+                    mime_type: row.get(3)?,
+                    size: to_u64(row.get(4)?, "attachment size")?,
+                },
+                blob: blob.map(|id| parse(&id, "blob id")).transpose()?,
+            })
+        })?
+        .collect::<Result<_, _>>()?;
+    Ok(())
+}
+
+/// Loads a full message by id, or `NotFound`.
+pub(super) fn load_message(conn: &Connection, id: MessageId) -> Result<Message, StorageError> {
+    let sql = format!("SELECT {MESSAGE_COLUMNS} FROM messages WHERE id = ?1");
+    let (seq, mut message) = conn
+        .prepare_cached(&sql)?
+        .query_and_then([id.to_string()], message_from_row)?
+        .next()
+        .transpose()?
+        .ok_or(StorageError::NotFound("message"))?;
+    load_message_details(conn, seq, &mut message)?;
+    Ok(message)
+}
+
+/// Inserts a message with its recipients and attachments; returns its `seq`.
+pub(super) fn insert_message(conn: &Connection, m: &Message) -> Result<i64, StorageError> {
+    conn.execute(
+        "INSERT INTO messages (id, account_id, conversation_id, message_id_header, in_reply_to,
+             references_list, direction, kind, status, from_address, from_name, date, subject,
+             body_text, quoted_text, body_html, seen)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)",
+        params![
+            m.id.to_string(),
+            m.account_id.to_string(),
+            m.conversation_id.to_string(),
+            m.message_id_header,
+            m.in_reply_to,
+            m.references.join("\n"),
+            m.direction.as_str(),
+            m.kind.as_str(),
+            m.status.as_str(),
+            m.from.address.as_str(),
+            m.from.name,
+            m.date.as_millis(),
+            m.subject,
+            m.body_text,
+            m.quoted_text,
+            m.body_html,
+            m.seen,
+        ],
+    )?;
+    let seq = conn.last_insert_rowid();
+    let mut recipient = conn.prepare_cached(
+        "INSERT INTO message_recipients (message_seq, role, position, address, name)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+    )?;
+    for (role, list) in [("to", &m.to), ("cc", &m.cc)] {
+        for (position, mailbox) in (0_i64..).zip(list) {
+            recipient.execute(params![
+                seq,
+                role,
+                position,
+                mailbox.address.as_str(),
+                mailbox.name
+            ])?;
+        }
+    }
+    let mut attachment = conn.prepare_cached(
+        "INSERT INTO attachments (id, message_seq, position, part_path, file_name, mime_type, size, blob_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+    )?;
+    for (position, a) in (0_i64..).zip(&m.attachments) {
+        attachment.execute(params![
+            a.id.to_string(),
+            seq,
+            position,
+            a.meta.part_path,
+            a.meta.file_name,
+            a.meta.mime_type,
+            to_i64(a.meta.size, "attachment size")?,
+            a.blob.map(|blob| blob.to_string()),
+        ])?;
+    }
+    Ok(seq)
+}

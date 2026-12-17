@@ -1,0 +1,164 @@
+//! [`ConversationRepo`] on SQLite.
+
+use async_trait::async_trait;
+use pulse_core::model::{Category, Conversation, ConversationKey, Direction, MessageStatus};
+use pulse_core::ports::ConversationRepo;
+use pulse_core::views::{ChatListItem, ChatListQuery, preview_of};
+use pulse_core::{AccountId, ConversationId, CoreResult, Mailbox, MessageId, Timestamp};
+use rusqlite::{Row, params};
+
+use super::SqliteStore;
+use super::accounts::require_account;
+use super::codec::{enum_value, limit, parse, text};
+use super::contacts::upsert_contact;
+use super::rows::{find_conversation, load_conversation, save_conversation};
+use crate::StorageError;
+
+/// Newest activity first; the newest message (by date, then storage order)
+/// gives the preview.
+const CHAT_LIST_SQL: &str = "
+    SELECT c.id, c.account_id, c.title, c.category, c.last_message_at, c.unread_count,
+           m.body_text, m.direction, m.status
+    FROM conversations c
+    LEFT JOIN messages m ON m.seq = (
+        SELECT seq FROM messages WHERE conversation_id = c.id ORDER BY date DESC, seq DESC LIMIT 1)
+    WHERE c.category = ?1 AND c.archived = ?2 AND (?3 IS NULL OR c.account_id = ?3)
+    ORDER BY COALESCE(c.last_message_at, c.created_at) DESC
+    LIMIT ?4";
+
+#[async_trait]
+impl ConversationRepo for SqliteStore {
+    async fn open_direct(
+        &self,
+        account: AccountId,
+        peer: &Mailbox,
+        now: Timestamp,
+    ) -> CoreResult<Conversation> {
+        let peer = peer.clone();
+        Ok(self
+            .db
+            .call(move |conn| {
+                let transaction = conn.transaction()?;
+                require_account(&transaction, account)?;
+                upsert_contact(&transaction, &peer)?;
+                let key = ConversationKey::Direct {
+                    peer: peer.address.clone(),
+                };
+                let mut conversation = match find_conversation(&transaction, account, &key)? {
+                    Some(existing) => existing,
+                    None => {
+                        Conversation::new(account, key, Some(peer.display_name().to_owned()), now)
+                    }
+                };
+                conversation.update_title_from_peer(&peer);
+                save_conversation(&transaction, &conversation)?;
+                transaction.commit()?;
+                Ok(conversation)
+            })
+            .await?)
+    }
+
+    async fn conversation(&self, id: ConversationId) -> CoreResult<Conversation> {
+        Ok(self
+            .db
+            .call(move |conn| load_conversation(conn, id))
+            .await?)
+    }
+
+    async fn chat_list(&self, query: &ChatListQuery) -> CoreResult<Vec<ChatListItem>> {
+        let query = query.clone();
+        Ok(self
+            .db
+            .call(move |conn| {
+                conn.prepare_cached(CHAT_LIST_SQL)?
+                    .query_and_then(
+                        params![
+                            query.category.as_str(),
+                            query.archived,
+                            query.account.map(|account| account.to_string()),
+                            limit(query.limit),
+                        ],
+                        chat_list_item,
+                    )?
+                    .collect()
+            })
+            .await?)
+    }
+
+    async fn set_archived(&self, id: ConversationId, archived: bool) -> CoreResult<()> {
+        Ok(self
+            .db
+            .call(move |conn| {
+                let changed = conn.execute(
+                    "UPDATE conversations SET archived = ?2 WHERE id = ?1",
+                    params![id.to_string(), archived],
+                )?;
+                if changed == 0 {
+                    Err(StorageError::NotFound("conversation"))
+                } else {
+                    Ok(())
+                }
+            })
+            .await?)
+    }
+
+    async fn set_category(&self, id: ConversationId, category: Option<Category>) -> CoreResult<()> {
+        Ok(self
+            .db
+            .call(move |conn| {
+                let transaction = conn.transaction()?;
+                let mut conversation = load_conversation(&transaction, id)?;
+                conversation.set_manual_category(category);
+                save_conversation(&transaction, &conversation)?;
+                transaction.commit()?;
+                Ok(())
+            })
+            .await?)
+    }
+
+    async fn mark_read(&self, id: ConversationId) -> CoreResult<Vec<MessageId>> {
+        Ok(self
+            .db
+            .call(move |conn| {
+                let transaction = conn.transaction()?;
+                load_conversation(&transaction, id)?;
+                let unread: Vec<MessageId> = transaction
+                    .prepare_cached(
+                        "SELECT id FROM messages
+                         WHERE conversation_id = ?1 AND direction = 'in' AND seen = 0
+                         ORDER BY date, seq",
+                    )?
+                    .query_and_then([id.to_string()], |row| parse(&text(row, 0)?, "message id"))?
+                    .collect::<Result<_, StorageError>>()?;
+                transaction.execute(
+                    "UPDATE messages SET seen = 1 WHERE conversation_id = ?1 AND direction = 'in' AND seen = 0",
+                    [id.to_string()],
+                )?;
+                transaction.execute("UPDATE conversations SET unread_count = 0 WHERE id = ?1", [id.to_string()])?;
+                transaction.commit()?;
+                Ok(unread)
+            })
+            .await?)
+    }
+}
+
+fn chat_list_item(row: &Row<'_>) -> Result<ChatListItem, StorageError> {
+    let body: Option<String> = row.get(6)?;
+    let direction: Option<String> = row.get(7)?;
+    let status: Option<String> = row.get(8)?;
+    Ok(ChatListItem {
+        conversation_id: parse(&text(row, 0)?, "conversation id")?,
+        account_id: parse(&text(row, 1)?, "account id")?,
+        title: row.get(2)?,
+        category: enum_value(&text(row, 3)?, Category::parse, "category")?,
+        last_message_at: row.get::<_, Option<i64>>(4)?.map(Timestamp::from_millis),
+        unread_count: row.get(5)?,
+        preview: body.as_deref().map(preview_of),
+        last_direction: direction
+            .map(|value| enum_value(&value, Direction::parse, "direction"))
+            .transpose()?,
+        last_status: status
+            .map(|value| enum_value(&value, MessageStatus::parse, "message status"))
+            .transpose()?,
+    })
+}

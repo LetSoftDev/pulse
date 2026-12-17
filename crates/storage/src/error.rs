@@ -50,10 +50,6 @@ pub enum StorageError {
 
 impl StorageError {
     /// Maps a UNIQUE or PRIMARY KEY violation (and only those) to [`StorageError::Conflict`].
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "first caller arrives with SqliteStore (Task 12)")
-    )]
     pub(crate) fn conflict_or(error: rusqlite::Error, what: &'static str) -> Self {
         match error {
             rusqlite::Error::SqliteFailure(failure, _)

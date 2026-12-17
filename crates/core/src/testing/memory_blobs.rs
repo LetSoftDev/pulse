@@ -70,10 +70,12 @@ mod tests {
     #[test]
     fn debug_never_shows_blob_contents() {
         let store = InMemoryBlobStore::new();
-        store
-            .blobs()
-            .insert(BlobId::new(), b"Subject: secret plans".to_vec());
+        let id = BlobId::new();
+        store.blobs().insert(id, b"Subject: secret plans".to_vec());
         let debug = format!("{store:?}");
-        assert!(!debug.contains("secret"), "{debug}");
+        // A derived `Debug` prints the bytes as numbers ("S" = 83, "u" = 117).
+        assert!(!debug.contains("83, 117"), "{debug}");
+        assert!(!debug.contains(&id.to_string()), "{debug}");
+        assert_eq!(debug, "InMemoryBlobStore { .. }");
     }
 }

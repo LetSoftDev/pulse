@@ -86,5 +86,6 @@ mod tests {
         let debug = format!("{filed:?}");
         assert!(!debug.contains("anna.example"), "{debug}");
         assert!(!debug.contains("m1@"), "{debug}");
+        assert!(debug.contains("Direct"), "{debug}");
     }
 }

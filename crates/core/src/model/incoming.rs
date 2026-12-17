@@ -68,7 +68,7 @@ impl fmt::Debug for HeaderFacts {
             .field("list_unsubscribe", &self.list_unsubscribe)
             .field("has_precedence", &self.precedence.is_some())
             .field("has_auto_submitted", &self.auto_submitted.is_some())
-            .finish()
+            .finish_non_exhaustive()
     }
 }
 

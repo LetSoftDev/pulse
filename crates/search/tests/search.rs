@@ -214,11 +214,85 @@ async fn deleted_accounts_disappear_from_the_index() {
     assert!(search.search("квартальный", 10).await.unwrap().is_empty());
 }
 
-/// Spec §11: search over 10 000 messages answers in under 500 ms.
-/// Run with `cargo test -p pulse-search --release -- --ignored`.
+#[tokio::test]
+async fn a_subject_only_match_gets_a_snippet_from_the_subject() {
+    let (_store, search, _) = setup(vec![message(
+        "m1@pulse.example",
+        1_000,
+        "Договор аренды",
+        "Текст письма без искомого слова",
+    )])
+    .await;
+    let hits = search.search("аренды", 10).await.unwrap();
+    assert_eq!(hits.len(), 1);
+    assert!(
+        hits[0].snippet.contains("аренды"),
+        "snippet: {:?}",
+        hits[0].snippet
+    );
+}
+
+/// Mail clients wrap names in Unicode bidi isolates (U+2066-U+2069); SQLite's
+/// tokenizer would treat them as letters, so storage declares them separators.
+#[tokio::test]
+async fn bidi_isolates_around_words_do_not_hide_them() {
+    let (_store, search, _) = setup(vec![
+        message(
+            "m1@pulse.example",
+            1_000,
+            "S",
+            "\u{2068}Anna\u{2069} commented",
+        ),
+        message("m2@pulse.example", 2_000, "S", "\u{2067}שלום\u{2069} עולם"),
+    ])
+    .await;
+    assert_eq!(search.search("anna", 10).await.unwrap().len(), 1);
+    assert_eq!(search.search("שלום", 10).await.unwrap().len(), 1);
+    assert_eq!(search.search("commented", 10).await.unwrap().len(), 1);
+}
+
+/// KNOWN LIMITATION (revisit in M2): `remove_diacritics 2` folds Latin
+/// letters only, so other scripts match as written. Folding in the triggers
+/// would make the index disagree with its content table and break FTS5
+/// `rebuild`/`integrity-check`, so it needs a different design.
+#[tokio::test]
+async fn known_limitation_non_latin_diacritics_are_not_folded() {
+    let (_store, search, _) = setup(vec![message(
+        "m1@pulse.example",
+        1_000,
+        "Отчёт",
+        "Отчёт готов",
+    )])
+    .await;
+    assert_eq!(search.search("отчёт", 10).await.unwrap().len(), 1);
+    assert!(search.search("отчет", 10).await.unwrap().is_empty());
+}
+
+/// Spec §11: search over 10 000 realistic messages (about 300 words each)
+/// answers in under 500 ms, including a single-letter type-ahead query that
+/// matches every message.
+/// Run with `cargo test -p pulse-search --release -- --ignored --nocapture`.
 #[tokio::test]
 #[ignore = "performance check; run in release mode"]
 async fn search_over_ten_thousand_messages_is_fast() {
+    const VOCABULARY: [&str; 16] = [
+        "alpha",
+        "project",
+        "deadline",
+        "аналитика",
+        "проект",
+        "сроки",
+        "delivery",
+        "budget",
+        "meeting",
+        "агент",
+        "report",
+        "review",
+        "answer",
+        "поставки",
+        "contract",
+        "plan",
+    ];
     let store = SqliteStore::open_in_memory().unwrap();
     let account = account();
     store.insert_account(&account).await.unwrap();
@@ -233,7 +307,10 @@ async fn search_over_ten_thousand_messages_is_fast() {
                     &[OWNER],
                     i64::from(n),
                 );
-                m.body_text = format!("Сообщение номер {n}: обсуждаем проект и сроки поставки");
+                m.body_text = (0..300)
+                    .map(|w| VOCABULARY[(n + w * 7) as usize % VOCABULARY.len()])
+                    .collect::<Vec<_>>()
+                    .join(" ");
                 m
             })
             .collect();
@@ -244,9 +321,12 @@ async fn search_over_ten_thousand_messages_is_fast() {
     }
     let search = FtsSearch::new(store.database().clone());
 
-    let started = Instant::now();
-    let hits = search.search("проект сроки", 50).await.unwrap();
-    let elapsed = started.elapsed();
-    assert_eq!(hits.len(), 50);
-    assert!(elapsed.as_millis() < 500, "search took {elapsed:?}");
+    for query in ["проект сроки", "a"] {
+        let started = Instant::now();
+        let hits = search.search(query, 50).await.unwrap();
+        let elapsed = started.elapsed();
+        eprintln!("query {query:?}: {} hits in {elapsed:?}", hits.len());
+        assert_eq!(hits.len(), 50);
+        assert!(elapsed.as_millis() < 500, "{query:?} took {elapsed:?}");
+    }
 }

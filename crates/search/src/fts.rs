@@ -8,16 +8,27 @@ use rusqlite::{Row, params};
 
 use crate::to_match_expression;
 
-/// Column 1 of `messages_fts` is `body_text`; the snippet shows up to 12
-/// tokens around the match. The query text only ever reaches SQLite as the
-/// bound parameter `?1`.
+/// Two steps so the expensive `snippet()` runs only for the returned rows:
+/// `top` picks the newest `?2` matches, then the outer query joins the index
+/// again to build their snippets. Computing it in a single query would build
+/// a snippet for every match before `LIMIT` (seconds for a one-letter query).
+/// Column `-1` lets FTS5 pick the best column, so a subject-only match gets a
+/// subject snippet. The query text only ever reaches SQLite as the bound
+/// parameter `?1`.
 const SEARCH_SQL: &str = "
-    SELECT m.id, m.conversation_id, snippet(messages_fts, 1, '', '', '…', 12), m.date
-    FROM messages_fts
-    JOIN messages m ON m.seq = messages_fts.rowid
+    WITH top AS (
+        SELECT m.seq, m.id, m.conversation_id, m.date
+        FROM messages_fts
+        JOIN messages m ON m.seq = messages_fts.rowid
+        WHERE messages_fts MATCH ?1
+        ORDER BY m.date DESC, m.seq DESC
+        LIMIT ?2
+    )
+    SELECT top.id, top.conversation_id, snippet(messages_fts, -1, '', '', '…', 12), top.date
+    FROM top
+    JOIN messages_fts ON messages_fts.rowid = top.seq
     WHERE messages_fts MATCH ?1
-    ORDER BY m.date DESC, m.seq DESC
-    LIMIT ?2";
+    ORDER BY top.date DESC, top.seq DESC";
 
 /// Full-text search over the store's database.
 ///

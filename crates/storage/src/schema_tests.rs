@@ -375,3 +375,20 @@ async fn every_enum_variant_fits_its_check_list() {
     }
     run(&db, &sql).await.unwrap();
 }
+
+/// The five bidi controls the FTS tokenizer must treat as separators. They
+/// are invisible in the migration, so an editor that strips them would
+/// silently break search for names wrapped in bidi isolates.
+#[test]
+fn migration_declares_the_bidi_separators() {
+    let migration = include_str!("../migrations/0001_init.sql");
+    for (name, character) in [
+        ("ARABIC LETTER MARK U+061C", '\u{061C}'),
+        ("LEFT-TO-RIGHT ISOLATE U+2066", '\u{2066}'),
+        ("RIGHT-TO-LEFT ISOLATE U+2067", '\u{2067}'),
+        ("FIRST STRONG ISOLATE U+2068", '\u{2068}'),
+        ("POP DIRECTIONAL ISOLATE U+2069", '\u{2069}'),
+    ] {
+        assert!(migration.contains(character), "migration lost {name}");
+    }
+}

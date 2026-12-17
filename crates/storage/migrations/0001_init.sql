@@ -125,12 +125,18 @@ CREATE TABLE folder_cursors (
 -- Full-text index over messages, inside the encrypted database (spec §2.1).
 -- External content: the text is stored once, in `messages`; triggers keep
 -- the index in step.
+-- `separators` lists five invisible bidi controls, written literally:
+-- U+061C ARABIC LETTER MARK, U+2066 LEFT-TO-RIGHT ISOLATE, U+2067
+-- RIGHT-TO-LEFT ISOLATE, U+2068 FIRST STRONG ISOLATE, U+2069 POP DIRECTIONAL
+-- ISOLATE. SQLite's unicode61 treats them as letters (Unicode 6.1 tables), so
+-- a name wrapped in isolates would not match a plain query. Do not strip them
+-- (a unit test checks they are still present).
 CREATE VIRTUAL TABLE messages_fts USING fts5 (
     subject,
     body_text,
     content = 'messages',
     content_rowid = 'seq',
-    tokenize = 'unicode61 remove_diacritics 2'
+    tokenize = 'unicode61 remove_diacritics 2 separators ؜⁦⁧⁨⁩'
 );
 
 -- FTS5 ignores PRAGMA secure_delete; without this, words of deleted mail

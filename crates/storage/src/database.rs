@@ -31,8 +31,10 @@ impl Database {
             return Err(StorageError::WrongKeyPurpose);
         }
         let connection = Connection::open(path)?;
-        // Run the whole statement from a zeroizing buffer: `pragma_update`
-        // would build its own copy of the key text that is never wiped.
+        // Build the statement in a zeroizing buffer so our copy of the key
+        // text is wiped (`pragma_update` would leave one more). SQLite still
+        // keeps its own unwiped copies of the statement text; the threat
+        // model accepts in-memory key copies.
         connection.execute_batch(&key_statement(key))?;
         // SQLCipher only notices a wrong key on the first read.
         match connection.query_row("SELECT count(*) FROM sqlite_master", [], |row| {

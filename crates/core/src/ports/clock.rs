@@ -12,6 +12,10 @@ pub trait Clock: Send + Sync {
 }
 
 /// The operating system clock.
+///
+/// The one place the core reads the clock itself: an adapter kept here
+/// until the runtime crate exists (see the crate README).
+// TODO(M2): move to `pulse-runtime`.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct SystemClock;
 

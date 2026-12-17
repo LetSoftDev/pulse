@@ -1,0 +1,210 @@
+//! Building outgoing mail and parsing it back: what the chat shows as the
+//! local copy is exactly what recipients get.
+
+// Test code: a panic *is* the failure report.
+#![allow(clippy::unwrap_used)]
+
+use pulse_core::model::{
+    Composition, FiledMessage, IncomingMessage, Message, OriginalMessage, OutgoingAttachment,
+    OutgoingMessage,
+};
+use pulse_core::rules::{forward_subject, reply_subject};
+use pulse_core::testing::fixtures::{OWNER, addr, incoming, mailbox};
+use pulse_core::{AccountId, ConversationId, CoreError, Timestamp};
+use pulse_mime::{MimeError, attachment_content, build_message, parse_message};
+
+/// 17 Dec 2026 10:00:00 UTC.
+const SENT_AT: Timestamp = Timestamp::from_millis(1_797_501_600_000);
+
+fn outgoing(body: &str, composition: Composition) -> OutgoingMessage {
+    OutgoingMessage {
+        message_id: "new-1@pulse.example".into(),
+        from: mailbox(OWNER, Some("Me Myself")),
+        to: vec![mailbox("anna@pulse.example", Some("Анна Новак"))],
+        cc: vec![mailbox("bob@pulse.example", None)],
+        date: SENT_AT,
+        subject: Some("Plan".into()),
+        body_text: body.into(),
+        composition,
+        attachments: Vec::new(),
+    }
+}
+
+fn round_trip(message: &OutgoingMessage) -> (Vec<u8>, IncomingMessage) {
+    let raw = build_message(message).unwrap();
+    let parsed = parse_message(&raw, Timestamp::from_millis(0)).unwrap();
+    (raw, parsed)
+}
+
+/// A stored message from Anna, 16 Dec 2026 17:15 UTC, inside a thread.
+fn original() -> Message {
+    let mut received = incoming(
+        "budget-1@pulse.example",
+        "anna@pulse.example",
+        &[OWNER],
+        1_797_441_300_000,
+    );
+    received.from = mailbox("anna@pulse.example", Some("Anna Novak"));
+    received.subject = Some("Budget".into());
+    received.body_text = "Please check the numbers.\n\nThanks".into();
+    received.references = vec!["root@pulse.example".into()];
+    let filed = FiledMessage::new(&addr(OWNER), received);
+    Message::from_filed(&filed, AccountId::new(), ConversationId::new())
+}
+
+#[test]
+fn a_new_message_round_trips() {
+    let (raw, parsed) = round_trip(&outgoing("Hi Anna!\nSee you.", Composition::New));
+    assert_eq!(parsed.message_id.as_deref(), Some("new-1@pulse.example"));
+    assert_eq!(parsed.from, mailbox(OWNER, Some("Me Myself")));
+    assert_eq!(
+        parsed.to,
+        [mailbox("anna@pulse.example", Some("Анна Новак"))]
+    );
+    assert_eq!(parsed.cc, [mailbox("bob@pulse.example", None)]);
+    assert_eq!(parsed.subject.as_deref(), Some("Plan"));
+    assert_eq!(parsed.date, SENT_AT);
+    assert_eq!(parsed.body_text, "Hi Anna!\nSee you.");
+    assert_eq!(parsed.in_reply_to, None);
+    let text = String::from_utf8(raw).unwrap();
+    assert!(text.contains("Message-ID: <new-1@pulse.example>"), "{text}");
+    assert!(!text.contains("Анна"), "non-ASCII headers are encoded");
+}
+
+#[test]
+fn a_reply_threads_and_its_quote_is_split_back_off() {
+    let mut reply = outgoing("Numbers look right.", Composition::reply_to(&original()));
+    reply.subject = Some(reply_subject(original().subject.as_deref()));
+    let (_, parsed) = round_trip(&reply);
+    assert_eq!(parsed.subject.as_deref(), Some("Re: Budget"));
+    assert_eq!(
+        parsed.in_reply_to.as_deref(),
+        Some("budget-1@pulse.example")
+    );
+    assert_eq!(
+        parsed.references,
+        ["root@pulse.example", "budget-1@pulse.example"]
+    );
+    assert_eq!(parsed.body_text, "Numbers look right.");
+    assert_eq!(
+        parsed.quoted_text.as_deref(),
+        Some(
+            "On Wed, 16 Dec 2026 17:15:00 +0000, Anna Novak <anna@pulse.example> wrote:\n\
+             > Please check the numbers.\n>\n> Thanks"
+        )
+    );
+}
+
+#[test]
+fn a_forward_carries_the_original_and_is_not_split() {
+    let mut forward = outgoing("FYI", Composition::forward(&original()));
+    forward.subject = Some(forward_subject(original().subject.as_deref()));
+    let (_, parsed) = round_trip(&forward);
+    assert_eq!(parsed.subject.as_deref(), Some("Fwd: Budget"));
+    assert_eq!(parsed.in_reply_to, None);
+    assert_eq!(parsed.quoted_text, None);
+    assert_eq!(
+        parsed.body_text,
+        "FYI\n\n---------- Forwarded message ---------\n\
+         From: Anna Novak <anna@pulse.example>\n\
+         Date: Wed, 16 Dec 2026 17:15:00 +0000\n\
+         Subject: Budget\n\
+         To: me@pulse.example\n\n\
+         Please check the numbers.\n\nThanks"
+    );
+}
+
+#[test]
+fn attachments_round_trip_with_safe_names() {
+    let mut message = outgoing("Files attached.", Composition::New);
+    message.attachments = vec![
+        OutgoingAttachment {
+            file_name: "Отчёт за декабрь.pdf".into(),
+            mime_type: "application/pdf".into(),
+            content: b"%PDF-1.4 fake".to_vec(),
+        },
+        OutgoingAttachment {
+            file_name: "../../secret.txt".into(),
+            mime_type: "text/plain\r\nBcc: eve@pulse.example".into(),
+            content: vec![0, 159, 146, 150],
+        },
+    ];
+    let (raw, parsed) = round_trip(&message);
+    let found: Vec<_> = parsed
+        .attachments
+        .iter()
+        .map(|a| (a.file_name.as_str(), a.mime_type.as_str(), a.size))
+        .collect();
+    assert_eq!(
+        found,
+        [
+            ("Отчёт за декабрь.pdf", "application/pdf", 13),
+            ("secret.txt", "application/octet-stream", 4),
+        ]
+    );
+    let first = &parsed.attachments[0].part_path;
+    assert_eq!(attachment_content(&raw, first).unwrap(), b"%PDF-1.4 fake");
+    let second = &parsed.attachments[1].part_path;
+    assert_eq!(
+        attachment_content(&raw, second).unwrap(),
+        [0, 159, 146, 150]
+    );
+    assert!(!String::from_utf8_lossy(&raw).contains("Bcc"));
+}
+
+#[test]
+fn header_values_cannot_inject_headers() {
+    let mut message = outgoing("Hi", Composition::New);
+    message.subject = Some("Plan\r\nBcc: eve@pulse.example".into());
+    message.to = vec![mailbox(
+        "anna@pulse.example",
+        Some("Anna\r\nBcc: eve@pulse.example"),
+    )];
+    let (raw, parsed) = round_trip(&message);
+    let text = String::from_utf8_lossy(&raw);
+    assert!(!text.lines().any(|line| line.starts_with("Bcc:")), "{text}");
+    assert_eq!(parsed.to.len(), 1);
+    assert_eq!(parsed.cc.len(), 1);
+}
+
+#[test]
+fn a_message_needs_a_recipient() {
+    let mut message = outgoing("Hi", Composition::New);
+    message.to.clear();
+    message.cc.clear();
+    let error = build_message(&message).unwrap_err();
+    assert!(matches!(error, MimeError::NoRecipients));
+    assert!(matches!(CoreError::from(error), CoreError::Validation(_)));
+}
+
+#[test]
+fn the_local_copy_files_as_outgoing_in_the_recipients_chat() {
+    let (_, parsed) = round_trip(&outgoing("Hi", Composition::New));
+    let filed = FiledMessage::new(&addr(OWNER), parsed);
+    assert_eq!(filed.message_id_header, "new-1@pulse.example");
+    assert_eq!(
+        filed.filing.direction,
+        pulse_core::model::Direction::Outgoing
+    );
+}
+
+#[test]
+fn an_original_without_text_still_quotes() {
+    let original = OriginalMessage {
+        from: mailbox("anna@pulse.example", None),
+        to: Vec::new(),
+        date: SENT_AT,
+        subject: None,
+        body_text: String::new(),
+    };
+    let reply = outgoing(
+        "Got it.",
+        Composition::Reply {
+            in_reply_to: "x@pulse.example".into(),
+            references: vec!["x@pulse.example".into()],
+            original,
+        },
+    );
+    let (_, parsed) = round_trip(&reply);
+    assert_eq!(parsed.body_text, "Got it.");
+}

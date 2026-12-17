@@ -5,6 +5,7 @@
 //! The crate lives in `crates/mime-parser`; its package name is
 //! `pulse-mime`.
 
+mod build;
 mod error;
 mod file_name;
 mod headers;
@@ -18,6 +19,7 @@ mod parts;
 mod quote;
 mod text_cap;
 
+pub use build::build_message;
 pub use error::MimeError;
 pub use file_name::{MAX_FILE_NAME_BYTES, safe_file_name};
 pub use html_limits::MAX_HTML_BYTES;

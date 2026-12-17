@@ -1,0 +1,160 @@
+//! Outgoing mail → MIME bytes (RFC 5322, 2045–2049, 2047, 2231). The text
+//! the user typed comes first; a reply quotes the original below it, a
+//! forward carries it below a header block.
+
+use mail_builder::MessageBuilder;
+use mail_builder::headers::address::Address;
+use mail_builder::headers::date::Date;
+use pulse_core::Mailbox;
+use pulse_core::model::{Composition, OriginalMessage, OutgoingMessage};
+
+use crate::MimeError;
+use crate::file_name::safe_file_name;
+
+/// The MIME bytes of `message`. Every header value goes through
+/// `mail-builder`, which encodes what is not plain ASCII, so a subject or
+/// name cannot add headers.
+pub fn build_message(message: &OutgoingMessage) -> Result<Vec<u8>, MimeError> {
+    if message.to.is_empty() && message.cc.is_empty() {
+        return Err(MimeError::NoRecipients);
+    }
+    let mut builder = MessageBuilder::new()
+        .message_id(message.message_id.as_str())
+        .from(address(&message.from))
+        .date(Date::new(message.date.as_millis().div_euclid(1_000)))
+        .text_body(body(message));
+    if !message.to.is_empty() {
+        builder = builder.to(addresses(&message.to));
+    }
+    if !message.cc.is_empty() {
+        builder = builder.cc(addresses(&message.cc));
+    }
+    if let Some(subject) = &message.subject {
+        builder = builder.subject(subject.as_str());
+    }
+    if let Composition::Reply {
+        in_reply_to,
+        references,
+        ..
+    } = &message.composition
+    {
+        builder = builder
+            .in_reply_to(in_reply_to.as_str())
+            .references(references.clone());
+    }
+    for attachment in &message.attachments {
+        builder = builder.attachment(
+            safe_mime_type(&attachment.mime_type),
+            safe_file_name(Some(&attachment.file_name), "attachment"),
+            attachment.content.as_slice(),
+        );
+    }
+    Ok(builder.write_to_vec()?)
+}
+
+fn address(mailbox: &Mailbox) -> Address<'_> {
+    Address::new_address(mailbox.name.as_deref(), mailbox.address.as_str())
+}
+
+fn addresses(mailboxes: &[Mailbox]) -> Address<'_> {
+    Address::new_list(mailboxes.iter().map(address).collect())
+}
+
+/// The text part: what the user typed, then the quote or forwarded block.
+fn body(message: &OutgoingMessage) -> String {
+    let typed = message.body_text.trim_end();
+    match &message.composition {
+        Composition::New => typed.to_owned(),
+        Composition::Reply { original, .. } => format!("{typed}\n\n{}", reply_quote(original)),
+        Composition::Forward { original } => format!("{typed}\n\n{}", forward_block(original)),
+    }
+}
+
+/// "On <date>, Anna <anna@…> wrote:" and the original's lines with `> `.
+fn reply_quote(original: &OriginalMessage) -> String {
+    let mut quoted: Vec<String> = original
+        .body_text
+        .trim_end()
+        .lines()
+        .map(|line| {
+            if line.is_empty() {
+                ">".to_owned()
+            } else {
+                format!("> {line}")
+            }
+        })
+        .collect();
+    // An empty original still gets one `>` line, so readers (Pulse's
+    // quote splitting included) see a quote, not a dangling attribution.
+    if quoted.is_empty() {
+        quoted.push(">".to_owned());
+    }
+    format!(
+        "On {}, {} wrote:\n{}",
+        rfc822_date(original),
+        person(&original.from),
+        quoted.join("\n")
+    )
+}
+
+/// The header block Gmail and Apple Mail use for inline forwards.
+fn forward_block(original: &OriginalMessage) -> String {
+    let to: Vec<String> = original.to.iter().map(person).collect();
+    format!(
+        "---------- Forwarded message ---------\nFrom: {}\nDate: {}\nSubject: {}\nTo: {}\n\n{}",
+        person(&original.from),
+        rfc822_date(original),
+        original.subject.as_deref().unwrap_or_default(),
+        to.join(", "),
+        original.body_text.trim_end()
+    )
+}
+
+fn person(mailbox: &Mailbox) -> String {
+    match &mailbox.name {
+        Some(name) => format!("{name} <{}>", mailbox.address.as_str()),
+        None => mailbox.address.as_str().to_owned(),
+    }
+}
+
+/// In UTC: the core has no time zone, and RFC 5322 dates carry their
+/// offset, so readers convert it.
+fn rfc822_date(original: &OriginalMessage) -> String {
+    Date::new(original.date.as_millis().div_euclid(1_000)).to_rfc822()
+}
+
+/// `type/subtype` if `mime_type` is one (RFC 2045 token characters only),
+/// else `application/octet-stream`: the value goes into a header.
+fn safe_mime_type(mime_type: &str) -> String {
+    let token = |part: &str| {
+        !part.is_empty()
+            && part
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "!#$&-^_.+".contains(c))
+    };
+    match mime_type.trim().split_once('/') {
+        Some((kind, subtype)) if token(kind) && token(subtype) => mime_type.trim().to_lowercase(),
+        _ => "application/octet-stream".to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mime_types_are_checked_before_use() {
+        assert_eq!(safe_mime_type("Application/PDF"), "application/pdf");
+        assert_eq!(safe_mime_type("image/svg+xml"), "image/svg+xml");
+        for bad in [
+            "",
+            "pdf",
+            "text/plain\r\nBcc: x",
+            "text/",
+            "a/b/c",
+            "text/plain; x=y",
+        ] {
+            assert_eq!(safe_mime_type(bad), "application/octet-stream", "{bad:?}");
+        }
+    }
+}

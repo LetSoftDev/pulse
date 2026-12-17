@@ -606,6 +606,19 @@ mod tests {
     }
 
     #[test]
+    fn late_find_in_sent_after_exhausted_checks_is_accepted() {
+        let mut job = job_in(OutboxState::Uncertain);
+        job.reconcile_checks = u8::try_from(OutboxJob::RECONCILE_GAPS.len()).unwrap();
+        job.next_attempt_at = None;
+        job.last_error = Some("connection reset".into());
+        job.record_reconcile(true, at(30)).unwrap();
+        assert_eq!(job.state, OutboxState::Accepted);
+        assert_eq!(job.next_attempt_at, None);
+        assert_eq!(job.last_error, None);
+        assert_eq!(job.message_status(), MessageStatus::Sent);
+    }
+
+    #[test]
     fn invalid_transition_maps_to_a_validation_error() {
         let error = CoreError::from(InvalidTransition {
             action: "retry",

@@ -1,0 +1,21 @@
+[package]
+name = "pulse-search"
+description = "Pulse full-text search (SQLite FTS5 inside the encrypted store)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+pulse-core.workspace = true
+pulse-storage.workspace = true
+rusqlite.workspace = true
+
+[dev-dependencies]
+pulse-core = { workspace = true, features = ["testing"] }
+tokio = { workspace = true, features = ["rt", "macros"] }
+
+[lints]
+workspace = true

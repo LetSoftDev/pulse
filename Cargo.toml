@@ -15,6 +15,7 @@ publish = false
 [workspace.dependencies]
 pulse-core = { path = "crates/core" }
 pulse-crypto = { path = "crates/crypto" }
+pulse-search = { path = "crates/search" }
 pulse-storage = { path = "crates/storage" }
 
 argon2 = { version = "0.6", features = ["zeroize"] }

@@ -1,0 +1,9 @@
+//! Full-text search for Pulse (FR-05, spec §2.1). The index lives inside the
+//! encrypted database of `pulse-storage` and is kept up to date by triggers;
+//! this crate only queries it.
+
+mod fts;
+mod query;
+
+pub use fts::FtsSearch;
+pub use query::to_match_expression;

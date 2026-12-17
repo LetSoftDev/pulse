@@ -14,9 +14,9 @@ pub const MAX_WORD_CHARS: usize = 64;
 /// being interpreted. Words contain only alphanumerics, so they can never
 /// contain the `"` that would end a quoted term.
 ///
-/// Queries are bounded: only the first 32 words count ([`MAX_TERMS`]), each
-/// cut to 64 characters ([`MAX_WORD_CHARS`]); this is to
-/// bound the work a single query can cause.
+/// Queries are bounded: only the first [`MAX_TERMS`] words count, each cut
+/// to [`MAX_WORD_CHARS`] characters, to bound the work a single query can
+/// cause.
 ///
 /// Returns `None` when there is nothing to search for.
 #[must_use]

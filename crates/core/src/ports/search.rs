@@ -13,7 +13,9 @@ pub struct SearchHit {
     pub message_id: MessageId,
     /// Its conversation.
     pub conversation_id: ConversationId,
-    /// Text around the match.
+    /// Plain text taken from the message, untrusted: render it as text,
+    /// never as HTML. Highlighting, when added, will come as match ranges,
+    /// not markup.
     pub snippet: String,
     /// Message date.
     pub date: Timestamp,
@@ -31,11 +33,13 @@ impl fmt::Debug for SearchHit {
 /// Searches stored messages. Indexing is the store's job (spec §2.1).
 #[async_trait]
 pub trait SearchIndex: Send + Sync {
-    /// Messages matching every word of `query` (prefix match, case and
-    /// diacritics ignored), newest first, at most `limit`. A query without
-    /// words returns nothing.
+    /// Messages matching every word of `query` (prefix match, case ignored,
+    /// Latin diacritics ignored; other scripts match as written, so for
+    /// example `е` and `ё` are different letters), newest first, at most
+    /// `limit`. A query without words returns nothing.
     ///
-    /// Queries are bounded: only the first 32 words count, each cut to 64
-    /// characters (to bound the work a single query can cause).
+    /// Queries are bounded: only the first words count and each is cut short
+    /// (see `pulse_search::MAX_TERMS` and `pulse_search::MAX_WORD_CHARS`) to
+    /// bound the work a single query can cause.
     async fn search(&self, query: &str, limit: u32) -> CoreResult<Vec<SearchHit>>;
 }

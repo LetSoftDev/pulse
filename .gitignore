@@ -9,3 +9,6 @@
 # Markdown stays local, except READMEs
 *.md
 !README.md
+
+# Docs stay local
+/docs/

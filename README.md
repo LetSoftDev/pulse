@@ -12,9 +12,10 @@ your device and with your mail provider — Pulse has no server that sees them.
 
 Letsoft, the company behind Pulse, never receives mail content, names,
 addresses, contacts, passwords, OAuth tokens, keys or company data. The
-personal client works without any Letsoft server. All local data is
-encrypted (SQLCipher for the database, XChaCha20-Poly1305 for files) with
-keys kept in the operating system's keychain. See
+personal client works without any Letsoft server. Pulse is designed so that
+all local data is encrypted (SQLCipher for the database, XChaCha20-Poly1305
+for files) with keys kept in the operating system's keychain; this storage
+layer is being built in milestone 1. See
 [`docs/architecture.md`](docs/architecture.md) and
 [`docs/threat-model.md`](docs/threat-model.md).
 

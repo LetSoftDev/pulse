@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     name: cargo xtask ci (${{ matrix.os }})
@@ -24,7 +28,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2
         with:
-          tool: cargo-deny,cargo-cyclonedx
+          tool: cargo-deny
+      - uses: taiki-e/install-action@v2
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          tool: cargo-cyclonedx
       - name: Checks (fmt, clippy, tests, cargo-deny)
         run: cargo xtask ci
       - name: Software bill of materials

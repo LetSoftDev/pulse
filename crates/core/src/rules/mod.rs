@@ -12,7 +12,9 @@ pub use filing::{
     Filing, auto_category, conversation_title, direction_of, file_message, thread_root,
 };
 pub use kind::{classify_kind, other_participants};
-pub use message_id::{fallback_message_id, normalize_message_id, resolve_message_id};
+pub use message_id::{
+    fallback_message_id, is_fallback_message_id, normalize_message_id, resolve_message_id,
+};
 pub use reply::{
     MAX_REFERENCES, forward_subject, has_subject_prefix, is_forward_subject, new_message_id,
     reply_references, reply_subject,

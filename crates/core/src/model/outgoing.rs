@@ -4,7 +4,7 @@
 use std::fmt;
 
 use crate::model::Message;
-use crate::rules::reply_references;
+use crate::rules::{is_fallback_message_id, reply_references};
 use crate::{Mailbox, Timestamp};
 
 /// A message to send. The codec builds MIME from it; the local copy the
@@ -54,8 +54,9 @@ pub enum Composition {
     New,
     /// A reply: threads under the original and quotes it.
     Reply {
-        /// The original's Message-ID.
-        in_reply_to: String,
+        /// The original's Message-ID; `None` when it had none of its own,
+        /// so the reply carries no `In-Reply-To`.
+        in_reply_to: Option<String>,
         /// The thread's Message-IDs, from [`reply_references`].
         references: Vec<String>,
         /// What the quote shows.
@@ -70,11 +71,17 @@ pub enum Composition {
 
 impl Composition {
     /// A reply to `original`, threaded with its Message-ID and references.
+    ///
+    /// An original without a Message-ID is stored under a local fallback id
+    /// (ADR 0003). That id is not sent: other clients cannot know it, and it
+    /// is a hash of the content. The reply then threads by the original's
+    /// own `References` only.
     #[must_use]
     pub fn reply_to(original: &Message) -> Self {
+        let id = Some(original.message_id_header.as_str()).filter(|id| !is_fallback_message_id(id));
         Self::Reply {
-            in_reply_to: original.message_id_header.clone(),
-            references: reply_references(&original.references, &original.message_id_header),
+            in_reply_to: id.map(str::to_owned),
+            references: reply_references(&original.references, id),
             original: OriginalMessage::from_message(original),
         }
     }
@@ -167,12 +174,18 @@ mod tests {
     use crate::{AccountId, ConversationId};
 
     fn original() -> Message {
+        stored(Some("parent@pulse.example"))
+    }
+
+    /// A message from Anna inside a thread, with the given Message-ID.
+    fn stored(message_id: Option<&str>) -> Message {
         let mut incoming = incoming(
             "parent@pulse.example",
             "anna@pulse.example",
             &[OWNER],
             1_000,
         );
+        incoming.message_id = message_id.map(str::to_owned);
         incoming.subject = Some("Budget for Anna".into());
         incoming.body_text = "secret numbers".into();
         incoming.references = vec!["root@pulse.example".into()];
@@ -190,9 +203,25 @@ mod tests {
         else {
             panic!("not a reply");
         };
-        assert_eq!(in_reply_to, "parent@pulse.example");
+        assert_eq!(in_reply_to.as_deref(), Some("parent@pulse.example"));
         assert_eq!(references, ["root@pulse.example", "parent@pulse.example"]);
         assert_eq!(original.body_text, "secret numbers");
+    }
+
+    #[test]
+    fn a_reply_never_names_the_local_fallback_id() {
+        let original = stored(None);
+        assert!(is_fallback_message_id(&original.message_id_header));
+        let Composition::Reply {
+            in_reply_to,
+            references,
+            ..
+        } = Composition::reply_to(&original)
+        else {
+            panic!("not a reply");
+        };
+        assert_eq!(in_reply_to, None);
+        assert_eq!(references, ["root@pulse.example"]);
     }
 
     #[test]

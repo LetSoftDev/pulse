@@ -96,6 +96,25 @@ fn a_reply_threads_and_its_quote_is_split_back_off() {
 }
 
 #[test]
+fn a_reply_to_mail_without_message_id_sends_no_local_id() {
+    let mut received = incoming(
+        "unused@pulse.example",
+        "anna@pulse.example",
+        &[OWNER],
+        1_000,
+    );
+    received.message_id = None;
+    received.references = vec!["root@pulse.example".into()];
+    let filed = FiledMessage::new(&addr(OWNER), received);
+    let original = Message::from_filed(&filed, AccountId::new(), ConversationId::new());
+    let (raw, parsed) = round_trip(&outgoing("Seen.", Composition::reply_to(&original)));
+    let text = String::from_utf8(raw).unwrap();
+    assert!(!text.contains("In-Reply-To"), "{text}");
+    assert!(!text.contains("pulse-fallback-"), "{text}");
+    assert_eq!(parsed.references, ["root@pulse.example"]);
+}
+
+#[test]
 fn a_forward_carries_the_original_and_is_not_split() {
     let mut forward = outgoing("FYI", Composition::forward(&original()));
     forward.subject = Some(forward_subject(original().subject.as_deref()));
@@ -200,7 +219,7 @@ fn an_original_without_text_still_quotes() {
     let reply = outgoing(
         "Got it.",
         Composition::Reply {
-            in_reply_to: "x@pulse.example".into(),
+            in_reply_to: Some("x@pulse.example".into()),
             references: vec!["x@pulse.example".into()],
             original,
         },

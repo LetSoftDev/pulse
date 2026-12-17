@@ -6,6 +6,15 @@ use sha2::{Digest, Sha256};
 
 use crate::model::IncomingMessage;
 
+/// What every fallback id starts with; see [`fallback_message_id`].
+const FALLBACK_PREFIX: &str = "pulse-fallback-";
+
+/// What every fallback id ends with; `local` is not a real mail domain.
+const FALLBACK_SUFFIX: &str = "@local";
+
+/// How many hex digits of SHA-256 a fallback id carries.
+const FALLBACK_HASH_LEN: usize = 64;
+
 /// Normalizes a Message-ID value: trims whitespace and angle brackets.
 /// Returns `None` for an empty id.
 #[must_use]
@@ -60,11 +69,25 @@ pub fn fallback_message_id(message: &IncomingMessage) -> String {
         }
     }
     put(&mut hasher, message.body_text.as_bytes());
-    let mut hex = String::with_capacity(64);
+    let mut hex = String::with_capacity(FALLBACK_HASH_LEN);
     for byte in hasher.finalize() {
         let _ = write!(hex, "{byte:02x}");
     }
-    format!("pulse-fallback-{hex}@local")
+    format!("{FALLBACK_PREFIX}{hex}{FALLBACK_SUFFIX}")
+}
+
+/// Whether `id` is a [`fallback_message_id`] rather than a Message-ID the
+/// sender chose. A fallback id is Pulse's own dedup key: it means nothing
+/// to other clients and is a hash of the content, so it must never leave
+/// the device (for example in a reply's `In-Reply-To` or `References`).
+#[must_use]
+pub fn is_fallback_message_id(id: &str) -> bool {
+    id.strip_prefix(FALLBACK_PREFIX)
+        .and_then(|rest| rest.strip_suffix(FALLBACK_SUFFIX))
+        .is_some_and(|hash| {
+            hash.len() == FALLBACK_HASH_LEN
+                && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        })
 }
 
 /// Feeds `bytes` to the hasher preceded by their length.
@@ -135,6 +158,26 @@ mod tests {
         assert_eq!(first, resolve_message_id(&message(None, "same")));
         assert_ne!(first, resolve_message_id(&message(None, "different")));
         assert!(first.starts_with("pulse-fallback-") && first.ends_with("@local"));
+    }
+
+    #[test]
+    fn only_fallback_ids_are_recognised_as_fallback() {
+        assert!(is_fallback_message_id(&fallback_message_id(&message(
+            None, "x"
+        ))));
+        let hash = "0".repeat(64);
+        assert!(is_fallback_message_id(&format!(
+            "pulse-fallback-{hash}@local"
+        )));
+        for real in [
+            "x@pulse.example",
+            "pulse-fallback-abc@local",
+            &format!("pulse-fallback-{hash}@pulse.example"),
+            &format!("pulse-fallback-{}@local", "G".repeat(64)),
+            &format!("other-{hash}@local"),
+        ] {
+            assert!(!is_fallback_message_id(real), "{real}");
+        }
     }
 
     fn with_subject(subject: Option<&str>, body: &str) -> IncomingMessage {

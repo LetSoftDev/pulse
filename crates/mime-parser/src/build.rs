@@ -38,9 +38,12 @@ pub fn build_message(message: &OutgoingMessage) -> Result<Vec<u8>, MimeError> {
         ..
     } = &message.composition
     {
-        builder = builder
-            .in_reply_to(in_reply_to.as_str())
-            .references(references.clone());
+        if let Some(in_reply_to) = in_reply_to {
+            builder = builder.in_reply_to(in_reply_to.as_str());
+        }
+        if !references.is_empty() {
+            builder = builder.references(references.clone());
+        }
     }
     for attachment in &message.attachments {
         builder = builder.attachment(

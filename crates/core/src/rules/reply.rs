@@ -13,13 +13,17 @@ pub const MAX_REFERENCES: usize = 20;
 /// `References` for a reply: the parent's references, then the parent's
 /// own id, without duplicates. Over [`MAX_REFERENCES`], the root and the
 /// newest ids are kept.
+///
+/// `parent_id` is `None` when the parent has no Message-ID of its own (only
+/// a local [fallback id](crate::rules::is_fallback_message_id), which must
+/// not be sent): the chain then ends with the parent's references.
 #[must_use]
-pub fn reply_references(parent_references: &[String], parent_id: &str) -> Vec<String> {
+pub fn reply_references(parent_references: &[String], parent_id: Option<&str>) -> Vec<String> {
     let mut references: Vec<String> = Vec::with_capacity(parent_references.len() + 1);
     for id in parent_references
         .iter()
         .map(String::as_str)
-        .chain([parent_id])
+        .chain(parent_id)
     {
         if !references.iter().any(|known| known == id) {
             references.push(id.to_owned());
@@ -105,22 +109,23 @@ mod tests {
     fn references_append_the_parent_once() {
         let parent = ["a@pulse.example".to_owned(), "b@pulse.example".to_owned()];
         assert_eq!(
-            reply_references(&parent, "c@pulse.example"),
+            reply_references(&parent, Some("c@pulse.example")),
             ["a@pulse.example", "b@pulse.example", "c@pulse.example"]
         );
         assert_eq!(
-            reply_references(&parent, "b@pulse.example"),
+            reply_references(&parent, Some("b@pulse.example")),
             ["a@pulse.example", "b@pulse.example"]
         );
         assert_eq!(
-            reply_references(&[], "c@pulse.example"),
+            reply_references(&[], Some("c@pulse.example")),
             ["c@pulse.example"]
         );
+        assert_eq!(reply_references(&parent, None), parent);
     }
 
     #[test]
     fn long_references_keep_the_root_and_the_newest() {
-        let references = reply_references(&ids(0..30), "30@pulse.example");
+        let references = reply_references(&ids(0..30), Some("30@pulse.example"));
         assert_eq!(references.len(), MAX_REFERENCES);
         assert_eq!(references[0], "0@pulse.example");
         assert_eq!(references[1], "12@pulse.example");

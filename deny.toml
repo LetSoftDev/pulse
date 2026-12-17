@@ -2,6 +2,8 @@
 
 [graph]
 all-features = true
+# Keep wasm-only lockfile entries (libsqlite3-sys on wasm32) out of the checks.
+targets = ["aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"]
 
 [advisories]
 version = 2

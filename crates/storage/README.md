@@ -16,6 +16,8 @@ Schema changes: add a new `migrations/NNNN_name.sql` and list it in
 `src/migrations.rs`. Never edit a released migration. Migration files must
 not contain `BEGIN`/`COMMIT` (the runner wraps each in a transaction), and
 `PRAGMA foreign_keys` cannot be changed inside that transaction.
+Adding a variant to a `pulse-core` string enum needs a pulse-storage
+migration: the column has a CHECK list.
 
 `Database::open` blocks (file I/O and migrations): call it through
 `spawn_blocking` from async code.

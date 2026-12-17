@@ -3,6 +3,12 @@
 
 use rusqlite::Connection;
 
+use pulse_core::EmailAddress;
+use pulse_core::model::{
+    AuthMethod, Category, CategorySource, ConversationKey, Direction, MessageKind, MessageStatus,
+    ProviderKind, SecretRef, Security,
+};
+
 use crate::{Database, StorageError};
 
 const ACCOUNT: &str = "INSERT INTO accounts VALUES ('a','a@pulse.example',NULL,'generic','imap.pulse.example',993,'tls','smtp.pulse.example',465,'tls','password','secret-a',NULL,0)";
@@ -263,4 +269,109 @@ async fn list_and_peer_indexes_exist() {
     assert_eq!(sql.len(), 2);
     assert!(sql[0].contains("coalesce(last_message_at, created_at)"));
     assert!(sql[1].contains("WHERE key_kind = 'direct'"));
+}
+
+/// Lists every variant of a `string_enum!` enum. The `match` has no `_` arm,
+/// so adding a variant fails to compile here.
+///
+/// A new variant needs a storage migration that widens this column's CHECK
+/// list; then add it below.
+macro_rules! all_variants {
+    ($ty:ident: $($variant:ident),+ $(,)?) => {{
+        #[allow(dead_code, reason = "exists only so the match is checked for exhaustiveness")]
+        fn exhaustive(value: $ty) {
+            match value {
+                $( $ty::$variant )|+ => {}
+            }
+        }
+        [$( $ty::$variant.as_str() ),+]
+    }};
+}
+
+/// Stored forms of `AuthMethod` and `ConversationKey`, which carry data and
+/// so cannot use `all_variants!`. Same rule: no `_` arm, and a new variant
+/// needs a storage migration that widens this column's CHECK list.
+fn auth_and_key_kinds() -> (Vec<&'static str>, Vec<&'static str>) {
+    #[allow(
+        dead_code,
+        reason = "exists only so the matches are checked for exhaustiveness"
+    )]
+    fn exhaustive(auth: &AuthMethod, key: &ConversationKey) {
+        match auth {
+            AuthMethod::Password(_) | AuthMethod::OAuth2(_) => {}
+        }
+        match key {
+            ConversationKey::Direct { .. } | ConversationKey::Thread { .. } => {}
+        }
+    }
+    let secret = || SecretRef::new("secret");
+    let peer = EmailAddress::parse("peer@pulse.example").unwrap();
+    (
+        vec![
+            AuthMethod::Password(secret()).kind(),
+            AuthMethod::OAuth2(secret()).kind(),
+        ],
+        vec![
+            ConversationKey::Direct { peer }.kind_str(),
+            ConversationKey::Thread {
+                root: "root".to_owned(),
+            }
+            .kind_str(),
+        ],
+    )
+}
+
+#[tokio::test]
+async fn every_enum_variant_fits_its_check_list() {
+    let providers = all_variants!(ProviderKind: Gmail, Outlook, Generic);
+    let securities = all_variants!(Security: Tls, StartTls);
+    let categories = all_variants!(Category: Chat, OtherMail, Newsletter);
+    let sources = all_variants!(CategorySource: Auto, Manual);
+    let directions = all_variants!(Direction: Incoming, Outgoing);
+    let kinds = all_variants!(MessageKind: Direct, Multi, Bulk);
+    let statuses = all_variants!(
+        MessageStatus: Received, Sending, Sent, Failed, Uncertain
+    );
+    let (auth_kinds, key_kinds) = auth_and_key_kinds();
+
+    let db = Database::open_in_memory().unwrap();
+    let mut sql = String::new();
+    // Each column is exercised with every one of its values; the columns of
+    // one table are cycled together so the statements stay few.
+    let account_rows = providers.len().max(securities.len()).max(auth_kinds.len());
+    for i in 0..account_rows {
+        sql.push_str(&format!(
+            "INSERT INTO accounts VALUES ('a{i}','a{i}@pulse.example',NULL,'{}','h',993,'{}','h',465,'{}','{}','s',NULL,0);",
+            providers[i % providers.len()],
+            securities[i % securities.len()],
+            securities[(i + 1) % securities.len()],
+            auth_kinds[i % auth_kinds.len()],
+        ));
+    }
+    // Every security value must also appear in the *other* column.
+    sql.push_str(&format!(
+        "INSERT INTO accounts VALUES ('s1','s1@pulse.example',NULL,'generic','h',993,'{0}','h',465,'{1}','password','s',NULL,0);\
+         INSERT INTO accounts VALUES ('s2','s2@pulse.example',NULL,'generic','h',993,'{1}','h',465,'{0}','password','s',NULL,0);",
+        securities[0], securities[securities.len() - 1],
+    ));
+    let conversation_rows = categories.len().max(sources.len()).max(key_kinds.len());
+    for i in 0..conversation_rows {
+        sql.push_str(&format!(
+            "INSERT INTO conversations VALUES ('c{i}','a0','{}','k{i}',NULL,'{}','{}',0,0,NULL,0,0,0,0);",
+            key_kinds[i % key_kinds.len()],
+            categories[i % categories.len()],
+            sources[i % sources.len()],
+        ));
+    }
+    let message_rows = directions.len().max(kinds.len()).max(statuses.len());
+    for i in 0..message_rows {
+        sql.push_str(&format!(
+            "INSERT INTO messages VALUES ({seq},'m{i}','a0','c0','<{i}@pulse.example>',NULL,'','{}','{}','{}','b@pulse.example',NULL,1,'s','b',NULL,NULL,0);",
+            directions[i % directions.len()],
+            kinds[i % kinds.len()],
+            statuses[i % statuses.len()],
+            seq = i + 1,
+        ));
+    }
+    run(&db, &sql).await.unwrap();
 }

@@ -49,7 +49,8 @@ CREATE TABLE conversations (
 CREATE INDEX conversations_by_list
     ON conversations (category, archived, coalesce(last_message_at, created_at));
 
--- Looks up conversations by peer address (e.g. contact -> chats).
+-- Looks up conversations by peer address. First user: pruning contacts that
+-- no conversation references any more when an account is deleted.
 CREATE INDEX conversations_by_peer ON conversations (key_value) WHERE key_kind = 'direct';
 
 CREATE TABLE messages (

@@ -55,7 +55,8 @@ macro_rules! define_id {
 
 /// Defines a fieldless enum with a stable lowercase string form, used by
 /// storage and exports. The strings are a storage format: never change an
-/// existing one, only add new variants.
+/// existing one, only add new variants. Adding a variant needs a pulse-storage
+/// migration: the column has a CHECK list.
 macro_rules! string_enum {
     (
         $(#[$meta:meta])*

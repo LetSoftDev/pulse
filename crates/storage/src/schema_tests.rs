@@ -1,6 +1,8 @@
 //! Behaviour of the SQL schema itself: constraints, cascades, triggers and
 //! the full-text index. Runs against an in-memory [`Database`].
 
+use rusqlite::Connection;
+
 use crate::{Database, StorageError};
 
 const ACCOUNT: &str = "INSERT INTO accounts VALUES ('a','a@pulse.example',NULL,'generic','imap.pulse.example',993,'tls','smtp.pulse.example',465,'tls','password','secret-a',NULL,0)";
@@ -34,6 +36,72 @@ async fn count(db: &Database, table: &str) -> i64 {
         .unwrap()
 }
 
+fn integrity_check(conn: &Connection) -> rusqlite::Result<usize> {
+    conn.execute(
+        "INSERT INTO messages_fts(messages_fts, rank) VALUES('integrity-check', 1)",
+        [],
+    )
+}
+
+async fn assert_fts_consistent(db: &Database, step: &'static str) {
+    db.call(move |conn| Ok(integrity_check(conn)?))
+        .await
+        .unwrap_or_else(|error| panic!("FTS index corrupt after {step}: {error}"));
+}
+
+#[tokio::test]
+async fn fts_stays_consistent_through_every_kind_of_change() {
+    let db = seeded().await;
+
+    run(
+        &db,
+        &message(1, "m1", "<1@pulse.example>", "Hello", "first body"),
+    )
+    .await
+    .unwrap();
+    assert_fts_consistent(&db, "insert").await;
+
+    run(&db, "UPDATE messages SET subject = 'Changed' WHERE seq = 1")
+        .await
+        .unwrap();
+    assert_fts_consistent(&db, "update of subject").await;
+
+    run(&db, "DELETE FROM messages WHERE seq = 1")
+        .await
+        .unwrap();
+    assert_fts_consistent(&db, "delete").await;
+
+    run(
+        &db,
+        &message(2, "m2", "<2@pulse.example>", "Second", "second body"),
+    )
+    .await
+    .unwrap();
+    run(&db, "DELETE FROM accounts WHERE id = 'a'")
+        .await
+        .unwrap();
+    assert_fts_consistent(&db, "account cascade").await;
+
+    run(&db, &format!("{ACCOUNT}; {CONVERSATION}"))
+        .await
+        .unwrap();
+    run(
+        &db,
+        &message(3, "m3", "<3@pulse.example>", "Third", "third body"),
+    )
+    .await
+    .unwrap();
+    // Same (account, Message-ID) with a new id: the old row is replaced.
+    let replacing = message(4, "m3b", "<3@pulse.example>", "Replaced", "other body").replacen(
+        "INSERT",
+        "INSERT OR REPLACE",
+        1,
+    );
+    run(&db, &replacing).await.unwrap();
+    assert_fts_consistent(&db, "INSERT OR REPLACE").await;
+    assert_eq!(count(&db, "messages").await, 1);
+}
+
 #[tokio::test]
 async fn fts_secure_delete_is_enabled() {
     let db = Database::open_in_memory().unwrap();
@@ -51,12 +119,60 @@ async fn fts_secure_delete_is_enabled() {
 }
 
 #[tokio::test]
-async fn deleting_an_account_cascades() {
+async fn deleting_an_account_removes_everything_it_owns() {
     let db = seeded().await;
+    run(
+        &db,
+        &message(1, "m1", "<1@pulse.example>", "Hello", "uniqueword body"),
+    )
+    .await
+    .unwrap();
+    run(
+        &db,
+        "INSERT INTO message_recipients VALUES (1,'to',0,'c@pulse.example',NULL);
+         INSERT INTO message_locations VALUES ('a','INBOX',1,7,1);
+         INSERT INTO attachments VALUES ('att',1,0,'1.2','f.txt','text/plain',3,NULL);
+         INSERT INTO folder_cursors VALUES ('a','INBOX',1,7,NULL,0,NULL);",
+    )
+    .await
+    .unwrap();
+    let found: i64 = db
+        .call(|conn| {
+            Ok(conn.query_row(
+                "SELECT count(*) FROM messages_fts WHERE messages_fts MATCH 'uniqueword'",
+                [],
+                |row| row.get(0),
+            )?)
+        })
+        .await
+        .unwrap();
+    assert_eq!(found, 1);
+
     run(&db, "DELETE FROM accounts WHERE id = 'a'")
         .await
         .unwrap();
-    assert_eq!(count(&db, "conversations").await, 0);
+
+    for table in [
+        "conversations",
+        "messages",
+        "message_recipients",
+        "message_locations",
+        "attachments",
+        "folder_cursors",
+    ] {
+        assert_eq!(count(&db, table).await, 0, "{table} should be empty");
+    }
+    let found: i64 = db
+        .call(|conn| {
+            Ok(conn.query_row(
+                "SELECT count(*) FROM messages_fts WHERE messages_fts MATCH 'uniqueword'",
+                [],
+                |row| row.get(0),
+            )?)
+        })
+        .await
+        .unwrap();
+    assert_eq!(found, 0);
 }
 
 #[tokio::test]

@@ -203,6 +203,21 @@ mod tests {
     }
 
     #[test]
+    fn a_plaintext_sqlite_file_is_reported_as_wrong_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("plain.db");
+        let plain = Connection::open(&path).unwrap();
+        plain
+            .execute_batch("CREATE TABLE t (x TEXT); INSERT INTO t VALUES ('hello');")
+            .unwrap();
+        drop(plain);
+        assert!(matches!(
+            Database::open(&path, &key(5, KeyPurpose::Database)),
+            Err(StorageError::WrongKey)
+        ));
+    }
+
+    #[test]
     fn hardening_pragmas_are_applied() {
         let dir = tempfile::tempdir().unwrap();
         let db =

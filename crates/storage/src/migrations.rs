@@ -17,15 +17,21 @@ const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_init.sql")];
 
 /// Brings the schema up to date, one transaction per migration.
 pub(crate) fn migrate(connection: &mut Connection) -> Result<(), StorageError> {
+    apply(connection, MIGRATIONS)
+}
+
+/// Runs the migrations in `migrations` that the database has not seen yet.
+/// Separate from [`migrate`] so tests can feed it their own list.
+fn apply(connection: &mut Connection, migrations: &[&str]) -> Result<(), StorageError> {
     let current: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
     let current = usize::try_from(current).map_err(|_| StorageError::CorruptRow("user_version"))?;
-    if current > MIGRATIONS.len() {
+    if current > migrations.len() {
         return Err(StorageError::SchemaTooNew {
             found: current,
-            supported: MIGRATIONS.len(),
+            supported: migrations.len(),
         });
     }
-    for (version, sql) in (1_i64..).zip(MIGRATIONS).skip(current) {
+    for (version, sql) in (1_i64..).zip(migrations).skip(current) {
         let transaction = connection.transaction()?;
         transaction.execute_batch(sql)?;
         transaction.pragma_update(None, "user_version", version)?;
@@ -53,6 +59,28 @@ mod tests {
             version(&connection),
             i64::try_from(MIGRATIONS.len()).unwrap()
         );
+    }
+
+    #[test]
+    fn a_failing_migration_rolls_back_ddl_and_version() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        let result = apply(
+            &mut connection,
+            &[
+                "CREATE TABLE first (x TEXT);",
+                "CREATE TABLE second (x TEXT); THIS IS NOT SQL;",
+            ],
+        );
+        assert!(matches!(result, Err(StorageError::Sqlite(_))));
+        assert_eq!(version(&connection), 1);
+        let tables: Vec<String> = connection
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(tables, ["first"]);
     }
 
     #[test]

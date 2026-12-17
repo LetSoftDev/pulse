@@ -77,18 +77,34 @@ impl fmt::Debug for ChatListItem {
     }
 }
 
-/// The first non-blank line of `body`, at most [`PREVIEW_CHARS`]
-/// characters, with `…` when cut.
+/// The first non-blank line of `body` with runs of whitespace collapsed to
+/// one space, at most [`PREVIEW_CHARS`] characters, with `…` when cut. It
+/// cuts on Unicode scalar values, so a combining sequence may be split.
 #[must_use]
 pub fn preview_of(body: &str) -> String {
-    let line = body
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty())
-        .unwrap_or_default();
-    let mut preview: String = line.chars().take(PREVIEW_CHARS).collect();
-    if line.chars().count() > PREVIEW_CHARS {
-        preview.push('…');
+    let Some(line) = body.lines().find(|line| !line.trim().is_empty()) else {
+        return String::new();
+    };
+    let mut preview = String::new();
+    let mut chars = 0;
+    for word in line.split_whitespace() {
+        if chars > 0 {
+            // The separator counts, and stops us before a trailing space.
+            if chars + 1 >= PREVIEW_CHARS {
+                preview.push('…');
+                return preview;
+            }
+            preview.push(' ');
+            chars += 1;
+        }
+        for c in word.chars() {
+            if chars == PREVIEW_CHARS {
+                preview.push('…');
+                return preview;
+            }
+            preview.push(c);
+            chars += 1;
+        }
     }
     preview
 }
@@ -104,6 +120,32 @@ mod tests {
             "Shall I say 10?"
         );
         assert_eq!(preview_of(""), "");
+    }
+
+    #[test]
+    fn crlf_line_endings_and_inner_whitespace_are_normalized() {
+        assert_eq!(
+            preview_of("\r\n\r\nHello\t  there  \r\nnext"),
+            "Hello there"
+        );
+    }
+
+    #[test]
+    fn a_whitespace_only_body_has_an_empty_preview() {
+        assert_eq!(preview_of(" \n\t\r\n  "), "");
+    }
+
+    #[test]
+    fn exactly_preview_chars_is_not_cut() {
+        let exact = "ж".repeat(PREVIEW_CHARS);
+        assert_eq!(preview_of(&exact), exact);
+    }
+
+    #[test]
+    fn the_ellipsis_never_follows_a_space() {
+        let text = format!("{} tail", "a".repeat(PREVIEW_CHARS - 1));
+        let preview = preview_of(&text);
+        assert!(preview.ends_with("a…"), "{preview}");
     }
 
     #[test]

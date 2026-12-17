@@ -28,7 +28,9 @@ pub trait AccountRepo: Send + Sync {
 #[async_trait]
 pub trait ContactRepo: Send + Sync {
     /// Contacts for which [`Contact::matches`] is true, ordered by
-    /// [`Contact::sort_key`], at most `limit`.
+    /// [`Contact::sort_key`], at most `limit`. Matching is Unicode-aware
+    /// (`Анна` matches `АННА`); SQL `lower()`/`LIKE` are ASCII-only, so
+    /// adapters filter with [`Contact::matches`] in Rust.
     async fn contacts(&self, query: &str, limit: u32) -> CoreResult<Vec<Contact>>;
 }
 
@@ -76,13 +78,16 @@ pub trait MessageRepo: Send + Sync {
     /// 4. Locations already known are ignored.
     /// 5. The cursor, if any, is saved (insert or replace).
     async fn ingest(&self, batch: &IngestBatch) -> CoreResult<IngestOutcome>;
-    /// Up to `limit` messages of `conversation` dated before `before` (all
-    /// when `None`), the newest ones, returned **oldest first**. Ties on the
-    /// date are broken by storage order. Unknown conversation → empty.
+    /// Up to `limit` messages of `conversation` that come before message
+    /// `before` in conversation order (date, then storage order), or the
+    /// newest ones when `None`, returned **oldest first**. Pass the first
+    /// (oldest) message of the previous page to get the next page. Unknown
+    /// conversation or unknown `before` → empty. Messages sharing a date are
+    /// never skipped.
     async fn messages_page(
         &self,
         conversation: ConversationId,
-        before: Option<Timestamp>,
+        before: Option<MessageId>,
         limit: u32,
     ) -> CoreResult<Vec<Message>>;
     /// The message with attachments and recipients; `NotFound` if missing.
@@ -99,7 +104,9 @@ pub trait SyncStateRepo: Send + Sync {
     async fn reset_folder(&self, account: AccountId, folder: &str) -> CoreResult<()>;
 }
 
-/// Every persistence port as one trait object (`Arc<dyn Store>`).
+/// Every persistence port as one trait object (`Arc<dyn Store>`). An
+/// `Arc<dyn Store>` coerces to any single repo trait object (trait
+/// upcasting), so one handle is enough.
 pub trait Store:
     AccountRepo + ContactRepo + ConversationRepo + MessageRepo + SyncStateRepo
 {

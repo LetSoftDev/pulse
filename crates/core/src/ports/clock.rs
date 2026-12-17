@@ -17,6 +17,8 @@ pub struct SystemClock;
 
 impl Clock for SystemClock {
     fn now(&self) -> Timestamp {
+        // A clock set before 1970 maps to 0: the core has no use for
+        // negative "now" and must not fail on a misconfigured machine.
         let millis = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |elapsed| {

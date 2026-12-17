@@ -5,6 +5,9 @@ use crate::rules::{Filing, file_message, resolve_message_id};
 use crate::{AccountId, ConversationId, EmailAddress, MessageId, Timestamp};
 
 /// A message with its resolved id and filing decision, ready to store.
+///
+/// Build it with the filing rules ([`FiledMessage::new`], which calls
+/// `file_message`), never by hand, so that `filing` and the headers agree.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FiledMessage {
     /// Normalized `Message-ID` or the fallback id.
@@ -31,6 +34,9 @@ impl FiledMessage {
 
 /// Messages plus the advanced folder cursor, stored in **one transaction**
 /// so a crash never leaves the cursor ahead of the data.
+///
+/// One folder per batch (it carries one cursor). `received_at` comes from
+/// `Clock::now()`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IngestBatch {
     /// The account.

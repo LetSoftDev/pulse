@@ -154,3 +154,59 @@ impl Message {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::EmailAddress;
+    use crate::model::{HeaderFacts, IncomingMessage};
+
+    fn mailbox(address: &str) -> Mailbox {
+        Mailbox::new(EmailAddress::parse(address).unwrap(), None)
+    }
+
+    fn filed(from: &str, to: &str, seen: bool) -> FiledMessage {
+        let incoming = IncomingMessage {
+            message_id: Some("m1@pulse.example".into()),
+            in_reply_to: None,
+            references: Vec::new(),
+            from: mailbox(from),
+            to: vec![mailbox(to)],
+            cc: Vec::new(),
+            date: Timestamp::from_millis(5),
+            subject: None,
+            body_text: "hi".into(),
+            quoted_text: None,
+            body_html: None,
+            headers: HeaderFacts::default(),
+            seen,
+            attachments: Vec::new(),
+            location: None,
+        };
+        let owner = EmailAddress::parse("me@pulse.example").unwrap();
+        FiledMessage::new(&owner, incoming)
+    }
+
+    #[test]
+    fn outgoing_mail_is_sent_and_read() {
+        let message = Message::from_filed(
+            &filed("me@pulse.example", "anna@pulse.example", false),
+            AccountId::new(),
+            ConversationId::new(),
+        );
+        assert_eq!(message.direction, Direction::Outgoing);
+        assert_eq!(message.status, MessageStatus::Sent);
+        assert!(message.seen);
+    }
+
+    #[test]
+    fn incoming_mail_is_received_and_keeps_the_server_seen_flag() {
+        let unread = Message::from_filed(
+            &filed("anna@pulse.example", "me@pulse.example", false),
+            AccountId::new(),
+            ConversationId::new(),
+        );
+        assert_eq!(unread.status, MessageStatus::Received);
+        assert!(!unread.seen);
+    }
+}

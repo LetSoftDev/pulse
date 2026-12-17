@@ -14,6 +14,6 @@ pub trait BlobStore: Send + Sync {
     async fn get(&self, id: BlobId) -> CoreResult<Vec<u8>>;
     /// Removes the blob. Deleting a missing blob is not an error.
     async fn delete(&self, id: BlobId) -> CoreResult<()>;
-    /// Bytes used on disk, for the cache limit (FR-06).
+    /// Stored bytes, for the cache limit (FR-06).
     async fn usage_bytes(&self) -> CoreResult<u64>;
 }

@@ -28,6 +28,7 @@ impl Contact {
     #[must_use]
     pub fn matches(&self, query: &str) -> bool {
         let query = query.trim().to_lowercase();
+        // The address is already lowercase: `EmailAddress` normalizes it.
         query.is_empty()
             || self.address.as_str().contains(&query)
             || self

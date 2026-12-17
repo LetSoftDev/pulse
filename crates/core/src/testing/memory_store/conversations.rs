@@ -1,5 +1,7 @@
 //! [`ConversationRepo`] of the in-memory store.
 
+use std::cmp::Reverse;
+
 use async_trait::async_trait;
 
 use super::InMemoryStore;
@@ -57,7 +59,7 @@ impl ConversationRepo for InMemoryStore {
                 (c.last_message_at.unwrap_or(c.created_at), item)
             })
             .collect();
-        rows.sort_by(|a, b| b.0.cmp(&a.0));
+        rows.sort_by_key(|row| Reverse(row.0));
         Ok(rows
             .into_iter()
             .take(to_usize(query.limit))

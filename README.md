@@ -23,11 +23,12 @@ storage exists; keychain integration arrives with milestone 2. See
 
 ## Building
 
-You need Rust (the pinned toolchain installs itself via `rustup`) and a C
-compiler (SQLCipher is compiled from source). On macOS that is all: SQLCipher
-uses Apple CommonCrypto. On Linux also install the OpenSSL development
-package (`sudo apt install libssl-dev pkg-config` or
-`sudo dnf install openssl-devel`).
+You need Rust 1.100.1 (pinned) and a C compiler (SQLCipher is compiled
+from source). `rustup` installs the pinned toolchain by itself;
+[ADR 0006](docs/adr/0006-toolchain-and-mail-parser-1.md) says when it moves.
+On macOS that is all: SQLCipher uses Apple CommonCrypto. On Linux also
+install the OpenSSL development package (`sudo apt install libssl-dev
+pkg-config` or `sudo dnf install openssl-devel`).
 
 ```sh
 cargo build --workspace

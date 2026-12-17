@@ -5,17 +5,16 @@ members = ["crates/*", "xtask"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.93"
+rust-version = "1.100"
 license = "MPL-2.0"
 publish = false
 
 # Every dependency is declared once here; crates use `name.workspace = true`
-# (docs/ENGINEERING.md §7). Workspace crates are added by the task that
-# creates them.
+# (docs/ENGINEERING.md §7). A workspace crate is listed once another crate
+# depends on it: cargo warns about unused entries.
 [workspace.dependencies]
 pulse-core = { path = "crates/core" }
 pulse-crypto = { path = "crates/crypto" }
-pulse-search = { path = "crates/search" }
 pulse-storage = { path = "crates/storage" }
 
 argon2 = { version = "0.6", features = ["zeroize"] }

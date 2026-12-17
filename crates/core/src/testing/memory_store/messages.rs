@@ -1,5 +1,7 @@
 //! [`MessageRepo`] of the in-memory store: ingest and paging.
 
+use std::cmp::Reverse;
+
 use async_trait::async_trait;
 
 use super::InMemoryStore;
@@ -115,7 +117,7 @@ impl MessageRepo for InMemoryStore {
             .map(|(index, m)| (m.date, index, m))
             .collect();
         // Newest first, keep `limit`, then flip to oldest first.
-        page.sort_by(|a, b| (b.0, b.1).cmp(&(a.0, a.1)));
+        page.sort_by_key(|entry| Reverse((entry.0, entry.1)));
         page.truncate(to_usize(limit));
         page.reverse();
         Ok(page.into_iter().map(|(_, _, m)| m.clone()).collect())

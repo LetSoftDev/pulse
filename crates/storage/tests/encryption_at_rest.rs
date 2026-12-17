@@ -1,5 +1,6 @@
 //! Spec §11: mail content, addresses and blobs never appear in plaintext on
-//! disk, and the database refuses a wrong key.
+//! disk, and the database refuses a wrong key. `secure_delete` is checked in
+//! `database::tests`; durability cannot be tested here.
 
 // Test code: a panic *is* the failure report.
 #![allow(clippy::unwrap_used)]

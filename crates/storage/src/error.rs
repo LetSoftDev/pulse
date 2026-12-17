@@ -22,6 +22,12 @@ pub enum StorageError {
     /// A stored value could not be read back.
     #[error("corrupt stored value: {0}")]
     CorruptRow(&'static str),
+    /// A stored file (not a row) has a bad header or format.
+    #[error("corrupt stored file: {0}")]
+    CorruptFile(&'static str),
+    /// The data directory is not a plain directory owned by the user.
+    #[error("unsafe storage directory: {0}")]
+    UnsafeDirectory(&'static str),
     /// A number does not fit the storage type.
     #[error("value out of range: {0}")]
     OutOfRange(&'static str),

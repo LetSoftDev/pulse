@@ -4,10 +4,17 @@
 //! blob key and the associated data `"PLSB" ‖ version ‖ blob id`, so a file
 //! cannot be swapped for another blob's file unnoticed.
 //!
+//! Whole blobs are held in memory while sealing and opening. Streaming large
+//! attachments would need a chunked AEAD (STREAM construction) as format
+//! version 2 plus a streaming blob port.
+//!
+//! One data directory has exactly one store instance: `open` deletes stale
+//! temporary files, which would race with a second instance's writes.
+//!
 //! File names are built from the [`BlobId`] (a UUID we generate) only, never
 //! from attachment names or other untrusted input.
 
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -32,13 +39,15 @@ pub struct FileBlobStore {
 
 impl FileBlobStore {
     /// Uses (and creates, readable only by the user) `dir`. `key` must be the
-    /// [`KeyPurpose::Blob`] key.
+    /// [`KeyPurpose::Blob`] key. Refuses a symlink or non-directory, tightens
+    /// loose permissions and removes temporary files left by a crash.
     pub fn open(dir: impl Into<PathBuf>, key: PurposeKey) -> Result<Self, StorageError> {
         if key.purpose() != KeyPurpose::Blob {
             return Err(StorageError::WrongKeyPurpose);
         }
         let dir = dir.into();
-        create_private_dir(&dir)?;
+        prepare_private_dir(&dir)?;
+        remove_stale_temporary_files(&dir)?;
         Ok(Self {
             dir,
             key: Arc::new(key),
@@ -52,27 +61,23 @@ impl FileBlobStore {
     fn temporary_path(&self, id: BlobId) -> PathBuf {
         self.dir.join(format!("{id}.{TEMP_EXTENSION}"))
     }
+}
 
-    /// Runs CPU-heavy sealing/opening off the async threads.
-    async fn with_key<T, F>(&self, work: F) -> Result<T, StorageError>
-    where
-        F: FnOnce(&PurposeKey) -> Result<T, StorageError> + Send + 'static,
-        T: Send + 'static,
-    {
+#[async_trait]
+impl BlobStore for FileBlobStore {
+    async fn put(&self, bytes: &[u8]) -> CoreResult<BlobId> {
+        let id = BlobId::new();
+        let plaintext = bytes.to_vec();
         let key = Arc::clone(&self.key);
-        tokio::task::spawn_blocking(move || work(&key))
-            .await
-            .map_err(|_| StorageError::TaskFailed)?
-    }
-
-    /// Writes to a temporary file in the same directory, flushes it to disk
-    /// and renames it into place, so a crash never leaves a half-written blob.
-    async fn write_atomically(&self, id: BlobId, encoded: Vec<u8>) -> Result<(), StorageError> {
         let temporary = self.temporary_path(id);
         let target = self.path(id);
+        // Sealing and writing share one blocking task: CPU-heavy work stays
+        // off the async threads and the plaintext copy dies with the closure.
+        // TODO(M2): a cancelled `put` can leave a blob nothing references;
+        // sweep orphans by comparing files with DB references (runtime GC).
         tokio::task::spawn_blocking(move || {
-            let result = write_synced(&temporary, &encoded)
-                .and_then(|()| std::fs::rename(&temporary, &target));
+            let sealed = seal(&key, &plaintext, &associated_data(id))?;
+            let result = write_atomically(&temporary, &target, &sealed);
             if result.is_err() {
                 // Best effort: the original error is the one worth reporting.
                 let _ = std::fs::remove_file(&temporary);
@@ -81,19 +86,6 @@ impl FileBlobStore {
         })
         .await
         .map_err(|_| StorageError::TaskFailed)??;
-        Ok(())
-    }
-}
-
-#[async_trait]
-impl BlobStore for FileBlobStore {
-    async fn put(&self, bytes: &[u8]) -> CoreResult<BlobId> {
-        let id = BlobId::new();
-        let plaintext = bytes.to_vec();
-        let encoded = self
-            .with_key(move |key| encode(key, id, &plaintext))
-            .await?;
-        self.write_atomically(id, encoded).await?;
         Ok(id)
     }
 
@@ -105,7 +97,11 @@ impl BlobStore for FileBlobStore {
             }
             Err(error) => return Err(StorageError::from(error).into()),
         };
-        Ok(self.with_key(move |key| decode(key, id, &encoded)).await?)
+        let key = Arc::clone(&self.key);
+        let decoded = tokio::task::spawn_blocking(move || decode(&key, id, &encoded))
+            .await
+            .map_err(|_| StorageError::TaskFailed)??;
+        Ok(decoded)
     }
 
     async fn delete(&self, id: BlobId) -> CoreResult<()> {
@@ -118,20 +114,42 @@ impl BlobStore for FileBlobStore {
     }
 
     async fn usage_bytes(&self) -> CoreResult<u64> {
-        let mut total = 0_u64;
-        let mut entries = tokio::fs::read_dir(&self.dir)
+        let dir = self.dir.clone();
+        let total = tokio::task::spawn_blocking(move || scan_usage(&dir))
             .await
-            .map_err(StorageError::from)?;
-        while let Some(entry) = entries.next_entry().await.map_err(StorageError::from)? {
-            if entry
-                .path()
-                .extension()
-                .is_some_and(|extension| extension == EXTENSION)
-            {
-                total += entry.metadata().await.map_err(StorageError::from)?.len();
-            }
-        }
+            .map_err(|_| StorageError::TaskFailed)??;
         Ok(total)
+    }
+}
+
+/// Sums the sizes of `.blob` files. Runs in one blocking task; a blob deleted
+/// between listing and `metadata` simply no longer counts.
+fn scan_usage(dir: &Path) -> Result<u64, StorageError> {
+    let mut total = 0_u64;
+    for entry in std::fs::read_dir(dir)? {
+        total += entry_size(entry)?;
+    }
+    Ok(total)
+}
+
+fn entry_size(entry: std::io::Result<std::fs::DirEntry>) -> Result<u64, StorageError> {
+    let entry = match entry {
+        Ok(entry) => entry,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(0),
+        Err(error) => return Err(error.into()),
+    };
+    if entry
+        .path()
+        .extension()
+        .is_none_or(|extension| extension != EXTENSION)
+    {
+        return Ok(0);
+    }
+    match entry.metadata() {
+        Ok(metadata) if metadata.is_file() => Ok(metadata.len()),
+        Ok(_) => Ok(0),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(0),
+        Err(error) => Err(error.into()),
     }
 }
 
@@ -143,31 +161,58 @@ fn associated_data(id: BlobId) -> Vec<u8> {
     aad
 }
 
-fn encode(key: &PurposeKey, id: BlobId, plaintext: &[u8]) -> Result<Vec<u8>, StorageError> {
-    let sealed = seal(key, plaintext, &associated_data(id))?;
-    let mut encoded = Vec::with_capacity(MAGIC.len() + 1 + sealed.len());
-    encoded.extend_from_slice(MAGIC);
-    encoded.push(VERSION);
-    encoded.extend_from_slice(&sealed);
-    Ok(encoded)
-}
-
 fn decode(key: &PurposeKey, id: BlobId, encoded: &[u8]) -> Result<Vec<u8>, StorageError> {
     let sealed = encoded
         .strip_prefix(MAGIC.as_slice())
         .and_then(|rest| rest.strip_prefix(&[VERSION]))
-        .ok_or(StorageError::CorruptRow("blob header"))?;
+        .ok_or(StorageError::CorruptFile("blob header"))?;
     Ok(open(key, sealed, &associated_data(id))?)
 }
 
-fn write_synced(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
-    let mut file = std::fs::File::create(path)?;
-    file.write_all(bytes)?;
-    file.sync_all()
+/// Writes header and sealed bytes to `temporary`, fsyncs, renames to
+/// `target` and fsyncs the directory so the rename survives a power cut.
+/// Durability cannot be tested without crash injection.
+fn write_atomically(temporary: &Path, target: &Path, sealed: &[u8]) -> Result<(), StorageError> {
+    let mut file = create_private_file(temporary)?;
+    file.write_all(MAGIC)?;
+    file.write_all(&[VERSION])?;
+    file.write_all(sealed)?;
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(temporary, target)?;
+    if let Some(parent) = target.parent() {
+        sync_dir(parent)?;
+    }
+    Ok(())
 }
 
-fn create_private_dir(dir: &Path) -> std::io::Result<()> {
+/// `create_new` refuses to follow a planted symlink or reuse a file.
+fn create_private_file(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
+}
+
+/// Flushes directory entries (creation, rename) to disk. No-op off unix,
+/// where directories cannot be opened for syncing.
+fn sync_dir(dir: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        std::fs::File::open(dir)?.sync_all()
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = dir;
+        Ok(())
+    }
+}
+
+fn prepare_private_dir(dir: &Path) -> Result<(), StorageError> {
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
     #[cfg(unix)]
@@ -175,5 +220,40 @@ fn create_private_dir(dir: &Path) -> std::io::Result<()> {
         use std::os::unix::fs::DirBuilderExt;
         builder.mode(0o700);
     }
-    builder.create(dir)
+    match builder.create(dir) {
+        // An existing non-directory (or symlink) is judged below.
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
+        other => other?,
+    }
+    // Judge the path itself, not what a symlink points to.
+    let metadata = std::fs::symlink_metadata(dir)?;
+    if metadata.file_type().is_symlink() {
+        return Err(StorageError::UnsafeDirectory("path is a symlink"));
+    }
+    if !metadata.is_dir() {
+        return Err(StorageError::UnsafeDirectory("path is not a directory"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if metadata.permissions().mode() & 0o077 != 0 {
+            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
+        }
+    }
+    // Makes the directory entry durable too (see `write_atomically`).
+    sync_dir(dir)?;
+    Ok(())
+}
+
+fn remove_stale_temporary_files(dir: &Path) -> Result<(), StorageError> {
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path
+            .extension()
+            .is_some_and(|extension| extension == TEMP_EXTENSION)
+        {
+            std::fs::remove_file(path)?;
+        }
+    }
+    Ok(())
 }

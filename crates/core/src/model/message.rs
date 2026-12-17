@@ -96,6 +96,9 @@ pub struct Message {
     pub quoted_text: Option<String>,
     /// Original HTML, sanitized only when rendered ("Show original").
     pub body_html: Option<String>,
+    /// The message has HTML too large to keep (see
+    /// [`IncomingMessage::html_omitted`](crate::model::IncomingMessage)).
+    pub html_omitted: bool,
     /// Read by the user.
     pub seen: bool,
     /// Attachments.
@@ -159,6 +162,7 @@ impl Message {
             body_text: incoming.body_text.clone(),
             quoted_text: incoming.quoted_text.clone(),
             body_html: incoming.body_html.clone(),
+            html_omitted: incoming.html_omitted,
             seen: incoming.seen || outgoing,
             attachments: incoming
                 .attachments
@@ -192,6 +196,7 @@ mod tests {
             body_text: "hi".into(),
             quoted_text: None,
             body_html: None,
+            html_omitted: false,
             headers: HeaderFacts::default(),
             seen,
             attachments: Vec::new(),

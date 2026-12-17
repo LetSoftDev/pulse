@@ -90,6 +90,7 @@ pub async fn message_roundtrip_keeps_all_fields(store: &dyn Store) {
     assert_eq!(stored.body_text, message.body_text);
     assert_eq!(stored.quoted_text, message.quoted_text);
     assert_eq!(stored.body_html, message.body_html);
+    assert!(!stored.html_omitted);
     assert!(stored.seen);
     assert_eq!(stored.attachments.len(), 1);
     assert_eq!(stored.attachments[0].message_id, stored.id);
@@ -99,6 +100,29 @@ pub async fn message_roundtrip_keeps_all_fields(store: &dyn Store) {
         store.message(MessageId::new()).await,
         Err(CoreError::NotFound(_))
     ));
+}
+
+/// The flag for HTML too large to keep survives storage.
+pub async fn html_omitted_is_kept(store: &dyn Store) {
+    let account = setup(store).await;
+    let mut message = incoming(
+        "omitted@pulse.example",
+        "anna@pulse.example",
+        &[OWNER],
+        1_000,
+    );
+    message.html_omitted = true;
+    let outcome = store
+        .ingest(&batch(&account, vec![message], None))
+        .await
+        .unwrap();
+    assert!(
+        store
+            .message(outcome.inserted[0])
+            .await
+            .unwrap()
+            .html_omitted
+    );
 }
 
 /// A `References` header with broken entries does not block the batch: the

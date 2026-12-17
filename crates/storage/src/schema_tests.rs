@@ -16,7 +16,7 @@ pub(crate) const CONVERSATION: &str = "INSERT INTO conversations VALUES ('c','a'
 pub(crate) fn message(seq: i64, id: &str, header: &str, subject: &str, body: &str) -> String {
     format!(
         "INSERT INTO messages VALUES ({seq},'{id}','a','c','{header}',NULL,'','in','direct','received',\
-         'b@pulse.example',NULL,1,'{subject}','{body}',NULL,NULL,0)"
+         'b@pulse.example',NULL,1,'{subject}','{body}',NULL,NULL,0,0)"
     )
 }
 
@@ -148,11 +148,24 @@ async fn bad_enum_and_boolean_values_are_rejected() {
     );
     assert!(run(&db, &bad_kind).await.is_err());
     let bad_seen = message(1, "m1", "<1@pulse.example>", "Hi", "body").replacen(
-        ",NULL,NULL,0)",
-        ",NULL,NULL,2)",
+        ",NULL,NULL,0,0)",
+        ",NULL,NULL,2,0)",
         1,
     );
     assert!(run(&db, &bad_seen).await.is_err());
+    let bad_omitted = message(1, "m1", "<1@pulse.example>", "Hi", "body").replacen(
+        ",NULL,NULL,0,0)",
+        ",NULL,NULL,0,2)",
+        1,
+    );
+    assert!(run(&db, &bad_omitted).await.is_err());
+    // Omitted HTML is not also stored.
+    let omitted_but_stored = message(1, "m1", "<1@pulse.example>", "Hi", "body").replacen(
+        ",NULL,NULL,0,0)",
+        ",NULL,'<p>Hi</p>',0,1)",
+        1,
+    );
+    assert!(run(&db, &omitted_but_stored).await.is_err());
     run(&db, &message(1, "m1", "<1@pulse.example>", "Hi", "body"))
         .await
         .unwrap();
@@ -284,7 +297,7 @@ async fn every_enum_variant_fits_its_check_list() {
     let message_rows = directions.len().max(kinds.len()).max(statuses.len());
     for i in 0..message_rows {
         sql.push_str(&format!(
-            "INSERT INTO messages VALUES ({seq},'m{i}','a0','c0','<{i}@pulse.example>',NULL,'','{}','{}','{}','b@pulse.example',NULL,1,'s','b',NULL,NULL,0);",
+            "INSERT INTO messages VALUES ({seq},'m{i}','a0','c0','<{i}@pulse.example>',NULL,'','{}','{}','{}','b@pulse.example',NULL,1,'s','b',NULL,NULL,0,0);",
             directions[i % directions.len()],
             kinds[i % kinds.len()],
             statuses[i % statuses.len()],

@@ -51,6 +51,9 @@ pub struct IncomingMessage {
     pub quoted_text: Option<String>,
     /// Original HTML part, if any.
     pub body_html: Option<String>,
+    /// The message has HTML too large to keep, so `body_html` is `None`:
+    /// the UI offers the original (.eml) instead.
+    pub html_omitted: bool,
     /// Bulk-mail header facts.
     pub headers: HeaderFacts,
     /// The server's `\Seen` flag.

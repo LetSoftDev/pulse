@@ -105,3 +105,12 @@ CREATE TABLE outbox_jobs (
 CREATE INDEX outbox_jobs_by_schedule ON outbox_jobs (next_attempt_at)
     WHERE state IN ('queued', 'uncertain');
 -- [/plan:outbox]
+
+-- [plan:mime-port]
+-- Set when the message's HTML was too large to keep
+-- (`Message::html_omitted`): the UI offers the original (.eml) instead.
+-- Omitted HTML is never stored.
+ALTER TABLE messages ADD COLUMN html_omitted INTEGER NOT NULL DEFAULT 0
+    CHECK (html_omitted IN (0, 1))
+    CHECK (html_omitted = 0 OR body_html IS NULL);
+-- [/plan:mime-port]

@@ -44,6 +44,7 @@ macro_rules! store_contract_tests {
             update_account_changes_settings_but_not_identity,
             ingest_creates_direct_conversation_and_contact,
             message_roundtrip_keeps_all_fields,
+            html_omitted_is_kept,
             invalid_references_are_dropped_and_the_message_is_stored,
             ingest_is_idempotent_across_folders,
             newsletter_becomes_chat_when_user_writes,

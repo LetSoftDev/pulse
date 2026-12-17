@@ -67,6 +67,7 @@ pub fn incoming(message_id: &str, from: &str, to: &[&str], date_millis: i64) -> 
         body_text: format!("Body of {message_id}"),
         quoted_text: None,
         body_html: None,
+        html_omitted: false,
         headers: HeaderFacts::default(),
         seen: false,
         attachments: Vec::new(),

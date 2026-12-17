@@ -103,6 +103,7 @@ mod tests {
             body_text: body.into(),
             quoted_text: None,
             body_html: None,
+            html_omitted: false,
             headers: HeaderFacts::default(),
             seen: false,
             attachments: Vec::new(),

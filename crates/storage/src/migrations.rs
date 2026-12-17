@@ -2,6 +2,11 @@
 //!
 //! To change the schema, add `migrations/NNNN_name.sql` to [`MIGRATIONS`].
 //! Never edit a migration that has been released.
+//!
+//! Rules for migration files:
+//! - No `BEGIN`/`COMMIT`: the runner wraps each file in a transaction.
+//! - `PRAGMA foreign_keys` cannot be changed inside a transaction (SQLite
+//!   ignores it), so a migration that rebuilds tables must not rely on it.
 
 use rusqlite::Connection;
 

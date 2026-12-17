@@ -13,7 +13,12 @@ May depend on: `pulse-core`, `pulse-crypto`, `rusqlite`, `tokio`
 mail content.
 
 Schema changes: add a new `migrations/NNNN_name.sql` and list it in
-`src/migrations.rs`. Never edit a released migration.
+`src/migrations.rs`. Never edit a released migration. Migration files must
+not contain `BEGIN`/`COMMIT` (the runner wraps each in a transaction), and
+`PRAGMA foreign_keys` cannot be changed inside that transaction.
+
+`Database::open` blocks (file I/O and migrations): call it through
+`spawn_blocking` from async code.
 
 Test: `cargo test -p pulse-storage`. The store passes the same contract
 suite as the in-memory fake in `pulse-core` (`tests/contract.rs`).

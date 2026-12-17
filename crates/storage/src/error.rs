@@ -49,13 +49,19 @@ pub enum StorageError {
 }
 
 impl StorageError {
-    /// Maps a unique-constraint violation to [`StorageError::Conflict`].
-    // Used by the store modules added in the next tasks.
-    #[allow(dead_code)]
+    /// Maps a UNIQUE or PRIMARY KEY violation (and only those) to [`StorageError::Conflict`].
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "first caller arrives with SqliteStore (Task 12)")
+    )]
     pub(crate) fn conflict_or(error: rusqlite::Error, what: &'static str) -> Self {
         match error {
             rusqlite::Error::SqliteFailure(failure, _)
-                if failure.code == rusqlite::ErrorCode::ConstraintViolation =>
+                if matches!(
+                    failure.extended_code.get(),
+                    rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE
+                        | rusqlite::ffi::SQLITE_CONSTRAINT_PRIMARYKEY
+                ) =>
             {
                 Self::Conflict(what)
             }
@@ -106,6 +112,47 @@ mod tests {
         assert!(matches!(
             StorageError::conflict_or(error, "t"),
             StorageError::Conflict("t")
+        ));
+    }
+
+    #[test]
+    fn primary_key_violation_becomes_conflict() {
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch("CREATE TABLE t (a TEXT PRIMARY KEY); INSERT INTO t VALUES ('x');")
+            .unwrap();
+        let error = connection
+            .execute("INSERT INTO t VALUES ('x')", [])
+            .unwrap_err();
+        assert!(matches!(
+            StorageError::conflict_or(error, "t"),
+            StorageError::Conflict("t")
+        ));
+    }
+
+    #[test]
+    fn other_constraint_violations_are_not_conflicts() {
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        connection
+            .execute_batch(
+                "PRAGMA foreign_keys = ON;
+                 CREATE TABLE parent (id TEXT PRIMARY KEY);
+                 CREATE TABLE child (p TEXT REFERENCES parent(id), n INTEGER CHECK (n > 0));",
+            )
+            .unwrap();
+        let foreign_key = connection
+            .execute("INSERT INTO child VALUES ('missing', 1)", [])
+            .unwrap_err();
+        assert!(matches!(
+            StorageError::conflict_or(foreign_key, "child"),
+            StorageError::Sqlite(_)
+        ));
+        let check = connection
+            .execute("INSERT INTO child VALUES (NULL, 0)", [])
+            .unwrap_err();
+        assert!(matches!(
+            StorageError::conflict_or(check, "child"),
+            StorageError::Sqlite(_)
         ));
     }
 }

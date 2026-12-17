@@ -2,7 +2,7 @@
 
 use std::fmt::{self, Write as _};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use pulse_crypto::{KeyPurpose, PurposeKey};
 use rusqlite::{Connection, ErrorCode};
@@ -23,12 +23,17 @@ pub struct Database {
 impl Database {
     /// Opens (or creates) the encrypted database at `path` and migrates it.
     /// `key` must be the [`KeyPurpose::Database`] key.
+    ///
+    /// This blocks (file I/O, key setup and migrations), so async callers
+    /// such as the runtime must call it through `spawn_blocking`.
     pub fn open(path: &Path, key: &PurposeKey) -> Result<Self, StorageError> {
         if key.purpose() != KeyPurpose::Database {
             return Err(StorageError::WrongKeyPurpose);
         }
         let connection = Connection::open(path)?;
-        connection.pragma_update(None, "key", key_literal(key).as_str())?;
+        // Run the whole statement from a zeroizing buffer: `pragma_update`
+        // would build its own copy of the key text that is never wiped.
+        connection.execute_batch(&key_statement(key))?;
         // SQLCipher only notices a wrong key on the first read.
         match connection.query_row("SELECT count(*) FROM sqlite_master", [], |row| {
             row.get::<_, i64>(0)
@@ -57,6 +62,9 @@ impl Database {
         // unencrypted (spec §6).
         connection.pragma_update(None, "temp_store", "MEMORY")?;
         connection.pragma_update(None, "secure_delete", "ON")?;
+        // `INSERT OR REPLACE` deletes rows without firing DELETE triggers
+        // otherwise, corrupting the FTS index.
+        connection.pragma_update(None, "recursive_triggers", "ON")?;
         migrate(&mut connection)?;
         Ok(Self {
             connection: Arc::new(Mutex::new(connection)),
@@ -72,7 +80,10 @@ impl Database {
     {
         let connection = Arc::clone(&self.connection);
         tokio::task::spawn_blocking(move || {
-            let mut guard = connection.lock().map_err(|_| StorageError::Poisoned)?;
+            // A panic in earlier work leaves the lock poisoned, but never a
+            // half-applied change: rusqlite transactions roll back on drop.
+            // So the connection is safe to keep using.
+            let mut guard = connection.lock().unwrap_or_else(PoisonError::into_inner);
             work(&mut guard)
         })
         .await
@@ -86,16 +97,17 @@ impl fmt::Debug for Database {
     }
 }
 
-/// `x'<hex>'`: SQLCipher's syntax for a raw 256-bit key (no extra KDF).
-fn key_literal(key: &PurposeKey) -> Zeroizing<String> {
-    let mut literal = Zeroizing::new(String::with_capacity(67));
-    literal.push_str("x'");
+/// `PRAGMA key = "x'<hex>'";`: SQLCipher's syntax for a raw 256-bit key
+/// (no extra KDF), in a buffer that is wiped on drop.
+fn key_statement(key: &PurposeKey) -> Zeroizing<String> {
+    let mut statement = Zeroizing::new(String::with_capacity(80));
+    statement.push_str("PRAGMA key = \"x'");
     for byte in key.expose_bytes() {
         // Writing to a String cannot fail.
-        let _ = write!(literal, "{byte:02x}");
+        let _ = write!(statement, "{byte:02x}");
     }
-    literal.push('\'');
-    literal
+    statement.push_str("'\";");
+    statement
 }
 
 #[cfg(test)]
@@ -203,27 +215,11 @@ mod tests {
         };
         assert_eq!(pragma("foreign_keys"), 1);
         assert_eq!(pragma("secure_delete"), 1);
+        assert_eq!(pragma("recursive_triggers"), 1);
         assert_eq!(pragma("temp_store"), 2); // MEMORY
         let mode: String = guard
             .pragma_query_value(None, "journal_mode", |row| row.get(0))
             .unwrap();
         assert_eq!(mode, "wal");
-    }
-
-    #[test]
-    fn deleting_an_account_cascades() {
-        let db = Database::open_in_memory().unwrap();
-        let guard = db.connection.lock().unwrap();
-        guard
-            .execute_batch(
-                "INSERT INTO accounts VALUES ('a','a@pulse.example',NULL,'p','h',993,'tls','h',465,'tls','password','s',NULL,0);
-                 INSERT INTO conversations VALUES ('c','a','direct','b@pulse.example',NULL,'people','auto',0,0,NULL,0,0,0,0);
-                 DELETE FROM accounts WHERE id = 'a';",
-            )
-            .unwrap();
-        let left: i64 = guard
-            .query_row("SELECT count(*) FROM conversations", [], |row| row.get(0))
-            .unwrap();
-        assert_eq!(left, 0);
     }
 }

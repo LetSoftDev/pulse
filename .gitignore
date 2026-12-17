@@ -5,3 +5,7 @@
 .DS_Store
 /.idea
 /.vscode
+
+# Markdown stays local, except READMEs
+*.md
+!README.md

@@ -2,6 +2,9 @@
 
 The encrypted local store (spec §2.2, §6).
 
+- `open_data_dir` — the entry point for applications: makes the data
+  directory private (0700, no symlinks) and opens `pulse.db` and `blobs/`
+  inside it with keys derived from the master key.
 - `Database` — one SQLCipher connection (raw 256-bit key from
   `pulse-crypto`), WAL mode, foreign keys on, temp data in memory,
   migrations in `migrations/` tracked by `PRAGMA user_version`.
@@ -19,8 +22,8 @@ not contain `BEGIN`/`COMMIT` (the runner wraps each in a transaction), and
 Adding a variant to a `pulse-core` string enum needs a pulse-storage
 migration: the column has a CHECK list.
 
-`Database::open` blocks (file I/O and migrations): call it through
-`spawn_blocking` from async code.
+`open_data_dir`, `Database::open` and `FileBlobStore::open` block (file
+I/O and migrations): call them through `spawn_blocking` from async code.
 
 Test: `cargo test -p pulse-storage`. The store passes the same contract
 suite as the in-memory fake in `pulse-core` (`tests/contract.rs`).

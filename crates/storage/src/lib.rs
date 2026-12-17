@@ -2,19 +2,22 @@
 //! implements the store ports of `pulse-core`, and the encrypted blob
 //! directory for attachments and outbox MIME.
 //!
-//! Everything on disk is encrypted with keys from `pulse-crypto`. SQLite
-//! work runs on tokio's blocking pool through [`Database::call`], so async
-//! callers never block.
+//! Everything on disk is encrypted with keys from `pulse-crypto`. Open it
+//! with [`open_data_dir`]. SQLite work runs on tokio's blocking pool through
+//! [`Database::call`], so async callers never block.
 
 mod blobs;
+mod data_dir;
 mod database;
 mod error;
 mod migrations;
+mod private_dir;
 #[cfg(test)]
 mod schema_tests;
 mod store;
 
 pub use blobs::FileBlobStore;
+pub use data_dir::{DataDir, open_data_dir};
 pub use database::Database;
 pub use error::StorageError;
 pub use store::SqliteStore;

@@ -25,6 +25,7 @@ use pulse_core::{BlobId, CoreResult};
 use pulse_crypto::{KeyPurpose, PurposeKey, open, seal};
 
 use crate::StorageError;
+use crate::private_dir::{prepare_private_dir, sync_dir};
 
 const MAGIC: &[u8; 4] = b"PLSB";
 const VERSION: u8 = 1;
@@ -50,6 +51,10 @@ impl FileBlobStore {
     /// Uses (and creates, readable only by the user) `dir`. `key` must be the
     /// [`KeyPurpose::Blob`] key. Refuses a symlink or non-directory, tightens
     /// loose permissions and removes temporary files left by a crash.
+    ///
+    /// Applications open the whole data directory with
+    /// [`open_data_dir`](crate::open_data_dir) instead. This blocks (file
+    /// I/O), so async callers must call it through `spawn_blocking`.
     pub fn open(dir: impl Into<PathBuf>, key: PurposeKey) -> Result<Self, StorageError> {
         if key.purpose() != KeyPurpose::Blob {
             return Err(StorageError::WrongKeyPurpose);
@@ -206,53 +211,6 @@ fn create_private_file(path: &Path) -> std::io::Result<std::fs::File> {
         options.mode(0o600);
     }
     options.open(path)
-}
-
-/// Flushes directory entries (creation, rename) to disk. No-op off unix,
-/// where directories cannot be opened for syncing.
-fn sync_dir(dir: &Path) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        std::fs::File::open(dir)?.sync_all()
-    }
-    #[cfg(not(unix))]
-    {
-        let _ = dir;
-        Ok(())
-    }
-}
-
-fn prepare_private_dir(dir: &Path) -> Result<(), StorageError> {
-    let mut builder = std::fs::DirBuilder::new();
-    builder.recursive(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
-    }
-    match builder.create(dir) {
-        // An existing non-directory (or symlink) is judged below.
-        Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
-        other => other?,
-    }
-    // Judge the path itself, not what a symlink points to.
-    let metadata = std::fs::symlink_metadata(dir)?;
-    if metadata.file_type().is_symlink() {
-        return Err(StorageError::UnsafeDirectory("path is a symlink"));
-    }
-    if !metadata.is_dir() {
-        return Err(StorageError::UnsafeDirectory("path is not a directory"));
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        if metadata.permissions().mode() & 0o077 != 0 {
-            std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
-        }
-    }
-    // Makes the directory entry durable too (see `write_atomically`).
-    sync_dir(dir)?;
-    Ok(())
 }
 
 fn remove_stale_temporary_files(dir: &Path) -> Result<(), StorageError> {

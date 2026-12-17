@@ -26,6 +26,18 @@ const CHAT_LIST_SQL: &str = "
     ORDER BY COALESCE(c.last_message_at, c.created_at) DESC
     LIMIT ?4";
 
+/// Unread incoming messages, oldest first. `?2` is the incoming direction.
+const SELECT_UNREAD_SQL: &str = "\
+    SELECT id FROM messages
+    WHERE conversation_id = ?1 AND direction = ?2 AND seen = 0
+    ORDER BY date, seq";
+
+const MARK_SEEN_SQL: &str = "\
+    UPDATE messages SET seen = 1
+    WHERE conversation_id = ?1 AND direction = ?2 AND seen = 0";
+
+const RESET_UNREAD_SQL: &str = "UPDATE conversations SET unread_count = 0 WHERE id = ?1";
+
 #[async_trait]
 impl ConversationRepo for SqliteStore {
     async fn open_direct(
@@ -122,19 +134,15 @@ impl ConversationRepo for SqliteStore {
             .call(move |conn| {
                 let transaction = conn.transaction()?;
                 load_conversation(&transaction, id)?;
+                let (id_text, incoming) = (id.to_string(), Direction::Incoming.as_str());
                 let unread: Vec<MessageId> = transaction
-                    .prepare_cached(
-                        "SELECT id FROM messages
-                         WHERE conversation_id = ?1 AND direction = 'in' AND seen = 0
-                         ORDER BY date, seq",
-                    )?
-                    .query_and_then([id.to_string()], |row| parse(&text(row, 0)?, "message id"))?
+                    .prepare_cached(SELECT_UNREAD_SQL)?
+                    .query_and_then(params![id_text, incoming], |row| {
+                        parse(&text(row, 0)?, "message id")
+                    })?
                     .collect::<Result<_, StorageError>>()?;
-                transaction.execute(
-                    "UPDATE messages SET seen = 1 WHERE conversation_id = ?1 AND direction = 'in' AND seen = 0",
-                    [id.to_string()],
-                )?;
-                transaction.execute("UPDATE conversations SET unread_count = 0 WHERE id = ?1", [id.to_string()])?;
+                transaction.execute(MARK_SEEN_SQL, params![id_text, incoming])?;
+                transaction.execute(RESET_UNREAD_SQL, [&id_text])?;
                 transaction.commit()?;
                 Ok(unread)
             })

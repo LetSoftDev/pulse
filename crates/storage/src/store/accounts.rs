@@ -7,6 +7,7 @@ use pulse_core::{AccountId, CoreResult};
 use rusqlite::{Connection, params};
 
 use super::SqliteStore;
+use super::codec::first_row;
 use super::contacts::prune_contacts;
 use super::rows::{ACCOUNT_COLUMNS, account_from_row};
 use crate::StorageError;
@@ -26,11 +27,12 @@ impl AccountRepo for SqliteStore {
             .db
             .call(move |conn| {
                 let sql = format!("SELECT {ACCOUNT_COLUMNS} FROM accounts WHERE id = ?1");
-                conn.prepare_cached(&sql)?
-                    .query_and_then([id.to_string()], account_from_row)?
-                    .next()
-                    .transpose()?
-                    .ok_or(StorageError::NotFound("account"))
+                first_row(
+                    &mut conn.prepare_cached(&sql)?,
+                    [id.to_string()],
+                    account_from_row,
+                )?
+                .ok_or(StorageError::NotFound("account"))
             })
             .await?)
     }
@@ -90,7 +92,18 @@ fn insert_account(conn: &Connection, a: &Account) -> Result<(), StorageError> {
             a.created_at.as_millis(),
         ],
     )
-    .map_err(|error| StorageError::conflict_or(error, "an account with this address"))?;
+    .map_err(|error| {
+        // Two different collisions: the extended code tells them apart.
+        let what = match &error {
+            rusqlite::Error::SqliteFailure(failure, _)
+                if failure.extended_code.get() == rusqlite::ffi::SQLITE_CONSTRAINT_PRIMARYKEY =>
+            {
+                "this account"
+            }
+            _ => "an account with this address",
+        };
+        StorageError::conflict_or(error, what)
+    })?;
     Ok(())
 }
 

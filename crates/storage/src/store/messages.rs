@@ -13,7 +13,7 @@ use rusqlite::{Connection, params};
 
 use super::SqliteStore;
 use super::accounts::require_account;
-use super::codec::limit;
+use super::codec::{first_row, limit};
 use super::contacts::upsert_contact;
 use super::rows::{
     MESSAGE_COLUMNS, find_conversation, insert_message, load_message, load_message_details,
@@ -114,20 +114,19 @@ fn ingest(conn: &Connection, batch: &IngestBatch) -> Result<IngestOutcome, Stora
     Ok(outcome)
 }
 
+const EXISTING_SEQ_SQL: &str =
+    "SELECT seq FROM messages WHERE account_id = ?1 AND message_id_header = ?2";
+
 fn existing_seq(
     conn: &Connection,
     account: AccountId,
     message_id_header: &str,
 ) -> Result<Option<i64>, StorageError> {
-    conn.prepare_cached(
-        "SELECT seq FROM messages WHERE account_id = ?1 AND message_id_header = ?2",
-    )?
-    .query_and_then(
+    first_row(
+        &mut conn.prepare_cached(EXISTING_SEQ_SQL)?,
         params![account.to_string(), message_id_header],
-        |row| -> Result<i64, StorageError> { Ok(row.get(0)?) },
-    )?
-    .next()
-    .transpose()
+        |row| Ok(row.get(0)?),
+    )
 }
 
 fn insert_new(
@@ -163,17 +162,23 @@ fn insert_new(
     Ok((seq, message.id, conversation.id))
 }
 
+const SAVE_LOCATION_SQL: &str = "\
+    INSERT OR IGNORE INTO message_locations (account_id, folder, uidvalidity, uid, message_seq)
+    VALUES (?1, ?2, ?3, ?4, ?5)";
+
 fn save_location(
     conn: &Connection,
     account: AccountId,
     location: &MessageLocation,
     seq: i64,
 ) -> Result<(), StorageError> {
-    conn.prepare_cached(
-        "INSERT OR IGNORE INTO message_locations (account_id, folder, uidvalidity, uid, message_seq)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
-    )?
-    .execute(params![account.to_string(), location.folder, location.uidvalidity, location.uid, seq])?;
+    conn.prepare_cached(SAVE_LOCATION_SQL)?.execute(params![
+        account.to_string(),
+        location.folder,
+        location.uidvalidity,
+        location.uid,
+        seq
+    ])?;
     Ok(())
 }
 

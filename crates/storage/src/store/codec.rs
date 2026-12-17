@@ -4,9 +4,18 @@
 use std::str::FromStr;
 
 use pulse_core::{EmailAddress, Mailbox};
-use rusqlite::Row;
+use rusqlite::{CachedStatement, Params, Row};
 
 use crate::StorageError;
+
+/// Runs a query that yields at most one row and maps it.
+pub(super) fn first_row<T>(
+    statement: &mut CachedStatement<'_>,
+    params: impl Params,
+    map: impl FnMut(&Row<'_>) -> Result<T, StorageError>,
+) -> Result<Option<T>, StorageError> {
+    statement.query_and_then(params, map)?.next().transpose()
+}
 
 /// Reads a non-null text column.
 pub(super) fn text(row: &Row<'_>, index: usize) -> Result<String, StorageError> {

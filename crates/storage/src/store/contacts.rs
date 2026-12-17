@@ -48,12 +48,15 @@ pub(super) fn upsert_contact(conn: &Connection, peer: &Mailbox) -> Result<(), St
     Ok(())
 }
 
+// `'direct'` is a literal, not a bound parameter, on purpose: SQLite only uses
+// the partial index `conversations_by_peer` when the predicate matches its
+// definition at prepare time.
+const PRUNE_CONTACTS_SQL: &str = "\
+    DELETE FROM contacts WHERE address NOT IN
+        (SELECT key_value FROM conversations WHERE key_kind = 'direct')";
+
 /// Deletes contacts that no direct conversation refers to any more.
 pub(super) fn prune_contacts(conn: &Connection) -> Result<(), StorageError> {
-    conn.execute(
-        "DELETE FROM contacts WHERE address NOT IN
-             (SELECT key_value FROM conversations WHERE key_kind = 'direct')",
-        [],
-    )?;
+    conn.execute(PRUNE_CONTACTS_SQL, [])?;
     Ok(())
 }

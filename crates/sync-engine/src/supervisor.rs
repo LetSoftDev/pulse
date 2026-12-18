@@ -84,11 +84,12 @@ impl Supervisor {
             let mut tasks = self.lock();
             tasks.shut_down = true;
             let accounts = std::mem::take(&mut tasks.accounts).into_values();
-            accounts.chain(tasks.outbox.take()).collect()
+            let running: Vec<Running> = accounts.chain(tasks.outbox.take()).collect();
+            for account in running.iter().filter_map(|r| r.account) {
+                self.outbox.set_enabled(account, false);
+            }
+            running
         };
-        for account in running.iter().filter_map(|r| r.account) {
-            self.outbox.set_enabled(account, false);
-        }
         self.stop(running).await;
     }
 
@@ -152,15 +153,21 @@ impl WorkerControl for Supervisor {
                 handle,
             },
         );
-        drop(tasks);
+        // Under the lock, like the disabling in `stop_account`: whatever
+        // the order of the two calls, the outbox works on an account
+        // exactly while its worker runs.
         self.outbox.set_enabled(account, true);
+        drop(tasks);
         self.outbox.wake.notify_one();
         Ok(())
     }
 
     async fn stop_account(&self, account: AccountId) -> CoreResult<()> {
-        self.outbox.set_enabled(account, false);
-        let running = self.lock().accounts.remove(&account);
+        let running = {
+            let mut tasks = self.lock();
+            self.outbox.set_enabled(account, false);
+            tasks.accounts.remove(&account)
+        };
         if let Some(running) = running {
             self.stop(vec![running]).await;
         }

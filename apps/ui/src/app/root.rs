@@ -1,0 +1,150 @@
+//! The app root: the start error, onboarding, or the two-column layout.
+
+use dioxus::prelude::*;
+use pulse_core::model::{LanguageSetting, Theme};
+
+use super::accounts::AddAccountContainer;
+use super::chats::ChatsContainer;
+use super::conversation::ConversationContainer;
+use super::env::{AppEnv, Launch};
+use super::events::use_core_events;
+use super::settings::SettingsContainer;
+use super::state::{AppState, Pane};
+use crate::context::use_strings;
+use crate::i18n::{Language, error_text};
+use crate::screens::{DesktopLayout, EmptyPane, StartErrorScreen, WelcomeScreen};
+use crate::style::theme_attr;
+
+/// The whole app. It reads the [`Launch`] from the root context (the
+/// client puts it there with `VirtualDom::with_root_context`).
+#[component]
+pub fn App() -> Element {
+    // Provided here, above both branches, so tests reach it from the
+    // app's scope.
+    use_context_provider(AppState::new);
+    match use_context::<Launch>() {
+        Launch::Failed { .. } => rsx! { Failed {} },
+        Launch::Running(_) => rsx! { Running {} },
+    }
+}
+
+#[component]
+fn Failed() -> Element {
+    let Launch::Failed {
+        problem,
+        system_locale,
+        quit,
+    } = use_context::<Launch>()
+    else {
+        return rsx! {};
+    };
+    let language = Language::resolve(LanguageSetting::System, system_locale.as_deref());
+    use_context_provider(|| Signal::new(language));
+    rsx! {
+        div { class: "app", "data-theme": theme_attr(Theme::System), lang: language.tag(),
+            StartErrorScreen { problem, onquit: move |()| quit() }
+        }
+    }
+}
+
+#[component]
+fn Running() -> Element {
+    let Launch::Running(env) = use_context::<Launch>() else {
+        return rsx! {};
+    };
+    let env = use_context_provider(|| env);
+    let state = use_context::<AppState>();
+    use_core_events(&env, state);
+    let pulse = env.pulse.clone();
+    let settings = use_resource(move || {
+        let _ = (state.settings)();
+        let pulse = pulse.clone();
+        async move { pulse.settings().await }
+    });
+    let locale = env.system_locale.clone();
+    let mut language = use_context_provider(|| {
+        Signal::new(Language::resolve(
+            LanguageSetting::System,
+            locale.as_deref(),
+        ))
+    });
+    let locale = env.system_locale.clone();
+    // The language follows the stored setting once it is read (and after
+    // every change in Settings, which bumps the settings generation).
+    use_effect(move || {
+        let setting = settings
+            .read()
+            .as_ref()
+            .and_then(|loaded| loaded.as_ref().ok())
+            .map_or(LanguageSetting::System, |settings| settings.language);
+        let resolved = Language::resolve(setting, locale.as_deref());
+        if *language.peek() != resolved {
+            language.set(resolved);
+        }
+    });
+    let theme = settings
+        .read()
+        .as_ref()
+        .and_then(|loaded| loaded.as_ref().ok())
+        .map_or(Theme::System, |settings| settings.theme);
+    rsx! {
+        div { class: "app", "data-theme": theme_attr(theme), lang: language().tag(),
+            Main {}
+        }
+    }
+}
+
+#[component]
+fn Main() -> Element {
+    let env = use_context::<AppEnv>();
+    let state = use_context::<AppState>();
+    let s = use_strings();
+    let mut about_open = use_signal(|| false);
+    let pulse = env.pulse.clone();
+    let accounts = use_resource(move || {
+        let _ = (state.accounts)();
+        let pulse = pulse.clone();
+        async move { pulse.accounts().await }
+    });
+    let mut pane = state.pane;
+    let accounts = accounts.read().clone();
+    match accounts {
+        None => rsx! {},
+        Some(Err(error)) => {
+            let text = error_text(s, &error);
+            rsx! {
+                main { class: "centered", role: "alert",
+                    p { class: "lead", {text.headline} }
+                }
+            }
+        }
+        Some(Ok(accounts)) if accounts.is_empty() => {
+            if pane() == Pane::AddAccount {
+                rsx! { AddAccountContainer { can_cancel: false } }
+            } else {
+                rsx! {
+                    WelcomeScreen {
+                        about_open: about_open(),
+                        onconnect: move |()| pane.set(Pane::AddAccount),
+                        onabout: move |()| about_open.toggle(),
+                    }
+                }
+            }
+        }
+        Some(Ok(accounts)) => {
+            let current = pane();
+            rsx! {
+                DesktopLayout {
+                    pane_open: current != Pane::Empty,
+                    list: rsx! { ChatsContainer { accounts: accounts.clone() } },
+                    pane: match current {
+                        Pane::Empty => rsx! { EmptyPane {} },
+                        Pane::Conversation(id) => rsx! { ConversationContainer { key: "{id}", id } },
+                        Pane::Settings => rsx! { SettingsContainer { accounts } },
+                        Pane::AddAccount => rsx! { AddAccountContainer { can_cancel: true } },
+                    },
+                }
+            }
+        }
+    }
+}

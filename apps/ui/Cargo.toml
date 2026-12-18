@@ -9,12 +9,15 @@ publish.workspace = true
 
 [dependencies]
 dioxus.workspace = true
+futures-util.workspace = true
 jiff.workspace = true
 pulse-core.workspace = true
+tokio = { workspace = true, features = ["time"] }
 
 [dev-dependencies]
 dioxus-ssr.workspace = true
 pulse-core = { workspace = true, features = ["testing"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 
 [lints]
 workspace = true

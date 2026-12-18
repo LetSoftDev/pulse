@@ -1,0 +1,61 @@
+//! What the client gives the UI: the facade, the clock, the time zone,
+//! the system language and the few platform services the UI may not do
+//! itself (ENGINEERING §1: no file system, no system clock in the UI).
+
+use std::io;
+use std::sync::Arc;
+
+use futures_util::future::BoxFuture;
+use jiff::tz::TimeZone;
+use pulse_core::facade::Pulse;
+use pulse_core::ports::Clock;
+
+use crate::screens::StartProblem;
+
+/// Saves a file to the user's Downloads under the given name (or a
+/// numbered one, never overwriting) and returns the name it got.
+pub type SaveDownload =
+    Arc<dyn Fn(String, Vec<u8>) -> BoxFuture<'static, io::Result<String>> + Send + Sync>;
+
+/// Closes the app.
+pub type Quit = Arc<dyn Fn() + Send + Sync>;
+
+/// Platform services.
+#[derive(Clone)]
+pub struct Platform {
+    /// Saving a file to Downloads (plan decision 10).
+    pub save_download: SaveDownload,
+    /// Quitting.
+    pub quit: Quit,
+}
+
+/// Everything a running UI needs.
+#[derive(Clone)]
+pub struct AppEnv {
+    /// The core.
+    pub pulse: Arc<dyn Pulse>,
+    /// The time ("now" for dates and drafts).
+    pub clock: Arc<dyn Clock>,
+    /// The local time zone.
+    pub time_zone: TimeZone,
+    /// The system language tag (`ru-RU`), for the `System` setting.
+    pub system_locale: Option<String>,
+    /// Platform services.
+    pub platform: Platform,
+}
+
+/// How the app starts: running, or with the reason it cannot.
+#[derive(Clone)]
+pub enum Launch {
+    /// Pulse started.
+    Running(AppEnv),
+    /// Pulse cannot start; the window explains why.
+    Failed {
+        /// Why.
+        problem: StartProblem,
+        /// The system language, for the explanation.
+        system_locale: Option<String>,
+        /// Closing the app.
+        quit: Quit,
+    },
+}

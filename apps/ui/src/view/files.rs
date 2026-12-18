@@ -1,6 +1,10 @@
 //! Attachments: type badges, MIME types of picked files, the size limit.
 
+use jiff::tz::TimeZone;
+use pulse_core::Timestamp;
+
 use crate::i18n::Strings;
+use crate::view::format::local;
 
 /// The largest file the composer accepts (plan U7): 25 MiB, the common
 /// provider limit. Larger files are refused before they are read.
@@ -63,6 +67,21 @@ pub const fn check_attach_size(bytes: u64) -> Result<(), TooLarge> {
     }
 }
 
+/// The file name of a saved original message (plan U6): built by Pulse
+/// from the message's local date, never from its subject (untrusted).
+#[must_use]
+pub fn eml_name(date: Timestamp, tz: &TimeZone) -> String {
+    let at = local(date, tz);
+    format!(
+        "Pulse message {:04}-{:02}-{:02} {:02}{:02}.eml",
+        at.year(),
+        at.month(),
+        at.day(),
+        at.hour(),
+        at.minute()
+    )
+}
+
 /// The extension after the last dot, if the name has one that is not the
 /// whole name (`.profile` has none).
 fn extension(file_name: &str) -> Option<&str> {
@@ -94,6 +113,15 @@ mod tests {
         assert_eq!(mime_for("note.eml"), "message/rfc822");
         assert_eq!(mime_for("noext"), "application/octet-stream");
         assert_eq!(mime_for("a.exe"), "application/octet-stream");
+    }
+
+    #[test]
+    fn original_messages_are_named_by_their_date() {
+        let date = Timestamp::from_millis(1_797_433_920_000);
+        assert_eq!(
+            eml_name(date, &TimeZone::UTC),
+            "Pulse message 2026-12-16 1512.eml"
+        );
     }
 
     #[test]

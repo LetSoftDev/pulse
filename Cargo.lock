@@ -2186,8 +2186,10 @@ version = "0.1.0"
 dependencies = [
  "dioxus",
  "dioxus-ssr",
+ "futures-util",
  "jiff",
  "pulse-core",
+ "tokio",
 ]
 
 [[package]]

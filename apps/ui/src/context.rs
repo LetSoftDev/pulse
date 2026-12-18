@@ -23,8 +23,8 @@ pub fn use_language() -> Language {
 #[derive(Clone, Copy)]
 pub struct WindowFocus(pub Signal<bool>);
 
-/// Whether the window has focus (`true` without a window).
+/// The window-focus signal, if there is a window.
 #[must_use]
-pub fn use_window_focused() -> bool {
-    try_use_context::<WindowFocus>().is_none_or(|WindowFocus(focused)| focused())
+pub fn use_window_focus() -> Option<Signal<bool>> {
+    try_use_context::<WindowFocus>().map(|WindowFocus(focused)| focused)
 }

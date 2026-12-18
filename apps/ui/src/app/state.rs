@@ -1,0 +1,100 @@
+//! The signals the containers share, provided by [`App`](super::App).
+
+use std::collections::HashMap;
+
+use dioxus::prelude::*;
+use pulse_core::model::Category;
+use pulse_core::{AttachmentId, ConversationId};
+
+use crate::components::FileState;
+use crate::view::composer::Composer;
+use crate::view::refresh::Refresh;
+
+/// What the right pane shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Pane {
+    /// Nothing open.
+    Empty,
+    /// A conversation.
+    Conversation(ConversationId),
+    /// Settings.
+    Settings,
+    /// Adding an account.
+    AddAccount,
+}
+
+/// The shared UI state. Generation counters are bumped when the core
+/// says a view is stale (plan decision 5); resources read them.
+#[derive(Clone, Copy)]
+pub struct AppState {
+    /// The right pane.
+    pub pane: Signal<Pane>,
+    /// The chat list's category.
+    pub category: Signal<Category>,
+    /// The search text.
+    pub search: Signal<String>,
+    /// Chat list generation.
+    pub chats: Signal<u64>,
+    /// Open conversation generation.
+    pub conversation: Signal<u64>,
+    /// Accounts generation.
+    pub accounts: Signal<u64>,
+    /// Settings generation.
+    pub settings: Signal<u64>,
+    /// The open conversation's composer.
+    pub composer: Signal<Composer>,
+    /// Bumped to reload the draft from the core (after *Edit*).
+    pub draft: Signal<u64>,
+    /// The notice line under the timeline.
+    pub notice: Signal<Option<String>>,
+    /// Downloads of the open conversation's files.
+    pub files: Signal<HashMap<AttachmentId, FileState>>,
+}
+
+impl AppState {
+    /// Fresh state: nothing open, the Chats category.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            pane: Signal::new(Pane::Empty),
+            category: Signal::new(Category::Chat),
+            search: Signal::new(String::new()),
+            chats: Signal::new(0),
+            conversation: Signal::new(0),
+            accounts: Signal::new(0),
+            settings: Signal::new(0),
+            composer: Signal::new(Composer::default()),
+            draft: Signal::new(0),
+            notice: Signal::new(None),
+            files: Signal::new(HashMap::new()),
+        }
+    }
+
+    /// The open conversation, if any.
+    #[must_use]
+    pub fn open_conversation(&self) -> Option<ConversationId> {
+        match *self.pane.peek() {
+            Pane::Conversation(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    /// Bumps the generations `refresh` names.
+    pub fn refresh(mut self, refresh: Refresh) {
+        if refresh.chats {
+            self.chats += 1;
+        }
+        if refresh.conversation {
+            self.conversation += 1;
+        }
+        if refresh.accounts {
+            self.accounts += 1;
+        }
+    }
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self::new()
+    }
+}

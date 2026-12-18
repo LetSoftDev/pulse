@@ -1,0 +1,21 @@
+//! The containers: they call the facade and feed the screens (plan
+//! decision 4). One per area; the event loop refreshes them.
+
+pub mod accounts;
+pub mod chats;
+pub mod composer;
+pub mod conversation;
+pub mod env;
+pub mod events;
+pub mod root;
+pub mod settings;
+pub mod state;
+
+pub use env::{AppEnv, Launch, Platform, Quit, SaveDownload};
+pub use root::App;
+pub use state::{AppState, Pane};
+
+#[cfg(test)]
+mod harness;
+#[cfg(test)]
+mod tests;

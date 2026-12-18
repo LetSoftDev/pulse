@@ -13,6 +13,18 @@ impl InMemoryMailServer {
         self.state().connect_errors.push_back(error);
     }
 
+    /// The next `connect` panics, as a bug in an adapter would: for the
+    /// tests of restarting a worker after a panic.
+    pub fn panic_next_connection(&self) {
+        self.state().panic_on_connect = true;
+    }
+
+    /// The next `send` panics before it delivers anything (the outbox job
+    /// is `Sending` by then).
+    pub fn panic_next_send(&self) {
+        self.state().panic_on_send = true;
+    }
+
     /// The next `send` returns `outcome` without delivering anything
     /// (unless it is `Accepted`); queued outcomes are used in order.
     pub fn push_send_outcome(&self, outcome: SendOutcome) {

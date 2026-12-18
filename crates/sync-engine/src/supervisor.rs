@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use pulse_core::model::AccountActivity;
 use pulse_core::ports::WorkerControl;
 use pulse_core::{AccountId, CoreError, CoreResult};
+use tokio::runtime::Handle;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -14,12 +15,17 @@ use tokio_util::sync::CancellationToken;
 use crate::SyncContext;
 use crate::account_worker::AccountWorker;
 use crate::activity::ActivityBoard;
+use crate::backoff::Backoff;
+use crate::guard::restarting;
 use crate::outbox_shared::OutboxShared;
 use crate::outbox_worker::OutboxWorker;
 
-/// Owns one sync task per started account and the outbox task.
+/// Owns one sync task per started account and the outbox task, and
+/// restarts a worker that panicked.
 ///
-/// Create it inside the runtime that will run the workers. IMAP parsing
+/// Create it inside the runtime that will run the workers: every worker
+/// is spawned on that runtime, even when `start_account` is called from
+/// another one (the UI's). IMAP parsing
 /// recurses (the nesting guard of `pulse-email` bounds it), so the runtime
 /// should give its worker threads a stack of at least 8 MiB
 /// (`thread_stack_size`, see M2.4); MIME parsing runs on the blocking pool
@@ -27,6 +33,8 @@ use crate::outbox_worker::OutboxWorker;
 /// [`Self::shutdown`] before the runtime ends.
 pub struct Supervisor {
     ctx: Arc<SyncContext>,
+    /// The runtime the workers run on.
+    runtime: Handle,
     activity: Arc<ActivityBoard>,
     outbox: Arc<OutboxShared>,
     tasks: Mutex<Tasks>,
@@ -52,21 +60,34 @@ impl Supervisor {
     /// A supervisor with no account workers. The outbox worker starts at
     /// once (it first recovers jobs a crash left in `Sending`) but only
     /// works on started accounts.
+    ///
+    /// # Panics
+    ///
+    /// Outside a tokio runtime (like `tokio::spawn`).
     #[must_use]
     pub fn start(ctx: Arc<SyncContext>) -> Arc<Self> {
         let supervisor = Arc::new(Self {
+            runtime: Handle::current(),
             activity: Arc::new(ActivityBoard::new(ctx.events.clone())),
             outbox: Arc::new(OutboxShared::new()),
             tasks: Mutex::default(),
             ctx,
         });
         let cancel = CancellationToken::new();
-        let worker = OutboxWorker::new(
+        let settings = &supervisor.ctx.settings;
+        let backoff = Backoff::new(settings.retry_first, settings.retry_max, "outbox");
+        let (ctx, shared, token) = (
             supervisor.ctx.clone(),
             supervisor.outbox.clone(),
             cancel.clone(),
         );
-        let handle = tokio::spawn(worker.run());
+        let handle = supervisor.runtime.spawn(restarting(
+            "outbox",
+            backoff,
+            cancel.clone(),
+            || {},
+            move || OutboxWorker::new(ctx.clone(), shared.clone(), token.clone()).run(),
+        ));
         supervisor.lock().outbox = Some(Running {
             account: None,
             wake: Arc::new(Notify::new()),
@@ -136,14 +157,31 @@ impl WorkerControl for Supervisor {
         }
         let wake = Arc::new(Notify::new());
         let cancel = CancellationToken::new();
-        let worker = AccountWorker {
-            ctx: self.ctx.clone(),
-            account,
-            wake: wake.clone(),
-            cancel: cancel.clone(),
-            activity: self.activity.clone(),
-        };
-        let handle = tokio::spawn(worker.run());
+        let settings = &self.ctx.settings;
+        let backoff = Backoff::new(settings.retry_first, settings.retry_max, account);
+        let (ctx, activity, token, woken) = (
+            self.ctx.clone(),
+            self.activity.clone(),
+            cancel.clone(),
+            wake.clone(),
+        );
+        let failed = self.activity.clone();
+        let handle = self.runtime.spawn(restarting(
+            "sync",
+            backoff,
+            cancel.clone(),
+            move || failed.set(account, AccountActivity::Failed),
+            move || {
+                AccountWorker {
+                    ctx: ctx.clone(),
+                    account,
+                    wake: woken.clone(),
+                    cancel: token.clone(),
+                    activity: activity.clone(),
+                }
+                .run()
+            },
+        ));
         tasks.accounts.insert(
             account,
             Running {

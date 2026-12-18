@@ -505,3 +505,53 @@ async fn a_notifier_error_does_not_stop_sync() {
     .await;
     workers.shutdown().await;
 }
+
+/// A bug that panics inside a sync worker (here: the transport) does not
+/// leave the account unsynced: the supervisor starts a new worker after a
+/// backoff, and it picks up where the store says.
+#[tokio::test(start_paused = true)]
+async fn a_sync_worker_that_panics_is_restarted() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    h.deliver("INBOX", "m1@pulse.example", DAY);
+    h.server.panic_next_connection();
+    let workers = h.start().await;
+    eventually("stored after a restart", || async {
+        h.messages().len() == 1
+    })
+    .await;
+    eventually("idle", || async {
+        workers.activity(h.account.id) == AccountActivity::Idle
+    })
+    .await;
+    h.deliver("INBOX", "m2@pulse.example", Duration::ZERO);
+    eventually("new mail too", || async { h.messages().len() == 2 }).await;
+    workers.shutdown().await;
+}
+
+/// A worker started from another tokio runtime (the UI's, when it adds an
+/// account) runs on the supervisor's runtime, with its large stacks, and
+/// lives on when that other runtime ends (review I1 of the M2.4 plan).
+#[test]
+fn a_worker_started_from_another_runtime_outlives_it() {
+    let main = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .unwrap();
+    let (h, workers) = main.block_on(async {
+        let h = Harness::new(ProviderKind::Generic).await;
+        let workers = pulse_sync::Supervisor::start(h.ctx.clone());
+        (h, workers)
+    });
+    let other = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    other.block_on(workers.start_account(h.account.id)).unwrap();
+    drop(other);
+    main.block_on(async {
+        h.deliver("INBOX", "m1@pulse.example", Duration::ZERO);
+        eventually("synced", || async { h.messages().len() == 1 }).await;
+        workers.shutdown().await;
+    });
+}

@@ -29,11 +29,16 @@ outbox worker, and the `Supervisor` that runs them and implements
   arriving mail) and jobs that become `Failed` or `Uncertain` go to
   `NoticeService` and the `Notifier` port; never history backfill. A
   notice that cannot be shown is logged at `debug` and dropped.
+- **Supervisor:** spawns every worker on the runtime it was created in
+  (so a worker started from the UI's runtime still gets the runtime's
+  large stacks), and restarts a worker that panicked after a backoff,
+  logging only that it did (never the payload). The outbox worker's
+  restart recovers a job left `Sending` as `Uncertain`.
 - **Time:** delays are tokio timers; timestamps come from the `Clock`
   port. Jitter is derived from ids, not random.
 
 **May depend on:** `pulse-core`, `tokio`, `tokio-util`, `tracing`,
-`async-trait`; in tests, `pulse-core`'s `testing` feature. **Must not:**
+`async-trait`, `futures-util` (`catch_unwind`); in tests, `pulse-core`'s `testing` feature. **Must not:**
 depend on adapter crates (not even in tests), log mail content,
 addresses, folder names or server replies (log domain types with `?`), or
 spawn work outside the `Supervisor`.

@@ -133,3 +133,31 @@ async fn scripted_failures_come_first() {
     assert_eq!(outcome, SendOutcome::Unknown("eof".into()));
     assert!(server.sent().is_empty());
 }
+
+/// A panic in the transport, as a bug in an adapter would cause, for the
+/// workers' restart tests: once per call armed, then normal again.
+#[tokio::test]
+async fn armed_panics_fire_once() {
+    let fixture = fixture();
+    let server = InMemoryMailServer::new();
+    server.add_user("anna@pulse.example", &Secret::from("anna-pw".to_owned()));
+    let sender = fixture.sender.clone();
+    let credentials = fixture.sender_credentials.clone();
+    server.panic_next_connection();
+    let connect = {
+        let (server, sender, credentials) = (server.clone(), sender.clone(), credentials.clone());
+        tokio::spawn(async move { server.connect(&sender, &credentials).await.map(|_| ()) })
+    };
+    assert!(connect.await.unwrap_err().is_panic());
+    assert!(server.connect(&sender, &credentials).await.is_ok());
+
+    server.panic_next_send();
+    let envelope =
+        Envelope::new(sender.address.clone(), [fixture.recipient.address.clone()]).unwrap();
+    let send = {
+        let server = server.clone();
+        tokio::spawn(async move { server.send(&sender, &credentials, &envelope, b"x").await })
+    };
+    assert!(send.await.unwrap_err().is_panic());
+    assert_eq!(server.sent().len(), 0);
+}

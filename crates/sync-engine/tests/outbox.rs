@@ -601,3 +601,33 @@ async fn an_interrupted_send_notifies_as_uncertain() {
     ));
     workers.shutdown().await;
 }
+
+/// A panic in the middle of a send (the job is `Sending`) kills the
+/// outbox worker; the supervisor starts a new one, which recovers the job
+/// as `Uncertain` (never sends it again) and sends later mail as usual.
+#[tokio::test(start_paused = true)]
+async fn an_outbox_worker_that_panics_mid_send_is_restarted_and_never_sends_twice() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    h.server.panic_next_send();
+    let first = queue(&h).await;
+    let workers = h.start().await;
+    eventually("uncertain after a restart", || async {
+        job(&h, first)
+            .await
+            .is_ok_and(|j| j.state == OutboxState::Uncertain)
+    })
+    .await;
+    assert_eq!(inbox_of_anna(&h), 0);
+    let send = h.send_service(workers.clone());
+    let second = send
+        .send(Harness::request(h.chat().await, "Again"))
+        .await
+        .unwrap();
+    eventually("later mail sent", || async {
+        job(&h, second).await.is_err()
+    })
+    .await;
+    run_for(Duration::from_secs(3_600)).await;
+    assert_eq!(inbox_of_anna(&h), 1, "the uncertain one is never re-sent");
+    workers.shutdown().await;
+}

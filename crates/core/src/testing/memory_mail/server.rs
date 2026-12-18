@@ -48,6 +48,9 @@ pub(super) struct State {
     /// While set, `send` waits before connecting, like a server that
     /// does not answer.
     pub(super) sends_held: bool,
+    /// Armed by `panic_next_connection` / `panic_next_send`.
+    pub(super) panic_on_connect: bool,
+    pub(super) panic_on_send: bool,
 }
 
 pub(super) struct User {
@@ -306,6 +309,9 @@ impl MailTransport for InMemoryMailServer {
         account: &Account,
         credentials: &Credentials,
     ) -> CoreResult<Box<dyn MailSession>> {
+        if std::mem::take(&mut self.state().panic_on_connect) {
+            panic!("the in-memory server was told to panic on connect");
+        }
         let login = self.log_in(&account.imap.host, account, credentials)?;
         self.state().connections += 1;
         Ok(Box::new(MemorySession::new(self.clone(), login)))
@@ -327,6 +333,9 @@ impl MailTransport for InMemoryMailServer {
             released.await;
         }
         self.state().send_attempts += 1;
+        if std::mem::take(&mut self.state().panic_on_send) {
+            panic!("the in-memory server was told to panic on send");
+        }
         self.log_in(&account.smtp.host, account, credentials)?;
         let mut state = self.state();
         if let Some(outcome) = state.send_outcomes.pop_front()

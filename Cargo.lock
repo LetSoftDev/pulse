@@ -1594,6 +1594,7 @@ name = "pulse-sync"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "futures-util",
  "pulse-core",
  "tokio",
  "tokio-util",

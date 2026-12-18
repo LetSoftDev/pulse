@@ -2,7 +2,7 @@
 //! Russian-screens test.
 
 use dioxus::prelude::*;
-use pulse_core::model::{AccountActivity, Category, LanguageSetting, ProviderKind, Theme};
+use pulse_core::model::{AccountActivity, Category, ProviderKind, Settings};
 
 use super::fixtures::{account, anna_timeline, chat_rows};
 use crate::components::{Banner, BannerTone, Composer, ComposerFile, TextButton};
@@ -197,11 +197,9 @@ fn settings() -> Element {
             pane: rsx! {
                 SettingsPane {
                     accounts: accounts.iter().map(|a| account_row(a, s)).collect::<Vec<_>>(),
-                    theme: Theme::System,
-                    language: LanguageSetting::System,
+                    settings: Settings::default(),
                     onadd: |()| {},
-                    ontheme: |_| {},
-                    onlanguage: |_| {},
+                    onchange: |_| {},
                 }
             },
         }

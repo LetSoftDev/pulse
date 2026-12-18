@@ -1,10 +1,10 @@
-//! Settings over the facade: the accounts, theme and language.
+//! Settings over the facade: the accounts and every stored choice.
 
 use std::sync::Arc;
 
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
-use pulse_core::model::{LanguageSetting, Settings, Theme};
+use pulse_core::model::Settings;
 use pulse_core::views::AccountView;
 
 use super::env::AppEnv;
@@ -12,6 +12,7 @@ use super::state::{AppState, Pane};
 use crate::context::use_strings;
 use crate::screens::SettingsPane;
 use crate::view::accounts::account_row;
+use crate::view::settings::SettingChange;
 
 /// The settings pane.
 #[component]
@@ -29,26 +30,26 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
         .read()
         .as_ref()
         .and_then(|loaded| loaded.as_ref().ok())
-        .cloned()
+        .copied()
         .unwrap_or_default();
-    let (pulse_theme, pulse_language) = (env.pulse.clone(), env.pulse.clone());
     rsx! {
         SettingsPane {
             accounts: accounts.iter().map(|account| account_row(account, s)).collect::<Vec<_>>(),
-            theme: current.theme,
-            language: current.language,
+            settings: current,
             onadd: move |()| {
                 let mut pane = state.pane;
                 pane.set(Pane::AddAccount);
             },
-            ontheme: move |theme: Theme| {
-                spawn(change(pulse_theme.clone(), state, move |settings| settings.theme = theme));
-            },
-            onlanguage: move |language: LanguageSetting| {
-                spawn(change(pulse_language.clone(), state, move |settings| settings.language = language));
-            },
+            onchange: move |change: SettingChange| save(env.pulse.clone(), state, change),
         }
     }
+}
+
+/// Saves one choice the user made, in a task of its own.
+pub fn save(pulse: Arc<dyn Pulse>, state: AppState, change: SettingChange) {
+    spawn(self::change(pulse, state, move |settings| {
+        change.apply(settings);
+    }));
 }
 
 /// Reads the settings, applies `edit` and stores them; the root reads

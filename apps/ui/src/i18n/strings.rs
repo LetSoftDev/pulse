@@ -241,6 +241,24 @@ strings! {
         language_english,
         /// Language: Russian (its own name).
         language_russian,
+        /// Section: notifications.
+        notifications,
+        /// Setting: what a notification shows.
+        notify_content,
+        /// Notifications show the sender and the text.
+        notify_sender_and_text,
+        /// Notifications show the sender only.
+        notify_sender_only,
+        /// Notifications show neither.
+        notify_nothing,
+        /// Label of the category switches.
+        notify_for,
+        /// Section: storage.
+        storage,
+        /// Setting: the attachment cache limit.
+        cache_limit,
+        /// What happens beyond the cache limit.
+        cache_note,
         /// Account state: not running.
         activity_stopped,
         /// Account state: connecting.

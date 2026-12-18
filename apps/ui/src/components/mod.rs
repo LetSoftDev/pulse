@@ -13,6 +13,8 @@ pub mod file_card;
 pub mod icon;
 pub mod logo;
 pub mod segmented;
+pub mod select;
+pub mod switch;
 
 pub use avatar::{Avatar, AvatarSize};
 pub use banner::{Banner, BannerTone};
@@ -26,6 +28,8 @@ pub use file_card::{FileAction, FileCard, FileState};
 pub use icon::{Icon, IconName};
 pub use logo::Logo;
 pub use segmented::Segmented;
+pub use select::Select;
+pub use switch::Switch;
 
 #[cfg(test)]
 mod tests;

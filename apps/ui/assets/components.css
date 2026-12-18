@@ -1212,6 +1212,63 @@ button:disabled {
   font: var(--text-meta-strong);
 }
 
+.setting-note {
+  margin: 0;
+  font: var(--text-meta);
+  color: var(--muted);
+}
+
+/* The on/off switch: a checkbox drawn as a track and a knob. The knob
+   is muted when off and white on the accent when on, so the state reads
+   by more than colour. */
+
+.switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-m);
+  min-height: var(--control);
+  font: var(--text-body);
+  color: var(--ink);
+}
+
+.switch input {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 46px;
+  height: 28px;
+  margin: 0;
+  border-radius: var(--radius-chip);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-inset);
+}
+
+.switch input::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--radius-round);
+  background: var(--muted);
+}
+
+.switch input:checked {
+  background: var(--accent);
+}
+
+.switch input:checked::before {
+  left: 22px;
+  background: var(--on-accent);
+}
+
+.switch input:disabled {
+  opacity: 0.5;
+}
+
 /* Narrow windows show one column (as the reference's 860 px rule). */
 
 @media (max-width: 860px) {

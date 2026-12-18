@@ -178,3 +178,32 @@ fn settings_shows_accounts_and_choices() {
         "category, theme and language"
     );
 }
+
+#[test]
+fn settings_shows_notification_and_storage_choices() {
+    let html = gallery("settings");
+    for text in [
+        EN.notifications,
+        EN.notify_content,
+        EN.notify_sender_only,
+        EN.notify_for,
+        EN.category_newsletters,
+        EN.storage,
+        EN.cache_limit,
+        EN.cache_note,
+        "10 GB",
+    ] {
+        assert!(html.contains(text), "{text}: {html}");
+    }
+    assert_eq!(html.matches(r#"role="switch""#).count(), 3, "{html}");
+    let selected: Vec<_> = html
+        .split("<option")
+        .skip(1)
+        .filter(|option| option.contains("selected"))
+        .collect();
+    assert_eq!(selected.len(), 2, "content and cache: {html}");
+    assert!(
+        selected.iter().any(|option| option.contains("2 GB")),
+        "{html}"
+    );
+}

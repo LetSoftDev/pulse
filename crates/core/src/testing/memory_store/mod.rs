@@ -51,6 +51,13 @@ impl InMemoryStore {
         self.lock().unreadable_rows.push(id);
     }
 
+    /// From now on, reading account `id` (`AccountRepo::account`) fails
+    /// with `NotFound` while the lists still name it: as when its removal
+    /// finishes between a list and a read.
+    pub fn lose_account_reads(&self, id: crate::AccountId) {
+        self.lock().lost_accounts.push(id);
+    }
+
     /// After `batches` more successful steps, every
     /// `delete_account_batch` fails with `Storage`, as a full disk would;
     /// `None` ends the fault.

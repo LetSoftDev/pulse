@@ -201,9 +201,15 @@ impl AccountService {
             ));
         }
         // An interrupted removal is hidden but still owns the address
-        // until the next start finishes it.
+        // until the next start finishes it. One that finished since the
+        // list was read owns nothing.
         for id in self.ports.store.accounts_being_deleted().await? {
-            if self.ports.store.account(id).await?.address == address {
+            let removing = match self.ports.store.account(id).await {
+                Ok(removing) => removing,
+                Err(CoreError::NotFound(_)) => continue,
+                Err(error) => return Err(error),
+            };
+            if removing.address == address {
                 return Err(CoreError::Validation(
                     "this account is still being removed; try again in a moment".into(),
                 ));

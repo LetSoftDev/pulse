@@ -27,7 +27,11 @@ impl AccountRepo for InMemoryStore {
     }
 
     async fn account(&self, id: AccountId) -> CoreResult<Account> {
-        self.lock()
+        let state = self.lock();
+        if state.lost_accounts.contains(&id) {
+            return Err(CoreError::NotFound("account".into()));
+        }
+        state
             .accounts
             .iter()
             .find(|account| account.id == id)

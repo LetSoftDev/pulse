@@ -193,6 +193,29 @@ async fn an_address_still_being_removed_cannot_be_added_again() {
     assert_eq!(f.store.accounts_being_deleted().await.unwrap(), vec![id]);
 }
 
+/// A removal that finishes between listing the accounts being deleted
+/// and reading one of them holds up nothing.
+#[tokio::test]
+async fn a_removal_finished_meanwhile_does_not_stop_an_add() {
+    let f = fixture();
+    let id = f.service.add(generic("anna-pw")).await.unwrap();
+    f.store.begin_account_deletion(id).await.unwrap();
+    f.store.lose_account_reads(id);
+    let ben = Secret::from("ben-pw".to_owned());
+    f.server.add_user("ben@pulse.example", &ben);
+
+    let result = f
+        .service
+        .add(NewAccount {
+            address: "ben@pulse.example".into(),
+            sign_in: SignIn::Password(ben),
+            ..generic("ben-pw")
+        })
+        .await;
+
+    assert!(result.is_ok(), "{result:?}");
+}
+
 #[tokio::test]
 async fn an_oauth_account_signs_in_in_the_browser() {
     let f = fixture();

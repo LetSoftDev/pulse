@@ -31,6 +31,9 @@ pub(super) struct State {
     pub(super) settings: Option<Settings>,
     /// Messages whose reads fail (`InMemoryStore::fail_message_reads`).
     pub(super) unreadable_rows: Vec<MessageId>,
+    /// Accounts whose reads find nothing
+    /// (`InMemoryStore::lose_account_reads`).
+    pub(super) lost_accounts: Vec<AccountId>,
     /// Downloaded attachments: decoded size and when last used (the
     /// SQLite store's `blob_bytes` and `blob_used_at`).
     pub(super) cached: HashMap<AttachmentId, (u64, Timestamp)>,

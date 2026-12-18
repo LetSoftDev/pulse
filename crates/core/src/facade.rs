@@ -6,12 +6,13 @@ use async_trait::async_trait;
 
 use crate::events::EventStream;
 use crate::model::{
-    Category, Contact, Draft, DraftAttachment, Endpoint, ProviderKind, Settings, UnreadableMessage,
+    Attachment, Category, Contact, Draft, DraftAttachment, Endpoint, ProviderKind, Settings,
+    UnreadableMessage,
 };
 use crate::ports::{SearchHit, SearchQuery};
 use crate::services::SendRequest;
 use crate::views::{AccountView, ChatListItem, ChatListQuery, MessageView};
-use crate::{AccountId, ConversationId, CoreResult, MessageId, OutboxJobId, Secret};
+use crate::{AccountId, AttachmentId, ConversationId, CoreResult, MessageId, OutboxJobId, Secret};
 
 /// How a new account signs in.
 pub enum SignIn {
@@ -159,8 +160,18 @@ pub trait Pulse: Send + Sync {
     /// The user's settings.
     async fn settings(&self) -> CoreResult<Settings>;
     /// Checks and stores the settings. `Validation` if a value is out of
-    /// range; nothing is stored then.
+    /// range; nothing is stored then. A lower attachment cache limit
+    /// forgets the least recently used downloads at once.
     async fn update_settings(&self, settings: Settings) -> CoreResult<()>;
+
+    /// Downloads the attachment if it is not here yet (or just marks it
+    /// used), and returns it with its blob. Older downloads beyond the
+    /// cache limit are forgotten (they show *Download* again). A message
+    /// not sent yet gives the file from its outbox copy. `NotFound` if the
+    /// message is no longer on the server; `Validation` if it is larger
+    /// than 64 MB or the account is not running; `Network`/`Auth` as for
+    /// sync.
+    async fn download_attachment(&self, attachment: AttachmentId) -> CoreResult<Attachment>;
 
     /// Changes to show: a new stream that gets every event from now on.
     fn subscribe(&self) -> EventStream;

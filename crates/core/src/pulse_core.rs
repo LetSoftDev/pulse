@@ -7,18 +7,19 @@ use async_trait::async_trait;
 use crate::events::{EventBus, EventStream};
 use crate::facade::{NewAccount, Pulse};
 use crate::model::{
-    Category, Contact, Direction, Draft, DraftAttachment, OutboxState, Settings, UnreadableMessage,
+    Attachment, Category, Contact, Direction, Draft, DraftAttachment, OutboxState, Settings,
+    UnreadableMessage,
 };
 use crate::ports::{
-    BlobStore, Clock, MailTransport, MimeCodec, SearchHit, SearchIndex, SearchQuery, Store,
-    WorkerControl,
+    BlobStore, Clock, MailSessions, MailTransport, MimeCodec, SearchHit, SearchIndex, SearchQuery,
+    Store, WorkerControl,
 };
 use crate::services::{
-    AccountPorts, AccountService, ConversationService, CredentialService, DraftService,
-    SendRequest, SendService,
+    AccountPorts, AccountService, AttachmentService, ConversationService, CredentialService,
+    DraftService, SendRequest, SendService,
 };
 use crate::views::{AccountView, ChatListItem, ChatListQuery, MessageView};
-use crate::{AccountId, ConversationId, CoreResult, MessageId, OutboxJobId, Secret};
+use crate::{AccountId, AttachmentId, ConversationId, CoreResult, MessageId, OutboxJobId, Secret};
 
 /// Everything [`PulseCore`] is built from: the runtime fills it once.
 pub struct CorePorts {
@@ -36,6 +37,8 @@ pub struct CorePorts {
     pub credentials: Arc<CredentialService>,
     /// The workers (the runtime's `Supervisor`).
     pub workers: Arc<dyn WorkerControl>,
+    /// IMAP work outside the sync loop (the runtime's `Supervisor` too).
+    pub sessions: Arc<dyn MailSessions>,
     /// "Now".
     pub clock: Arc<dyn Clock>,
     /// Where changes are announced; shared with the workers.
@@ -51,6 +54,7 @@ pub struct PulseCore {
     workers: Arc<dyn WorkerControl>,
     events: EventBus,
     accounts: AccountService,
+    attachments: AttachmentService,
     conversations: ConversationService,
     drafts: DraftService,
     send: SendService,
@@ -68,10 +72,19 @@ impl PulseCore {
             codec,
             credentials,
             workers,
+            sessions,
             clock,
             events,
         } = ports;
         Self {
+            attachments: AttachmentService::new(
+                store.clone(),
+                blobs.clone(),
+                codec.clone(),
+                sessions,
+                clock.clone(),
+                events.clone(),
+            ),
             conversations: ConversationService::new(store.clone(), clock.clone(), events.clone()),
             drafts: DraftService::new(store.clone(), blobs.clone()),
             send: SendService::new(
@@ -238,7 +251,13 @@ impl Pulse for PulseCore {
 
     async fn update_settings(&self, settings: Settings) -> CoreResult<()> {
         settings.validate()?;
-        self.store.save_settings(&settings).await
+        self.store.save_settings(&settings).await?;
+        // A lower limit applies at once, not at the next download.
+        self.attachments.fit_cache().await
+    }
+
+    async fn download_attachment(&self, attachment: AttachmentId) -> CoreResult<Attachment> {
+        self.attachments.download(attachment).await
     }
 
     fn subscribe(&self) -> EventStream {

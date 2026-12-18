@@ -1,0 +1,223 @@
+//! Tests of [`AttachmentService`] against the in-memory server and store.
+
+use super::*;
+use crate::model::Settings;
+use crate::ports::{BlobRefRepo, ConversationRepo, MessageRepo, SettingsRepo};
+use crate::services::server_fixture::{ServerFixture, mime_with_file, with_file};
+use crate::services::{SendRequest, SendService};
+use crate::testing::{FakeMimeCodec, RecordingWorkers};
+use crate::{BlobId, ConversationId, Timestamp};
+
+fn service(f: &ServerFixture) -> AttachmentService {
+    AttachmentService::new(
+        f.store.clone(),
+        f.blobs.clone(),
+        Arc::new(FakeMimeCodec),
+        f.sessions.clone(),
+        f.clock.clone(),
+        f.events.clone(),
+    )
+}
+
+/// The first attachment of the stored message `id`.
+async fn first_attachment(f: &ServerFixture, id: crate::MessageId) -> Attachment {
+    f.store.message(id).await.unwrap().attachments[0].clone()
+}
+
+#[tokio::test]
+async fn a_downloaded_attachment_is_stored_and_its_blob_recorded() {
+    let f = ServerFixture::new().await;
+    let message = f.arrive(&with_file("f1@pulse.example", b"%PDF")).await;
+    let attachment = first_attachment(&f, message).await;
+    let mut events = f.events.subscribe();
+
+    let downloaded = service(&f).download(attachment.id).await.unwrap();
+
+    let blob = downloaded.blob.expect("the download is recorded");
+    assert_eq!(f.blobs.get(blob).await.unwrap(), b"%PDF");
+    assert_eq!(
+        f.store.attachment(attachment.id).await.unwrap().blob,
+        Some(blob)
+    );
+    let conversation = f.store.message(message).await.unwrap().conversation_id;
+    assert_eq!(
+        events.try_recv(),
+        Some(CoreEvent::MessagesChanged { conversation })
+    );
+}
+
+#[tokio::test]
+async fn a_second_download_only_touches_it() {
+    let f = ServerFixture::new().await;
+    let first = f.arrive(&with_file("f1@pulse.example", b"one")).await;
+    let second = f.arrive(&with_file("f2@pulse.example", b"two")).await;
+    let (first, second) = (
+        first_attachment(&f, first).await,
+        first_attachment(&f, second).await,
+    );
+    let service = service(&f);
+    let first_blob = service.download(first.id).await.unwrap().blob;
+    f.clock.advance(std::time::Duration::from_secs(1));
+    let second_blob = service.download(second.id).await.unwrap().blob;
+    f.clock.advance(std::time::Duration::from_secs(1));
+    let runs = f.sessions.runs();
+
+    let again = service.download(first.id).await.unwrap();
+
+    assert_eq!(again.blob, first_blob);
+    assert_eq!(f.sessions.runs(), runs, "no server work for a download");
+    // The touch made the first the most recently used: the second goes.
+    let evicted = f.store.evict_attachments(3).await.unwrap();
+    assert_eq!(evicted, vec![second_blob.unwrap()]);
+}
+
+#[tokio::test]
+async fn a_large_message_downloads_its_part_through_the_structure() {
+    let f = ServerFixture::new().await;
+    let at = f.deliver("INBOX", &mime_with_file("big@pulse.example", "a,b\r\n1,2"));
+    let message = f.store_partial(&at).await;
+    let attachment = first_attachment(&f, message).await;
+    assert_eq!(attachment.meta.part_path, "2");
+
+    let downloaded = service(&f).download(attachment.id).await.unwrap();
+
+    let content = f.blobs.get(downloaded.blob.unwrap()).await.unwrap();
+    assert_eq!(content, b"a,b\r\n1,2");
+}
+
+#[tokio::test]
+async fn the_next_location_is_tried_when_one_is_gone() {
+    let f = ServerFixture::new().await;
+    f.server.add_folder(
+        f.account.login_name(),
+        "Sent",
+        Some(crate::model::FolderRole::Sent),
+    );
+    let raw = with_file("f1@pulse.example", b"kept");
+    let inbox = f.deliver("INBOX", &raw);
+    let sent = f.deliver("Sent", &raw);
+    let message = f.store_whole(&raw, &[inbox.clone(), sent]).await;
+    f.server.expunge(f.account.login_name(), "INBOX", inbox.uid);
+    let attachment = first_attachment(&f, message).await;
+
+    let downloaded = service(&f).download(attachment.id).await.unwrap();
+
+    assert_eq!(
+        f.blobs.get(downloaded.blob.unwrap()).await.unwrap(),
+        b"kept"
+    );
+}
+
+#[tokio::test]
+async fn a_message_not_on_the_server_yet_takes_the_file_from_its_outbox_job() {
+    let f = ServerFixture::new().await;
+    let chat: ConversationId = f
+        .store
+        .open_direct(
+            f.account.id,
+            &crate::testing::fixtures::mailbox("anna@pulse.example", None),
+            Timestamp::from_millis(1),
+        )
+        .await
+        .unwrap()
+        .id;
+    let drafts = crate::services::DraftService::new(f.store.clone(), f.blobs.clone());
+    let file = drafts
+        .attach("plan.pdf".into(), "application/pdf".into(), b"%PDF-1")
+        .await
+        .unwrap();
+    let send = SendService::new(
+        f.store.clone(),
+        f.blobs.clone(),
+        Arc::new(FakeMimeCodec),
+        Arc::new(RecordingWorkers::new()),
+        f.clock.clone(),
+        f.events.clone(),
+    );
+    send.send(SendRequest {
+        conversation: chat,
+        body_text: "The plan".into(),
+        bcc: Vec::new(),
+        attachments: vec![file],
+        reply_to: None,
+        forward_of: None,
+        draft_revision: None,
+    })
+    .await
+    .unwrap();
+    let local = f.store.messages_page(chat, None, 1).await.unwrap()[0].id;
+    let attachment = first_attachment(&f, local).await;
+
+    let downloaded = service(&f).download(attachment.id).await.unwrap();
+
+    assert_eq!(
+        f.blobs.get(downloaded.blob.unwrap()).await.unwrap(),
+        b"%PDF-1"
+    );
+    assert_eq!(f.sessions.runs(), 0, "no server work");
+}
+
+#[tokio::test]
+async fn a_message_gone_everywhere_is_not_found_and_stores_nothing() {
+    let f = ServerFixture::new().await;
+    let at = f.deliver("INBOX", &with_file("f1@pulse.example", b"gone"));
+    let message = f
+        .store_whole(
+            &with_file("f1@pulse.example", b"gone"),
+            std::slice::from_ref(&at),
+        )
+        .await;
+    f.server.expunge(f.account.login_name(), "INBOX", at.uid);
+    let attachment = first_attachment(&f, message).await;
+
+    let result = service(&f).download(attachment.id).await;
+
+    assert!(matches!(result, Err(CoreError::NotFound(_))), "{result:?}");
+    assert_eq!(f.blobs.count(), 0, "nothing stored");
+    assert_eq!(f.store.attachment(attachment.id).await.unwrap().blob, None);
+}
+
+#[tokio::test]
+async fn downloads_beyond_the_cache_limit_evict_the_oldest() {
+    let f = ServerFixture::new().await;
+    f.store
+        .save_settings(&Settings {
+            attachment_cache_bytes: Settings::MIN_ATTACHMENT_CACHE_BYTES,
+            ..Settings::default()
+        })
+        .await
+        .unwrap();
+    // Three downloads of 40 MB each (their files are small; the sizes are
+    // what the cache counts), the oldest first.
+    let mut cached: Vec<BlobId> = Vec::new();
+    for (index, id) in ["c1", "c2", "c3"].into_iter().enumerate() {
+        let message = f
+            .arrive(&with_file(&format!("{id}@pulse.example"), b"x"))
+            .await;
+        let attachment = first_attachment(&f, message).await;
+        let blob = f.blobs.put(b"x").await.unwrap();
+        f.store
+            .set_attachment_blob(
+                attachment.id,
+                Some(DownloadedBlob {
+                    blob,
+                    bytes: 40 * 1024 * 1024,
+                }),
+                Timestamp::from_millis(i64::try_from(index).unwrap()),
+            )
+            .await
+            .unwrap();
+        cached.push(blob);
+    }
+    let message = f.arrive(&with_file("new@pulse.example", b"new")).await;
+    let attachment = first_attachment(&f, message).await;
+
+    service(&f).download(attachment.id).await.unwrap();
+
+    assert!(
+        matches!(f.blobs.get(cached[0]).await, Err(CoreError::NotFound(_))),
+        "the least recently used file is deleted"
+    );
+    assert_eq!(f.blobs.get(cached[1]).await.unwrap(), b"x");
+    assert_eq!(f.blobs.get(cached[2]).await.unwrap(), b"x");
+}

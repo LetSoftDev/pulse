@@ -32,7 +32,10 @@ implement, and the services the UI calls.
   the sync loop (ADR 0011). The work itself is a closure over `&mut dyn
   MailSession` written in a core service and passed with `on_session`;
   the `pulse-sync` supervisor owns the connection. `DirectSessions` (the
-  fake) connects per task.
+  fake) connects per task. `AttachmentService` downloads attachments
+  (the whole message again, or for mail stored from its structure only,
+  the part itself) and keeps downloads under the cache limit, least
+  recently used out first.
 - **Notices:** `NoticeService` decides which events become desktop
   notifications (mail that arrived, sends that failed or may have) and
   narrows each `Notice` to the user's content setting before any

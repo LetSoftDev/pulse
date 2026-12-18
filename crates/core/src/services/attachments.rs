@@ -1,0 +1,143 @@
+//! Downloading attachments on demand, within the cache limit (spec §6).
+
+use std::sync::Arc;
+
+use crate::events::{CoreEvent, EventBus};
+use crate::model::{Attachment, DownloadedBlob, Message};
+use crate::ports::{BlobStore, Clock, MailSessions, MimeCodec, Store, on_session};
+use crate::services::server_fetch::{MAX_FETCH_BYTES, fetch_part_of, fetch_whole};
+use crate::{AttachmentId, BlobId, CoreError, CoreResult};
+
+/// Downloads attachments and keeps the downloads under the user's cache
+/// limit.
+pub struct AttachmentService {
+    store: Arc<dyn Store>,
+    blobs: Arc<dyn BlobStore>,
+    codec: Arc<dyn MimeCodec>,
+    sessions: Arc<dyn MailSessions>,
+    clock: Arc<dyn Clock>,
+    events: EventBus,
+}
+
+impl AttachmentService {
+    /// The service over these ports.
+    #[must_use]
+    pub fn new(
+        store: Arc<dyn Store>,
+        blobs: Arc<dyn BlobStore>,
+        codec: Arc<dyn MimeCodec>,
+        sessions: Arc<dyn MailSessions>,
+        clock: Arc<dyn Clock>,
+        events: EventBus,
+    ) -> Self {
+        Self {
+            store,
+            blobs,
+            codec,
+            sessions,
+            clock,
+            events,
+        }
+    }
+
+    /// See [`Pulse::download_attachment`](crate::facade::Pulse::download_attachment).
+    ///
+    /// # Errors
+    ///
+    /// As the facade method says.
+    pub async fn download(&self, id: AttachmentId) -> CoreResult<Attachment> {
+        let attachment = self.store.attachment(id).await?;
+        if attachment.blob.is_some() {
+            self.store.touch_attachment(id, self.clock.now()).await?;
+            return Ok(attachment);
+        }
+        let message = self.store.message(attachment.message_id).await?;
+        let content = self.content(&message, &attachment.meta.part_path).await?;
+        let bytes = u64::try_from(content.len()).unwrap_or(u64::MAX);
+        let blob = self.blobs.put(&content).await?;
+        let downloaded = DownloadedBlob { blob, bytes };
+        match self
+            .store
+            .set_attachment_blob(id, Some(downloaded), self.clock.now())
+            .await
+        {
+            // Two downloads at once: the older file goes.
+            Ok(replaced) => self.delete_blobs(replaced).await,
+            Err(error) => {
+                self.delete_blobs([blob]).await;
+                return Err(error);
+            }
+        }
+        self.fit_cache().await?;
+        self.events.publish(CoreEvent::MessagesChanged {
+            conversation: message.conversation_id,
+        });
+        self.store.attachment(id).await
+    }
+
+    /// Forgets the least recently used downloads beyond the user's cache
+    /// limit and deletes their files. No event: an evicted file is
+    /// downloaded again when it is opened.
+    ///
+    /// # Errors
+    ///
+    /// `Storage` if the settings or the attachments cannot be read.
+    pub async fn fit_cache(&self) -> CoreResult<()> {
+        let limit = self.store.settings().await?.attachment_cache_bytes;
+        let evicted = self.store.evict_attachments(limit).await?;
+        self.delete_blobs(evicted).await;
+        Ok(())
+    }
+
+    /// The decoded content of the attachment at `part_path` of `message`:
+    /// fetched the way the message was stored, so part numbers agree
+    /// (plan decision 4), or taken from its outbox MIME before it is on
+    /// the server. Decoding runs here, on the codec's blocking pool, not
+    /// on the IMAP worker.
+    async fn content(&self, message: &Message, part_path: &str) -> CoreResult<Vec<u8>> {
+        let locations = self.store.message_locations(message.id).await?;
+        if locations.is_empty() {
+            let job = self
+                .store
+                .job_for_message(message.id)
+                .await?
+                .ok_or_else(|| CoreError::NotFound("the message is not on the server".into()))?;
+            let mime = self.blobs.get(job.mime_blob).await?;
+            return self
+                .codec
+                .attachment_content(mime, part_path.to_owned())
+                .await;
+        }
+        if message.partial {
+            let path = part_path.to_owned();
+            let (body, encoding) =
+                on_session(&*self.sessions, message.account_id, move |session| {
+                    Box::pin(async move {
+                        fetch_part_of(session, &locations, &path, MAX_FETCH_BYTES).await
+                    })
+                })
+                .await?;
+            self.codec.decode_part(body, encoding).await
+        } else {
+            let raw = on_session(&*self.sessions, message.account_id, move |session| {
+                Box::pin(async move { fetch_whole(session, &locations, MAX_FETCH_BYTES).await })
+            })
+            .await?;
+            self.codec
+                .attachment_content(raw, part_path.to_owned())
+                .await
+        }
+    }
+
+    /// Deletes files no row refers to any more. A failure leaves an orphan
+    /// file, which the next start collects; it is not the caller's error.
+    async fn delete_blobs(&self, blobs: impl IntoIterator<Item = BlobId>) {
+        for blob in blobs {
+            let _ = self.blobs.delete(blob).await;
+        }
+    }
+}
+
+#[cfg(test)]
+#[path = "attachments_tests.rs"]
+mod tests;

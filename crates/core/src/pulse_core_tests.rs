@@ -6,14 +6,15 @@ use crate::model::{Category, OutboxState, ProviderKind, Settings};
 use crate::ports::{AccountRepo, MessageRepo, OutboxRepo};
 use crate::testing::fixtures::{OWNER, account, batch, incoming};
 use crate::testing::{
-    FakeAuthenticator, FakeMimeCodec, FixedClock, InMemoryBlobStore, InMemoryMailServer,
-    InMemorySecretStore, InMemoryStore, RecordingWorkers,
+    DirectSessions, FakeAuthenticator, FakeMimeCodec, FixedClock, InMemoryBlobStore,
+    InMemoryMailServer, InMemorySecretStore, InMemoryStore, RecordingWorkers,
 };
 use crate::views::ChatListQuery;
 use crate::{CoreError, Timestamp};
 
 struct Fixture {
     store: Arc<InMemoryStore>,
+    blobs: Arc<InMemoryBlobStore>,
     core: PulseCore,
     account: crate::model::Account,
 }
@@ -28,19 +29,28 @@ async fn fixture() -> Fixture {
         Arc::new(FakeAuthenticator::new()),
         clock.clone(),
     ));
+    let blobs = Arc::new(InMemoryBlobStore::new());
+    let transport = Arc::new(InMemoryMailServer::new());
+    let sessions = Arc::new(DirectSessions::new(
+        store.clone(),
+        transport.clone(),
+        credentials.clone(),
+    ));
     let core = PulseCore::new(CorePorts {
         store: store.clone(),
-        blobs: Arc::new(InMemoryBlobStore::new()),
+        blobs: blobs.clone(),
         search: store.clone(),
-        transport: Arc::new(InMemoryMailServer::new()),
+        transport,
         codec: Arc::new(FakeMimeCodec),
         credentials,
         workers: Arc::new(RecordingWorkers::new()),
+        sessions,
         clock,
         events: EventBus::default(),
     });
     Fixture {
         store,
+        blobs,
         core,
         account,
     }
@@ -226,4 +236,57 @@ async fn uncertain_sends_counts_the_accounts_uncertain_jobs() {
         .await
         .unwrap();
     assert_eq!(f.core.uncertain_sends(f.account.id).await.unwrap(), 1);
+}
+
+/// Lowering the cache limit forgets the least recently used downloads at
+/// once and deletes their files.
+#[tokio::test]
+async fn lowering_the_cache_limit_evicts_at_once() {
+    let f = fixture().await;
+    let mut blobs = Vec::new();
+    for (at, id) in [(1, "old@pulse.example"), (2, "new@pulse.example")] {
+        let mut message = incoming(id, "anna@pulse.example", &[OWNER], 1_000);
+        message.attachments = vec![crate::model::AttachmentMeta {
+            part_path: "2".into(),
+            file_name: "plan.pdf".into(),
+            mime_type: "application/pdf".into(),
+            size: 1,
+        }];
+        let stored = f
+            .store
+            .ingest(&batch(&f.account, vec![message], None))
+            .await
+            .unwrap();
+        let attachment = f
+            .store
+            .message(stored.inserted[0])
+            .await
+            .unwrap()
+            .attachments[0]
+            .id;
+        let blob = f.blobs.put(b"x").await.unwrap();
+        let downloaded = crate::model::DownloadedBlob {
+            blob,
+            bytes: 60 * 1024 * 1024,
+        };
+        f.store
+            .set_attachment_blob(attachment, Some(downloaded), Timestamp::from_millis(at))
+            .await
+            .unwrap();
+        blobs.push(blob);
+    }
+
+    f.core
+        .update_settings(Settings {
+            attachment_cache_bytes: Settings::MIN_ATTACHMENT_CACHE_BYTES,
+            ..Settings::default()
+        })
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        f.blobs.get(blobs[0]).await,
+        Err(CoreError::NotFound(_))
+    ));
+    assert_eq!(f.blobs.get(blobs[1]).await.unwrap(), b"x");
 }

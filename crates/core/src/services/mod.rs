@@ -2,6 +2,7 @@
 //! objects and publish [`CoreEvent`](crate::events::CoreEvent)s after changes.
 
 mod accounts;
+mod attachments;
 mod compose;
 mod conversations;
 mod credentials;
@@ -10,8 +11,12 @@ mod ingest;
 mod notices;
 mod send;
 mod send_request;
+mod server_fetch;
+#[cfg(test)]
+mod server_fixture;
 
 pub use accounts::{AccountPorts, AccountService};
+pub use attachments::AttachmentService;
 pub use conversations::ConversationService;
 pub use credentials::CredentialService;
 pub use drafts::DraftService;
@@ -19,3 +24,4 @@ pub use ingest::IngestService;
 pub use notices::NoticeService;
 pub use send::SendService;
 pub use send_request::SendRequest;
+pub use server_fetch::MAX_FETCH_BYTES;

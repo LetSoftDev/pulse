@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use pulse_core::events::EventBus;
 use pulse_core::facade::Pulse;
-use pulse_core::ports::{BlobStore, Clock, MimeCodec, Store, WorkerControl};
+use pulse_core::ports::{BlobStore, Clock, MailSessions, MimeCodec, Store, WorkerControl};
 use pulse_core::services::CredentialService;
 use pulse_core::{CorePorts, PulseCore};
 use pulse_mime::MailCodec;
@@ -162,6 +162,7 @@ async fn compose(
         }
     }
     let workers: Arc<dyn WorkerControl> = supervisor.clone();
+    let sessions: Arc<dyn MailSessions> = supervisor.clone();
     let pulse: Arc<dyn Pulse> = Arc::new(PulseCore::new(CorePorts {
         store,
         blobs,
@@ -170,6 +171,7 @@ async fn compose(
         codec,
         credentials,
         workers,
+        sessions,
         clock,
         events,
     }));

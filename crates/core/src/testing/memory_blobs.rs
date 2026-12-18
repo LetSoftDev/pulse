@@ -28,6 +28,13 @@ impl InMemoryBlobStore {
         Self::default()
     }
 
+    /// How many blobs are stored: lets tests check that nothing was left
+    /// behind.
+    #[must_use]
+    pub fn count(&self) -> usize {
+        self.blobs().len()
+    }
+
     fn blobs(&self) -> std::sync::MutexGuard<'_, HashMap<BlobId, Vec<u8>>> {
         self.blobs
             .lock()

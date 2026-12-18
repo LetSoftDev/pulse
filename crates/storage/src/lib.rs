@@ -3,9 +3,11 @@
 //! directory for attachments and outbox MIME.
 //!
 //! Everything on disk is encrypted with keys from `pulse-crypto`. Open it
-//! with [`open_data_dir`]. SQLite work runs on tokio's blocking pool through
+//! with [`open_data_dir`]. Export files are sealed and opened by
+//! [`PassphraseArchiveCodec`]. SQLite work runs on tokio's blocking pool through
 //! [`Database::call`], so async callers never block.
 
+mod archive_file;
 mod blobs;
 mod data_dir;
 mod database;
@@ -20,6 +22,7 @@ mod schema_tests;
 mod search_fold;
 mod store;
 
+pub use archive_file::PassphraseArchiveCodec;
 pub use blobs::FileBlobStore;
 pub use data_dir::{DataDir, open_data_dir};
 pub use database::Database;
@@ -27,7 +30,8 @@ pub use error::StorageError;
 pub use lock::{DataDirLock, has_database, lock_data_dir};
 pub use store::SqliteStore;
 
-/// The key [`open_data_dir`] takes, and the error of making one (also
-/// inside [`StorageError::Crypto`]), re-exported so callers that only open
-/// the data directory need no direct `pulse-crypto` dependency.
-pub use pulse_crypto::{CryptoError, MasterKey};
+/// The key [`open_data_dir`] takes, the error of making one (also inside
+/// [`StorageError::Crypto`]) and the cost parameters
+/// [`PassphraseArchiveCodec::new`] takes, re-exported so callers need no
+/// direct `pulse-crypto` dependency.
+pub use pulse_crypto::{CryptoError, KdfParams, MasterKey};

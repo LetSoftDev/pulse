@@ -23,10 +23,15 @@ The encrypted local store (spec §2.2, §6).
   `conversation_choices`; `store/choices.rs` is the one place a new
   conversation is made, and it takes them.
 - `FileBlobStore` — encrypted files for attachments and outbox MIME.
+- `PassphraseArchiveCodec` — export files (ADR 0013): the archive as
+  versioned JSON (`archive_file/format.rs`, apart from the domain types)
+  inside `pulse-crypto`'s passphrase envelope. The passphrase is
+  NFC-normalised; files over 256 MiB are neither written nor read.
 
 May depend on: `pulse-core`, `pulse-crypto` (its `MasterKey` is
 re-exported for `open_data_dir` callers), `rusqlite`, `tokio`
-(`rt`, `fs`). Must not depend on other adapters, do network I/O, or log
+(`rt`, `fs`), and for export files `serde`, `serde_json`, `base64` and
+`icu_normalizer`. Must not depend on other adapters, do network I/O, or log
 mail content.
 
 Accounts are deleted in batches: `begin_account_deletion` sets

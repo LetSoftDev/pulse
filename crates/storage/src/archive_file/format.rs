@@ -1,0 +1,357 @@
+//! The JSON inside an export file, version 1 (ADR 0013, U25).
+//!
+//! These DTOs are the file format, kept apart from the domain types so a
+//! change to `pulse-core` never changes what old files mean. Enums are
+//! their stable `as_str` strings; conversation keys are their kind and
+//! value as stored; draft file contents are base64 (standard alphabet,
+//! padded), since `serde_json` would write bytes as a number array.
+//!
+//! They hold the user's addresses, names, text and files, so none derives
+//! `Debug` (`docs/ENGINEERING.md` §2).
+
+use pulse_core::model::{
+    Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft, ArchivedFile,
+    Category, ConversationKey, Endpoint, LanguageSetting, NotificationContent,
+    NotificationSettings, ProviderKind, Security, Settings, SignInKind, Theme,
+};
+use pulse_core::ports::ExportFileError;
+use pulse_core::{EmailAddress, Mailbox};
+use serde::{Deserialize, Serialize};
+
+/// The `format` field of every export file.
+pub(super) const FORMAT: &str = "pulse-export";
+/// The version this build writes and the newest it reads.
+pub(super) const VERSION: u64 = 1;
+
+/// The fields every version keeps, read first to tell a file this build
+/// cannot read from a damaged one.
+#[derive(Deserialize)]
+pub(super) struct Header {
+    pub(super) format: String,
+    pub(super) version: u64,
+}
+
+/// A whole version 1 file.
+#[derive(Serialize, Deserialize)]
+pub(super) struct ExportFileV1 {
+    format: String,
+    version: u64,
+    settings: SettingsV1,
+    accounts: Vec<AccountV1>,
+    contacts: Vec<ContactV1>,
+    conversations: Vec<ConversationV1>,
+    drafts: Vec<DraftV1>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SettingsV1 {
+    notification_content: String,
+    notify_chats: bool,
+    notify_other_mail: bool,
+    notify_newsletters: bool,
+    attachment_cache_bytes: u64,
+    theme: String,
+    language: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct AccountV1 {
+    address: String,
+    display_name: Option<String>,
+    provider: String,
+    imap: EndpointV1,
+    smtp: EndpointV1,
+    login: Option<String>,
+    sign_in: String,
+    history_days: Option<u32>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct EndpointV1 {
+    host: String,
+    port: u16,
+    security: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct ContactV1 {
+    address: String,
+    name: Option<String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct KeyV1 {
+    kind: String,
+    value: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct ConversationV1 {
+    account: String,
+    key: KeyV1,
+    category: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct DraftV1 {
+    account: String,
+    key: KeyV1,
+    title: Option<String>,
+    body_text: String,
+    bcc: Vec<ContactV1>,
+    files: Vec<FileV1>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct FileV1 {
+    file_name: String,
+    mime_type: String,
+    #[serde(with = "base64_bytes")]
+    content: Vec<u8>,
+}
+
+impl ExportFileV1 {
+    /// The file for `archive`; moves its text and bytes, copies nothing.
+    pub(super) fn from_archive(archive: Archive) -> Self {
+        Self {
+            format: FORMAT.to_owned(),
+            version: VERSION,
+            settings: SettingsV1::from(archive.settings),
+            accounts: archive.accounts.into_iter().map(AccountV1::from).collect(),
+            contacts: archive
+                .contacts
+                .into_iter()
+                .map(|contact| ContactV1 {
+                    address: contact.address.as_str().to_owned(),
+                    name: contact.name,
+                })
+                .collect(),
+            conversations: archive
+                .conversations
+                .into_iter()
+                .map(|conversation| ConversationV1 {
+                    account: conversation.account.as_str().to_owned(),
+                    key: KeyV1::from(&conversation.key),
+                    category: conversation.category.as_str().to_owned(),
+                })
+                .collect(),
+            drafts: archive.drafts.into_iter().map(DraftV1::from).collect(),
+        }
+    }
+
+    /// The archive in the file; [`ExportFileError::Damaged`] for a bad
+    /// address, key or enum value.
+    pub(super) fn into_archive(self) -> Result<Archive, ExportFileError> {
+        Ok(Archive {
+            settings: self.settings.try_into()?,
+            accounts: collect(self.accounts, AccountV1::try_into)?,
+            contacts: collect(self.contacts, |contact| {
+                Ok(ArchivedContact {
+                    address: address(&contact.address)?,
+                    name: contact.name,
+                })
+            })?,
+            conversations: collect(self.conversations, |conversation| {
+                Ok(ArchivedConversation {
+                    account: address(&conversation.account)?,
+                    key: conversation.key.try_into()?,
+                    category: parsed(Category::parse(&conversation.category))?,
+                })
+            })?,
+            drafts: collect(self.drafts, DraftV1::try_into)?,
+        })
+    }
+}
+
+impl From<Settings> for SettingsV1 {
+    fn from(settings: Settings) -> Self {
+        Self {
+            notification_content: settings.notifications.content.as_str().to_owned(),
+            notify_chats: settings.notifications.chats,
+            notify_other_mail: settings.notifications.other_mail,
+            notify_newsletters: settings.notifications.newsletters,
+            attachment_cache_bytes: settings.attachment_cache_bytes,
+            theme: settings.theme.as_str().to_owned(),
+            language: settings.language.as_str().to_owned(),
+        }
+    }
+}
+
+impl TryFrom<SettingsV1> for Settings {
+    type Error = ExportFileError;
+
+    fn try_from(settings: SettingsV1) -> Result<Self, Self::Error> {
+        Ok(Self {
+            notifications: NotificationSettings {
+                content: parsed(NotificationContent::parse(&settings.notification_content))?,
+                chats: settings.notify_chats,
+                other_mail: settings.notify_other_mail,
+                newsletters: settings.notify_newsletters,
+            },
+            attachment_cache_bytes: settings.attachment_cache_bytes,
+            theme: parsed(Theme::parse(&settings.theme))?,
+            language: parsed(LanguageSetting::parse(&settings.language))?,
+        })
+    }
+}
+
+impl From<ArchivedAccount> for AccountV1 {
+    fn from(account: ArchivedAccount) -> Self {
+        Self {
+            address: account.address.as_str().to_owned(),
+            display_name: account.display_name,
+            provider: account.provider.as_str().to_owned(),
+            imap: EndpointV1::from(account.imap),
+            smtp: EndpointV1::from(account.smtp),
+            login: account.login,
+            sign_in: account.sign_in.as_str().to_owned(),
+            history_days: account.history_days,
+        }
+    }
+}
+
+impl TryFrom<AccountV1> for ArchivedAccount {
+    type Error = ExportFileError;
+
+    fn try_from(account: AccountV1) -> Result<Self, Self::Error> {
+        Ok(Self {
+            address: address(&account.address)?,
+            display_name: account.display_name,
+            provider: parsed(ProviderKind::parse(&account.provider))?,
+            imap: account.imap.try_into()?,
+            smtp: account.smtp.try_into()?,
+            login: account.login,
+            sign_in: parsed(SignInKind::parse(&account.sign_in))?,
+            history_days: account.history_days,
+        })
+    }
+}
+
+impl From<Endpoint> for EndpointV1 {
+    fn from(endpoint: Endpoint) -> Self {
+        Self {
+            host: endpoint.host,
+            port: endpoint.port,
+            security: endpoint.security.as_str().to_owned(),
+        }
+    }
+}
+
+impl TryFrom<EndpointV1> for Endpoint {
+    type Error = ExportFileError;
+
+    fn try_from(endpoint: EndpointV1) -> Result<Self, Self::Error> {
+        Ok(Self {
+            host: endpoint.host,
+            port: endpoint.port,
+            security: parsed(Security::parse(&endpoint.security))?,
+        })
+    }
+}
+
+impl From<&ConversationKey> for KeyV1 {
+    fn from(key: &ConversationKey) -> Self {
+        Self {
+            kind: key.kind_str().to_owned(),
+            value: key.value().to_owned(),
+        }
+    }
+}
+
+impl TryFrom<KeyV1> for ConversationKey {
+    type Error = ExportFileError;
+
+    fn try_from(key: KeyV1) -> Result<Self, Self::Error> {
+        parsed(Self::from_parts(&key.kind, &key.value))
+    }
+}
+
+impl From<ArchivedDraft> for DraftV1 {
+    fn from(draft: ArchivedDraft) -> Self {
+        Self {
+            account: draft.account.as_str().to_owned(),
+            key: KeyV1::from(&draft.key),
+            title: draft.title,
+            body_text: draft.body_text,
+            bcc: draft
+                .bcc
+                .into_iter()
+                .map(|mailbox| ContactV1 {
+                    address: mailbox.address.as_str().to_owned(),
+                    name: mailbox.name,
+                })
+                .collect(),
+            files: draft
+                .files
+                .into_iter()
+                .map(|file| FileV1 {
+                    file_name: file.file_name,
+                    mime_type: file.mime_type,
+                    content: file.content,
+                })
+                .collect(),
+        }
+    }
+}
+
+impl TryFrom<DraftV1> for ArchivedDraft {
+    type Error = ExportFileError;
+
+    fn try_from(draft: DraftV1) -> Result<Self, Self::Error> {
+        Ok(Self {
+            account: address(&draft.account)?,
+            key: draft.key.try_into()?,
+            title: draft.title,
+            body_text: draft.body_text,
+            bcc: collect(draft.bcc, |mailbox| {
+                Ok(Mailbox::new(address(&mailbox.address)?, mailbox.name))
+            })?,
+            files: draft
+                .files
+                .into_iter()
+                .map(|file| ArchivedFile {
+                    file_name: file.file_name,
+                    mime_type: file.mime_type,
+                    content: file.content,
+                })
+                .collect(),
+        })
+    }
+}
+
+fn collect<T, U>(
+    items: Vec<T>,
+    convert: impl Fn(T) -> Result<U, ExportFileError>,
+) -> Result<Vec<U>, ExportFileError> {
+    items.into_iter().map(convert).collect()
+}
+
+fn address(text: &str) -> Result<EmailAddress, ExportFileError> {
+    EmailAddress::parse(text).map_err(|_| ExportFileError::Damaged)
+}
+
+fn parsed<T>(value: Option<T>) -> Result<T, ExportFileError> {
+    value.ok_or(ExportFileError::Damaged)
+}
+
+/// Bytes as one base64 string. Writing streams the encoding into the
+/// output, so no second plaintext copy of a file is made.
+mod base64_bytes {
+    use base64::Engine as _;
+    use base64::display::Base64Display;
+    use base64::engine::general_purpose::STANDARD;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub(super) fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_str(&Base64Display::new(bytes, &STANDARD))
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Vec<u8>, D::Error> {
+        let text = String::deserialize(deserializer)?;
+        STANDARD
+            .decode(text)
+            .map_err(|_| serde::de::Error::custom("bad base64"))
+    }
+}

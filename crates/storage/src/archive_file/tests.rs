@@ -1,0 +1,278 @@
+#![allow(clippy::unwrap_used)]
+
+use pulse_core::model::{
+    Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft, ArchivedFile,
+    Category, ConversationKey, Endpoint, LanguageSetting, NotificationContent,
+    NotificationSettings, ProviderKind, Security, Settings, SignInKind, Theme,
+};
+use pulse_core::ports::{ArchiveCodec, ExportFileError};
+use pulse_core::testing::fixtures::{addr, mailbox};
+use pulse_core::{CoreError, Secret};
+use pulse_crypto::{KdfParams, seal_with_passphrase};
+
+use super::PassphraseArchiveCodec;
+
+/// The cheapest accepted parameters keep the tests fast.
+const FAST: KdfParams = KdfParams {
+    memory_kib: KdfParams::MIN_MEMORY_KIB,
+    iterations: KdfParams::MIN_ITERATIONS,
+    parallelism: 1,
+};
+const PASSPHRASE: &str = "correct horse";
+
+fn codec() -> PassphraseArchiveCodec {
+    PassphraseArchiveCodec::new(FAST)
+}
+
+fn secret(text: &str) -> Secret {
+    Secret::from(text.to_owned())
+}
+
+/// Every field set, none to its default, and a draft with a 1 MB file.
+fn archive() -> Archive {
+    let imap = Endpoint {
+        host: "imap.corp.example".into(),
+        port: 993,
+        security: Security::Tls,
+    };
+    let smtp = Endpoint {
+        host: "smtp.corp.example".into(),
+        port: 587,
+        security: Security::StartTls,
+    };
+    let file: Vec<u8> = (0..1_000_000u32).map(|i| (i % 251) as u8).collect();
+    Archive {
+        settings: Settings {
+            notifications: NotificationSettings {
+                content: NotificationContent::SenderOnly,
+                chats: true,
+                other_mail: false,
+                newsletters: true,
+            },
+            attachment_cache_bytes: 5 * 1024 * 1024 * 1024,
+            theme: Theme::Dark,
+            language: LanguageSetting::Russian,
+        },
+        accounts: vec![ArchivedAccount {
+            address: addr("anna@corp.example"),
+            display_name: Some("Anna Petrova".into()),
+            provider: ProviderKind::Generic,
+            imap,
+            smtp,
+            login: Some("apetrova".into()),
+            sign_in: SignInKind::OAuth,
+            history_days: Some(30),
+        }],
+        contacts: vec![
+            ArchivedContact {
+                address: addr("boris@pulse.example"),
+                name: Some("Борис".into()),
+            },
+            ArchivedContact {
+                address: addr("carol@pulse.example"),
+                name: None,
+            },
+        ],
+        conversations: vec![ArchivedConversation {
+            account: addr("anna@corp.example"),
+            key: ConversationKey::Thread {
+                root: "root@pulse.example".into(),
+            },
+            category: Category::Newsletter,
+        }],
+        drafts: vec![ArchivedDraft {
+            account: addr("anna@corp.example"),
+            key: ConversationKey::Direct {
+                peer: addr("boris@pulse.example"),
+            },
+            title: Some("Борис".into()),
+            body_text: "the secret plan, \"quoted\"\nand a new line".into(),
+            bcc: vec![mailbox("carol@pulse.example", Some("Carol"))],
+            files: vec![ArchivedFile {
+                file_name: "plan.bin".into(),
+                mime_type: "application/octet-stream".into(),
+                content: file,
+            }],
+        }],
+    }
+}
+
+fn validation(error: ExportFileError) -> CoreError {
+    CoreError::from(error)
+}
+
+#[tokio::test]
+async fn an_archive_round_trips() {
+    let sealed = codec().seal(archive(), secret(PASSPHRASE)).await.unwrap();
+    let opened = codec().open(sealed, secret(PASSPHRASE)).await.unwrap();
+    assert!(opened == archive(), "{opened:?}");
+}
+
+#[tokio::test]
+async fn a_wrong_passphrase_fails() {
+    let sealed = codec().seal(archive(), secret(PASSPHRASE)).await.unwrap();
+    let error = codec()
+        .open(sealed, secret("battery staple"))
+        .await
+        .unwrap_err();
+    assert_eq!(error, validation(ExportFileError::WrongPassphrase));
+}
+
+#[tokio::test]
+async fn a_tampered_file_fails() {
+    let empty = Archive {
+        settings: Settings::default(),
+        accounts: Vec::new(),
+        contacts: Vec::new(),
+        conversations: Vec::new(),
+        drafts: Vec::new(),
+    };
+    let sealed = codec().seal(empty, secret(PASSPHRASE)).await.unwrap();
+    // Magic, version, a cost parameter, the salt, the nonce, the
+    // ciphertext and the tag.
+    let last = sealed.len() - 1;
+    for position in [0, 4, 9, 20, 40, 60, last - 20, last] {
+        let mut tampered = sealed.clone();
+        tampered[position] ^= 1;
+        let error = codec()
+            .open(tampered, secret(PASSPHRASE))
+            .await
+            .unwrap_err();
+        assert!(
+            error == validation(ExportFileError::WrongPassphrase)
+                || error == validation(ExportFileError::NotAnExport),
+            "byte {position}: {error:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_truncated_file_fails() {
+    let sealed = codec().seal(archive(), secret(PASSPHRASE)).await.unwrap();
+    for length in [0, 10, 60, sealed.len() - 1] {
+        let error = codec()
+            .open(sealed[..length].to_vec(), secret(PASSPHRASE))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(error, CoreError::Validation(_)),
+            "{length}: {error:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn another_file_is_not_an_export() {
+    for file in [b"%PDF-1.7 not an export".to_vec(), vec![0u8; 4096]] {
+        let error = codec().open(file, secret(PASSPHRASE)).await.unwrap_err();
+        assert_eq!(error, validation(ExportFileError::NotAnExport));
+    }
+    let other_json =
+        seal_with_passphrase(PASSPHRASE, br#"{"format":"notes","version":1}"#, FAST).unwrap();
+    let error = codec()
+        .open(other_json, secret(PASSPHRASE))
+        .await
+        .unwrap_err();
+    assert_eq!(error, validation(ExportFileError::NotAnExport));
+}
+
+#[tokio::test]
+async fn a_newer_version_is_refused() {
+    let newer = seal_with_passphrase(
+        PASSPHRASE,
+        br#"{"format":"pulse-export","version":2,"anything":"new"}"#,
+        FAST,
+    )
+    .unwrap();
+    let error = codec().open(newer, secret(PASSPHRASE)).await.unwrap_err();
+    assert_eq!(error, validation(ExportFileError::Newer));
+}
+
+#[tokio::test]
+async fn nfc_and_nfd_passphrases_open_the_same_file() {
+    let composed = "caf\u{e9} au lait";
+    let decomposed = "cafe\u{301} au lait";
+    let sealed = codec().seal(archive(), secret(composed)).await.unwrap();
+    let opened = codec().open(sealed, secret(decomposed)).await.unwrap();
+    assert!(opened == archive());
+}
+
+#[tokio::test]
+async fn short_passphrases_are_refused() {
+    let short = validation(ExportFileError::ShortPassphrase);
+    for passphrase in ["", "1234567", "e\u{301}e\u{301}e\u{301}e\u{301}"] {
+        let error = codec()
+            .seal(archive(), secret(passphrase))
+            .await
+            .unwrap_err();
+        assert_eq!(error, short, "{passphrase:?}");
+    }
+    // Eight characters after NFC are enough, whatever their bytes.
+    codec().seal(archive(), secret("пароль12")).await.unwrap();
+}
+
+#[tokio::test]
+async fn the_file_holds_no_plaintext() {
+    let sealed = codec().seal(archive(), secret(PASSPHRASE)).await.unwrap();
+    for plain in [
+        &b"anna@corp.example"[..],
+        b"the secret plan",
+        b"pulse-export",
+        PASSPHRASE.as_bytes(),
+    ] {
+        assert!(
+            !sealed.windows(plain.len()).any(|window| window == plain),
+            "{}",
+            String::from_utf8_lossy(plain)
+        );
+    }
+}
+
+#[tokio::test]
+async fn damaged_json_is_validation_not_a_panic() {
+    let damaged = [
+        &br#"{"format":"pulse-export","version":1"#[..],
+        b"\xff\xfe not json",
+        br#"{"format":"pulse-export","version":1,"settings":{}}"#,
+    ];
+    for plaintext in damaged {
+        let file = seal_with_passphrase(PASSPHRASE, plaintext, FAST).unwrap();
+        let error = codec().open(file, secret(PASSPHRASE)).await.unwrap_err();
+        assert_eq!(error, validation(ExportFileError::Damaged));
+    }
+}
+
+#[tokio::test]
+async fn a_bad_address_or_enum_value_is_damage() {
+    let json = String::from_utf8(sealed_json(archive()).await).unwrap();
+    for (from, to) in [
+        ("\"anna@corp.example\"", "\"not an address\""),
+        ("\"oauth2\"", "\"carrier-pigeon\""),
+        ("\"newsletter\"", "\"spam\""),
+    ] {
+        let changed = json.replacen(from, to, 1);
+        assert_ne!(changed, json, "{from}");
+        let file = seal_with_passphrase(PASSPHRASE, changed.as_bytes(), FAST).unwrap();
+        let error = codec().open(file, secret(PASSPHRASE)).await.unwrap_err();
+        assert_eq!(error, validation(ExportFileError::Damaged), "{from}");
+    }
+}
+
+#[tokio::test]
+async fn files_over_the_limit_are_neither_sealed_nor_opened() {
+    let small = codec().with_limit(64 * 1024);
+    let error = small.seal(archive(), secret(PASSPHRASE)).await.unwrap_err();
+    assert_eq!(error, validation(ExportFileError::TooLarge));
+
+    let sealed = codec().seal(archive(), secret(PASSPHRASE)).await.unwrap();
+    let error = small.open(sealed, secret(PASSPHRASE)).await.unwrap_err();
+    assert_eq!(error, validation(ExportFileError::TooLarge));
+}
+
+/// The JSON the codec writes for `archive`, read back from a sealed file.
+async fn sealed_json(archive: Archive) -> Vec<u8> {
+    let sealed = codec().seal(archive, secret(PASSPHRASE)).await.unwrap();
+    pulse_crypto::open_with_passphrase(PASSPHRASE, &sealed)
+        .unwrap()
+        .to_vec()
+}

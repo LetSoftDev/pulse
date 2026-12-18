@@ -11,6 +11,7 @@
 //! `DirectSessions`, which connects per task.
 
 mod archive;
+mod archive_codec;
 mod auth;
 mod blobs;
 mod clock;
@@ -25,6 +26,9 @@ mod transport;
 mod workers;
 
 pub use archive::{ArchiveRepo, ArchiveRows, DraftRow, RestoreRows, RestoredDraft};
+pub use archive_codec::{
+    ArchiveCodec, ExportFileError, MAX_EXPORT_FILE_BYTES, MIN_PASSPHRASE_CHARS,
+};
 pub use auth::Authenticator;
 pub use blobs::BlobStore;
 pub use clock::Clock;

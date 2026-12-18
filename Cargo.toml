@@ -37,7 +37,8 @@ argon2 = { version = "0.6", features = ["zeroize"] }
 # IMAP client; tokio runtime only.
 async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
 async-trait = "0.1.92"
-# The bundled Inter font as a data: URL in pulse-ui's stylesheet.
+# The bundled Inter font as a data: URL in pulse-ui's stylesheet, and
+# draft files inside export files (pulse-storage).
 base64 = "0.22"
 # Objective-C blocks for the UserNotifications callbacks (macOS only).
 block2 = { version = "0.6", default-features = false, features = ["std"] }
@@ -56,6 +57,9 @@ hkdf = "0.13"
 # The HTML parser behind "Show original" (ADR 0014): pinned to the version
 # `ammonia` uses, so the tree Pulse budgets is the tree `ammonia` builds.
 html5ever = "=0.40.1"
+# NFC-normalises export passphrases (ADR 0013), so the same text typed
+# anywhere derives the same key.
+icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
 # The local time zone for the client's dates (reads the OS zone database).
 jiff = "1.1"
 keyring-core = "1.1"
@@ -83,6 +87,9 @@ rusqlite = { version = "0.44", default-features = false, features = ["bundled-sq
 # aws-lc-rs, not ring: ring's provider is deprecated in rustls 0.23.48+.
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 rustls-platform-verifier = "0.7"
+# The JSON inside export files (ADR 0013), pulse-storage only.
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.149"
 sha2 = { version = "0.11", features = ["zeroize"] }
 # The system language, for the `System` language setting.
 sys-locale = "0.3.2"

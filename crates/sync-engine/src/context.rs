@@ -82,3 +82,9 @@ impl Default for SyncSettings {
         }
     }
 }
+
+/// How long until `at`, by `clock`; zero if it has passed.
+pub(crate) fn until(clock: &dyn Clock, at: pulse_core::Timestamp) -> Duration {
+    let millis = at.as_millis().saturating_sub(clock.now().as_millis());
+    Duration::from_millis(u64::try_from(millis).unwrap_or(0))
+}

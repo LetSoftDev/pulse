@@ -14,8 +14,10 @@ use tokio_util::sync::CancellationToken;
 use crate::SyncContext;
 use crate::account_worker::AccountWorker;
 use crate::activity::ActivityBoard;
+use crate::outbox_shared::OutboxShared;
+use crate::outbox_worker::OutboxWorker;
 
-/// Owns one sync task per started account.
+/// Owns one sync task per started account and the outbox task.
 ///
 /// Create it inside the runtime that will run the workers. IMAP parsing
 /// recurses (the nesting guard of `pulse-email` bounds it), so the runtime
@@ -26,33 +28,52 @@ use crate::activity::ActivityBoard;
 pub struct Supervisor {
     ctx: Arc<SyncContext>,
     activity: Arc<ActivityBoard>,
+    outbox: Arc<OutboxShared>,
     tasks: Mutex<Tasks>,
 }
 
 #[derive(Default)]
 struct Tasks {
     accounts: HashMap<AccountId, Running>,
+    outbox: Option<Running>,
     /// Set by `shutdown`: no worker starts afterwards.
     shut_down: bool,
 }
 
 struct Running {
-    /// The account the task syncs.
-    account: AccountId,
+    /// The account the task syncs; `None` for the outbox task.
+    account: Option<AccountId>,
     wake: Arc<Notify>,
     cancel: CancellationToken,
     handle: JoinHandle<()>,
 }
 
 impl Supervisor {
-    /// A supervisor with no account workers.
+    /// A supervisor with no account workers. The outbox worker starts at
+    /// once (it first recovers jobs a crash left in `Sending`) but only
+    /// works on started accounts.
     #[must_use]
     pub fn start(ctx: Arc<SyncContext>) -> Arc<Self> {
-        Arc::new(Self {
+        let supervisor = Arc::new(Self {
             activity: Arc::new(ActivityBoard::new(ctx.events.clone())),
+            outbox: Arc::new(OutboxShared::new()),
             tasks: Mutex::default(),
             ctx,
-        })
+        });
+        let cancel = CancellationToken::new();
+        let worker = OutboxWorker::new(
+            supervisor.ctx.clone(),
+            supervisor.outbox.clone(),
+            cancel.clone(),
+        );
+        let handle = tokio::spawn(worker.run());
+        supervisor.lock().outbox = Some(Running {
+            account: None,
+            wake: Arc::new(Notify::new()),
+            cancel,
+            handle,
+        });
+        supervisor
     }
 
     /// Stops every worker at once, waiting at most `stop_grace` in all for
@@ -62,8 +83,12 @@ impl Supervisor {
         let running: Vec<Running> = {
             let mut tasks = self.lock();
             tasks.shut_down = true;
-            std::mem::take(&mut tasks.accounts).into_values().collect()
+            let accounts = std::mem::take(&mut tasks.accounts).into_values();
+            accounts.chain(tasks.outbox.take()).collect()
         };
+        for account in running.iter().filter_map(|r| r.account) {
+            self.outbox.set_enabled(account, false);
+        }
         self.stop(running).await;
     }
 
@@ -75,6 +100,7 @@ impl Supervisor {
             task.cancel.cancel();
             task.wake.notify_one();
         }
+        self.outbox.wake.notify_one();
         let deadline = tokio::time::Instant::now() + self.ctx.settings.stop_grace;
         for task in running {
             let mut handle = task.handle;
@@ -84,7 +110,9 @@ impl Supervisor {
             {
                 handle.abort();
                 let _ = handle.await;
-                self.activity.set(task.account, AccountActivity::Stopped);
+                if let Some(account) = task.account {
+                    self.activity.set(account, AccountActivity::Stopped);
+                }
             }
         }
     }
@@ -118,20 +146,25 @@ impl WorkerControl for Supervisor {
         tasks.accounts.insert(
             account,
             Running {
-                account,
+                account: Some(account),
                 wake,
                 cancel,
                 handle,
             },
         );
+        drop(tasks);
+        self.outbox.set_enabled(account, true);
+        self.outbox.wake.notify_one();
         Ok(())
     }
 
     async fn stop_account(&self, account: AccountId) -> CoreResult<()> {
+        self.outbox.set_enabled(account, false);
         let running = self.lock().accounts.remove(&account);
         if let Some(running) = running {
             self.stop(vec![running]).await;
         }
+        self.outbox.idle_for(account).await;
         Ok(())
     }
 
@@ -145,8 +178,7 @@ impl WorkerControl for Supervisor {
     }
 
     fn wake_outbox(&self) {
-        // No outbox worker runs yet: like any nudge for work that is not
-        // running, this one is ignored.
+        self.outbox.wake.notify_one();
     }
 
     fn activity(&self, account: AccountId) -> AccountActivity {

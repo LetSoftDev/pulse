@@ -1,5 +1,5 @@
-//! Pulse background work (spec §4, §5): one sync worker per account and
-//! the [`Supervisor`] that runs them and implements
+//! Pulse background work (spec §4, §5): one sync worker per account, the
+//! outbox worker, and the [`Supervisor`] that runs them and implements
 //! `pulse_core::ports::WorkerControl`.
 //!
 //! Uses only `pulse-core` ports; the runtime wires the adapters in
@@ -13,6 +13,9 @@ mod connection;
 mod context;
 mod fetch;
 mod folder_sync;
+mod outbox_job;
+mod outbox_shared;
+mod outbox_worker;
 mod retry;
 mod supervisor;
 

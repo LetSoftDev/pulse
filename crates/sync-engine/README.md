@@ -1,7 +1,7 @@
 # pulse-sync
 
-Pulse's background work (spec §4, §5): one sync worker per account and the
-`Supervisor` that runs them and implements
+Pulse's background work (spec §4, §5): one sync worker per account, the
+outbox worker, and the `Supervisor` that runs them and implements
 `pulse_core::ports::WorkerControl`. The crate directory is
 `crates/sync-engine`; the package is `pulse-sync`.
 
@@ -16,6 +16,13 @@ Pulse's background work (spec §4, §5): one sync worker per account and the
   a day). Nothing is recorded while the server fails every fetch of a
   folder: that is an outage, retried with backoff. Mail over the fetch
   limit is stored from its header, its text part and its part list.
+- **Outbox worker:** recovers jobs a crash left in `Sending` as
+  `Uncertain`, sends due jobs of started accounts, never re-sends an
+  `Uncertain` one, checks Sent for uncertain jobs where the provider saves
+  sent mail, and appends the copy to Sent on generic IMAP (once, checked
+  by Message-ID). A failure pauses only its account or job: connecting
+  and sign-in errors put the job back without using up an attempt.
+  Bcc recipients go into the SMTP envelope only.
 - **Time:** delays are tokio timers; timestamps come from the `Clock`
   port. Jitter is derived from ids, not random.
 

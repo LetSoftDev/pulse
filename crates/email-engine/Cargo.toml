@@ -33,5 +33,9 @@ pulse-core = { workspace = true, features = ["testing"] }
 rcgen.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
 
+[[test]]
+name = "greenmail"
+required-features = ["test-pinning"]
+
 [lints]
 workspace = true

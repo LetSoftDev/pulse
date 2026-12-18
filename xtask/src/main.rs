@@ -2,10 +2,14 @@
 //!
 //! - `ci` — exactly what CI runs: format check, clippy, tests, rustdoc,
 //!   cargo-deny.
-//! - `test-integration` — the `#[ignore]`d tests (Docker mail server,
-//!   performance smoke tests).
+//! - `test-integration` — the `#[ignore]`d tests against a GreenMail
+//!   container (Docker required), plus the performance smoke tests. Tests
+//!   that need the macOS login keychain (`real_keychain`) are skipped: run
+//!   them by hand.
 //!
 //! See `docs/ENGINEERING.md` §7.
+
+mod greenmail;
 
 use std::process::{Command, ExitCode};
 
@@ -13,10 +17,7 @@ fn main() -> ExitCode {
     let task = std::env::args().nth(1);
     let result = match task.as_deref() {
         Some("ci") => ci(),
-        Some("test-integration") => run(
-            "cargo",
-            &["test", "--workspace", "--all-features", "--", "--ignored"],
-        ),
+        Some("test-integration") => test_integration(),
         _ => {
             eprintln!("usage: cargo xtask <ci|test-integration>");
             return ExitCode::from(2);
@@ -64,6 +65,30 @@ fn ci() -> Result<(), String> {
         &[("RUSTDOCFLAGS", "-D warnings")],
     )?;
     run("cargo", &["deny", "check"])
+}
+
+/// Starts GreenMail, runs every ignored test except the keychain ones,
+/// and removes the container (also when the tests fail).
+fn test_integration() -> Result<(), String> {
+    let greenmail = greenmail::GreenMail::start()?;
+    let env: Vec<(&str, &str)> = greenmail
+        .env
+        .iter()
+        .map(|(name, value)| (name.as_str(), value.as_str()))
+        .collect();
+    run_with_env(
+        "cargo",
+        &[
+            "test",
+            "--workspace",
+            "--all-features",
+            "--",
+            "--ignored",
+            "--skip",
+            "real_keychain",
+        ],
+        &env,
+    )
 }
 
 /// Runs a command, echoing it first, and fails if it exits unsuccessfully.

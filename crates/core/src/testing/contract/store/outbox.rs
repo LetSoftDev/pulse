@@ -18,6 +18,7 @@ fn send(account: &Account, id: &str, at: i64) -> QueuedSend {
         message: FiledMessage::new(&account.address, message),
         mime_blob: BlobId::new(),
         now: Timestamp::from_millis(at),
+        clears_draft: None,
     }
 }
 
@@ -189,7 +190,7 @@ pub async fn save_job_rejects_moves_the_state_machine_forbids(store: &dyn Store)
 /// the next wake-up time.
 pub async fn the_worker_finds_due_and_scheduled_jobs(store: &dyn Store) {
     let account = setup(store).await;
-    assert_eq!(store.next_attempt_at().await.unwrap(), None);
+    assert_eq!(store.next_attempt_at(&[account.id]).await.unwrap(), None);
     let mut jobs = Vec::new();
     for (id, at) in [
         ("late@pulse.example", 3_000),
@@ -204,14 +205,17 @@ pub async fn the_worker_finds_due_and_scheduled_jobs(store: &dyn Store) {
 
     let at = |millis| Timestamp::from_millis(millis);
     assert_eq!(
-        headers(store.due_jobs(at(2_500), 10).await.unwrap()),
+        headers(store.due_jobs(at(2_500), 10, &[account.id]).await.unwrap()),
         ["early@pulse.example", "mid@pulse.example"]
     );
     assert_eq!(
-        headers(store.due_jobs(at(9_000), 1).await.unwrap()),
+        headers(store.due_jobs(at(9_000), 1, &[account.id]).await.unwrap()),
         ["early@pulse.example"]
     );
-    assert_eq!(store.next_attempt_at().await.unwrap(), Some(at(1_000)));
+    assert_eq!(
+        store.next_attempt_at(&[account.id]).await.unwrap(),
+        Some(at(1_000))
+    );
 
     // The earliest job goes out; it is no longer due or scheduled.
     start(store, &mut jobs[1]).await;
@@ -224,10 +228,70 @@ pub async fn the_worker_finds_due_and_scheduled_jobs(store: &dyn Store) {
         ["mid@pulse.example", "late@pulse.example"]
     );
     assert_eq!(
-        headers(store.due_jobs(at(9_000), 10).await.unwrap()),
+        headers(store.due_jobs(at(9_000), 10, &[account.id]).await.unwrap()),
         ["mid@pulse.example", "late@pulse.example"]
     );
-    assert_eq!(store.next_attempt_at().await.unwrap(), Some(at(2_000)));
+    assert_eq!(
+        store.next_attempt_at(&[account.id]).await.unwrap(),
+        Some(at(2_000))
+    );
+}
+
+/// Due jobs and wake-up times are limited to the accounts the worker may
+/// work on: a stopped account's jobs never fill a batch or wake the
+/// worker. Jobs are counted per account and state.
+pub async fn due_jobs_are_limited_to_the_given_accounts(store: &dyn Store) {
+    let account = setup(store).await;
+    let other = account_at("second@pulse.example");
+    store.insert_account(&other).await.unwrap();
+    let mine = store
+        .enqueue(&send(&account, "mine@pulse.example", 2_000))
+        .await
+        .unwrap();
+    for (n, at) in [(1, 500), (2, 600)] {
+        let mut queued = send(&other, &format!("theirs{n}@pulse.example"), at);
+        queued.message = FiledMessage::new(
+            &other.address,
+            incoming(
+                &format!("theirs{n}@pulse.example"),
+                other.address.as_str(),
+                &["anna@pulse.example"],
+                at,
+            ),
+        );
+        store.enqueue(&queued).await.unwrap();
+    }
+    let now = Timestamp::from_millis(9_000);
+    let due = store.due_jobs(now, 1, &[account.id]).await.unwrap();
+    assert_eq!(due, vec![mine.clone()]);
+    assert_eq!(store.due_jobs(now, 10, &[]).await.unwrap(), Vec::new());
+    assert_eq!(
+        store
+            .due_jobs(now, 10, &[account.id, other.id])
+            .await
+            .unwrap()
+            .len(),
+        3
+    );
+    assert_eq!(
+        store.next_attempt_at(&[account.id]).await.unwrap(),
+        Some(Timestamp::from_millis(2_000))
+    );
+    assert_eq!(store.next_attempt_at(&[]).await.unwrap(), None);
+    assert_eq!(
+        store
+            .count_jobs(other.id, OutboxState::Queued)
+            .await
+            .unwrap(),
+        2
+    );
+    assert_eq!(
+        store
+            .count_jobs(account.id, OutboxState::Uncertain)
+            .await
+            .unwrap(),
+        0
+    );
 }
 
 /// A sent message keeps its Bcc list (the MIME does not hold it), in

@@ -1,9 +1,12 @@
-//! Draft cases of the [`Store`] contract (ADR 0009, spec §2.3).
+//! Draft and cancel cases of the [`Store`] contract (ADR 0009, spec §2.3).
 
 use super::setup;
-use crate::model::{Account, Draft, DraftAttachment, FiledMessage, OutboxJob};
+use crate::model::{
+    Account, Draft, DraftAttachment, FiledMessage, MessageStatus, OutboxJob, OutboxState,
+    ProviderKind, SendOutcome,
+};
 use crate::ports::{QueuedSend, Store};
-use crate::testing::fixtures::{account_at, incoming, mailbox};
+use crate::testing::fixtures::{OWNER, account_at, incoming, mailbox};
 use crate::{BlobId, ConversationId, CoreError, Timestamp};
 
 /// Queues a message from the owner to Anna and returns its job.
@@ -15,6 +18,7 @@ async fn queued(store: &dyn Store, account: &Account, id: &str, at: i64) -> Outb
             message: FiledMessage::new(&account.address, message),
             mime_blob: BlobId::new(),
             now: Timestamp::from_millis(at),
+            clears_draft: None,
         })
         .await
         .unwrap()
@@ -109,4 +113,157 @@ pub async fn invalid_drafts_are_refused(store: &dyn Store) {
         Err(CoreError::NotFound(_))
     ));
     assert_eq!(store.draft(other_chat.id).await.unwrap(), None);
+}
+
+/// Cancelling a queued send removes the message and its job and stores
+/// the draft in one step; the conversation forgets the message.
+pub async fn cancel_turns_a_queued_send_into_a_draft(store: &dyn Store) {
+    let account = setup(store).await;
+    let earlier = queued(store, &account, "c0@pulse.example", 1_000).await;
+    let job = queued(store, &account, "c1@pulse.example", 2_000).await;
+    let returned = draft(&account, job.conversation_id, "Body of c1", 1);
+
+    let blob = store.cancel_job(job.id, &returned).await.unwrap();
+    assert_eq!(blob, job.mime_blob);
+    assert!(matches!(
+        store.message(job.message_id).await,
+        Err(CoreError::NotFound(_))
+    ));
+    assert!(matches!(
+        store.outbox_job(job.id).await,
+        Err(CoreError::NotFound(_))
+    ));
+    assert_eq!(
+        store.draft(job.conversation_id).await.unwrap(),
+        Some(returned)
+    );
+    let conversation = store.conversation(job.conversation_id).await.unwrap();
+    assert_eq!(conversation.stats.message_count, 1);
+    assert_eq!(
+        conversation.last_message_at,
+        Some(Timestamp::from_millis(1_000))
+    );
+    assert_eq!(
+        store.message(earlier.message_id).await.unwrap().status,
+        MessageStatus::Sending
+    );
+}
+
+/// Only `Queued` and `Failed` jobs can be cancelled: while `Sending` or
+/// `Uncertain` the mail may be out, and the job is its only record.
+pub async fn cancel_is_refused_while_the_mail_may_be_out(store: &dyn Store) {
+    let account = setup(store).await;
+    let mut sending = queued(store, &account, "s1@pulse.example", 1_000).await;
+    sending.start_sending().unwrap();
+    store.save_job(&sending, OutboxState::Queued).await.unwrap();
+    let mut uncertain = queued(store, &account, "u1@pulse.example", 1_000).await;
+    uncertain.start_sending().unwrap();
+    store
+        .save_job(&uncertain, OutboxState::Queued)
+        .await
+        .unwrap();
+    uncertain
+        .record_outcome(
+            SendOutcome::Unknown("eof".into()),
+            Timestamp::from_millis(2),
+            ProviderKind::Generic,
+        )
+        .unwrap();
+    store
+        .save_job(&uncertain, OutboxState::Sending)
+        .await
+        .unwrap();
+
+    for job in [&sending, &uncertain] {
+        let returned = draft(&account, job.conversation_id, "text", 0);
+        assert!(matches!(
+            store.cancel_job(job.id, &returned).await,
+            Err(CoreError::Validation(_))
+        ));
+        assert!(store.outbox_job(job.id).await.is_ok());
+        assert_eq!(store.draft(job.conversation_id).await.unwrap(), None);
+    }
+}
+
+/// Sending a draft deletes it with the enqueue.
+pub async fn enqueue_can_clear_the_draft(store: &dyn Store) {
+    let account = setup(store).await;
+    let chat = store
+        .open_direct(
+            account.id,
+            &mailbox("anna@pulse.example", None),
+            Timestamp::from_millis(1),
+        )
+        .await
+        .unwrap();
+    let saved = draft(&account, chat.id, "to send", 1);
+    store.save_draft(&saved).await.unwrap();
+    let enqueue = |id: &str, revision: Option<Timestamp>| QueuedSend {
+        account_id: account.id,
+        message: FiledMessage::new(
+            &account.address,
+            incoming(id, OWNER, &["anna@pulse.example"], 3_000),
+        ),
+        mime_blob: BlobId::new(),
+        now: Timestamp::from_millis(3_000),
+        clears_draft: revision,
+    };
+    // Made from an older revision: the user saved since, the draft stays.
+    store
+        .enqueue(&enqueue(
+            "d0@pulse.example",
+            Some(Timestamp::from_millis(1)),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(store.draft(chat.id).await.unwrap(), Some(saved.clone()));
+    let job = store
+        .enqueue(&enqueue("d1@pulse.example", Some(saved.updated_at)))
+        .await
+        .unwrap();
+    assert_eq!(job.conversation_id, chat.id);
+    assert_eq!(store.draft(chat.id).await.unwrap(), None);
+}
+
+/// Cancelling into a conversation that has a draft keeps that text first
+/// and adds the returned one; a draft that replied to the cancelled
+/// message no longer does.
+pub async fn cancel_merges_into_the_draft_already_there(store: &dyn Store) {
+    let account = setup(store).await;
+    let job = queued(store, &account, "m1@pulse.example", 1_000).await;
+    let mut typing = draft(&account, job.conversation_id, "Typing", 1);
+    typing.reply_to = Some(job.message_id);
+    store.save_draft(&typing).await.unwrap();
+    let mut returned = draft(&account, job.conversation_id, "Sent text", 1);
+    returned.bcc = vec![mailbox("dana@pulse.example", None)];
+
+    store.cancel_job(job.id, &returned).await.unwrap();
+    let merged = store.draft(job.conversation_id).await.unwrap().unwrap();
+    assert_eq!(merged.body_text, "Typing\n\nSent text");
+    assert_eq!(merged.reply_to, None);
+    assert_eq!(merged.bcc, returned.bcc);
+    assert_eq!(
+        merged.attachments,
+        [typing.attachments.clone(), returned.attachments.clone()].concat()
+    );
+}
+
+/// An account with an attempt in flight cannot be deleted; its draft
+/// blobs are returned with the others once it can.
+pub async fn delete_account_waits_for_sending_and_returns_draft_blobs(store: &dyn Store) {
+    let account = setup(store).await;
+    let mut job = queued(store, &account, "w1@pulse.example", 1_000).await;
+    let saved = draft(&account, job.conversation_id, "later", 1);
+    store.save_draft(&saved).await.unwrap();
+    job.start_sending().unwrap();
+    store.save_job(&job, OutboxState::Queued).await.unwrap();
+    assert!(matches!(
+        store.delete_account(account.id).await,
+        Err(CoreError::Validation(_))
+    ));
+    job.release(Timestamp::from_millis(9_000)).unwrap();
+    store.save_job(&job, OutboxState::Sending).await.unwrap();
+    let blobs = store.delete_account(account.id).await.unwrap();
+    assert!(blobs.contains(&saved.attachments[0].blob));
+    assert!(blobs.contains(&job.mime_blob));
 }

@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 
 use super::InMemoryStore;
-use crate::model::Account;
+use crate::model::{Account, OutboxState};
 use crate::ports::AccountRepo;
 use crate::{AccountId, BlobId, CoreError, CoreResult};
 
@@ -61,6 +61,15 @@ impl AccountRepo for InMemoryStore {
     async fn delete_account(&self, id: AccountId) -> CoreResult<Vec<BlobId>> {
         let mut state = self.lock();
         state.require_account(id)?;
+        if state
+            .outbox
+            .iter()
+            .any(|job| job.account_id == id && job.state == OutboxState::Sending)
+        {
+            return Err(CoreError::Validation(
+                "a message of this account is being sent".into(),
+            ));
+        }
         let drafts = state
             .drafts
             .iter()

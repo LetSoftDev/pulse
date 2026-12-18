@@ -5,7 +5,7 @@ use std::fmt;
 
 use async_trait::async_trait;
 
-use crate::model::{FiledMessage, OutboxJob, OutboxState};
+use crate::model::{Draft, FiledMessage, OutboxJob, OutboxState};
 use crate::{AccountId, BlobId, CoreResult, MessageId, OutboxJobId, Timestamp};
 
 /// A message the user just sent, ready to queue.
@@ -23,6 +23,11 @@ pub struct QueuedSend {
     pub mime_blob: BlobId,
     /// "Now": when the job is due and the conversation's creation time.
     pub now: Timestamp,
+    /// The `updated_at` of the draft the message was made from: that
+    /// draft is deleted in the same transaction. A draft saved since (the
+    /// user kept typing) stays. Blobs are the caller's to delete: it knows
+    /// which ones the MIME now holds.
+    pub clears_draft: Option<Timestamp>,
 }
 
 impl fmt::Debug for QueuedSend {
@@ -30,6 +35,7 @@ impl fmt::Debug for QueuedSend {
         f.debug_struct("QueuedSend")
             .field("account_id", &self.account_id)
             .field("mime_blob", &self.mime_blob)
+            .field("clears_draft", &self.clears_draft)
             .finish_non_exhaustive()
     }
 }
@@ -62,15 +68,27 @@ pub trait OutboxRepo: Send + Sync {
     /// The job of a local message, if it has one (a message whose job was
     /// removed after sending has none).
     async fn job_for_message(&self, message: MessageId) -> CoreResult<Option<OutboxJob>>;
-    /// Jobs the worker should act on at `now` ([`OutboxJob::is_due`]),
-    /// earliest `next_attempt_at` first, then oldest; at most `limit`.
-    async fn due_jobs(&self, now: Timestamp, limit: u32) -> CoreResult<Vec<OutboxJob>>;
+    /// Jobs of `accounts` the worker should act on at `now`
+    /// ([`OutboxJob::is_due`]), earliest `next_attempt_at` first, then
+    /// oldest; at most `limit`. Only the accounts the worker may work on
+    /// are passed, so due jobs of a stopped account never fill the batch.
+    async fn due_jobs(
+        &self,
+        now: Timestamp,
+        limit: u32,
+        accounts: &[AccountId],
+    ) -> CoreResult<Vec<OutboxJob>>;
     /// Every job in `state`, oldest first. At startup the worker recovers
     /// the `Sending` ones; the UI lists the `Failed` and `Uncertain` ones.
     async fn jobs_in_state(&self, state: OutboxState) -> CoreResult<Vec<OutboxJob>>;
-    /// The earliest `next_attempt_at` of a `Queued` or `Uncertain` job, so
-    /// the worker knows when to wake up; `None` if nothing is scheduled.
-    async fn next_attempt_at(&self) -> CoreResult<Option<Timestamp>>;
+    /// The earliest `next_attempt_at` of a `Queued` or `Uncertain` job of
+    /// `accounts`, so the worker knows when to wake up; `None` if nothing
+    /// is scheduled.
+    async fn next_attempt_at(&self, accounts: &[AccountId]) -> CoreResult<Option<Timestamp>>;
+    /// How many jobs of `account` are in `state`. The UI asks before
+    /// deleting an account with `Uncertain` jobs: deleting it drops the
+    /// only record that those messages may have gone out.
+    async fn count_jobs(&self, account: AccountId, state: OutboxState) -> CoreResult<u32>;
     /// Stores the job's new state, attempts, schedule and last error, and
     /// sets its message's status to [`OutboxJob::message_status`].
     /// Compare-and-set: only if the stored job is still in `expected`, so a
@@ -91,6 +109,17 @@ pub trait OutboxRepo: Send + Sync {
     /// the job is the only record that the mail may still go out.
     /// `NotFound` if missing.
     async fn remove_job(&self, id: OutboxJobId) -> CoreResult<BlobId>;
+    /// The user's cancel (spec §2.3): deletes the job and its local
+    /// message and puts `returned` (the message's text, Bcc and files)
+    /// back into the conversation's draft, in one transaction, so the
+    /// text is never lost. An existing draft keeps its text and gets
+    /// `returned` added after it ([`Draft::merged_with`]); a draft that
+    /// replied to the cancelled message no longer does. Returns the job's
+    /// MIME blob for the caller to delete. Only while
+    /// [`OutboxJob::can_cancel`] (`Queued` or `Failed`); `Validation`
+    /// otherwise, or if `returned` is for another conversation. `NotFound`
+    /// if the job is missing.
+    async fn cancel_job(&self, id: OutboxJobId, returned: &Draft) -> CoreResult<BlobId>;
 }
 
 #[cfg(test)]
@@ -106,6 +135,7 @@ mod tests {
             message: FiledMessage::new(&addr(OWNER), message),
             mime_blob: BlobId::new(),
             now: Timestamp::from_millis(1),
+            clears_draft: None,
         };
         let debug = format!("{send:?}");
         assert!(!debug.contains("anna"), "{debug}");

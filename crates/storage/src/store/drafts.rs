@@ -89,6 +89,18 @@ fn bcc(conn: &Connection, conversation: &str) -> Result<Vec<Mailbox>, StorageErr
     .collect()
 }
 
+/// The `updated_at` of the conversation's draft, if it has one.
+pub(super) fn draft_updated_at(
+    conn: &Connection,
+    conversation: ConversationId,
+) -> Result<Option<Timestamp>, StorageError> {
+    first_row(
+        &mut conn.prepare_cached("SELECT updated_at FROM drafts WHERE conversation_id = ?1")?,
+        [conversation.to_string()],
+        |row| Ok(Timestamp::from_millis(row.get(0)?)),
+    )
+}
+
 fn attachments(
     conn: &Connection,
     conversation: &str,

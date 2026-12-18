@@ -36,6 +36,8 @@ pub trait AccountRepo: Send + Sync {
     /// [`BlobStore`](crate::ports::BlobStore) after this call, so a crash in
     /// between leaves orphan files (collected later), never rows pointing
     /// at deleted files. Draft attachments are among the blobs.
+    /// `Validation` while one of its outbox jobs is `Sending` (stop the
+    /// account's workers first: the attempt's result must not be lost);
     /// `NotFound` if missing.
     async fn delete_account(&self, id: AccountId) -> CoreResult<Vec<BlobId>>;
 }

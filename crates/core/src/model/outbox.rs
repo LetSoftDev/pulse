@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use super::outbox_state::{
-    Operation, OutboxState, RECONCILE, RECORD_OUTCOME, RECOVER, RETRY, START_SENDING,
+    Operation, OutboxState, RECONCILE, RECORD_OUTCOME, RECOVER, RELEASE, RETRY, START_SENDING,
 };
 use crate::model::{MessageStatus, ProviderKind};
 use crate::{AccountId, BlobId, ConversationId, MessageId, OutboxJobId, Timestamp};
@@ -171,6 +171,18 @@ impl OutboxJob {
                     .then(|| now.plus(Self::RECONCILE_GAPS[0]));
             }
         }
+        Ok(())
+    }
+
+    /// The attempt never started a transaction: connecting or signing in
+    /// failed (`MailTransport::send` returned an error, spec §5), so
+    /// nothing was sent. The job is queued again for `retry_at` without
+    /// counting an attempt: a laptop offline for a day must not use up
+    /// the automatic attempts.
+    pub fn release(&mut self, retry_at: Timestamp) -> Result<(), InvalidTransition> {
+        self.require(&RELEASE)?;
+        self.state = OutboxState::Queued;
+        self.next_attempt_at = Some(retry_at);
         Ok(())
     }
 

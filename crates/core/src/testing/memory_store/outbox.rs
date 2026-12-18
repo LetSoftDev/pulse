@@ -3,11 +3,12 @@
 use async_trait::async_trait;
 
 use super::InMemoryStore;
+use super::drafts::{check_draft, replace_draft, take_draft};
 use super::messages::ingest;
 use super::state::{State, to_usize};
-use crate::model::{Direction, IngestBatch, MessageStatus, OutboxJob, OutboxState};
+use crate::model::{Direction, Draft, IngestBatch, MessageStatus, OutboxJob, OutboxState};
 use crate::ports::{OutboxRepo, QueuedSend};
-use crate::{BlobId, CoreError, CoreResult, MessageId, OutboxJobId, Timestamp};
+use crate::{AccountId, BlobId, CoreError, CoreResult, MessageId, OutboxJobId, Timestamp};
 
 #[async_trait]
 impl OutboxRepo for InMemoryStore {
@@ -48,6 +49,12 @@ impl OutboxRepo for InMemoryStore {
             send.now,
         );
         state.outbox.push(job.clone());
+        let unchanged = state.drafts.iter().any(|d| {
+            d.conversation_id == conversation_id && Some(d.updated_at) == send.clears_draft
+        });
+        if unchanged {
+            take_draft(&mut state, conversation_id);
+        }
         Ok(job)
     }
 
@@ -69,12 +76,17 @@ impl OutboxRepo for InMemoryStore {
             .cloned())
     }
 
-    async fn due_jobs(&self, now: Timestamp, limit: u32) -> CoreResult<Vec<OutboxJob>> {
+    async fn due_jobs(
+        &self,
+        now: Timestamp,
+        limit: u32,
+        accounts: &[AccountId],
+    ) -> CoreResult<Vec<OutboxJob>> {
         let mut due: Vec<OutboxJob> = self
             .lock()
             .outbox
             .iter()
-            .filter(|job| job.is_due(now))
+            .filter(|job| job.is_due(now) && accounts.contains(&job.account_id))
             .cloned()
             .collect();
         due.sort_by_key(|job| (job.next_attempt_at, job.created_at));
@@ -95,14 +107,25 @@ impl OutboxRepo for InMemoryStore {
         Ok(jobs)
     }
 
-    async fn next_attempt_at(&self) -> CoreResult<Option<Timestamp>> {
+    async fn next_attempt_at(&self, accounts: &[AccountId]) -> CoreResult<Option<Timestamp>> {
         Ok(self
             .lock()
             .outbox
             .iter()
             .filter(|job| matches!(job.state, OutboxState::Queued | OutboxState::Uncertain))
+            .filter(|job| accounts.contains(&job.account_id))
             .filter_map(|job| job.next_attempt_at)
             .min())
+    }
+
+    async fn count_jobs(&self, account: AccountId, state: OutboxState) -> CoreResult<u32> {
+        let count = self
+            .lock()
+            .outbox
+            .iter()
+            .filter(|job| job.account_id == account && job.state == state)
+            .count();
+        Ok(u32::try_from(count).unwrap_or(u32::MAX))
     }
 
     async fn save_job(&self, job: &OutboxJob, expected: OutboxState) -> CoreResult<()> {
@@ -144,6 +167,54 @@ impl OutboxRepo for InMemoryStore {
             ));
         }
         Ok(state.outbox.remove(index).mime_blob)
+    }
+
+    async fn cancel_job(&self, id: OutboxJobId, returned: &Draft) -> CoreResult<BlobId> {
+        let mut state = self.lock();
+        let job = state
+            .outbox
+            .iter()
+            .find(|job| job.id == id)
+            .cloned()
+            .ok_or_else(|| CoreError::NotFound("outbox job".into()))?;
+        if !job.can_cancel() {
+            return Err(CoreError::Validation(
+                "the message may already be on its way".into(),
+            ));
+        }
+        if returned.conversation_id != job.conversation_id {
+            return Err(CoreError::Validation(
+                "the draft belongs to another conversation".into(),
+            ));
+        }
+        let mut draft = match state
+            .drafts
+            .iter()
+            .find(|d| d.conversation_id == job.conversation_id)
+        {
+            Some(current) => current.clone().merged_with(returned.clone()),
+            None => returned.clone(),
+        };
+        if draft.reply_to == Some(job.message_id) {
+            draft.reply_to = None;
+        }
+        check_draft(&state, &draft)?;
+        replace_draft(&mut state, &draft);
+        state.outbox.retain(|stored| stored.id != id);
+        state.messages.retain(|m| m.id != job.message_id);
+        state
+            .locations
+            .retain(|(_, _, message)| *message != job.message_id);
+        let last = state
+            .messages
+            .iter()
+            .filter(|m| m.conversation_id == job.conversation_id)
+            .map(|m| m.date)
+            .max();
+        let conversation = state.conversation_mut(job.conversation_id)?;
+        conversation.stats.message_count = conversation.stats.message_count.saturating_sub(1);
+        conversation.last_message_at = last;
+        Ok(job.mime_blob)
     }
 }
 

@@ -84,6 +84,7 @@ macro_rules! store_contract_tests {
             save_job_is_compare_and_set,
             save_job_rejects_moves_the_state_machine_forbids,
             the_worker_finds_due_and_scheduled_jobs,
+            due_jobs_are_limited_to_the_given_accounts,
             the_local_copy_keeps_its_bcc,
             remove_job_only_after_sending,
             delete_account_returns_its_outbox_blobs,
@@ -92,10 +93,15 @@ macro_rules! store_contract_tests {
             open_direct_refreshes_title_and_ingest_keeps_known_name,
             chat_list_orders_empty_conversations_by_creation_time,
             chat_list_preview_is_latest_message_truncated,
-            unreadable_messages_are_recorded_and_reset_with_the_folder,
-            seen_on_server_marks_read_once,
             drafts_are_replaced_and_empty_ones_deleted,
             invalid_drafts_are_refused,
+            cancel_turns_a_queued_send_into_a_draft,
+            cancel_is_refused_while_the_mail_may_be_out,
+            enqueue_can_clear_the_draft,
+            cancel_merges_into_the_draft_already_there,
+            delete_account_waits_for_sending_and_returns_draft_blobs,
+            unreadable_messages_are_recorded_and_reset_with_the_folder,
+            seen_on_server_marks_read_once,
         );
     };
 }

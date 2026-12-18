@@ -63,6 +63,18 @@ impl AccountRepo for SqliteStore {
             .db
             .call(move |conn| {
                 let transaction = conn.transaction()?;
+                let sending = first_row(
+                    &mut transaction.prepare_cached(
+                        "SELECT 1 FROM outbox_jobs WHERE account_id = ?1 AND state = 'sending'",
+                    )?,
+                    [id.to_string()],
+                    |_| Ok(()),
+                )?;
+                if sending.is_some() {
+                    return Err(StorageError::InvalidValue(
+                        "a message of this account is being sent",
+                    ));
+                }
                 let blobs = account_blobs(&transaction, id)?;
                 // Conversations, messages, locations and cursors go with it
                 // (ON DELETE CASCADE); the FTS triggers clean the index.

@@ -78,6 +78,13 @@ pub(super) const RECONCILE: Operation = Operation {
     to: &[OutboxState::Accepted, OutboxState::Uncertain],
 };
 
+/// [`OutboxJob::release`](super::OutboxJob::release).
+pub(super) const RELEASE: Operation = Operation {
+    action: "release",
+    from: &[OutboxState::Sending],
+    to: &[OutboxState::Queued],
+};
+
 /// [`OutboxJob::retry_by_user`](super::OutboxJob::retry_by_user).
 pub(super) const RETRY: Operation = Operation {
     action: "retry",
@@ -86,9 +93,10 @@ pub(super) const RETRY: Operation = Operation {
 };
 
 /// Every operation, for [`OutboxState::may_become`].
-const OPERATIONS: [&Operation; 5] = [
+const OPERATIONS: [&Operation; 6] = [
     &START_SENDING,
     &RECORD_OUTCOME,
+    &RELEASE,
     &RECOVER,
     &RECONCILE,
     &RETRY,
@@ -156,6 +164,9 @@ mod tests {
             .record_outcome(transient, at(1), ProviderKind::Generic)
             .unwrap();
         moves.push((Sending, last_try.state));
+        let mut job = job_in(Sending);
+        job.release(at(9)).unwrap();
+        moves.push((Sending, job.state));
         let mut job = job_in(Sending);
         job.recover_interrupted(at(1), ProviderKind::Gmail).unwrap();
         moves.push((Sending, job.state));

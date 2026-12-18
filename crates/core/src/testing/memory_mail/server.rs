@@ -1,6 +1,7 @@
 //! The server's state and the [`MailTransport`] half.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
@@ -64,12 +65,23 @@ pub(super) struct MemoryMessage {
 }
 
 /// A message the server accepted, as the test sees it.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct SentMail {
     /// The envelope it was sent with.
     pub envelope: Envelope,
     /// The bytes.
     pub mime: Vec<u8>,
+}
+
+/// Shows the envelope (which hides its addresses) and the size only: the
+/// bytes are mail.
+impl fmt::Debug for SentMail {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SentMail")
+            .field("envelope", &self.envelope)
+            .field("mime_bytes", &self.mime.len())
+            .finish()
+    }
 }
 
 impl InMemoryMailServer {
@@ -264,6 +276,26 @@ mod tests {
     }
 
     crate::mail_transport_contract_tests!(fixture());
+
+    /// A failing test prints what it compares: sent mail shows its size,
+    /// never its addresses or bytes, even with synthetic data.
+    #[test]
+    fn sent_mail_debug_hides_the_message() {
+        let sent = SentMail {
+            envelope: Envelope::new(
+                crate::testing::fixtures::addr("anna@pulse.example"),
+                [crate::testing::fixtures::addr("ben@pulse.example")],
+            )
+            .unwrap(),
+            mime: b"Subject: secret plans".to_vec(),
+        };
+        let shown = format!("{sent:?}");
+        assert!(
+            !shown.contains("secret") && !shown.contains("pulse.example"),
+            "{shown}"
+        );
+        assert!(shown.contains("21"), "the size is shown: {shown}");
+    }
 
     #[tokio::test]
     async fn idle_reports_mail_from_another_session() {

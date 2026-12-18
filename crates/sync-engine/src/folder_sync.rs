@@ -139,12 +139,16 @@ impl Pass<'_> {
                 .saturating_add(self.ctx.settings.batch_size)
                 .min(newest);
             let range = self.cursor.high_uid + 1..=end;
-            let fetched = fetch_range(self.conn, self.ctx, self.source, range).await?;
+            let mut fetched = fetch_range(self.conn, self.ctx, self.source, range).await?;
             if fetched.withheld {
                 self.withheld = true;
                 break;
             }
             self.cursor.advance_high(fetched.through);
+            // Mail that arrived: fetched later, it is still new mail.
+            for record in &mut fetched.unreadable {
+                record.arrived = true;
+            }
             inserted += self.store(fetched.messages, fetched.unreadable).await?;
         }
         Ok(inserted)

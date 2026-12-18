@@ -173,6 +173,16 @@ pub trait SyncStateRepo: Send + Sync {
         folder: &str,
         now: Timestamp,
     ) -> CoreResult<Vec<UnreadableMessage>>;
+    /// The earliest `next_retry_at` of the unreadable records of `folder`
+    /// (any UIDVALIDITY) that is later than `after`; `None` if there is
+    /// none. The sync worker wakes up for it; records due at `after` were
+    /// retried by the pass that ended, so they do not count.
+    async fn next_unreadable_retry(
+        &self,
+        account: AccountId,
+        folder: &str,
+        after: Timestamp,
+    ) -> CoreResult<Option<Timestamp>>;
     /// Drops the unreadable record at `location`: the message is gone from
     /// the server. Nothing happens if there is none.
     async fn forget_unreadable(

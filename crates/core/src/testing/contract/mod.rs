@@ -102,6 +102,8 @@ macro_rules! store_contract_tests {
             delete_account_waits_for_sending_and_returns_draft_blobs,
             unreadable_messages_are_recorded_and_reset_with_the_folder,
             a_new_failure_keeps_the_tries_already_counted,
+            unavailable_records_count_no_tries_and_remember_arrival,
+            next_unreadable_retry_is_the_earliest_of_the_folder_after,
             seen_on_server_marks_read_once,
         );
     };

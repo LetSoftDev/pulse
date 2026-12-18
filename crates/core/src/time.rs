@@ -28,11 +28,27 @@ impl Timestamp {
         let millis = i64::try_from(duration.as_millis()).unwrap_or(i64::MAX);
         Self(self.0.saturating_add(millis))
     }
+
+    /// The time from `earlier` to this timestamp; zero if `earlier` is
+    /// not earlier (a clock that went back).
+    #[must_use]
+    pub fn duration_since(self, earlier: Self) -> Duration {
+        let millis = self.0.saturating_sub(earlier.0);
+        Duration::from_millis(u64::try_from(millis).unwrap_or(0))
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn duration_since_is_never_negative() {
+        let earlier = Timestamp::from_millis(1_000);
+        let later = Timestamp::from_millis(4_000);
+        assert_eq!(later.duration_since(earlier), Duration::from_secs(3));
+        assert_eq!(earlier.duration_since(later), Duration::ZERO);
+    }
 
     #[test]
     fn plus_adds_milliseconds() {

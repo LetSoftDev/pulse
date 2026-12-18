@@ -45,7 +45,8 @@ pub use remote::{
 };
 pub use sync_state::FolderCursor;
 pub use unreadable::{
-    UNAVAILABLE_RETRY_GAP, UNREADABLE_RETRY_GAPS, UnreadableMessage, UnreadableReason,
+    UNAVAILABLE_RETRY_FIRST, UNAVAILABLE_RETRY_MAX, UNREADABLE_RETRY_GAPS, UnreadableMessage,
+    UnreadableReason, unavailable_gap,
 };
 
 #[cfg(test)]

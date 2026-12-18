@@ -360,8 +360,8 @@ async fn a_message_listed_without_its_body_is_fetched_again_later() {
     assert_eq!(
         found,
         [
-            (2, UnreadableReason::Unavailable, 1),
-            (3, UnreadableReason::Unavailable, 1)
+            (2, UnreadableReason::Unavailable, 0),
+            (3, UnreadableReason::Unavailable, 0)
         ]
     );
 

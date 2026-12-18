@@ -20,6 +20,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0003_bcc.sql"),
     include_str!("../migrations/0004_sync.sql"),
     include_str!("../migrations/0005_drafts.sql"),
+    include_str!("../migrations/0006_unreadable_retry.sql"),
 ];
 
 /// Brings the schema up to date, one transaction per migration.
@@ -165,6 +166,52 @@ mod tests {
             .unwrap();
         let left: i64 = connection
             .query_row("SELECT count(*) FROM message_recipients", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(left, 0);
+    }
+
+    /// Unreadable records of schema version 5 survive 0006: unavailable
+    /// ones start again with no tries, the rest keep theirs, none is
+    /// marked as arrived, and the table still cascades from its account.
+    #[test]
+    fn a_version_5_database_keeps_its_unreadable_records_when_upgraded() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        connection
+            .pragma_update(None, "foreign_keys", "ON")
+            .unwrap();
+        register_search_fold(&connection).unwrap();
+        apply(&mut connection, &MIGRATIONS[..5]).unwrap();
+        connection
+            .execute_batch(&format!(
+                "{ACCOUNT};
+                 INSERT INTO unreadable_messages VALUES
+                     ('a', 'INBOX', 3, 7, 'unavailable', 10, 4, 90),
+                     ('a', 'INBOX', 3, 8, 'not_parseable', 10, 2, NULL);"
+            ))
+            .unwrap();
+
+        migrate(&mut connection).unwrap();
+
+        let rows: Vec<(i64, i64, Option<i64>, i64)> = connection
+            .prepare(
+                "SELECT uid, attempts, next_retry_at, arrived FROM unreadable_messages
+                 ORDER BY uid",
+            )
+            .unwrap()
+            .query_map([], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(rows, [(7, 0, Some(90), 0), (8, 2, None, 0)]);
+        connection
+            .execute_batch("DELETE FROM accounts WHERE id = 'a'")
+            .unwrap();
+        let left: i64 = connection
+            .query_row("SELECT count(*) FROM unreadable_messages", [], |row| {
                 row.get(0)
             })
             .unwrap();

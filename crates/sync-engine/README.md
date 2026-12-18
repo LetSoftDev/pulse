@@ -12,8 +12,10 @@ outbox worker, and the `Supervisor` that runs them and implements
   UIDVALIDITY change resets the folder; `\Seen` from the server marks mail
   read; drafts on the server are skipped. A message the server refuses,
   leaves out or the codec cannot read is isolated (bisection) and recorded
-  as unreadable, then fetched again on a schedule (three more tries within
-  a day). Nothing is recorded while the server fails every fetch of a
+  as unreadable, then fetched again on a schedule: three more tries within
+  a day once the message is blamed; mail the server held back
+  (`Unavailable`) within minutes, then hourly, without using up a try.
+  The worker leaves IDLE when a record is due. Nothing is recorded while the server fails every fetch of a
   folder: that is an outage, retried with backoff. Mail over the fetch
   limit is stored from its header, its text part and its part list.
 - **Outbox worker:** recovers jobs a crash left in `Sending` as

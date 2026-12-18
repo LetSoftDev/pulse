@@ -93,6 +93,22 @@ impl SyncStateRepo for InMemoryStore {
         Ok(due)
     }
 
+    async fn next_unreadable_retry(
+        &self,
+        account: AccountId,
+        folder: &str,
+        after: Timestamp,
+    ) -> CoreResult<Option<Timestamp>> {
+        Ok(self
+            .lock()
+            .unreadable
+            .iter()
+            .filter(|(owner, u)| *owner == account && u.location.folder == folder)
+            .filter_map(|(_, u)| u.next_retry_at)
+            .filter(|at| *at > after)
+            .min())
+    }
+
     async fn forget_unreadable(
         &self,
         account: AccountId,

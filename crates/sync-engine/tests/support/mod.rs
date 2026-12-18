@@ -75,6 +75,10 @@ pub fn settings() -> SyncSettings {
 
 impl Harness {
     pub async fn new(provider: ProviderKind) -> Self {
+        Self::with_settings(provider, settings()).await
+    }
+
+    pub async fn with_settings(provider: ProviderKind, settings: SyncSettings) -> Self {
         let server = InMemoryMailServer::new();
         server.add_user(OWNER, &Secret::from("owner-pw".to_owned()));
         server.add_user(PEER, &Secret::from("anna-pw".to_owned()));
@@ -107,7 +111,7 @@ impl Harness {
             credentials,
             clock: clock.clone(),
             events: events.clone(),
-            settings: settings(),
+            settings,
         });
         Self {
             server,

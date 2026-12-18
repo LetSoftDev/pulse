@@ -121,6 +121,8 @@ async fn a_folders_only_message_refused_does_not_stall_it() {
         recorded_as(&records, poison, UnreadableReason::Unavailable)
     })
     .await;
+    let records = h.store.unreadable_messages(h.account.id).await.unwrap();
+    assert!(!records[0].arrived, "found in history: {records:?}");
     eventually("idle", || async {
         workers.activity(h.account.id) == AccountActivity::Idle
     })
@@ -130,8 +132,9 @@ async fn a_folders_only_message_refused_does_not_stall_it() {
     workers.shutdown().await;
 }
 
-/// A message kept for later is tried again for as long as it takes, and
-/// stored once the server serves it (re-review of I-1).
+/// A message kept for later is tried again for as long as it takes, at
+/// least hourly and without using up tries, and stored once the server
+/// serves it (re-review of I-1).
 #[tokio::test(start_paused = true)]
 async fn a_message_kept_for_later_comes_when_the_server_serves_it() {
     let h = Harness::new(ProviderKind::Generic).await;
@@ -145,10 +148,15 @@ async fn a_message_kept_for_later_comes_when_the_server_serves_it() {
     .await;
     run_for(Duration::from_secs(5 * 24 * 60 * 60)).await;
     let records = h.store.unreadable_messages(h.account.id).await.unwrap();
-    assert!(records[0].attempts > 4, "{records:?}");
-    assert!(records[0].next_retry_at.is_some(), "never final");
+    assert_eq!(records[0].attempts, 0, "no try used up: {records:?}");
+    let next = records[0].next_retry_at.expect("never final");
+    let hour = Duration::from_secs(60 * 60);
+    assert!(
+        next <= h.clock.now_for_tests().plus(hour),
+        "asked hourly: {records:?}"
+    );
     h.server.allow_fetch(OWNER, "INBOX", poison);
-    run_for(Duration::from_secs(25 * 60 * 60)).await;
+    run_for(Duration::from_secs(2 * 60 * 60)).await;
     eventually("stored", || async { h.messages().len() == 1 }).await;
     assert!(
         h.store
@@ -216,5 +224,35 @@ async fn a_refused_first_message_is_isolated_by_the_mail_above_it() {
     })
     .await;
     assert_eq!(h.messages().len(), 3);
+    workers.shutdown().await;
+}
+
+/// An inbox-zero INBOX: new mail the server refuses during a short outage
+/// has no other message to prove the server works, so it is recorded
+/// `Unavailable`. Once the server serves it again it must come within
+/// minutes, not hours, even while the worker waits in a long IDLE.
+#[tokio::test(start_paused = true)]
+async fn mail_held_back_by_a_short_outage_comes_within_minutes() {
+    let mut settings = support::settings();
+    settings.idle_wait = Duration::from_secs(29 * 60);
+    let h = Harness::with_settings(ProviderKind::Generic, settings).await;
+    let workers = h.start().await;
+    eventually("idle", || async {
+        workers.activity(h.account.id) == AccountActivity::Idle
+    })
+    .await;
+    let uid = h.deliver("INBOX", "m1@pulse.example", Duration::ZERO);
+    h.server.deny_fetch(OWNER, "INBOX", uid);
+    workers.sync_now(Some(h.account.id));
+    eventually("recorded", || async {
+        let records = h.store.unreadable_messages(h.account.id).await.unwrap();
+        recorded_as(&records, uid, UnreadableReason::Unavailable)
+    })
+    .await;
+    let records = h.store.unreadable_messages(h.account.id).await.unwrap();
+    assert!(records[0].arrived, "found among new mail: {records:?}");
+    h.server.allow_fetch(OWNER, "INBOX", uid);
+    run_for(Duration::from_secs(5 * 60)).await;
+    assert_eq!(h.ids(), ["m1@pulse.example"]);
     workers.shutdown().await;
 }

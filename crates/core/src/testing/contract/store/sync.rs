@@ -374,6 +374,99 @@ pub async fn a_new_failure_keeps_the_tries_already_counted(store: &dyn Store) {
     );
 }
 
+/// A record of mail the server did not send counts no tries (stored with
+/// `attempts == 0`), is replaced by its later failures, and remembers that
+/// it was found among arriving mail even if found again by history.
+pub async fn unavailable_records_count_no_tries_and_remember_arrival(store: &dyn Store) {
+    use crate::Timestamp;
+    use crate::model::{UnreadableMessage, UnreadableReason};
+    let account = setup(store).await;
+    let record = |unreadable: &UnreadableMessage| {
+        let mut batch = batch(&account, Vec::new(), None);
+        batch.unreadable = vec![unreadable.clone()];
+        batch
+    };
+    let location = MessageLocation {
+        folder: "INBOX".into(),
+        uidvalidity: 3,
+        uid: 7,
+    };
+    let first = UnreadableMessage::new(
+        location.clone(),
+        UnreadableReason::Unavailable,
+        Timestamp::from_millis(50),
+    )
+    .with_arrived(true);
+    assert_eq!(first.attempts, 0);
+    store.ingest(&record(&first)).await.unwrap();
+    assert_eq!(
+        store.unreadable_messages(account.id).await.unwrap(),
+        vec![first.clone()]
+    );
+    let again = first.clone().failed_again(
+        UnreadableReason::Unavailable,
+        Timestamp::from_millis(70_000),
+    );
+    store.ingest(&record(&again)).await.unwrap();
+    assert_eq!(
+        store.unreadable_messages(account.id).await.unwrap(),
+        vec![again.clone()]
+    );
+    let from_history = UnreadableMessage::new(
+        location,
+        UnreadableReason::Unavailable,
+        Timestamp::from_millis(80_000),
+    );
+    store.ingest(&record(&from_history)).await.unwrap();
+    let stored = store.unreadable_messages(account.id).await.unwrap();
+    assert_eq!(stored.len(), 1);
+    assert!(stored[0].arrived, "{stored:?}");
+}
+
+/// The earliest retry of a folder after a given time: what the sync
+/// worker waits for. Records already due then, final records and other
+/// folders do not count.
+pub async fn next_unreadable_retry_is_the_earliest_of_the_folder_after(store: &dyn Store) {
+    use crate::Timestamp;
+    use crate::model::{UnreadableMessage, UnreadableReason};
+    let account = setup(store).await;
+    let at = |folder: &str, uid, retry: Option<i64>| {
+        let mut record = UnreadableMessage::new(
+            MessageLocation {
+                folder: folder.into(),
+                uidvalidity: 3,
+                uid,
+            },
+            UnreadableReason::RefusedByServer,
+            Timestamp::from_millis(0),
+        );
+        record.next_retry_at = retry.map(Timestamp::from_millis);
+        record
+    };
+    let mut records = batch(&account, Vec::new(), None);
+    records.unreadable = vec![
+        at("INBOX", 1, Some(100)),
+        at("INBOX", 2, Some(500)),
+        at("INBOX", 3, Some(300)),
+        at("INBOX", 4, None),
+        at("Sent", 5, Some(200)),
+    ];
+    store.ingest(&records).await.unwrap();
+    let next = |folder: &'static str, after| {
+        store.next_unreadable_retry(account.id, folder, Timestamp::from_millis(after))
+    };
+    assert_eq!(
+        next("INBOX", 0).await.unwrap(),
+        Some(Timestamp::from_millis(100))
+    );
+    assert_eq!(
+        next("INBOX", 100).await.unwrap(),
+        Some(Timestamp::from_millis(300))
+    );
+    assert_eq!(next("INBOX", 500).await.unwrap(), None);
+    assert_eq!(next("Archive", 0).await.unwrap(), None);
+}
+
 /// `\Seen` on the server marks the stored message read, once; unknown
 /// UIDs, other UIDVALIDITYs and outgoing mail are left alone.
 pub async fn seen_on_server_marks_read_once(store: &dyn Store) {

@@ -321,7 +321,7 @@ async fn every_enum_variant_fits_its_check_list() {
     sql.push_str(&outbox_rows(message_rows));
     for (i, reason) in unreadable_reasons.iter().enumerate() {
         sql.push_str(&format!(
-            "INSERT INTO unreadable_messages VALUES ('a0','INBOX',1,{i},'{reason}',0,1,NULL);"
+            "INSERT INTO unreadable_messages VALUES ('a0','INBOX',1,{i},'{reason}',0,1,NULL,0);"
         ));
     }
     run(&db, &sql).await.unwrap();

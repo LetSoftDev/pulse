@@ -149,6 +149,30 @@ impl SyncStateRepo for SqliteStore {
             .await?)
     }
 
+    async fn next_unreadable_retry(
+        &self,
+        account: AccountId,
+        folder: &str,
+        after: Timestamp,
+    ) -> CoreResult<Option<Timestamp>> {
+        let folder = folder.to_owned();
+        Ok(self
+            .db
+            .call(move |conn| {
+                let next: Option<i64> = conn
+                    .prepare_cached(
+                        "SELECT min(next_retry_at) FROM unreadable_messages
+                         WHERE account_id = ?1 AND folder = ?2 AND next_retry_at > ?3",
+                    )?
+                    .query_row(
+                        params![account.to_string(), folder, after.as_millis()],
+                        |row| row.get(0),
+                    )?;
+                Ok(next.map(Timestamp::from_millis))
+            })
+            .await?)
+    }
+
     async fn forget_unreadable(
         &self,
         account: AccountId,
@@ -163,7 +187,7 @@ impl SyncStateRepo for SqliteStore {
 }
 
 const UNREADABLE_COLUMNS: &str =
-    "folder, uidvalidity, uid, reason, found_at, attempts, next_retry_at";
+    "folder, uidvalidity, uid, reason, found_at, attempts, next_retry_at, arrived";
 
 fn unreadable_from_row(row: &rusqlite::Row<'_>) -> Result<UnreadableMessage, StorageError> {
     Ok(UnreadableMessage {
@@ -176,6 +200,7 @@ fn unreadable_from_row(row: &rusqlite::Row<'_>) -> Result<UnreadableMessage, Sto
         found_at: Timestamp::from_millis(row.get(4)?),
         attempts: row.get(5)?,
         next_retry_at: row.get::<_, Option<i64>>(6)?.map(Timestamp::from_millis),
+        arrived: row.get(7)?,
     })
 }
 
@@ -201,7 +226,8 @@ pub(super) fn forget_unreadable(
 
 /// Records one unreadable message. A record at the same place is replaced
 /// by a later failure of it (as many tries or more), never by a fresh
-/// first failure, which would restart its retries.
+/// first failure, which would restart its retries. Once found among
+/// arriving mail, a record stays marked so.
 pub(super) fn save_unreadable(
     conn: &Connection,
     account: AccountId,
@@ -209,13 +235,15 @@ pub(super) fn save_unreadable(
 ) -> Result<(), StorageError> {
     conn.prepare_cached(
         "INSERT INTO unreadable_messages
-             (account_id, folder, uidvalidity, uid, reason, found_at, attempts, next_retry_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             (account_id, folder, uidvalidity, uid, reason, found_at, attempts, next_retry_at,
+              arrived)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
          ON CONFLICT (account_id, folder, uidvalidity, uid) DO UPDATE SET
              reason = excluded.reason,
              found_at = excluded.found_at,
              attempts = excluded.attempts,
-             next_retry_at = excluded.next_retry_at
+             next_retry_at = excluded.next_retry_at,
+             arrived = max(excluded.arrived, unreadable_messages.arrived)
          WHERE excluded.attempts >= unreadable_messages.attempts",
     )?
     .execute(params![
@@ -227,6 +255,7 @@ pub(super) fn save_unreadable(
         unreadable.found_at.as_millis(),
         unreadable.attempts,
         unreadable.next_retry_at.map(|at| at.as_millis()),
+        unreadable.arrived,
     ])?;
     Ok(())
 }

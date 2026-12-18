@@ -4,8 +4,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use pulse_core::Timestamp;
 use pulse_core::events::CoreEvent;
-use pulse_core::model::{AccountActivity, IdleOutcome};
+use pulse_core::model::{AccountActivity, IdleOutcome, UNAVAILABLE_RETRY_FIRST};
 use pulse_core::rules::{SyncPlan, sync_plan, with_fallback_roles};
 use pulse_core::services::IngestService;
 use pulse_core::{AccountId, CoreError, CoreResult};
@@ -104,6 +105,7 @@ impl AccountWorker {
             .collect();
         loop {
             self.activity.set(self.account, AccountActivity::Syncing);
+            let pass_started = self.ctx.clock.now();
             let mut backfill_pending = false;
             let mut synced = None;
             for (folder, memory) in plan.folders.iter().zip(memory.iter_mut()) {
@@ -134,12 +136,12 @@ impl AccountWorker {
             let Some(synced) = synced else {
                 return CoreError::Protocol("the watched folder was not synced".into());
             };
+            let wait = match self.idle_wait(plan, pass_started).await {
+                Ok(wait) => wait,
+                Err(error) => return error,
+            };
             let idle = match conn.session().await {
-                Ok(session) => {
-                    session
-                        .idle(&plan.watch, synced, self.ctx.settings.idle_wait, &self.wake)
-                        .await
-                }
+                Ok(session) => session.idle(&plan.watch, synced, wait, &self.wake).await,
                 Err(error) => return error,
             };
             match conn.after(idle) {
@@ -147,6 +149,30 @@ impl AccountWorker {
                 Err(error) => return error,
             }
         }
+    }
+}
+
+impl AccountWorker {
+    /// How long to wait in IDLE: until the next unreadable record of a
+    /// synced folder is due, at most `idle_wait`. Records due before the
+    /// pass began were retried by it (or are past `RETRIES_PER_PASS`, and
+    /// wait one `idle_wait` per ten, as before), so they do not count; a
+    /// record that fell due during the pass waits at least
+    /// [`UNAVAILABLE_RETRY_FIRST`], so the worker never spins.
+    async fn idle_wait(&self, plan: &SyncPlan, pass_started: Timestamp) -> CoreResult<Duration> {
+        let mut wait = self.ctx.settings.idle_wait;
+        let now = self.ctx.clock.now();
+        for folder in &plan.folders {
+            let next = self
+                .ctx
+                .store
+                .next_unreadable_retry(self.account, folder, pass_started)
+                .await?;
+            if let Some(next) = next {
+                wait = wait.min(next.duration_since(now).max(UNAVAILABLE_RETRY_FIRST));
+            }
+        }
+        Ok(wait)
     }
 }
 

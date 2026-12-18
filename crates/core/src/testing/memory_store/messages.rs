@@ -221,18 +221,16 @@ pub(super) fn ingest(state: &mut State, batch: &IngestBatch) -> CoreResult<Inges
         let same_place = |(account, known): &(AccountId, crate::model::UnreadableMessage)| {
             *account == batch.account_id && known.location == unreadable.location
         };
+        let stored = state.unreadable.iter().find(|entry| same_place(entry));
         // A fresh first failure never restarts a record's retries.
-        if state
-            .unreadable
-            .iter()
-            .any(|entry| same_place(entry) && entry.1.attempts > unreadable.attempts)
-        {
+        if stored.is_some_and(|entry| entry.1.attempts > unreadable.attempts) {
             continue;
         }
+        let arrived = unreadable.arrived || stored.is_some_and(|entry| entry.1.arrived);
         state.unreadable.retain(|entry| !same_place(entry));
         state
             .unreadable
-            .push((batch.account_id, unreadable.clone()));
+            .push((batch.account_id, unreadable.clone().with_arrived(arrived)));
     }
     if let Some(cursor) = &batch.cursor {
         state

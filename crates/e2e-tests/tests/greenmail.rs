@@ -16,7 +16,7 @@ use std::time::Duration;
 use pulse_core::events::{CoreEvent, EventBus, EventStream};
 use pulse_core::model::{Account, AuthMethod, Endpoint, SecretRef, Security};
 use pulse_core::ports::{
-    AccountRepo, ConversationRepo, MessageRepo, Store, SyncStateRepo, SystemClock, WorkerControl,
+    AccountRepo, ConversationRepo, MessageRepo, Store, SyncStateRepo, WorkerControl,
 };
 use pulse_core::services::{CredentialService, SendRequest, SendService};
 use pulse_core::testing::fixtures::{account_at, mailbox};
@@ -26,6 +26,7 @@ use pulse_core::testing::{
 use pulse_core::{AccountId, Secret};
 use pulse_email::{EmailTransport, TlsTrust, TransportConfig, certificate_sha256};
 use pulse_mime::MailCodec;
+use pulse_runtime::SystemClock;
 use pulse_storage::SqliteStore;
 use pulse_sync::{Supervisor, SyncContext, SyncSettings};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};

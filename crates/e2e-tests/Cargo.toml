@@ -13,6 +13,7 @@ publish.workspace = true
 pulse-core = { workspace = true, features = ["testing"] }
 pulse-email = { workspace = true, features = ["test-pinning"] }
 pulse-mime.workspace = true
+pulse-runtime.workspace = true
 pulse-storage.workspace = true
 pulse-sync.workspace = true
 rustls.workspace = true

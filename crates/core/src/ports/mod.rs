@@ -23,7 +23,7 @@ mod workers;
 
 pub use auth::Authenticator;
 pub use blobs::BlobStore;
-pub use clock::{Clock, SystemClock};
+pub use clock::Clock;
 pub use mime::MimeCodec;
 pub use notifier::Notifier;
 pub use outbox::{OutboxRepo, QueuedSend};

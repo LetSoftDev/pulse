@@ -17,6 +17,7 @@ pulse-core = { path = "crates/core" }
 pulse-crypto = { path = "crates/crypto" }
 pulse-email = { path = "crates/email-engine" }
 pulse-mime = { path = "crates/mime-parser" }
+pulse-runtime = { path = "crates/runtime" }
 pulse-storage = { path = "crates/storage" }
 pulse-sync = { path = "crates/sync-engine" }
 
@@ -57,6 +58,11 @@ tempfile = "3.27"
 thiserror = "2.0"
 # Local logs only (ENGINEERING §2); the runtime installs the subscriber.
 tracing = { version = "0.1", default-features = false, features = ["std"] }
+# The runtime's daily log file (ENGINEERING §2: local only).
+tracing-appender = "0.2.6"
+# The runtime's subscriber; `tracing-log` bridges async-imap's `log`
+# records so the same filter drops them.
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "std", "tracing-log"] }
 tokio = { version = "1.54", default-features = false }
 # CancellationToken for the sync workers.
 tokio-util = { version = "0.7", default-features = false }

@@ -1,0 +1,21 @@
+# pulse-runtime
+
+Pulse's composition root (`docs/ENGINEERING.md` §1): it opens the data
+directory, wires the adapters into the core and owns the tokio runtime
+and the background tasks. It holds no rules of its own.
+
+- **Provides now:** `SystemClock` (the production `Clock`), the tokio
+  runtime (8 MiB worker stacks for recursive IMAP parsing, at most 16
+  blocking threads), `init_logging` (a local daily log file: Pulse's
+  crates at `info`, every other crate at `warn`, so the IMAP and SMTP
+  libraries never log their commands; 7 files kept, directory 0700) and
+  `install_panic_hook` (logs only `file:line`, never the payload).
+- **May depend on:** every workspace crate (it is the only crate besides
+  `pulse-e2e` that wires adapters together), `tokio`, `tracing`,
+  `tracing-subscriber`, `tracing-appender`.
+- **Must not:** hold business rules (they belong in `pulse-core`), send
+  logs anywhere but the local file, or log a panic's payload.
+- **Use from an app:** `init_logging` once, `install_panic_hook`, then
+  start Pulse; keep the `LogGuard` until the app exits.
+- **Tests:** `cargo test -p pulse-runtime`. `tests/logging.rs` reads the
+  log file back (one test: the subscriber and the hook are per process).

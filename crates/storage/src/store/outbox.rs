@@ -12,7 +12,7 @@ use super::SqliteStore;
 use super::accounts::require_account;
 use super::codec::{enum_value, first_row, id_list, limit, parse, text};
 use super::drafts::{check_draft, draft_updated_at, load_draft, replace_draft, take_draft};
-use super::messages::{existing_seq, insert_new};
+use super::ingest::{existing_seq, insert_new};
 use crate::StorageError;
 
 const JOB_COLUMNS: &str = "id, account_id, conversation_id, message_id, message_id_header, \

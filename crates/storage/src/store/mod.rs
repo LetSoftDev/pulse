@@ -8,6 +8,7 @@ mod contacts;
 mod conversations;
 mod deletion;
 mod drafts;
+mod ingest;
 mod messages;
 mod outbox;
 mod rows;

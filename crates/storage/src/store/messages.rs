@@ -1,28 +1,23 @@
-//! [`MessageRepo`] on SQLite, including the atomic ingest (spec §4).
+//! [`MessageRepo`] on SQLite. The ingest itself is in `ingest.rs`.
 
 use std::sync::LazyLock;
 
 use async_trait::async_trait;
 use pulse_core::model::{
-    Attachment, Conversation, DownloadedBlob, FiledMessage, IngestBatch, IngestOutcome, Message,
-    MessageLocation,
+    Attachment, DownloadedBlob, IngestBatch, IngestOutcome, Message, MessageLocation,
 };
 use pulse_core::ports::MessageRepo;
-use pulse_core::rules::conversation_title;
 use pulse_core::{
     AccountId, AttachmentId, BlobId, ConversationId, CoreResult, MessageId, Timestamp,
 };
 use rusqlite::{Connection, params};
 
 use super::SqliteStore;
-use super::accounts::require_account;
 use super::codec::{first_row, id_list, limit, parse, text, to_i64};
-use super::contacts::upsert_contact;
+use super::ingest::ingest;
 use super::rows::{
-    MESSAGE_COLUMNS, attachment_from_row, find_conversation, insert_message, load_message,
-    load_message_details, message_from_row, save_conversation,
+    MESSAGE_COLUMNS, attachment_from_row, load_message, load_message_details, message_from_row,
 };
-use super::sync_state::{forget_unreadable, save_cursor, save_unreadable};
 use crate::StorageError;
 
 /// The unread incoming message stored at a location, with its
@@ -280,109 +275,6 @@ fn message_seq(conn: &Connection, id: MessageId) -> Result<Option<i64>, StorageE
         [id.to_string()],
         |row| Ok(row.get(0)?),
     )
-}
-
-/// The contract of [`MessageRepo::ingest`], inside the caller's transaction.
-fn ingest(conn: &Connection, batch: &IngestBatch) -> Result<IngestOutcome, StorageError> {
-    require_account(conn, batch.account_id)?;
-    let mut outcome = IngestOutcome::default();
-    for filed in &batch.messages {
-        let seq = match existing_seq(conn, batch.account_id, &filed.message_id_header)? {
-            Some(seq) => {
-                outcome.duplicates += 1;
-                seq
-            }
-            None => {
-                let (seq, message_id, conversation_id) = insert_new(conn, batch, filed)?;
-                outcome.inserted.push(message_id);
-                if !outcome.conversations.contains(&conversation_id) {
-                    outcome.conversations.push(conversation_id);
-                }
-                seq
-            }
-        };
-        if let Some(location) = &filed.incoming.location {
-            save_location(conn, batch.account_id, location, seq)?;
-            forget_unreadable(conn, batch.account_id, location)?;
-        }
-    }
-    for unreadable in &batch.unreadable {
-        save_unreadable(conn, batch.account_id, unreadable)?;
-    }
-    if let Some(cursor) = &batch.cursor {
-        save_cursor(conn, cursor)?;
-    }
-    Ok(outcome)
-}
-
-const EXISTING_SEQ_SQL: &str =
-    "SELECT seq FROM messages WHERE account_id = ?1 AND message_id_header = ?2";
-
-pub(super) fn existing_seq(
-    conn: &Connection,
-    account: AccountId,
-    message_id_header: &str,
-) -> Result<Option<i64>, StorageError> {
-    first_row(
-        &mut conn.prepare_cached(EXISTING_SEQ_SQL)?,
-        params![account.to_string(), message_id_header],
-        |row| Ok(row.get(0)?),
-    )
-}
-
-/// Files one new message (contact, conversation, row) and returns its
-/// `seq`, id and conversation; shared with the outbox.
-pub(super) fn insert_new(
-    conn: &Connection,
-    batch: &IngestBatch,
-    filed: &FiledMessage,
-) -> Result<(i64, MessageId, ConversationId), StorageError> {
-    if let Some(peer) = &filed.filing.peer {
-        upsert_contact(conn, peer)?;
-    }
-    let mut conversation = match find_conversation(conn, batch.account_id, &filed.filing.key)? {
-        Some(existing) => existing,
-        None => Conversation::new(
-            batch.account_id,
-            filed.filing.key.clone(),
-            conversation_title(&filed.filing, &filed.incoming),
-            batch.received_at,
-        ),
-    };
-    if let Some(peer) = &filed.filing.peer {
-        conversation.update_title_from_peer(peer);
-    }
-    let incoming = &filed.incoming;
-    conversation.record_message(
-        filed.filing.direction,
-        filed.filing.kind,
-        incoming.seen,
-        incoming.date,
-    );
-    save_conversation(conn, &conversation)?;
-    let message = Message::from_filed(filed, batch.account_id, conversation.id);
-    let seq = insert_message(conn, &message)?;
-    Ok((seq, message.id, conversation.id))
-}
-
-const SAVE_LOCATION_SQL: &str = "\
-    INSERT OR IGNORE INTO message_locations (account_id, folder, uidvalidity, uid, message_seq)
-    VALUES (?1, ?2, ?3, ?4, ?5)";
-
-fn save_location(
-    conn: &Connection,
-    account: AccountId,
-    location: &MessageLocation,
-    seq: i64,
-) -> Result<(), StorageError> {
-    conn.prepare_cached(SAVE_LOCATION_SQL)?.execute(params![
-        account.to_string(),
-        location.folder,
-        location.uidvalidity,
-        location.uid,
-        seq
-    ])?;
-    Ok(())
 }
 
 fn page_rows(

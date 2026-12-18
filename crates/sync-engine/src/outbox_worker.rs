@@ -20,6 +20,7 @@ use tokio_util::sync::CancellationToken;
 use crate::SyncContext;
 use crate::backoff::Backoff;
 use crate::context::until;
+use crate::notify;
 use crate::outbox_shared::OutboxShared;
 
 /// How one job's work ended.
@@ -238,10 +239,14 @@ impl OutboxWorker {
     /// Saves `job` with compare-and-set. `false` if the job changed
     /// meanwhile (the user cancelled or retried it): the caller skips it.
     /// A storage error keeps the new state in memory, retried each pass.
+    /// Once stored, a job that became `Failed` or `Uncertain` notifies.
     pub(crate) async fn save(&mut self, job: &OutboxJob, expected: OutboxState) -> bool {
         match self.ctx.store.save_job(job, expected).await {
             Ok(()) => {
                 self.publish(job);
+                if job.state != expected {
+                    notify::send_problem(&self.ctx, job).await;
+                }
                 true
             }
             Err(CoreError::Validation(_) | CoreError::NotFound(_)) => false,

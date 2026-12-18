@@ -256,3 +256,36 @@ async fn mail_held_back_by_a_short_outage_comes_within_minutes() {
     assert_eq!(h.ids(), ["m1@pulse.example"]);
     workers.shutdown().await;
 }
+
+/// A message refused during backfill and fetched later is history: it
+/// does not notify. One that arrived during an outage does.
+#[tokio::test(start_paused = true)]
+async fn late_mail_notifies_only_if_it_arrived() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let old = h.deliver("INBOX", "old@pulse.example", DAY);
+    h.server.deny_fetch(OWNER, "INBOX", old);
+    let workers = h.start().await;
+    eventually("idle", || async {
+        workers.activity(h.account.id) == AccountActivity::Idle
+    })
+    .await;
+    let new = h.deliver("INBOX", "new@pulse.example", Duration::ZERO);
+    h.server.deny_fetch(OWNER, "INBOX", new);
+    workers.sync_now(Some(h.account.id));
+    eventually("both recorded", || async {
+        h.store
+            .unreadable_messages(h.account.id)
+            .await
+            .unwrap()
+            .len()
+            == 2
+    })
+    .await;
+    h.server.allow_fetch(OWNER, "INBOX", old);
+    h.server.allow_fetch(OWNER, "INBOX", new);
+    run_for(Duration::from_secs(5 * 60)).await;
+    eventually("both stored", || async { h.messages().len() == 2 }).await;
+    let notices = h.notices.notices();
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    workers.shutdown().await;
+}

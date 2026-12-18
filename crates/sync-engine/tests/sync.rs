@@ -8,7 +8,9 @@ mod support;
 use std::time::Duration;
 
 use pulse_core::model::Credentials;
-use pulse_core::model::{AccountActivity, Flag, FlagChange, ProviderKind, UnreadableReason};
+use pulse_core::model::{
+    AccountActivity, Flag, FlagChange, Notice, ProviderKind, UnreadableReason,
+};
 use pulse_core::ports::{MailTransport, MessageRepo, SyncStateRepo, WorkerControl};
 use pulse_core::testing::fixtures::OWNER;
 use pulse_core::{CoreError, Secret};
@@ -454,5 +456,52 @@ async fn batches_cut_by_the_byte_budget_skip_nothing() {
         h.deliver("INBOX", &format!("new{n}@pulse.example"), Duration::ZERO);
     }
     eventually("new mail", || async { h.messages().len() == 15 }).await;
+    workers.shutdown().await;
+}
+
+/// Only mail that arrives notifies: history fetched by backfill does not.
+#[tokio::test(start_paused = true)]
+async fn new_mail_notifies_and_history_does_not() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    h.deliver("INBOX", "old1@pulse.example", DAY);
+    h.deliver("INBOX", "old2@pulse.example", DAY);
+    let workers = h.start().await;
+    eventually("idle", || async {
+        workers.activity(h.account.id) == AccountActivity::Idle
+    })
+    .await;
+    assert!(h.notices.notices().is_empty(), "{:?}", h.notices.notices());
+    h.deliver("INBOX", "new@pulse.example", Duration::ZERO);
+    eventually("stored", || async { h.messages().len() == 3 }).await;
+    eventually("notified", || async { h.notices.notices().len() == 1 }).await;
+    assert!(matches!(
+        h.notices.notices()[0],
+        Notice::NewMessage {
+            sender: Some(_),
+            ..
+        }
+    ));
+    workers.shutdown().await;
+}
+
+/// A notice that cannot be shown never holds up sync.
+#[tokio::test(start_paused = true)]
+async fn a_notifier_error_does_not_stop_sync() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let workers = h.start().await;
+    eventually("idle", || async {
+        workers.activity(h.account.id) == AccountActivity::Idle
+    })
+    .await;
+    h.notices
+        .fail_next(CoreError::Protocol("no notification center".into()));
+    h.deliver("INBOX", "m1@pulse.example", Duration::ZERO);
+    eventually("first stored", || async { h.messages().len() == 1 }).await;
+    h.deliver("INBOX", "m2@pulse.example", Duration::ZERO);
+    eventually("second stored", || async { h.messages().len() == 2 }).await;
+    eventually("second notified", || async {
+        h.notices.notices().len() == 1
+    })
+    .await;
     workers.shutdown().await;
 }

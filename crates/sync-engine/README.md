@@ -25,6 +25,10 @@ outbox worker, and the `Supervisor` that runs them and implements
   by Message-ID). A failure pauses only its account or job: connecting
   and sign-in errors put the job back without using up an attempt.
   Bcc recipients go into the SMTP envelope only.
+- **Notices:** mail that arrives (new mail, and late mail found among
+  arriving mail) and jobs that become `Failed` or `Uncertain` go to
+  `NoticeService` and the `Notifier` port; never history backfill. A
+  notice that cannot be shown is logged at `debug` and dropped.
 - **Time:** delays are tokio timers; timestamps come from the `Clock`
   port. Jitter is derived from ids, not random.
 

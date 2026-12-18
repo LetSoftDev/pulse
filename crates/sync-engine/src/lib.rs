@@ -13,6 +13,7 @@ mod connection;
 mod context;
 mod fetch;
 mod folder_sync;
+mod notify;
 mod outbox_job;
 mod outbox_shared;
 mod outbox_worker;

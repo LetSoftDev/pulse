@@ -8,11 +8,12 @@ use pulse_core::model::{
     Account, FolderCursor, FolderStatus, IdleBaseline, IncomingMessage, UnreadableMessage,
 };
 use pulse_core::services::IngestService;
-use pulse_core::{CoreError, CoreResult, Timestamp};
+use pulse_core::{CoreError, CoreResult, MessageId, Timestamp};
 
 use crate::SyncContext;
 use crate::connection::Connection;
 use crate::fetch::{Source, fetch_range, uidvalidity_changed};
+use crate::notify;
 use crate::retry::retry_unreadable;
 
 /// Backfill batches per pass, so new mail is never stuck behind a long
@@ -90,14 +91,18 @@ async fn sync_pass(
         cursor: &mut cursor,
         withheld: false,
     };
-    outcome.inserted += pass.new_mail(status.uid_next.saturating_sub(1)).await?;
+    let arrived = pass.new_mail(status.uid_next.saturating_sub(1)).await?;
+    outcome.inserted += arrived.len();
+    notify::new_mail(ctx, &arrived).await;
     if pass.withheld {
         // The server sends nothing from this folder now: the next pass
         // (after IDLE, or a wake) asks again; the other folders go on.
         tracing::debug!("the server withholds a folder's mail");
         return Ok(outcome);
     }
-    outcome.inserted += retry_unreadable(pass.conn, ctx, ingest, &account, &source).await?;
+    let retried = retry_unreadable(pass.conn, ctx, ingest, &account, &source).await?;
+    outcome.inserted += retried.inserted;
+    notify::new_mail(ctx, &retried.arrived).await;
     let floor = history_floor(pass.conn, ctx, &account, folder, &status).await?;
     outcome.inserted += pass.backfill(floor).await?;
     if pass.withheld {
@@ -129,9 +134,9 @@ impl Pass<'_> {
     /// New mail, in explicit ranges up to `newest` (from the UIDNEXT seen
     /// at the start): the cursor moves to each batch's `through` even
     /// when UIDs in it are missing (expunged), so they are never asked
-    /// for again.
-    async fn new_mail(&mut self, newest: u32) -> CoreResult<usize> {
-        let mut inserted = 0;
+    /// for again. Returns the messages stored: mail that arrived.
+    async fn new_mail(&mut self, newest: u32) -> CoreResult<Vec<MessageId>> {
+        let mut inserted = Vec::new();
         while self.cursor.high_uid < newest {
             let end = self
                 .cursor
@@ -149,7 +154,7 @@ impl Pass<'_> {
             for record in &mut fetched.unreadable {
                 record.arrived = true;
             }
-            inserted += self.store(fetched.messages, fetched.unreadable).await?;
+            inserted.extend(self.store(fetched.messages, fetched.unreadable).await?);
         }
         Ok(inserted)
     }
@@ -185,7 +190,10 @@ impl Pass<'_> {
                 if done {
                     self.cursor.record_backfill(bottom, bottom <= floor);
                 }
-                inserted += self.store(fetched.messages, fetched.unreadable).await?;
+                inserted += self
+                    .store(fetched.messages, fetched.unreadable)
+                    .await?
+                    .len();
                 if done {
                     break;
                 }
@@ -199,7 +207,7 @@ impl Pass<'_> {
         &mut self,
         messages: Vec<IncomingMessage>,
         unreadable: Vec<UnreadableMessage>,
-    ) -> CoreResult<usize> {
+    ) -> CoreResult<Vec<MessageId>> {
         store(self.ingest, self.account, messages, unreadable, self.cursor).await
     }
 }
@@ -316,16 +324,17 @@ async fn refresh_flags(
     Ok(())
 }
 
-/// Stores one batch with the cursor that moves past it.
+/// Stores one batch with the cursor that moves past it; returns the new
+/// messages.
 async fn store(
     ingest: &IngestService,
     account: &Account,
     messages: Vec<IncomingMessage>,
     unreadable: Vec<UnreadableMessage>,
     cursor: &FolderCursor,
-) -> CoreResult<usize> {
+) -> CoreResult<Vec<MessageId>> {
     let outcome = ingest
         .ingest_folder(account, messages, unreadable, Some(cursor.clone()))
         .await?;
-    Ok(outcome.inserted.len())
+    Ok(outcome.inserted)
 }

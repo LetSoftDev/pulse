@@ -15,7 +15,7 @@ use pulse_core::services::{CredentialService, SendRequest, SendService};
 use pulse_core::testing::fixtures::{OWNER, account, mailbox};
 use pulse_core::testing::{
     FakeAuthenticator, FakeMimeCodec, InMemoryBlobStore, InMemoryMailServer, InMemorySecretStore,
-    InMemoryStore,
+    InMemoryStore, RecordingNotifier,
 };
 use pulse_core::{ConversationId, Secret, Timestamp};
 use pulse_sync::{Supervisor, SyncContext, SyncSettings};
@@ -51,6 +51,7 @@ pub struct Harness {
     pub clock: Arc<TokioClock>,
     pub events: EventBus,
     pub secrets: Arc<InMemorySecretStore>,
+    pub notices: Arc<RecordingNotifier>,
     pub ctx: Arc<SyncContext>,
     pub account: Account,
 }
@@ -103,6 +104,7 @@ impl Harness {
             .await
             .unwrap();
         let events = EventBus::default();
+        let notices = Arc::new(RecordingNotifier::new());
         let ctx = Arc::new(SyncContext {
             store: store.clone(),
             blobs: blobs.clone(),
@@ -111,6 +113,7 @@ impl Harness {
             credentials,
             clock: clock.clone(),
             events: events.clone(),
+            notifier: notices.clone(),
             settings,
         });
         Self {
@@ -120,6 +123,7 @@ impl Harness {
             clock,
             events,
             secrets,
+            notices,
             ctx,
             account,
         }

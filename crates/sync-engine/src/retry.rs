@@ -2,9 +2,9 @@
 //! have been the server's trouble, not the message's
 //! ([`UNREADABLE_RETRY_GAPS`](pulse_core::model::UNREADABLE_RETRY_GAPS)).
 
-use pulse_core::CoreResult;
 use pulse_core::model::Account;
 use pulse_core::services::IngestService;
+use pulse_core::{CoreResult, MessageId};
 
 use crate::SyncContext;
 use crate::connection::Connection;
@@ -13,24 +13,33 @@ use crate::fetch::{Source, fetch_range};
 /// Records fetched again per pass, so a long list never delays new mail.
 const RETRIES_PER_PASS: usize = 10;
 
+/// What fetching the due records again stored.
+#[derive(Debug, Default)]
+pub(crate) struct Retried {
+    /// Messages stored.
+    pub(crate) inserted: usize,
+    /// Those of them whose record was found among arriving mail: new mail
+    /// to notify.
+    pub(crate) arrived: Vec<MessageId>,
+}
+
 /// Fetches the folder's due records again: a message read now is stored
 /// (which ends its record), one that fails again is rescheduled, and one
 /// no longer in the folder is forgotten. While the server withholds the
-/// folder's mail the records are left as they are. Returns the messages
-/// stored.
+/// folder's mail the records are left as they are.
 pub(crate) async fn retry_unreadable(
     conn: &mut Connection,
     ctx: &SyncContext,
     ingest: &IngestService,
     account: &Account,
     source: &Source<'_>,
-) -> CoreResult<usize> {
+) -> CoreResult<Retried> {
     let now = ctx.clock.now();
     let due = ctx
         .store
         .unreadable_due(account.id, source.folder, now)
         .await?;
-    let mut inserted = 0;
+    let mut retried = Retried::default();
     for record in due
         .into_iter()
         // Records of an older UIDVALIDITY go with the folder's reset.
@@ -57,8 +66,11 @@ pub(crate) async fn retry_unreadable(
             let outcome = ingest
                 .ingest_folder(account, fetched.messages, Vec::new(), None)
                 .await?;
-            inserted += outcome.inserted.len();
+            retried.inserted += outcome.inserted.len();
+            if record.arrived {
+                retried.arrived.extend(outcome.inserted);
+            }
         }
     }
-    Ok(inserted)
+    Ok(retried)
 }

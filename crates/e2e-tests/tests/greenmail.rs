@@ -20,7 +20,9 @@ use pulse_core::ports::{
 };
 use pulse_core::services::{CredentialService, SendRequest, SendService};
 use pulse_core::testing::fixtures::{account_at, mailbox};
-use pulse_core::testing::{FakeAuthenticator, InMemoryBlobStore, InMemorySecretStore};
+use pulse_core::testing::{
+    FakeAuthenticator, InMemoryBlobStore, InMemorySecretStore, RecordingNotifier,
+};
 use pulse_core::{AccountId, Secret};
 use pulse_email::{EmailTransport, TlsTrust, TransportConfig, certificate_sha256};
 use pulse_mime::MailCodec;
@@ -264,6 +266,7 @@ async fn a_sent_message_is_synced_once_and_a_restart_adds_nothing() {
         credentials,
         clock: clock.clone(),
         events: events.clone(),
+        notifier: Arc::new(RecordingNotifier::new()),
         settings: SyncSettings {
             idle_wait: Duration::from_secs(30),
             ..SyncSettings::default()

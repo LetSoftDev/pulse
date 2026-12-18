@@ -4,7 +4,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pulse_core::events::EventBus;
-use pulse_core::ports::{BlobStore, Clock, MAX_IDLE_WAIT, MailTransport, MimeCodec, Store};
+use pulse_core::ports::{
+    BlobStore, Clock, MAX_IDLE_WAIT, MailTransport, MimeCodec, Notifier, Store,
+};
 use pulse_core::services::CredentialService;
 
 /// The ports the workers use, built once by the runtime.
@@ -23,6 +25,9 @@ pub struct SyncContext {
     pub clock: Arc<dyn Clock>,
     /// Where changes are announced.
     pub events: EventBus,
+    /// Desktop notices for arriving mail and failed sends. A notice that
+    /// cannot be shown is logged and dropped: it never holds up the work.
+    pub notifier: Arc<dyn Notifier>,
     /// Batch sizes, limits and delays.
     pub settings: SyncSettings,
 }

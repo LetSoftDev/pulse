@@ -10,7 +10,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pulse_core::model::{
-    FolderRole, MessageStatus, OutboxJob, OutboxState, ProviderKind, SendOutcome,
+    FolderRole, MessageStatus, Notice, OutboxJob, OutboxState, ProviderKind, SendOutcome,
+    SendProblem,
 };
 use pulse_core::ports::{AccountRepo, MessageRepo, OutboxRepo, SyncStateRepo, WorkerControl};
 use pulse_core::testing::fixtures::OWNER;
@@ -553,4 +554,50 @@ async fn a_shutdown_before_the_server_was_reached_keeps_the_job_queued() {
     workers.shutdown().await;
     assert_eq!(job(&h, id).await.unwrap().state, OutboxState::Queued);
     assert!(h.server.sent().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_permanent_failure_notifies() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    h.server
+        .push_send_outcome(SendOutcome::Permanent("no such user".into()));
+    let id = queue(&h).await;
+    let workers = h.start().await;
+    eventually("failed", || async {
+        job(&h, id)
+            .await
+            .is_ok_and(|j| j.state == OutboxState::Failed)
+    })
+    .await;
+    eventually("notified", || async { !h.notices.notices().is_empty() }).await;
+    assert!(matches!(
+        h.notices.notices()[..],
+        [Notice::SendProblem {
+            problem: SendProblem::Failed,
+            ..
+        }]
+    ));
+    workers.shutdown().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_interrupted_send_notifies_as_uncertain() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let id = queue(&h).await;
+    let mut crashed = job(&h, id).await.unwrap();
+    crashed.start_sending().unwrap();
+    h.store
+        .save_job(&crashed, OutboxState::Queued)
+        .await
+        .unwrap();
+    let workers = h.start().await;
+    eventually("notified", || async { !h.notices.notices().is_empty() }).await;
+    assert!(matches!(
+        h.notices.notices()[..],
+        [Notice::SendProblem {
+            problem: SendProblem::Uncertain,
+            ..
+        }]
+    ));
+    workers.shutdown().await;
 }

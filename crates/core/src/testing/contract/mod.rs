@@ -51,6 +51,7 @@ macro_rules! store_contract_tests {
         $crate::store_contract_tests!(@cases $make;
             account_roundtrip,
             the_least_recently_used_attachments_are_evicted_first,
+            kept_attachments_are_never_evicted,
             eviction_never_touches_outbox_or_draft_files,
             blobs_in_use_lists_every_reference,
             messages_are_read_in_one_call,

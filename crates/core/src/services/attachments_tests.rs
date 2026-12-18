@@ -67,7 +67,7 @@ async fn a_second_download_only_touches_it() {
     assert_eq!(again.blob, first_blob);
     assert_eq!(f.sessions.runs(), runs, "no server work for a download");
     // The touch made the first the most recently used: the second goes.
-    let evicted = f.store.evict_attachments(3).await.unwrap();
+    let evicted = f.store.evict_attachments(3, &[]).await.unwrap();
     assert_eq!(evicted, vec![second_blob.unwrap()]);
 }
 
@@ -220,4 +220,54 @@ async fn downloads_beyond_the_cache_limit_evict_the_oldest() {
     );
     assert_eq!(f.blobs.get(cached[1]).await.unwrap(), b"x");
     assert_eq!(f.blobs.get(cached[2]).await.unwrap(), b"x");
+}
+
+/// Its own download never evicts the file it is about to return, even one
+/// larger than the whole cache: the caller opens it next.
+#[tokio::test]
+async fn a_download_never_evicts_its_own_file() {
+    let f = ServerFixture::new().await;
+    f.store
+        .save_settings(&Settings {
+            attachment_cache_bytes: 3,
+            ..Settings::default()
+        })
+        .await
+        .unwrap();
+    let message = f.arrive(&with_file("big@pulse.example", b"four")).await;
+    let attachment = first_attachment(&f, message).await;
+
+    let downloaded = service(&f).download(attachment.id).await.unwrap();
+
+    let blob = downloaded.blob.expect("the download is kept");
+    assert_eq!(f.blobs.get(blob).await.unwrap(), b"four");
+}
+
+/// Two downloads of one attachment at once fetch it once, and both get
+/// the file that stays: a second fetch would replace (and delete) the
+/// file the first one returned.
+#[tokio::test]
+async fn two_downloads_of_one_attachment_share_one_file() {
+    let f = ServerFixture::new().await;
+    let message = f.arrive(&with_file("f1@pulse.example", b"%PDF")).await;
+    let attachment = first_attachment(&f, message).await;
+    let service = service(&f);
+    f.sessions.hold(true);
+
+    let (first, second, ()) = tokio::join!(
+        service.download(attachment.id),
+        service.download(attachment.id),
+        async {
+            // Both downloads get as far as they can before the release.
+            for _ in 0..10 {
+                tokio::task::yield_now().await;
+            }
+            f.sessions.hold(false);
+        }
+    );
+
+    let (first, second) = (first.unwrap().blob, second.unwrap().blob);
+    assert_eq!(first, second);
+    assert_eq!(f.blobs.get(first.unwrap()).await.unwrap(), b"%PDF");
+    assert_eq!(f.sessions.runs(), 1, "fetched once");
 }

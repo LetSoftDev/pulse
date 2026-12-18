@@ -5,6 +5,7 @@ use std::sync::Arc;
 use crate::events::{CoreEvent, EventBus};
 use crate::model::{Attachment, DownloadedBlob, Message};
 use crate::ports::{BlobStore, Clock, MailSessions, MimeCodec, Store, on_session};
+use crate::services::download_locks::DownloadLocks;
 use crate::services::server_fetch::{MAX_FETCH_BYTES, fetch_part_of, fetch_whole};
 use crate::{AttachmentId, BlobId, CoreError, CoreResult};
 
@@ -17,6 +18,9 @@ pub struct AttachmentService {
     sessions: Arc<dyn MailSessions>,
     clock: Arc<dyn Clock>,
     events: EventBus,
+    /// Downloads in flight: one at a time per attachment, and never
+    /// evicted by another download's [`Self::fit_cache`].
+    locks: DownloadLocks,
 }
 
 impl AttachmentService {
@@ -37,6 +41,7 @@ impl AttachmentService {
             sessions,
             clock,
             events,
+            locks: DownloadLocks::default(),
         }
     }
 
@@ -46,6 +51,11 @@ impl AttachmentService {
     ///
     /// As the facade method says.
     pub async fn download(&self, id: AttachmentId) -> CoreResult<Attachment> {
+        // A second download of the same attachment waits and then finds
+        // the file: fetching it again would replace, and delete, the file
+        // the first one returned. The attachment stays pinned in the
+        // cache until this download returns.
+        let _guard = self.locks.lock(id).await;
         let attachment = self.store.attachment(id).await?;
         if attachment.blob.is_some() {
             self.store.touch_attachment(id, self.clock.now()).await?;
@@ -61,7 +71,8 @@ impl AttachmentService {
             .set_attachment_blob(id, Some(downloaded), self.clock.now())
             .await
         {
-            // Two downloads at once: the older file goes.
+            // Downloads of one attachment take turns, so nothing is
+            // replaced; if a file was, no one refers to it any more.
             Ok(replaced) => self.delete_blobs(replaced).await,
             Err(error) => {
                 self.delete_blobs([blob]).await;
@@ -76,7 +87,8 @@ impl AttachmentService {
     }
 
     /// Forgets the least recently used downloads beyond the user's cache
-    /// limit and deletes their files. No event: an evicted file is
+    /// limit and deletes their files. Downloads in flight are kept: their
+    /// caller opens the file next. No event: an evicted file is
     /// downloaded again when it is opened.
     ///
     /// # Errors
@@ -84,7 +96,8 @@ impl AttachmentService {
     /// `Storage` if the settings or the attachments cannot be read.
     pub async fn fit_cache(&self) -> CoreResult<()> {
         let limit = self.store.settings().await?.attachment_cache_bytes;
-        let evicted = self.store.evict_attachments(limit).await?;
+        let keep = self.locks.in_flight();
+        let evicted = self.store.evict_attachments(limit, &keep).await?;
         self.delete_blobs(evicted).await;
         Ok(())
     }

@@ -7,6 +7,7 @@ mod compose;
 mod conversations;
 mod credentials;
 mod delete;
+mod download_locks;
 mod drafts;
 mod housekeeping;
 mod ingest;

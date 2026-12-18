@@ -187,9 +187,15 @@ pub trait BlobRefRepo: Send + Sync {
     /// Forgets downloaded attachments, least recently used first (ties by
     /// id), until the rest take at most `max_bytes`, in one transaction.
     /// Returns their blobs for the caller to delete; they show *Download*
-    /// again. Outbox MIME and draft files are not attachments: they never
-    /// count and are never evicted.
-    async fn evict_attachments(&self, max_bytes: u64) -> CoreResult<Vec<BlobId>>;
+    /// again. The attachments in `keep` (downloads in flight, whose file
+    /// the caller is about to open) are never evicted; they count first,
+    /// as if used most recently. Outbox MIME and draft files are not
+    /// attachments: they never count and are never evicted.
+    async fn evict_attachments(
+        &self,
+        max_bytes: u64,
+        keep: &[AttachmentId],
+    ) -> CoreResult<Vec<BlobId>>;
     /// Every blob a row refers to: downloaded attachments, outbox MIME and
     /// draft files, of every account (also those being deleted). The
     /// orphan collection at start keeps exactly these.

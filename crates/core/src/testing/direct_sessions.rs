@@ -19,6 +19,9 @@ pub struct DirectSessions {
     credentials: Arc<CredentialService>,
     stopped: Mutex<HashSet<AccountId>>,
     runs: AtomicUsize,
+    held: Mutex<bool>,
+    /// Signalled when tasks are released ([`Self::hold`]).
+    released: tokio::sync::Notify,
 }
 
 impl DirectSessions {
@@ -35,6 +38,27 @@ impl DirectSessions {
             credentials,
             stopped: Mutex::new(HashSet::new()),
             runs: AtomicUsize::new(0),
+            held: Mutex::new(false),
+            released: tokio::sync::Notify::new(),
+        }
+    }
+
+    /// While `held`, every task waits before it connects, as behind a slow
+    /// server; releasing lets the waiting tasks go on. For tests of two
+    /// requests in flight at once.
+    pub fn hold(&self, held: bool) {
+        *self.held.lock().unwrap_or_else(PoisonError::into_inner) = held;
+        self.released.notify_waiters();
+    }
+
+    async fn wait_while_held(&self) {
+        loop {
+            // Created before the check, so a release in between is seen.
+            let released = self.released.notified();
+            if !*self.held.lock().unwrap_or_else(PoisonError::into_inner) {
+                return;
+            }
+            released.await;
         }
     }
 
@@ -65,6 +89,7 @@ impl MailSessions for DirectSessions {
         {
             return Err(CoreError::Validation("the account is not running".into()));
         }
+        self.wait_while_held().await;
         let account = self.store.account(account).await?;
         let credentials = self.credentials.credentials(&account).await?;
         let mut session = self.transport.connect(&account, &credentials).await?;

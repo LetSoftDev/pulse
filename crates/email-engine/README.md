@@ -25,8 +25,11 @@ directory is `crates/email-engine`; the package is `pulse-email`.
   `UID MOVE` when the server has `MOVE`; else `UID COPY` and `\Deleted`,
   then `UID EXPUNGE` of exactly those UIDs with `UIDPLUS`. Without
   `UIDPLUS` the originals stay flagged: a plain `EXPUNGE` would also
-  remove messages another client flagged. A missing target is
-  `NotFound`; it is never created.
+  remove messages another client flagged. A missing target
+  (`[TRYCREATE]`, `[NONEXISTENT]`) is `NotFound`; it is never created.
+  Any other refusal is `Protocol`. Without `MOVE` the steps are not
+  atomic: if the copy succeeds and a later step fails, the original
+  stays, and retrying the delete puts a second copy in Trash.
 - **Nesting guard:** imap-proto parses parenthesised lists recursively,
   so every byte received passes a small lexer first (`imap/depth.rs`). A
   response nested deeper than 40 levels is refused (`Protocol`) and the

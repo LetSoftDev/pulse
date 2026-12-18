@@ -6,8 +6,9 @@ use std::time::Duration;
 use crate::{CoreError, CoreResult, Secret, Timestamp};
 
 /// What [`MailTransport`](crate::ports::MailTransport) logs in with. Built
-/// fresh for each connection by `CredentialService`: an access token is
-/// short-lived.
+/// fresh for each connection by
+/// [`CredentialService`](crate::services::CredentialService): an access
+/// token is short-lived.
 ///
 /// `Debug` shows the kind only: [`Secret`] redacts itself.
 #[derive(Clone, Debug)]

@@ -2,7 +2,9 @@
 //! objects and publish [`CoreEvent`](crate::events::CoreEvent)s after changes.
 
 mod conversations;
+mod credentials;
 mod ingest;
 
 pub use conversations::ConversationService;
+pub use credentials::CredentialService;
 pub use ingest::IngestService;

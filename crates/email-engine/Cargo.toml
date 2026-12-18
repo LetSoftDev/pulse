@@ -17,7 +17,8 @@ mail-send.workspace = true
 pulse-core.workspace = true
 rustls.workspace = true
 rustls-platform-verifier.workspace = true
-sha2.workspace = true
+# Only for `TlsTrust::Pinned`: tests and the `test-pinning` feature.
+sha2 = { workspace = true, optional = true }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-rustls.workspace = true
@@ -27,11 +28,12 @@ zeroize.workspace = true
 # Lets tests trust one self-signed certificate (`TlsTrust::Pinned`).
 # Never enable it in the app: it exists for the GreenMail tests, and a
 # build without debug assertions (release) refuses it.
-test-pinning = []
+test-pinning = ["dep:sha2"]
 
 [dev-dependencies]
 pulse-core = { workspace = true, features = ["testing"] }
 rcgen.workspace = true
+sha2.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
 
 [[test]]

@@ -22,7 +22,7 @@ fn pulse(fake: &FakeCore) -> Arc<dyn Pulse> {
 }
 
 /// Opens conversation `id` and waits until its draft is loaded.
-async fn open_with_composer(app: &mut Harness, id: ConversationId) {
+pub(super) async fn open_with_composer(app: &mut Harness, id: ConversationId) {
     app.act(|state| chats::open(state, id));
     app.until_state("the composer", |state: AppState| {
         state.composer.peek().is_for(id)
@@ -31,7 +31,7 @@ async fn open_with_composer(app: &mut Harness, id: ConversationId) {
 }
 
 /// The stored draft text of `id`, if any.
-async fn draft_text(fake: &FakeCore, id: ConversationId) -> Option<String> {
+pub(super) async fn draft_text(fake: &FakeCore, id: ConversationId) -> Option<String> {
     fake.core
         .draft(id)
         .await
@@ -41,17 +41,13 @@ async fn draft_text(fake: &FakeCore, id: ConversationId) -> Option<String> {
 }
 
 /// Types `text` into the open composer, as the text field does.
-fn type_text(app: &Harness, fake: &FakeCore, owner: Owner, text: &str) {
-    let (core, clock) = (pulse(fake), fake.world.clock.clone());
-    app.act(|state| {
-        if composer::apply(state, owner.0, Change::Text(text.into())) {
-            spawn(composer::autosave(core, clock, owner, state));
-        }
-    });
+pub(super) fn type_text(app: &Harness, owner: Owner, text: &str) {
+    let env = app.env();
+    app.act(|state| composer::edit_draft(&env, owner, state, Change::Text(text.into())));
 }
 
 /// Two conversations with Anna and Boris, and the account.
-async fn two_chats(fake: &FakeCore) -> (Owner, ConversationId) {
+pub(super) async fn two_chats(fake: &FakeCore) -> (Owner, ConversationId) {
     let anna = fake
         .seed_incoming(
             "m1@pulse.example",
@@ -189,14 +185,14 @@ async fn sending_from_the_composer_queues_the_message() {
     app.until("the conversation", |html| html.contains(r#"role="log""#))
         .await;
     open_with_composer(&mut app, id).await;
-    let core = pulse(&fake);
+    let env = app.env();
     app.act(|state| {
         assert!(composer::apply(
             state,
             id,
             Change::Text("See you at ten".into())
         ));
-        spawn(composer::send(core, id, state, &EN));
+        spawn(composer::send(env, id, state, &EN));
     });
     let html = app
         .until("the sent bubble", |html| {
@@ -267,11 +263,7 @@ async fn a_saved_file_is_written_through_the_platform() {
     app.until("the conversation", |html| html.contains("plan.pdf"))
         .await;
     let core = pulse(&fake);
-    let save = app
-        .platform
-        .as_ref()
-        .map(|platform| platform.save_download.clone())
-        .unwrap_or_else(|| panic!("a running app has a platform"));
+    let save = app.env().platform.save_download;
     app.act(|state| {
         spawn(conversation::save_attachment(
             core,
@@ -300,8 +292,8 @@ async fn typing_is_saved_after_a_pause() {
     let (anna, _) = two_chats(&fake).await;
     let mut app = Harness::running(&fake, true);
     open_with_composer(&mut app, anna.0).await;
-    type_text(&app, &fake, anna, "Draft one");
-    type_text(&app, &fake, anna, "Draft one, two");
+    type_text(&app, anna, "Draft one");
+    type_text(&app, anna, "Draft one, two");
     app.until_core("the autosave", || async {
         draft_text(&fake, anna.0).await.is_some()
     })
@@ -345,9 +337,9 @@ async fn a_send_while_an_autosave_waits_leaves_no_draft() {
     let (anna, _) = two_chats(&fake).await;
     let mut app = Harness::running(&fake, true);
     open_with_composer(&mut app, anna.0).await;
-    type_text(&app, &fake, anna, "Sent at once");
-    let core = pulse(&fake);
-    app.act(|state| spawn(composer::send(core, anna.0, state, &EN)));
+    type_text(&app, anna, "Sent at once");
+    let env = app.env();
+    app.act(|state| spawn(composer::send(env, anna.0, state, &EN)));
     app.until("the sent bubble", |html| {
         html.contains("Sent at once") && html.contains(EN.status_sending)
     })
@@ -364,8 +356,8 @@ async fn leaving_during_a_send_queues_it_and_keeps_no_draft() {
     let mut app = Harness::running(&fake, true);
     open_with_composer(&mut app, anna.0).await;
     app.act(|state| composer::apply(state, anna.0, Change::Text("Sent, then away".into())));
-    let core = pulse(&fake);
-    app.act(|state| spawn(composer::send(core, anna.0, state, &EN)));
+    let env = app.env();
+    app.act(|state| spawn(composer::send(env, anna.0, state, &EN)));
     app.act(|state| chats::open(state, boris));
     let core = pulse(&fake);
     app.until_core("the queued message", || {

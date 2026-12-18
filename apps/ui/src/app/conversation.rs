@@ -5,11 +5,10 @@ use std::sync::Arc;
 
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
-use pulse_core::ports::Clock;
 use pulse_core::views::{ChatListItem, MessageView};
 use pulse_core::{AttachmentId, ConversationId, CoreResult, MessageId, OutboxJobId, Timestamp};
 
-use super::composer::{Change, ComposerContainer, Owner, apply, autosave, save_now};
+use super::composer::{Change, ComposerContainer, Owner, edit_draft, save_now};
 use super::env::{AppEnv, SaveDownload};
 use super::state::AppState;
 use crate::components::FileState;
@@ -131,10 +130,7 @@ impl PaneHandlers {
                 spawn(load_older(env_more.pulse.clone(), id, pages));
             }),
             reply: EventHandler::new(move |message| {
-                if apply(state, id, Change::Reply(message)) {
-                    let (pulse, clock) = (env_reply.pulse.clone(), env_reply.clock.clone());
-                    spawn(autosave(pulse, clock, owner, state));
-                }
+                edit_draft(&env_reply, owner, state, Change::Reply(message));
             }),
             save_original: EventHandler::new(move |message: MessageId| {
                 let env = &env_original;
@@ -159,8 +155,7 @@ impl PaneHandlers {
                 spawn(retry(env_retry.pulse.clone(), job, state, s));
             }),
             edit: EventHandler::new(move |job| {
-                let (pulse, clock) = (env_edit.pulse.clone(), env_edit.clock.clone());
-                spawn(edit(pulse, clock, owner, job, state, s));
+                spawn(edit(env_edit.clone(), owner, job, state, s));
             }),
         }
     }
@@ -320,17 +315,21 @@ pub async fn retry(pulse: Arc<dyn Pulse>, job: OutboxJobId, state: AppState, s: 
 /// *Edit*: the failed message goes back into the draft. What is in the
 /// composer is saved first, so the reload loses nothing typed.
 pub async fn edit(
-    pulse: Arc<dyn Pulse>,
-    clock: Arc<dyn Clock>,
+    env: AppEnv,
     owner: Owner,
     job: OutboxJobId,
     state: AppState,
     s: &'static Strings,
 ) {
-    save_now(pulse.clone(), clock, owner, state, None).await;
+    save_now(env.clone(), owner, state, None).await;
     let (mut draft, mut notice) = (state.draft, state.notice);
-    match pulse.cancel_outbox(job).await {
-        Ok(()) => draft += 1,
+    match env.pulse.cancel_outbox(job).await {
+        Ok(()) => {
+            // The composer is reloaded from the core, which now holds the
+            // message too: an older unsaved draft must not overwrite it.
+            env.drafts.forget(owner.0);
+            draft += 1;
+        }
         Err(error) => notice.set(Some(error_text(s, &error).headline.to_owned())),
     }
 }

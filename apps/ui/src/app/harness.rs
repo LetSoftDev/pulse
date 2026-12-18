@@ -10,6 +10,7 @@ use futures_util::FutureExt;
 use jiff::tz::TimeZone;
 use pulse_core::testing::FakeCore;
 
+use super::drafts::DraftKeeper;
 use super::env::{AppEnv, Launch, Platform};
 use super::root::App;
 use super::state::AppState;
@@ -26,8 +27,8 @@ pub struct Harness {
     pub saved: Saved,
     /// Whether the window has focus.
     pub focus: Signal<bool>,
-    /// The platform the app was given.
-    pub platform: Option<Platform>,
+    /// What a running app was given (its platform, its drafts).
+    pub env: Option<AppEnv>,
 }
 
 impl Harness {
@@ -48,10 +49,10 @@ impl Harness {
                     async move { Ok(name) }.boxed()
                 }),
             },
+            drafts: DraftKeeper::default(),
         };
-        let platform = env.platform.clone();
-        let mut harness = Self::launch(Launch::Running(env), saved, focused);
-        harness.platform = Some(platform);
+        let mut harness = Self::launch(Launch::Running(env.clone()), saved, focused);
+        harness.env = Some(env);
         harness
     }
 
@@ -68,8 +69,15 @@ impl Harness {
             dom,
             saved,
             focus,
-            platform: None,
+            env: None,
         }
+    }
+
+    /// What the running app was given.
+    pub fn env(&self) -> AppEnv {
+        self.env
+            .clone()
+            .unwrap_or_else(|| panic!("only a running app has an environment"))
     }
 
     /// Runs `f` in the app's scope (to spawn a handler's task there).

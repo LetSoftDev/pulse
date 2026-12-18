@@ -19,7 +19,7 @@ jiff.workspace = true
 pulse-runtime.workspace = true
 pulse-ui.workspace = true
 sys-locale.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
 
 # The WebView links only on macOS; elsewhere the binary says so and exits.
 [target.'cfg(target_os = "macos")'.dependencies]

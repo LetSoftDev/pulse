@@ -3,6 +3,7 @@
 
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::Duration;
 
 use dioxus::prelude::*;
 use dioxus_desktop::tao::event::Event;
@@ -10,7 +11,7 @@ use dioxus_desktop::{Config, LogicalSize, WindowBuilder, WindowEvent, use_wry_ev
 use futures_util::FutureExt as _;
 use jiff::tz::TimeZone;
 use pulse_runtime::{Adapters, LogGuard, NoticeTexts, PulseRuntime, SystemClock};
-use pulse_ui::app::{App, AppEnv, Launch, Platform, SaveDownload};
+use pulse_ui::app::{App, AppEnv, DraftKeeper, Launch, Platform, SaveDownload};
 use pulse_ui::context::WindowFocus;
 use pulse_ui::screens::StartProblem;
 use pulse_ui::style::STYLESHEET;
@@ -19,6 +20,9 @@ use crate::files::save_into;
 use crate::paths;
 use crate::start::problem_of;
 
+/// How long closing the window waits for the unsaved draft (plan U45).
+const DRAFT_SAVE_LIMIT: Duration = Duration::from_secs(2);
+
 /// Starts Pulse and runs the window until it closes (the process exits
 /// from the window's event loop).
 pub fn run() -> ExitCode {
@@ -26,6 +30,7 @@ pub fn run() -> ExitCode {
     let log_guard = start_logging(home.clone());
     pulse_runtime::install_panic_hook();
     let system_locale = sys_locale::get_locale();
+    let drafts = DraftKeeper::default();
     let (runtime, launch) = match start(home.clone()) {
         Ok(runtime) => {
             let env = AppEnv {
@@ -36,6 +41,7 @@ pub fn run() -> ExitCode {
                 platform: Platform {
                     save_download: save_download(home),
                 },
+                drafts: drafts.clone(),
             };
             (Some(runtime), Launch::Running(env))
         }
@@ -56,7 +62,12 @@ pub fn run() -> ExitCode {
     let handle = runtime.as_ref().map(PulseRuntime::handle);
     let _entered = handle.as_ref().map(tokio::runtime::Handle::enter);
     let dom = VirtualDom::new(Window).with_root_context(launch);
-    dioxus_desktop::launch::launch_virtual_dom(dom, config(runtime, log_guard))
+    let closing = Closing {
+        runtime,
+        drafts,
+        log_guard,
+    };
+    dioxus_desktop::launch::launch_virtual_dom(dom, config(closing))
 }
 
 /// Logs go to `~/Library/Logs/Pulse`; without them Pulse still runs.
@@ -104,10 +115,50 @@ fn save_download(home: Option<std::path::PathBuf>) -> SaveDownload {
     })
 }
 
-/// The window, and on close: the workers stop (a send in progress gets
-/// its result), then the log is flushed.
-fn config(runtime: Option<PulseRuntime>, log_guard: Option<LogGuard>) -> Config {
-    let mut running = Some((runtime, log_guard));
+/// What closing the window ends.
+struct Closing {
+    /// Pulse, when it started.
+    runtime: Option<PulseRuntime>,
+    /// The composer's unsaved draft.
+    drafts: DraftKeeper,
+    /// The log, flushed last.
+    log_guard: Option<LogGuard>,
+}
+
+impl Closing {
+    /// The unsaved draft is saved, the workers stop (a send in progress
+    /// gets its result), then the log is flushed.
+    fn close(self) {
+        let Self {
+            runtime,
+            drafts,
+            log_guard,
+        } = self;
+        if let Some(runtime) = runtime {
+            // Not on this thread: it has the runtime entered, where
+            // `shutdown` would skip the grace period.
+            let _ = std::thread::spawn(move || {
+                save_pending_draft(&runtime, &drafts);
+                runtime.shutdown();
+            })
+            .join();
+        }
+        drop(log_guard);
+    }
+}
+
+/// Saves the draft typed within the autosave pause, waiting at most
+/// [`DRAFT_SAVE_LIMIT`]. A failure is ignored: the window is closing, and
+/// losing that draft is no worse than before it was kept.
+fn save_pending_draft(runtime: &PulseRuntime, drafts: &DraftKeeper) {
+    let pulse = runtime.pulse();
+    let saving = tokio::time::timeout(DRAFT_SAVE_LIMIT, drafts.flush(&*pulse));
+    let _ = runtime.handle().block_on(saving);
+}
+
+/// The window, and on close: [`Closing::close`].
+fn config(closing: Closing) -> Config {
+    let mut running = Some(closing);
     let window = WindowBuilder::new()
         .with_title("Pulse")
         .with_inner_size(LogicalSize::new(1200.0, 800.0))
@@ -119,15 +170,9 @@ fn config(runtime: Option<PulseRuntime>, log_guard: Option<LogGuard>) -> Config 
             if !matches!(event, Event::LoopDestroyed) {
                 return;
             }
-            let Some((runtime, log_guard)) = running.take() else {
-                return;
-            };
-            if let Some(runtime) = runtime {
-                // Not on this thread: it has the runtime entered, where
-                // `shutdown` would skip the grace period.
-                let _ = std::thread::spawn(move || runtime.shutdown()).join();
+            if let Some(closing) = running.take() {
+                closing.close();
             }
-            drop(log_guard);
         })
 }
 

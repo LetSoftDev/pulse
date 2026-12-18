@@ -49,10 +49,6 @@ pub struct AppState {
     pub composer: Signal<Composer>,
     /// Bumped to reload the draft from the core (after *Edit*).
     pub draft: Signal<u64>,
-    /// Held while the draft is saved or sent, so a save never lands
-    /// between a send reading the draft's revision and the core deleting
-    /// that draft.
-    pub draft_lock: Signal<Arc<tokio::sync::Mutex<()>>>,
     /// The notice line under the timeline.
     pub notice: Signal<Option<String>>,
     /// Downloads of the open conversation's files.
@@ -74,7 +70,6 @@ impl AppState {
             settings_lock: Signal::new(Arc::new(tokio::sync::Mutex::new(()))),
             composer: Signal::new(Composer::default()),
             draft: Signal::new(0),
-            draft_lock: Signal::new(Arc::new(tokio::sync::Mutex::new(()))),
             notice: Signal::new(None),
             files: Signal::new(HashMap::new()),
         }

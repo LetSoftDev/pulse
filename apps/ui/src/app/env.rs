@@ -10,6 +10,7 @@ use jiff::tz::TimeZone;
 use pulse_core::facade::Pulse;
 use pulse_core::ports::Clock;
 
+use super::drafts::DraftKeeper;
 use crate::screens::StartProblem;
 
 /// Saves a file to the user's Downloads under the given name (or a
@@ -40,6 +41,9 @@ pub struct AppEnv {
     pub system_locale: Option<String>,
     /// Platform services.
     pub platform: Platform,
+    /// The composer's draft lock and unsaved draft, which the client
+    /// saves when the window closes.
+    pub drafts: DraftKeeper,
 }
 
 /// How the app starts: running, or with the reason it cannot.

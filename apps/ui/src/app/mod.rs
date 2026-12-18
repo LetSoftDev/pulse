@@ -5,17 +5,21 @@ pub mod accounts;
 pub mod chats;
 pub mod composer;
 pub mod conversation;
+pub mod drafts;
 pub mod env;
 pub mod events;
 pub mod root;
 pub mod settings;
 pub mod state;
 
+pub use drafts::DraftKeeper;
 pub use env::{AppEnv, Launch, Platform, Quit, SaveDownload};
 pub use root::App;
 pub use state::{AppState, Pane};
 
 #[cfg(test)]
 mod harness;
+#[cfg(test)]
+mod pending_tests;
 #[cfg(test)]
 mod tests;

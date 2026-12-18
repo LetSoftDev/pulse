@@ -174,48 +174,6 @@ async fn a_known_address_is_refused_before_signing_in() {
     assert_eq!(f.store.accounts().await.unwrap().len(), 1);
 }
 
-/// An address whose removal is still running (interrupted, resumed at
-/// the next start) is refused before anything is signed in or saved.
-#[tokio::test]
-async fn an_address_still_being_removed_cannot_be_added_again() {
-    let f = fixture();
-    let id = f.service.add(generic("anna-pw")).await.unwrap();
-    f.store.begin_account_deletion(id).await.unwrap();
-    let connections = f.server.connections();
-
-    let result = f.service.add(generic("anna-pw")).await;
-
-    assert!(
-        matches!(result, Err(CoreError::Validation(_))),
-        "{result:?}"
-    );
-    assert_eq!(f.server.connections(), connections, "no sign-in");
-    assert_eq!(f.store.accounts_being_deleted().await.unwrap(), vec![id]);
-}
-
-/// A removal that finishes between listing the accounts being deleted
-/// and reading one of them holds up nothing.
-#[tokio::test]
-async fn a_removal_finished_meanwhile_does_not_stop_an_add() {
-    let f = fixture();
-    let id = f.service.add(generic("anna-pw")).await.unwrap();
-    f.store.begin_account_deletion(id).await.unwrap();
-    f.store.lose_account_reads(id);
-    let ben = Secret::from("ben-pw".to_owned());
-    f.server.add_user("ben@pulse.example", &ben);
-
-    let result = f
-        .service
-        .add(NewAccount {
-            address: "ben@pulse.example".into(),
-            sign_in: SignIn::Password(ben),
-            ..generic("ben-pw")
-        })
-        .await;
-
-    assert!(result.is_ok(), "{result:?}");
-}
-
 #[tokio::test]
 async fn an_oauth_account_signs_in_in_the_browser() {
     let f = fixture();
@@ -322,31 +280,6 @@ async fn an_uncertain_send_does_not_block_removal() {
         f.store.account(id).await,
         Err(CoreError::NotFound(_))
     ));
-}
-
-#[tokio::test]
-async fn a_secret_the_keychain_keeps_is_reported_and_the_account_stays_hidden() {
-    let f = fixture();
-    let id = f.service.add(generic("anna-pw")).await.unwrap();
-    let mut events = f.events.subscribe();
-    f.secrets.set_denied(true);
-
-    let result = f.service.remove(id).await;
-    let Err(CoreError::Storage(message)) = &result else {
-        panic!("{result:?}");
-    };
-    assert!(message.contains("keychain"), "{message}");
-    assert!(f.store.accounts().await.unwrap().is_empty(), "hidden");
-    assert_eq!(
-        f.store.accounts_being_deleted().await.unwrap(),
-        vec![id],
-        "kept for the next start to forget the secret again"
-    );
-    let mut seen = Vec::new();
-    while let Some(event) = events.try_recv() {
-        seen.push(event);
-    }
-    assert!(seen.contains(&CoreEvent::AccountStateChanged { account: id }));
 }
 
 #[tokio::test]

@@ -5,10 +5,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use pulse_core::model::AccountActivity;
-use pulse_core::ports::WorkerControl;
+use pulse_core::ports::{MailSessions, SessionTask, WorkerControl};
 use pulse_core::{AccountId, CoreError, CoreResult};
 use tokio::runtime::Handle;
-use tokio::sync::Notify;
+use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
@@ -17,11 +17,13 @@ use crate::account_worker::AccountWorker;
 use crate::activity::ActivityBoard;
 use crate::backoff::Backoff;
 use crate::guard::restarting;
+use crate::on_demand::{self, Job};
 use crate::outbox_shared::OutboxShared;
 use crate::outbox_worker::OutboxWorker;
 
-/// Owns one sync task per started account and the outbox task, and
-/// restarts a worker that panicked.
+/// Owns one sync task per started account, the outbox task and the
+/// on-demand workers ([`MailSessions`], ADR 0011), and restarts a worker
+/// that panicked.
 ///
 /// Create it inside the runtime that will run the workers: every worker
 /// is spawned on that runtime, even when `start_account` is called from
@@ -43,6 +45,9 @@ pub struct Supervisor {
 #[derive(Default)]
 struct Tasks {
     accounts: HashMap<AccountId, Running>,
+    /// On-demand workers (ADR 0011), started by the first task of a
+    /// running account and stopped with its sync worker.
+    on_demand: HashMap<AccountId, (mpsc::Sender<Job>, Running)>,
     outbox: Option<Running>,
     /// Set by `shutdown`: no worker starts afterwards.
     shut_down: bool,
@@ -105,7 +110,13 @@ impl Supervisor {
             let mut tasks = self.lock();
             tasks.shut_down = true;
             let accounts = std::mem::take(&mut tasks.accounts).into_values();
-            let running: Vec<Running> = accounts.chain(tasks.outbox.take()).collect();
+            let on_demand = std::mem::take(&mut tasks.on_demand)
+                .into_values()
+                .map(|(_, running)| running);
+            let running: Vec<Running> = accounts
+                .chain(on_demand)
+                .chain(tasks.outbox.take())
+                .collect();
             for account in running.iter().filter_map(|r| r.account) {
                 self.outbox.set_enabled(account, false);
             }
@@ -137,6 +148,26 @@ impl Supervisor {
                 }
             }
         }
+    }
+
+    /// Spawns the on-demand worker of `account`. An on-demand task sets no
+    /// activity, so its `Running` names no account.
+    fn spawn_on_demand(&self, account: AccountId) -> (mpsc::Sender<Job>, Running) {
+        let (jobs, queue) = mpsc::channel(on_demand::QUEUE);
+        let cancel = CancellationToken::new();
+        let handle = self.runtime.spawn(on_demand::serve(
+            self.ctx.clone(),
+            account,
+            queue,
+            cancel.clone(),
+        ));
+        let running = Running {
+            account: None,
+            wake: Arc::new(Notify::new()),
+            cancel,
+            handle,
+        };
+        (jobs, running)
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Tasks> {
@@ -201,14 +232,18 @@ impl WorkerControl for Supervisor {
     }
 
     async fn stop_account(&self, account: AccountId) -> CoreResult<()> {
-        let running = {
+        let running: Vec<Running> = {
             let mut tasks = self.lock();
             self.outbox.set_enabled(account, false);
-            tasks.accounts.remove(&account)
+            let on_demand = tasks.on_demand.remove(&account).map(|(_, running)| running);
+            tasks
+                .accounts
+                .remove(&account)
+                .into_iter()
+                .chain(on_demand)
+                .collect()
         };
-        if let Some(running) = running {
-            self.stop(vec![running]).await;
-        }
+        self.stop(running).await;
         // A send whose server never answers must not hang the caller (an
         // account deletion). Its job stays `Sending`, which
         // `delete_account` refuses, so nothing is lost by not waiting.
@@ -237,5 +272,27 @@ impl WorkerControl for Supervisor {
 
     fn activity(&self, account: AccountId) -> AccountActivity {
         self.activity.get(account)
+    }
+}
+
+#[async_trait]
+impl MailSessions for Supervisor {
+    async fn run(&self, account: AccountId, task: SessionTask) -> CoreResult<()> {
+        let jobs = {
+            let mut tasks = self.lock();
+            if tasks.shut_down || !tasks.accounts.contains_key(&account) {
+                return Err(CoreError::Validation("the account is not running".into()));
+            }
+            let worker = tasks
+                .on_demand
+                .entry(account)
+                .or_insert_with(|| self.spawn_on_demand(account));
+            worker.0.clone()
+        };
+        let (reply, answer) = oneshot::channel();
+        jobs.send(Job { task, reply })
+            .await
+            .map_err(|_| on_demand::stopped())?;
+        answer.await.map_err(|_| on_demand::stopped())?
     }
 }

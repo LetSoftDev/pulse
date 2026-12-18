@@ -68,6 +68,12 @@ pub struct SyncSettings {
     /// How long `stop_account` and `shutdown` wait for a worker to end
     /// cleanly (log out) before aborting it.
     pub stop_grace: Duration,
+    /// How long an on-demand connection stays open without work
+    /// (ADR 0011).
+    pub on_demand_linger: Duration,
+    /// The longest one on-demand task may run, from when it starts; the
+    /// transport's own connect and inactivity limits apply too.
+    pub on_demand_timeout: Duration,
 }
 
 impl Default for SyncSettings {
@@ -84,6 +90,8 @@ impl Default for SyncSettings {
             retry_max: Duration::from_secs(15 * 60),
             outbox_batch: 20,
             stop_grace: Duration::from_secs(10),
+            on_demand_linger: Duration::from_secs(2 * 60),
+            on_demand_timeout: Duration::from_secs(15 * 60),
         }
     }
 }

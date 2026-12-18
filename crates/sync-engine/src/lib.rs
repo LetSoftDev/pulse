@@ -1,6 +1,7 @@
 //! Pulse background work (spec §4, §5): one sync worker per account, the
-//! outbox worker, and the [`Supervisor`] that runs them and implements
-//! `pulse_core::ports::WorkerControl`.
+//! outbox worker, the on-demand IMAP sessions, and the [`Supervisor`] that
+//! runs them and implements `pulse_core::ports::WorkerControl` and
+//! `MailSessions`.
 //!
 //! Uses only `pulse-core` ports; the runtime wires the adapters in
 //! (`docs/ENGINEERING.md` §1). The crate directory is
@@ -15,6 +16,7 @@ mod fetch;
 mod folder_sync;
 mod guard;
 mod notify;
+mod on_demand;
 mod outbox_job;
 mod outbox_shared;
 mod outbox_worker;

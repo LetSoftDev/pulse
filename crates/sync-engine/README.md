@@ -1,8 +1,8 @@
 # pulse-sync
 
 Pulse's background work (spec §4, §5): one sync worker per account, the
-outbox worker, and the `Supervisor` that runs them and implements
-`pulse_core::ports::WorkerControl`. The crate directory is
+outbox worker, the on-demand IMAP sessions, and the `Supervisor` that runs
+them and implements `pulse_core::ports::WorkerControl` and `MailSessions`. The crate directory is
 `crates/sync-engine`; the package is `pulse-sync`.
 
 - **Sync worker:** connects, lists folders (fallback roles without
@@ -34,11 +34,18 @@ outbox worker, and the `Supervisor` that runs them and implements
   large stacks), and restarts a worker that panicked after a backoff,
   logging only that it did (never the payload). The outbox worker's
   restart recovers a job left `Sending` as `Uncertain`.
+- **On-demand sessions** (ADR 0011): IMAP work the user asked for runs
+  on a second connection per account, never the sync worker's IDLE one.
+  It opens with the first task, closes after `on_demand_linger` without
+  work, runs tasks one at a time from a queue of 16, limits each to
+  `on_demand_timeout`, and stops with the account: running and queued
+  tasks then end with `Network`, later ones are refused (`Validation`).
 - **Time:** delays are tokio timers; timestamps come from the `Clock`
   port. Jitter is derived from ids, not random.
 
 **May depend on:** `pulse-core`, `tokio`, `tokio-util`, `tracing`,
-`async-trait`, `futures-util` (`catch_unwind`); in tests, `pulse-core`'s `testing` feature. **Must not:**
+`async-trait`, `futures-util` (`catch_unwind`); in tests, `pulse-core`'s
+`testing` feature. **Must not:**
 depend on adapter crates (not even in tests), log mail content,
 addresses, folder names or server replies (log domain types with `?`), or
 spawn work outside the `Supervisor`.

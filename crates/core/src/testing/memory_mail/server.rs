@@ -41,6 +41,8 @@ pub(super) struct State {
     send_outcomes: VecDeque<SendOutcome>,
     connect_errors: VecDeque<CoreError>,
     sent: Vec<SentMail>,
+    /// Successful `connect` calls so far.
+    connections: u32,
 }
 
 pub(super) struct User {
@@ -55,6 +57,18 @@ pub(super) struct MemoryFolder {
     pub(super) messages: BTreeMap<u32, MemoryMessage>,
     /// Counts changes to the folder; an idling session compares it.
     pub(super) changes: u64,
+    /// UIDs whose fetch the server refuses with an answer that cannot be
+    /// parsed, closing the session (like mail nested deeper than
+    /// `pulse-email`'s guard).
+    pub(super) refused: Vec<u32>,
+    /// While set, every fetch of messages or flags fails with `Protocol`
+    /// (a `NO` without a code), the session staying usable.
+    pub(super) outage: bool,
+    /// UIDs the server lists but whose body it does not send.
+    pub(super) omitted: Vec<u32>,
+    /// UIDs whose single-part fetch fails with `Protocol` and ends the
+    /// session.
+    pub(super) parts_refused: Vec<u32>,
 }
 
 #[derive(Clone)]
@@ -125,6 +139,128 @@ impl InMemoryMailServer {
         self.state().sent.clone()
     }
 
+    /// Adds a folder with `role` (none at first: only `INBOX` and `Sent`).
+    pub fn add_folder(&self, login: &str, name: &str, role: Option<FolderRole>) {
+        if let Some(user) = self.state().users.get_mut(login) {
+            user.folders
+                .insert(name.to_owned(), MemoryFolder::new(role));
+        }
+    }
+
+    /// Puts `raw` into `folder` as if it had arrived at `internal_date`,
+    /// unread; returns its UID. `None` if the user or folder is missing.
+    pub fn deliver(
+        &self,
+        login: &str,
+        folder: &str,
+        raw: &[u8],
+        internal_date: Option<Timestamp>,
+    ) -> Option<u32> {
+        let uid = self
+            .state()
+            .users
+            .get_mut(login)?
+            .folders
+            .get_mut(folder)?
+            .add(MemoryMessage {
+                flags: MessageFlags::default(),
+                internal_date,
+                raw: raw.to_vec(),
+            });
+        self.shared.changed.notify_waiters();
+        Some(uid)
+    }
+
+    /// Deletes a folder, as another client would.
+    pub fn remove_folder(&self, login: &str, folder: &str) {
+        if let Some(user) = self.state().users.get_mut(login) {
+            user.folders.remove(folder);
+        }
+        self.shared.changed.notify_waiters();
+    }
+
+    /// Removes a message, as another client's delete and expunge would.
+    pub fn expunge(&self, login: &str, folder: &str, uid: u32) {
+        if let Some(folder) = self
+            .state()
+            .users
+            .get_mut(login)
+            .and_then(|user| user.folders.get_mut(folder))
+        {
+            folder.messages.remove(&uid);
+            folder.changes += 1;
+        }
+        self.shared.changed.notify_waiters();
+    }
+
+    /// From now on, every fetch of a range that holds `uid` fails with
+    /// `Protocol` and ends the session, as when a message is nested
+    /// deeper than `pulse-email`'s guard allows. A header-only fetch fails
+    /// too: the nesting is in its `BODYSTRUCTURE`.
+    pub fn refuse_fetch(&self, login: &str, folder: &str, uid: u32) {
+        if let Some(folder) = self
+            .state()
+            .users
+            .get_mut(login)
+            .and_then(|user| user.folders.get_mut(folder))
+        {
+            folder.refused.push(uid);
+        }
+    }
+
+    /// Starts or ends an outage: while it lasts, every fetch of messages
+    /// or flags in `folder` fails with `Protocol`, as a server answering
+    /// `NO` without a code to every `UID FETCH` would.
+    pub fn set_fetch_outage(&self, login: &str, folder: &str, on: bool) {
+        self.with_folder_mut(login, folder, |folder| folder.outage = on);
+    }
+
+    /// Lists `uid` in fetches but leaves its body out (`on`), or sends it
+    /// again (`!on`).
+    pub fn set_body_omitted(&self, login: &str, folder: &str, uid: u32, on: bool) {
+        self.with_folder_mut(login, folder, |folder| {
+            folder.omitted.retain(|omitted| *omitted != uid);
+            if on {
+                folder.omitted.push(uid);
+            }
+        });
+    }
+
+    /// From now on, fetching a single part of `uid` fails with `Protocol`
+    /// and ends the session.
+    pub fn refuse_fetch_part(&self, login: &str, folder: &str, uid: u32) {
+        self.with_folder_mut(login, folder, |folder| folder.parts_refused.push(uid));
+    }
+
+    fn with_folder_mut(&self, login: &str, folder: &str, change: impl FnOnce(&mut MemoryFolder)) {
+        if let Some(folder) = self
+            .state()
+            .users
+            .get_mut(login)
+            .and_then(|user| user.folders.get_mut(folder))
+        {
+            change(folder);
+        }
+    }
+
+    /// The bytes of every message in `folder`, lowest UID first; empty if
+    /// the user or folder is missing.
+    #[must_use]
+    pub fn raw_messages(&self, login: &str, folder: &str) -> Vec<Vec<u8>> {
+        self.state()
+            .users
+            .get(login)
+            .and_then(|user| user.folders.get(folder))
+            .map(|folder| folder.messages.values().map(|m| m.raw.clone()).collect())
+            .unwrap_or_default()
+    }
+
+    /// Successful `connect` calls so far.
+    #[must_use]
+    pub fn connections(&self) -> u32 {
+        self.state().connections
+    }
+
     /// Bumps a folder's UIDVALIDITY and renumbers its messages from 1, as
     /// a server does after rebuilding the folder.
     pub fn reset_uidvalidity(&self, login: &str, folder: &str) {
@@ -189,6 +325,10 @@ impl MemoryFolder {
             uid_next: 1,
             messages: BTreeMap::new(),
             changes: 0,
+            refused: Vec::new(),
+            outage: false,
+            omitted: Vec::new(),
+            parts_refused: Vec::new(),
         }
     }
 
@@ -209,6 +349,7 @@ impl MailTransport for InMemoryMailServer {
         credentials: &Credentials,
     ) -> CoreResult<Box<dyn MailSession>> {
         let login = self.log_in(&account.imap.host, account, credentials)?;
+        self.state().connections += 1;
         Ok(Box::new(MemorySession::new(self.clone(), login)))
     }
 

@@ -1,5 +1,6 @@
 //! How IMAP failures become [`EmailError`]s without keeping their text.
 
+use super::reply::{ReplyStatus, TaggedReply};
 use crate::EmailError;
 
 /// The response code of a tagged `NO`.
@@ -80,6 +81,36 @@ impl EmailError {
             Code::None | Code::Rfc5530("NONEXISTENT") => Self::NoSuchFolder,
             code if is_busy(code) => Self::ServerBusy,
             Code::Rfc5530(_) | Code::TryCreate | Code::Other => Self::Refused,
+        }
+    }
+
+    /// Checks the tagged completion of a `FETCH`, `STORE` or `LIST`,
+    /// whose stream async-imap ends without looking at it (`reply.rs`).
+    /// No completion means the connection closed mid-answer. The sync
+    /// engine isolates a message only on `Protocol` (spec §4 "poison
+    /// messages"), so every code that blames the server must be
+    /// `Network`: `[UNAVAILABLE]`, `[INUSE]`, `[LIMIT]`, `[SERVERBUG]`,
+    /// `[ALERT]` and `[EXPUNGEISSUED]` become `ServerBusy`. A `NO` without
+    /// a code stays `Refused`: servers use it both for an outage and for a
+    /// message they cannot serve, and only the latter must not stall a
+    /// folder for good. The sync engine tells them apart: it isolates a
+    /// message only when its neighbours can be fetched, and fetches what
+    /// it recorded again later.
+    pub(crate) fn check_reply(reply: Option<TaggedReply>) -> Result<(), Self> {
+        let Some(reply) = reply else {
+            return Err(Self::ConnectionLost);
+        };
+        match reply.status {
+            ReplyStatus::Ok => Ok(()),
+            ReplyStatus::No
+                if matches!(
+                    reply.code.as_str(),
+                    "UNAVAILABLE" | "INUSE" | "LIMIT" | "SERVERBUG" | "ALERT" | "EXPUNGEISSUED"
+                ) =>
+            {
+                Err(Self::ServerBusy)
+            }
+            ReplyStatus::No | ReplyStatus::Bad => Err(Self::Refused),
         }
     }
 
@@ -182,6 +213,47 @@ mod tests {
             let error = EmailError::from_folder_refusal(&no(text));
             assert_eq!(format!("{error:?}"), expected, "{text}");
         }
+    }
+
+    /// A refused `FETCH` is a poison signal (`Protocol`) only without a
+    /// code; every code that blames the server is `Network`, and a missing
+    /// completion is a lost connection.
+    #[test]
+    fn fetch_replies_blame_the_server_unless_they_have_no_code() {
+        use super::super::reply::{ReplyStatus, TaggedReply};
+        use ReplyStatus::{Bad, No};
+        let reply = |status, code: &str| {
+            let reply = Some(TaggedReply {
+                status,
+                code: code.to_owned(),
+            });
+            match EmailError::check_reply(reply) {
+                Ok(()) => "Ok".to_owned(),
+                Err(error) => format!("{error:?}"),
+            }
+        };
+        for code in [
+            "UNAVAILABLE",
+            "LIMIT",
+            "SERVERBUG",
+            "INUSE",
+            "EXPUNGEISSUED",
+            "ALERT",
+        ] {
+            assert_eq!(reply(No, code), "ServerBusy", "{code}");
+        }
+        assert_eq!(reply(No, ""), "Refused");
+        assert_eq!(reply(No, "NOPERM"), "Refused");
+        assert_eq!(reply(Bad, "UNAVAILABLE"), "Refused");
+        assert_eq!(reply(ReplyStatus::Ok, ""), "Ok");
+        assert_eq!(
+            format!("{:?}", EmailError::check_reply(None)),
+            "Err(ConnectionLost)"
+        );
+        assert!(matches!(
+            pulse_core::CoreError::from(EmailError::ServerBusy),
+            pulse_core::CoreError::Network(_)
+        ));
     }
 
     /// async-imap `trace!`s every command it sends, `LOGIN` passwords and

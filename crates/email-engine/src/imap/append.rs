@@ -35,6 +35,7 @@ async fn exists<S: Stream>(
     session: &mut Session<Watched<S>>,
     folder: &str,
 ) -> Result<bool, EmailError> {
+    session.get_mut().take_reply();
     let names: Vec<Name> = session
         .list(Some(""), Some(&quote(folder)?))
         .await
@@ -42,6 +43,7 @@ async fn exists<S: Stream>(
         .try_collect()
         .await
         .map_err(imap)?;
+    EmailError::check_reply(session.get_mut().take_reply())?;
     Ok(names.iter().any(|name| canonical(name.name()) == folder))
 }
 

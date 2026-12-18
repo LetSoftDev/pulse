@@ -247,10 +247,41 @@ impl fmt::Debug for FetchedMessage {
 pub struct FetchedBatch {
     /// The folder's UIDVALIDITY when the messages were fetched.
     pub uidvalidity: u32,
-    /// The messages, lowest UID first. A UID of the range may be missing
-    /// even below the newest: the message was expunged while it was being
-    /// fetched. It is gone, not stored: record only the messages here.
+    /// The messages, lowest UID first. A UID of the range that is in
+    /// neither `messages` nor `unavailable` is not in the folder.
     pub messages: Vec<FetchedMessage>,
+    /// UIDs the server listed but whose body (or header) it did not send:
+    /// expunged meanwhile, or omitted by a server in trouble. The caller
+    /// records them to fetch again later, never skips them silently.
+    pub unavailable: Vec<u32>,
+    /// The highest UID of the range the batch covers: the range's end, or
+    /// lower when [`FetchLimits::batch_bytes`] was used up. The caller
+    /// continues from `through + 1`.
+    pub through: u32,
+}
+
+/// How much one [`MailSession::fetch_messages`](crate::ports::MailSession::fetch_messages)
+/// downloads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FetchLimits {
+    /// A message larger than this comes as its header and part list
+    /// ([`FetchedContent::HeaderOnly`]).
+    pub message_bytes: u32,
+    /// The whole bodies of one batch add up to at most this, by
+    /// `RFC822.SIZE`, except that the first message always comes: the
+    /// batch then ends early (see [`FetchedBatch::through`]).
+    pub batch_bytes: u64,
+}
+
+impl FetchLimits {
+    /// Only a per-message limit; the batch is never cut short.
+    #[must_use]
+    pub const fn per_message(message_bytes: u32) -> Self {
+        Self {
+            message_bytes,
+            batch_bytes: u64::MAX,
+        }
+    }
 }
 
 /// UIDs and flags from [`MailSession::fetch_flags`](crate::ports::MailSession::fetch_flags).

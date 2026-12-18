@@ -8,7 +8,8 @@ use async_imap::types::Name;
 use async_trait::async_trait;
 use futures_util::TryStreamExt;
 use pulse_core::model::{
-    FetchedBatch, FlagBatch, FlagChange, Folder, FolderStatus, IdleBaseline, IdleOutcome, UidSearch,
+    FetchLimits, FetchedBatch, FlagBatch, FlagChange, Folder, FolderStatus, IdleBaseline,
+    IdleOutcome, UidSearch,
 };
 use pulse_core::ports::MailSession;
 use pulse_core::{CoreResult, Timestamp};
@@ -193,6 +194,7 @@ impl<S: Stream + 'static> MailSession for ImapSession<S> {
     async fn list_folders(&mut self) -> CoreResult<Vec<Folder>> {
         let folders = self
             .call(async |session| {
+                session.get_mut().take_reply();
                 let names: Vec<Name> = session
                     .list(Some(""), Some("*"))
                     .await
@@ -200,6 +202,8 @@ impl<S: Stream + 'static> MailSession for ImapSession<S> {
                     .try_collect()
                     .await
                     .map_err(imap)?;
+                // A refused LIST must not read as "no folders".
+                EmailError::check_reply(session.get_mut().take_reply())?;
                 Ok(folders::to_folders(&names))
             })
             .await?;
@@ -247,21 +251,25 @@ impl<S: Stream + 'static> MailSession for ImapSession<S> {
         &mut self,
         folder: &str,
         uids: RangeInclusive<u32>,
-        max_bytes: u32,
+        limits: FetchLimits,
     ) -> CoreResult<FetchedBatch> {
         let selected = self.select(folder, false).await?;
         let Some(set) = uid_range(&uids) else {
             return Ok(FetchedBatch {
                 uidvalidity: selected.uidvalidity,
                 messages: Vec::new(),
+                unavailable: Vec::new(),
+                through: *uids.end(),
             });
         };
-        let messages = self
-            .call(async |session| fetch::messages(session, &set, &uids, max_bytes).await)
+        let fetched = self
+            .call(async |session| fetch::messages(session, &set, &uids, limits).await)
             .await?;
         Ok(FetchedBatch {
             uidvalidity: selected.uidvalidity,
-            messages,
+            messages: fetched.messages,
+            unavailable: fetched.unavailable,
+            through: fetched.through,
         })
     }
 
@@ -505,7 +513,7 @@ pub(super) mod tests {
         )
         .await;
         let batch = session
-            .fetch_messages("inbox", 5..=u32::MAX, 1000)
+            .fetch_messages("inbox", 5..=u32::MAX, FetchLimits::per_message(1000))
             .await
             .unwrap();
         assert_eq!(batch.uidvalidity, 7);
@@ -526,7 +534,7 @@ pub(super) mod tests {
         assert_eq!((parts[0].path.as_str(), parts[0].size), ("1", 4980));
         assert_eq!(batch.messages[1].size, 5000);
         let past = session
-            .fetch_messages("INBOX", 20..=u32::MAX, 1000)
+            .fetch_messages("INBOX", 20..=u32::MAX, FetchLimits::per_message(1000))
             .await
             .unwrap();
         assert!(past.messages.is_empty());
@@ -534,10 +542,11 @@ pub(super) mod tests {
     }
 
     /// A server that omits `RFC822.SIZE` gives no size to compare: the
-    /// body is not downloaded blindly. A message expunged between the two
-    /// fetches is missing from the batch.
+    /// body is not downloaded blindly. A listed message whose body does
+    /// not come (expunged meanwhile, or left out) is `unavailable`, never
+    /// silently skipped.
     #[tokio::test]
-    async fn an_unknown_size_is_over_the_limit_and_expunged_uids_are_missing() {
+    async fn an_unknown_size_is_over_the_limit_and_missing_bodies_are_unavailable() {
         let (mut session, server) = scripted(
             FULL,
             vec![
@@ -556,8 +565,13 @@ pub(super) mod tests {
             None,
         )
         .await;
-        let batch = session.fetch_messages("INBOX", 5..=6, 1000).await.unwrap();
-        assert_eq!(batch.messages.len(), 1, "UID 6 was expunged meanwhile");
+        let batch = session
+            .fetch_messages("INBOX", 5..=6, FetchLimits::per_message(1000))
+            .await
+            .unwrap();
+        assert_eq!(batch.messages.len(), 1);
+        assert_eq!(batch.unavailable, [6], "UID 6 was listed but not sent");
+        assert_eq!(batch.through, 6);
         let message = &batch.messages[0];
         assert_eq!((message.uid, message.size), (5, u32::MAX));
         assert!(
@@ -565,6 +579,78 @@ pub(super) mod tests {
             "{:?}",
             message.content
         );
+        server.await.unwrap();
+    }
+
+    /// Whole bodies stop at the batch budget; the batch says how far it
+    /// reaches, and nothing past it is downloaded.
+    #[tokio::test]
+    async fn a_batch_ends_early_at_its_byte_budget() {
+        let (mut session, server) = scripted(
+            FULL,
+            vec![
+                SELECT_INBOX,
+                (
+                    "UID FETCH 5:7 (UID FLAGS INTERNALDATE RFC822.SIZE)",
+                    "* 1 FETCH (UID 5 FLAGS () RFC822.SIZE 9)\r\n\
+                     * 2 FETCH (UID 6 FLAGS () RFC822.SIZE 9)\r\n\
+                     * 3 FETCH (UID 7 FLAGS () RFC822.SIZE 9)\r\n{tag} OK done\r\n",
+                ),
+                (
+                    "UID FETCH 5,6 (UID BODY.PEEK[])",
+                    "* 1 FETCH (UID 5 BODY[] {9}\r\nSubject:a)\r\n\
+                     * 2 FETCH (UID 6 BODY[] {9}\r\nSubject:b)\r\n{tag} OK done\r\n",
+                ),
+            ],
+            None,
+        )
+        .await;
+        let limits = FetchLimits {
+            message_bytes: 1000,
+            batch_bytes: 20,
+        };
+        let batch = session
+            .fetch_messages("INBOX", 5..=7, limits)
+            .await
+            .unwrap();
+        let uids: Vec<u32> = batch.messages.iter().map(|m| m.uid).collect();
+        assert_eq!(uids, [5, 6]);
+        assert_eq!(batch.through, 6);
+        server.await.unwrap();
+    }
+
+    /// A tagged `NO [UNAVAILABLE]` to `UID FETCH` blames the server: it is
+    /// `Network`, never a poison message.
+    #[tokio::test]
+    async fn a_busy_fetch_refusal_is_a_network_error() {
+        let (mut session, server) = scripted(
+            FULL,
+            vec![
+                SELECT_INBOX,
+                (
+                    "UID FETCH 5:7 (UID FLAGS INTERNALDATE RFC822.SIZE)",
+                    "{tag} NO [UNAVAILABLE] backend down\r\n",
+                ),
+                (
+                    "UID FETCH 5:7 (UID FLAGS INTERNALDATE RFC822.SIZE)",
+                    "{tag} NO Some messages could not be FETCHed\r\n",
+                ),
+            ],
+            None,
+        )
+        .await;
+        let error = session
+            .fetch_messages("INBOX", 5..=7, FetchLimits::per_message(1000))
+            .await
+            .unwrap_err();
+        assert!(matches!(error, CoreError::Network(_)), "{error:?}");
+        // Without a code the refusal may be about one message: Protocol,
+        // and the session stays usable.
+        let error = session
+            .fetch_messages("INBOX", 5..=7, FetchLimits::per_message(1000))
+            .await
+            .unwrap_err();
+        assert!(matches!(error, CoreError::Protocol(_)), "{error:?}");
         server.await.unwrap();
     }
 
@@ -670,12 +756,12 @@ pub(super) mod tests {
         let busy = session.folder_status("Busy").await.unwrap_err();
         assert!(busy.is_transient(), "{busy:?}");
         let busy = session
-            .fetch_messages("Busy", 1..=5, 1000)
+            .fetch_messages("Busy", 1..=5, FetchLimits::per_message(1000))
             .await
             .unwrap_err();
         assert!(busy.is_transient(), "{busy:?}");
         let refused = session
-            .fetch_messages("Mine", 1..=5, 1000)
+            .fetch_messages("Mine", 1..=5, FetchLimits::per_message(1000))
             .await
             .unwrap_err();
         assert!(matches!(refused, CoreError::Protocol(_)), "{refused:?}");

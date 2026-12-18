@@ -9,7 +9,7 @@ use tokio::sync::Notify;
 use super::server::{InMemoryMailServer, MemoryFolder, MemoryMessage, State};
 use super::structure;
 use crate::model::{
-    FetchedBatch, FetchedContent, FetchedMessage, Flag, FlagBatch, FlagChange, Folder,
+    FetchLimits, FetchedBatch, FetchedContent, FetchedMessage, Flag, FlagBatch, FlagChange, Folder,
     FolderStatus, IdleBaseline, IdleOutcome, MessageFlags, UidSearch,
 };
 use crate::ports::{MAX_IDLE_WAIT, MailSession};
@@ -18,6 +18,9 @@ use crate::{CoreError, CoreResult, Timestamp};
 pub(super) struct MemorySession {
     server: InMemoryMailServer,
     login: String,
+    /// Set by a refused fetch: every later call fails with `Network`, as
+    /// on a real connection after an answer that could not be parsed.
+    closed: bool,
 }
 
 /// `uids`, or an empty range when its start is past its end: the port
@@ -33,7 +36,11 @@ fn nonempty(uids: RangeInclusive<u32>) -> RangeInclusive<u32> {
 
 impl MemorySession {
     pub(super) fn new(server: InMemoryMailServer, login: String) -> Self {
-        Self { server, login }
+        Self {
+            server,
+            login,
+            closed: false,
+        }
     }
 
     /// Runs `action` on the folder; `NotFound` if it does not exist or, when
@@ -44,6 +51,9 @@ impl MemorySession {
         uidvalidity: Option<u32>,
         action: impl FnOnce(&mut MemoryFolder) -> CoreResult<T>,
     ) -> CoreResult<T> {
+        if self.closed {
+            return Err(CoreError::Network("the connection is closed".into()));
+        }
         let mut state = self.server.state();
         let folder = Self::folder(&mut state, &self.login, name)?;
         if uidvalidity.is_some_and(|expected| expected != folder.uidvalidity) {
@@ -129,38 +139,66 @@ impl MailSession for MemorySession {
         &mut self,
         folder: &str,
         uids: RangeInclusive<u32>,
-        max_bytes: u32,
+        limits: FetchLimits,
     ) -> CoreResult<FetchedBatch> {
+        let range = nonempty(uids.clone());
+        let refused = self.with_folder(folder, None, |folder| {
+            Ok(folder.refused.iter().any(|uid| range.contains(uid)))
+        })?;
+        if refused {
+            self.closed = true;
+            return Err(CoreError::Protocol(
+                "the server's answer could not be read".into(),
+            ));
+        }
+        if self.with_folder(folder, None, |folder| Ok(folder.outage))? {
+            return Err(CoreError::Protocol(
+                "the mail server refused a command".into(),
+            ));
+        }
         self.with_folder(folder, None, |folder| {
-            let messages = folder
-                .messages
-                .range(nonempty(uids))
-                .map(|(uid, message)| {
-                    let size = u32::try_from(message.raw.len()).unwrap_or(u32::MAX);
-                    let content = if size > max_bytes {
-                        FetchedContent::HeaderOnly {
-                            header: header_of(&message.raw),
-                            parts: structure::parts(&message.raw)
-                                .into_iter()
-                                .map(|part| part.meta)
-                                .collect(),
-                        }
-                    } else {
-                        FetchedContent::Full(message.raw.clone())
-                    };
-                    FetchedMessage {
-                        uid: *uid,
-                        flags: message.flags,
-                        internal_date: message.internal_date,
-                        size,
-                        content,
-                    }
-                })
-                .collect();
-            Ok(FetchedBatch {
+            let mut batch = FetchedBatch {
                 uidvalidity: folder.uidvalidity,
-                messages,
-            })
+                messages: Vec::new(),
+                unavailable: Vec::new(),
+                through: *uids.end(),
+            };
+            let mut bytes: u64 = 0;
+            for (uid, message) in folder.messages.range(nonempty(uids)) {
+                let size = u32::try_from(message.raw.len()).unwrap_or(u32::MAX);
+                let whole = size <= limits.message_bytes;
+                if whole {
+                    let taken = !batch.messages.is_empty() || !batch.unavailable.is_empty();
+                    if taken && bytes + u64::from(size) > limits.batch_bytes {
+                        batch.through = uid - 1;
+                        break;
+                    }
+                    bytes += u64::from(size);
+                }
+                if folder.omitted.contains(uid) {
+                    batch.unavailable.push(*uid);
+                    continue;
+                }
+                let content = if whole {
+                    FetchedContent::Full(message.raw.clone())
+                } else {
+                    FetchedContent::HeaderOnly {
+                        header: header_of(&message.raw),
+                        parts: structure::parts(&message.raw)
+                            .into_iter()
+                            .map(|part| part.meta)
+                            .collect(),
+                    }
+                };
+                batch.messages.push(FetchedMessage {
+                    uid: *uid,
+                    flags: message.flags,
+                    internal_date: message.internal_date,
+                    size,
+                    content,
+                });
+            }
+            Ok(batch)
         })
     }
 
@@ -171,6 +209,11 @@ impl MailSession for MemorySession {
         _changed_since: Option<u64>,
     ) -> CoreResult<FlagBatch> {
         self.with_folder(folder, None, |folder| {
+            if folder.outage {
+                return Err(CoreError::Protocol(
+                    "the mail server refused a command".into(),
+                ));
+            }
             let flags = folder
                 .messages
                 .range(nonempty(uids))
@@ -191,6 +234,15 @@ impl MailSession for MemorySession {
         uid: u32,
         part_path: &str,
     ) -> CoreResult<Vec<u8>> {
+        let refused = self.with_folder(folder, Some(uidvalidity), |folder| {
+            Ok(folder.parts_refused.contains(&uid))
+        })?;
+        if refused {
+            self.closed = true;
+            return Err(CoreError::Protocol(
+                "the server's answer could not be read".into(),
+            ));
+        }
         self.with_folder(folder, Some(uidvalidity), |folder| {
             let message = folder
                 .messages

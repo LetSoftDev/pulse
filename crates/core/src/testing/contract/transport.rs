@@ -10,8 +10,8 @@ use std::time::Duration;
 use tokio::sync::Notify;
 
 use crate::model::{
-    Account, Credentials, Envelope, FetchedContent, Flag, FlagChange, FolderRole, FolderStatus,
-    IdleBaseline, IdleOutcome, RemotePart, SendOutcome,
+    Account, Credentials, Envelope, FetchLimits, FetchedContent, Flag, FlagChange, FolderRole,
+    FolderStatus, IdleBaseline, IdleOutcome, RemotePart, SendOutcome,
 };
 use crate::ports::{MailSession, MailTransport};
 use crate::{CoreError, Timestamp};
@@ -174,7 +174,7 @@ pub async fn appended_message_is_fetched_whole(fixture: &TransportFixture) {
     let mut session = fixture.session().await;
     let (id, _, uid, uidvalidity) = appended(&mut *session, 0).await;
     let batch = session
-        .fetch_messages("INBOX", uid..=uid, 1024 * 1024)
+        .fetch_messages("INBOX", uid..=uid, FetchLimits::per_message(1024 * 1024))
         .await
         .unwrap();
     assert_eq!(batch.uidvalidity, uidvalidity);
@@ -196,7 +196,7 @@ pub async fn large_message_comes_as_header_only(fixture: &TransportFixture) {
     let mut session = fixture.session().await;
     let (id, _, uid, _) = appended(&mut *session, 4096).await;
     let batch = session
-        .fetch_messages("INBOX", uid..=uid, 1024)
+        .fetch_messages("INBOX", uid..=uid, FetchLimits::per_message(1024))
         .await
         .unwrap();
     let FetchedContent::HeaderOnly { header, parts } = &batch.messages[0].content else {
@@ -218,7 +218,7 @@ pub async fn large_message_lists_its_parts(fixture: &TransportFixture) {
     let (id, mime) = test_multipart(4096);
     let (_, _, uid, uidvalidity) = append_mime(&mut *session, id, mime).await;
     let batch = session
-        .fetch_messages("INBOX", uid..=uid, 1024)
+        .fetch_messages("INBOX", uid..=uid, FetchLimits::per_message(1024))
         .await
         .unwrap();
     let FetchedContent::HeaderOnly { parts, .. } = &batch.messages[0].content else {
@@ -300,7 +300,7 @@ pub async fn range_past_the_newest_uid_is_empty(fixture: &TransportFixture) {
     let status = session.folder_status("INBOX").await.unwrap();
     let start = status.uid_next.saturating_add(1_000_000);
     let batch = session
-        .fetch_messages("INBOX", start..=u32::MAX, 1024)
+        .fetch_messages("INBOX", start..=u32::MAX, FetchLimits::per_message(1024))
         .await
         .unwrap();
     assert!(batch.messages.is_empty(), "{:?}", batch.messages);
@@ -317,7 +317,7 @@ pub async fn reversed_range_is_empty(fixture: &TransportFixture) {
     let (_, _, uid, _) = appended(&mut *session, 0).await;
     let (start, end) = (uid + 1, uid);
     let batch = session
-        .fetch_messages("INBOX", start..=end, 1024)
+        .fetch_messages("INBOX", start..=end, FetchLimits::per_message(1024))
         .await
         .unwrap();
     assert!(batch.messages.is_empty(), "{:?}", batch.messages);

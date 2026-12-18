@@ -14,6 +14,7 @@ use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
 use super::depth::DepthGuard;
+use super::reply::TaggedReply;
 use crate::EmailError;
 
 /// Counts reads and writes that moved at least one byte.
@@ -52,6 +53,12 @@ impl<S> Watched<S> {
             refused: false,
         };
         (watched, progress)
+    }
+
+    /// The last tagged completion received since the previous call
+    /// (`reply.rs`).
+    pub(crate) fn take_reply(&mut self) -> Option<TaggedReply> {
+        self.guard.take_reply()
     }
 
     /// The connection, for a TLS upgrade after `STARTTLS`.

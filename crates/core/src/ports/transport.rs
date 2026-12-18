@@ -9,8 +9,8 @@ use async_trait::async_trait;
 use tokio::sync::Notify;
 
 use crate::model::{
-    Account, Credentials, Envelope, FetchedBatch, FlagBatch, FlagChange, Folder, FolderStatus,
-    IdleBaseline, IdleOutcome, SendOutcome, UidSearch,
+    Account, Credentials, Envelope, FetchLimits, FetchedBatch, FlagBatch, FlagChange, Folder,
+    FolderStatus, IdleBaseline, IdleOutcome, SendOutcome, UidSearch,
 };
 use crate::{CoreResult, Timestamp};
 
@@ -113,18 +113,19 @@ pub trait MailSession: Send {
 
     /// The messages with UIDs in `uids` (both ends inclusive; `u32::MAX`
     /// as the end means "to the newest"), lowest first. A message larger
-    /// than `max_bytes` comes as [`FetchedContent::HeaderOnly`](crate::model::FetchedContent::HeaderOnly),
-    /// with its parts listed.
+    /// than `limits.message_bytes` comes as
+    /// [`FetchedContent::HeaderOnly`](crate::model::FetchedContent::HeaderOnly),
+    /// with its parts listed. When the whole bodies would pass
+    /// `limits.batch_bytes`, the batch ends early: `through` says where.
     /// Messages are not marked `\Seen`. A range past the newest UID is
     /// empty (the adapter filters IMAP's `n:*` quirk), and so is a range
-    /// whose start is past its end. A UID of the range may be missing from
-    /// the batch: the message was expunged while it was being fetched. It
-    /// is gone, not stored; record only the messages the batch holds.
+    /// whose start is past its end. A message the server listed but did
+    /// not send is in `unavailable`.
     async fn fetch_messages(
         &mut self,
         folder: &str,
         uids: RangeInclusive<u32>,
-        max_bytes: u32,
+        limits: FetchLimits,
     ) -> CoreResult<FetchedBatch>;
 
     /// Flags of the messages in `uids`; with `changed_since` (a stored

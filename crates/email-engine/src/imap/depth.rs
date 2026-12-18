@@ -8,6 +8,8 @@
 
 use std::io;
 
+use super::reply::{ReplyScan, TaggedReply};
+
 /// The deepest parenthesis nesting accepted in one response.
 ///
 /// Measured on a 2 MiB stack (a tokio worker or test thread) by sending
@@ -34,6 +36,9 @@ pub(crate) struct DepthGuard {
     state: State,
     /// What kind of line this is, once its first word is known.
     line: Line,
+    /// The last tagged completion (`reply.rs`): the guard already knows
+    /// where lines and literals are.
+    reply: ReplyScan,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -87,6 +92,11 @@ fn refused(why: &'static str) -> io::Error {
 }
 
 impl DepthGuard {
+    /// The last tagged completion received since the previous call.
+    pub(crate) fn take_reply(&mut self) -> Option<TaggedReply> {
+        self.reply.take()
+    }
+
     /// Checks the next bytes from the server. An error means the
     /// connection must not be read further.
     pub(crate) fn scan(&mut self, bytes: &[u8]) -> io::Result<()> {
@@ -113,6 +123,9 @@ impl DepthGuard {
     }
 
     fn byte(&mut self, byte: u8) -> io::Result<()> {
+        if byte != b'\r' && byte != b'\n' {
+            self.reply.byte(byte);
+        }
         if self.line != Line::Data && self.line != Line::Text {
             self.classify(byte);
         }
@@ -232,6 +245,7 @@ impl DepthGuard {
     }
 
     fn end_line(&mut self) {
+        self.reply.end_line();
         self.depth = 0;
         self.state = State::Normal;
         self.line = Line::Start;
@@ -270,7 +284,7 @@ impl DepthGuard {
 #[cfg(test)]
 mod tests {
     use pulse_core::CoreError;
-    use pulse_core::model::FetchedContent;
+    use pulse_core::model::{FetchLimits, FetchedContent};
     use pulse_core::ports::MailSession;
 
     use super::*;
@@ -397,7 +411,7 @@ mod tests {
         )
         .await;
         let content = session
-            .fetch_messages("INBOX", 6..=6, 1000)
+            .fetch_messages("INBOX", 6..=6, FetchLimits::per_message(1000))
             .await
             .map(|mut batch| batch.messages.remove(0).content);
         let closed = session.list_folders().await.is_err();

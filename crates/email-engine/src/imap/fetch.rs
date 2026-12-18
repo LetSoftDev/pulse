@@ -9,9 +9,12 @@ use async_imap::imap_proto::SectionPath;
 use async_imap::types::{Fetch, Flag as ImapFlag};
 use futures_util::TryStreamExt;
 use pulse_core::Timestamp;
-use pulse_core::model::{FetchedContent, FetchedMessage, Flag, FlagChange, MessageFlags};
+use pulse_core::model::{
+    FetchLimits, FetchedContent, FetchedMessage, Flag, FlagChange, MessageFlags,
+};
 
 use super::Stream;
+use super::progress::Watched;
 use super::structure::parts_of;
 use super::uids::uid_list;
 use crate::EmailError;
@@ -25,17 +28,20 @@ fn imap(error: async_imap::error::Error) -> EmailError {
 }
 
 async fn uid_fetch<S: Stream>(
-    session: &mut Session<S>,
+    session: &mut Session<Watched<S>>,
     set: &str,
     query: &str,
 ) -> Result<Vec<Fetch>, EmailError> {
-    session
+    session.get_mut().take_reply(); // a completion left from an earlier command
+    let fetches = session
         .uid_fetch(set, query)
         .await
         .map_err(imap)?
         .try_collect()
         .await
-        .map_err(imap)
+        .map_err(imap)?;
+    EmailError::check_reply(session.get_mut().take_reply())?;
+    Ok(fetches)
 }
 
 /// The system flags of a fetch response.
@@ -54,18 +60,29 @@ fn flags_of(fetch: &Fetch) -> MessageFlags {
     flags
 }
 
-/// Messages in `set`, metadata first so that no body over `max_bytes` is
-/// downloaded: those come as their header only. A message without
-/// `RFC822.SIZE` counts as over the limit, with size `u32::MAX`: its body
-/// is never downloaded blindly. UIDs outside `wanted` are dropped (`n:*`
-/// returns the newest message when `n` is past it), and so are messages
-/// expunged between the two fetches.
+/// What [`messages`] returns: the messages, the UIDs the server listed
+/// but did not send, and how far the batch reaches.
+pub(crate) struct Messages {
+    pub(crate) messages: Vec<FetchedMessage>,
+    pub(crate) unavailable: Vec<u32>,
+    pub(crate) through: u32,
+}
+
+/// Messages in `set`, metadata first so that no body over
+/// `limits.message_bytes` is downloaded: those come as their header only.
+/// A message without `RFC822.SIZE` counts as over the limit, with size
+/// `u32::MAX`: its body is never downloaded blindly. Whole bodies stop
+/// when their sizes would pass `limits.batch_bytes` (the first always
+/// comes); `through` then ends before the first one left out. UIDs
+/// outside `wanted` are dropped (`n:*` returns the newest message when
+/// `n` is past it). A listed message whose body or header does not come
+/// is `unavailable`: expunged meanwhile, or left out by the server.
 pub(crate) async fn messages<S: Stream>(
-    session: &mut Session<S>,
+    session: &mut Session<Watched<S>>,
     set: &str,
     wanted: &RangeInclusive<u32>,
-    max_bytes: u32,
-) -> Result<Vec<FetchedMessage>, EmailError> {
+    limits: FetchLimits,
+) -> Result<Messages, EmailError> {
     let mut metas: Vec<(u32, MessageFlags, Option<Timestamp>, u32)> =
         uid_fetch(session, set, "(UID FLAGS INTERNALDATE RFC822.SIZE)")
             .await?
@@ -79,9 +96,10 @@ pub(crate) async fn messages<S: Stream>(
             })
             .collect();
     metas.sort_by_key(|meta| meta.0);
+    let through = within_budget(&mut metas, *wanted.end(), limits);
     let (mut small, mut large) = (Vec::new(), Vec::new());
     for (uid, _, _, size) in &metas {
-        if *size <= max_bytes {
+        if *size <= limits.message_bytes {
             small.push(*uid)
         } else {
             large.push(*uid)
@@ -103,32 +121,59 @@ pub(crate) async fn messages<S: Stream>(
         },
     )
     .await?;
-    Ok(metas
-        .into_iter()
-        .filter_map(|(uid, flags, internal_date, size)| {
-            let content = match bodies.remove(&uid) {
-                Some(body) => FetchedContent::Full(body),
-                // Gone since the metadata was read: expunged meanwhile.
-                None => {
-                    let (header, parts) = headers.remove(&uid)?;
-                    FetchedContent::HeaderOnly { header, parts }
-                }
-            };
-            Some(FetchedMessage {
-                uid,
-                flags,
-                internal_date,
-                size,
-                content,
-            })
-        })
-        .collect())
+    let mut fetched = Messages {
+        messages: Vec::with_capacity(metas.len()),
+        unavailable: Vec::new(),
+        through,
+    };
+    for (uid, flags, internal_date, size) in metas {
+        let content = match (bodies.remove(&uid), headers.remove(&uid)) {
+            (Some(body), _) => FetchedContent::Full(body),
+            (None, Some((header, parts))) => FetchedContent::HeaderOnly { header, parts },
+            (None, None) => {
+                fetched.unavailable.push(uid);
+                continue;
+            }
+        };
+        fetched.messages.push(FetchedMessage {
+            uid,
+            flags,
+            internal_date,
+            size,
+            content,
+        });
+    }
+    Ok(fetched)
+}
+
+/// Drops the metadata past the byte budget of whole bodies; returns the
+/// last UID the batch covers (`end` when nothing was dropped).
+fn within_budget(
+    metas: &mut Vec<(u32, MessageFlags, Option<Timestamp>, u32)>,
+    end: u32,
+    limits: FetchLimits,
+) -> u32 {
+    let mut bytes: u64 = 0;
+    let mut any = false;
+    for (index, (uid, _, _, size)) in metas.iter().enumerate() {
+        if *size > limits.message_bytes {
+            continue;
+        }
+        if any && bytes + u64::from(*size) > limits.batch_bytes {
+            let through = uid - 1;
+            metas.truncate(index);
+            return through;
+        }
+        bytes += u64::from(*size);
+        any = true;
+    }
+    end
 }
 
 /// What `read` takes from each of `uids`' fetch responses, in chunks, by
 /// UID.
 async fn sections<S: Stream, T>(
-    session: &mut Session<S>,
+    session: &mut Session<Watched<S>>,
     uids: &[u32],
     query: &str,
     read: fn(&Fetch) -> Option<T>,
@@ -147,7 +192,7 @@ async fn sections<S: Stream, T>(
 /// UIDs and flags in `set`; with `changed_since` (CONDSTORE), only those
 /// changed since that MODSEQ.
 pub(crate) async fn flags<S: Stream>(
-    session: &mut Session<S>,
+    session: &mut Session<Watched<S>>,
     set: &str,
     wanted: &RangeInclusive<u32>,
     changed_since: Option<u64>,
@@ -188,7 +233,7 @@ fn part_numbers(part_path: &str) -> Result<Vec<u32>, EmailError> {
 
 /// The raw body of one part; `None` if the message or part is gone.
 pub(crate) async fn part<S: Stream>(
-    session: &mut Session<S>,
+    session: &mut Session<Watched<S>>,
     uid: u32,
     part_path: &str,
 ) -> Result<Option<Vec<u8>>, EmailError> {
@@ -209,7 +254,7 @@ pub(crate) async fn part<S: Stream>(
 
 /// `UID STORE <uids> ±FLAGS.SILENT (<flag>)`.
 pub(crate) async fn store<S: Stream>(
-    session: &mut Session<S>,
+    session: &mut Session<Watched<S>>,
     uids: &[u32],
     change: FlagChange,
 ) -> Result<(), EmailError> {
@@ -224,6 +269,7 @@ pub(crate) async fn store<S: Stream>(
         Flag::Deleted => "\\Deleted",
         Flag::Draft => "\\Draft",
     };
+    session.get_mut().take_reply();
     let _: Vec<Fetch> = session
         .uid_store(uid_list(uids)?, format!("{sign}FLAGS.SILENT ({name})"))
         .await
@@ -231,12 +277,35 @@ pub(crate) async fn store<S: Stream>(
         .try_collect()
         .await
         .map_err(imap)?;
-    Ok(())
+    EmailError::check_reply(session.get_mut().take_reply())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn meta(uid: u32, size: u32) -> (u32, MessageFlags, Option<Timestamp>, u32) {
+        (uid, MessageFlags::default(), None, size)
+    }
+
+    #[test]
+    fn whole_bodies_stop_at_the_batch_budget() {
+        let limits = FetchLimits {
+            message_bytes: 100,
+            batch_bytes: 150,
+        };
+        let mut metas = vec![meta(3, 90), meta(5, 1_000), meta(7, 50), meta(9, 20)];
+        assert_eq!(within_budget(&mut metas, 20, limits), 8);
+        assert_eq!(metas.iter().map(|m| m.0).collect::<Vec<_>>(), [3, 5, 7]);
+        // The first message always comes, even over the budget.
+        let mut first = vec![meta(4, 100), meta(6, 100)];
+        let tight = FetchLimits {
+            message_bytes: 100,
+            batch_bytes: 10,
+        };
+        assert_eq!(within_budget(&mut first, 9, tight), 5);
+        assert_eq!(first.len(), 1);
+    }
 
     #[test]
     fn part_numbers_are_digits_and_dots_only() {

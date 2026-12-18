@@ -199,17 +199,24 @@ pub(super) fn forget_unreadable(
     Ok(())
 }
 
-/// Records one unreadable message, replacing a record at the same place
-/// (a retry that failed again).
+/// Records one unreadable message. A record at the same place is replaced
+/// by a later failure of it (as many tries or more), never by a fresh
+/// first failure, which would restart its retries.
 pub(super) fn save_unreadable(
     conn: &Connection,
     account: AccountId,
     unreadable: &UnreadableMessage,
 ) -> Result<(), StorageError> {
     conn.prepare_cached(
-        "INSERT OR REPLACE INTO unreadable_messages
+        "INSERT INTO unreadable_messages
              (account_id, folder, uidvalidity, uid, reason, found_at, attempts, next_retry_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+         ON CONFLICT (account_id, folder, uidvalidity, uid) DO UPDATE SET
+             reason = excluded.reason,
+             found_at = excluded.found_at,
+             attempts = excluded.attempts,
+             next_retry_at = excluded.next_retry_at
+         WHERE excluded.attempts >= unreadable_messages.attempts",
     )?
     .execute(params![
         account.to_string(),

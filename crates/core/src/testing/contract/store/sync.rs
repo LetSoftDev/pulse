@@ -331,6 +331,49 @@ pub async fn unreadable_messages_are_recorded_and_reset_with_the_folder(store: &
     );
 }
 
+/// A message recorded again as a first failure (found once more by a
+/// later pass) keeps the tries already counted, so its retries still end
+/// (review M-7); a later failure of the record itself replaces it.
+pub async fn a_new_failure_keeps_the_tries_already_counted(store: &dyn Store) {
+    use crate::Timestamp;
+    use crate::model::{UnreadableMessage, UnreadableReason};
+    let account = setup(store).await;
+    let fresh = |at| {
+        UnreadableMessage::new(
+            MessageLocation {
+                folder: "INBOX".into(),
+                uidvalidity: 3,
+                uid: 7,
+            },
+            UnreadableReason::RefusedByServer,
+            Timestamp::from_millis(at),
+        )
+    };
+    let record = |unreadable: &UnreadableMessage| {
+        let mut batch = batch(&account, Vec::new(), None);
+        batch.unreadable = vec![unreadable.clone()];
+        batch
+    };
+    let tried = fresh(50)
+        .failed_again(
+            UnreadableReason::RefusedByServer,
+            Timestamp::from_millis(60),
+        )
+        .failed_again(UnreadableReason::NotParseable, Timestamp::from_millis(70));
+    store.ingest(&record(&tried)).await.unwrap();
+    store.ingest(&record(&fresh(80))).await.unwrap();
+    assert_eq!(
+        store.unreadable_messages(account.id).await.unwrap(),
+        vec![tried.clone()]
+    );
+    let last = tried.failed_again(UnreadableReason::Unavailable, Timestamp::from_millis(90));
+    store.ingest(&record(&last)).await.unwrap();
+    assert_eq!(
+        store.unreadable_messages(account.id).await.unwrap(),
+        vec![last]
+    );
+}
+
 /// `\Seen` on the server marks the stored message read, once; unknown
 /// UIDs, other UIDVALIDITYs and outgoing mail are left alone.
 pub async fn seen_on_server_marks_read_once(store: &dyn Store) {

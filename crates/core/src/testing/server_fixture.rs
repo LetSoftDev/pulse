@@ -48,7 +48,7 @@ pub struct ServerFixture {
 }
 
 impl ServerFixture {
-    /// The fixture with [`account`](crate::testing::fixtures::account).
+    /// The fixture with [`account`].
     pub async fn new() -> Self {
         Self::with_account(account()).await
     }
@@ -73,7 +73,7 @@ impl ServerFixture {
     }
 
     /// The same world with no account stored yet (the server knows the
-    /// user of [`account`](crate::testing::fixtures::account), so adding
+    /// user of [`account`], so adding
     /// it with the password `owner-pw` works).
     #[must_use]
     pub fn empty() -> Self {

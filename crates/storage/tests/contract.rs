@@ -17,7 +17,7 @@ mod store {
 /// own connection (`query_only`, its own `pulse_fold`): an in-memory
 /// database shares one connection and would hide a read that writes.
 mod on_disk {
-    use pulse_storage::{DataDir, MasterKey, open_data_dir};
+    use pulse_storage::{DataDir, MasterKey, lock_data_dir, open_data_dir};
 
     /// Keeps the temporary directory alive as long as the store.
     struct OnDisk {
@@ -35,8 +35,11 @@ mod on_disk {
 
     fn on_disk() -> OnDisk {
         let dir = tempfile::tempdir().unwrap();
-        let data =
-            open_data_dir(&dir.path().join("data"), &MasterKey::generate().unwrap()).unwrap();
+        let data = open_data_dir(
+            lock_data_dir(&dir.path().join("data")).unwrap(),
+            &MasterKey::generate().unwrap(),
+        )
+        .unwrap();
         OnDisk { _dir: dir, data }
     }
 

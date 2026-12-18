@@ -2,9 +2,13 @@
 
 The encrypted local store (spec §2.2, §6).
 
-- `open_data_dir` — the entry point for applications: makes the data
-  directory private (0700, no symlinks) and opens `pulse.db` and `blobs/`
-  inside it with keys derived from the master key.
+- `lock_data_dir` then `open_data_dir` — the entry point for
+  applications: the first makes the data directory private (0700, no
+  symlinks) and takes its single-instance lock (`pulse.lock`); the second
+  opens `pulse.db` and `blobs/` inside it with keys derived from the
+  master key. The store and blob handles keep the lock, so the directory
+  is released only when the last of them (and any work still running) is
+  gone. `has_database` tells a first start from a start with a lost key.
 - `Database` — two SQLCipher connections (raw 256-bit key from
   `pulse-crypto`): the writer (`call`: WAL mode, foreign keys on,
   migrations in `migrations/` tracked by `PRAGMA user_version`) and the

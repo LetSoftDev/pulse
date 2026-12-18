@@ -9,6 +9,7 @@ use rusqlite::{Connection, ErrorCode};
 use zeroize::Zeroizing;
 
 use crate::StorageError;
+use crate::lock::DataDirLock;
 use crate::migrations::migrate;
 use crate::search_fold::register_search_fold;
 
@@ -23,6 +24,10 @@ use crate::search_fold::register_search_fold;
 pub struct Database {
     writer: Arc<Mutex<Connection>>,
     reader: Arc<Mutex<Connection>>,
+    /// The data directory's lock, when opened through `open_data_dir`:
+    /// work still running keeps it, so the directory is released only
+    /// once nothing can write to it.
+    lock: Option<Arc<DataDirLock>>,
 }
 
 impl Database {
@@ -62,6 +67,7 @@ impl Database {
         Ok(Self {
             writer: Arc::new(Mutex::new(writer)),
             reader: Arc::new(Mutex::new(reader)),
+            lock: None,
         })
     }
 
@@ -73,7 +79,14 @@ impl Database {
         Ok(Self {
             reader: Arc::clone(&writer),
             writer,
+            lock: None,
         })
+    }
+
+    /// The same database, holding the data directory's lock.
+    pub(crate) fn holding(mut self, lock: Arc<DataDirLock>) -> Self {
+        self.lock = Some(lock);
+        self
     }
 
     /// Runs `work` with exclusive access to the writer connection on the
@@ -86,7 +99,9 @@ impl Database {
         T: Send + 'static,
     {
         let connection = Arc::clone(&self.writer);
+        let lock = self.lock.clone();
         tokio::task::spawn_blocking(move || {
+            let _lock = lock;
             // A panic in earlier work leaves the lock poisoned, but never a
             // half-applied change: rusqlite transactions roll back on drop.
             // So the connection is safe to keep using.
@@ -108,7 +123,9 @@ impl Database {
         T: Send + 'static,
     {
         let connection = Arc::clone(&self.reader);
+        let lock = self.lock.clone();
         tokio::task::spawn_blocking(move || {
+            let _lock = lock;
             let guard = connection.lock().unwrap_or_else(PoisonError::into_inner);
             work(&guard)
         })

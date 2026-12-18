@@ -40,6 +40,11 @@ impl SqliteStore {
         Database::open_in_memory().map(Self::new)
     }
 
+    /// The same store, holding the data directory's lock.
+    pub(crate) fn holding(self, lock: std::sync::Arc<crate::DataDirLock>) -> Self {
+        Self::new(self.db.holding(lock))
+    }
+
     /// The underlying database, e.g. to share with `pulse-search`.
     #[must_use]
     pub fn database(&self) -> &Database {

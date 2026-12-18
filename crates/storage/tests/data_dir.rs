@@ -9,13 +9,17 @@ use std::time::Duration;
 use pulse_core::ports::{AccountRepo, BlobStore};
 use pulse_core::testing::fixtures::account;
 use pulse_crypto::MasterKey;
-use pulse_storage::{StorageError, open_data_dir};
+use pulse_storage::{DataDir, StorageError, has_database, lock_data_dir, open_data_dir};
 
 #[test]
 fn a_fresh_directory_gets_the_database_and_the_blob_directory() {
     let parent = tempfile::tempdir().unwrap();
     let dir = parent.path().join("data");
-    open_data_dir(&dir, &MasterKey::generate().unwrap()).unwrap();
+    open_data_dir(
+        lock_data_dir(&dir).unwrap(),
+        &MasterKey::generate().unwrap(),
+    )
+    .unwrap();
     assert!(dir.join("pulse.db").is_file());
     assert!(dir.join("blobs").is_dir());
 }
@@ -27,12 +31,12 @@ async fn reopening_with_the_same_master_key_reads_the_data_back() {
     let master = MasterKey::generate().unwrap();
     let account = account();
     let blob = {
-        let data = open_data_dir(&dir, &master).unwrap();
+        let data = open_data_dir(lock_data_dir(&dir).unwrap(), &master).unwrap();
         data.store.insert_account(&account).await.unwrap();
         data.blobs.put(b"attachment").await.unwrap()
     };
 
-    let data = open_data_dir(&dir, &master).unwrap();
+    let data = open_data_dir(lock_data_dir(&dir).unwrap(), &master).unwrap();
     assert_eq!(data.store.account(account.id).await.unwrap(), account);
     assert_eq!(data.blobs.get(blob).await.unwrap(), b"attachment");
 }
@@ -41,9 +45,18 @@ async fn reopening_with_the_same_master_key_reads_the_data_back() {
 fn another_master_key_is_refused() {
     let parent = tempfile::tempdir().unwrap();
     let dir = parent.path().join("data");
-    drop(open_data_dir(&dir, &MasterKey::generate().unwrap()).unwrap());
+    drop(
+        open_data_dir(
+            lock_data_dir(&dir).unwrap(),
+            &MasterKey::generate().unwrap(),
+        )
+        .unwrap(),
+    );
     assert!(matches!(
-        open_data_dir(&dir, &MasterKey::generate().unwrap()),
+        open_data_dir(
+            lock_data_dir(&dir).unwrap(),
+            &MasterKey::generate().unwrap()
+        ),
         Err(StorageError::WrongKey)
     ));
 }
@@ -53,7 +66,11 @@ fn another_master_key_is_refused() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn reads_do_not_wait_for_a_write_in_progress() {
     let parent = tempfile::tempdir().unwrap();
-    let data = open_data_dir(&parent.path().join("data"), &MasterKey::generate().unwrap()).unwrap();
+    let data = open_data_dir(
+        lock_data_dir(&parent.path().join("data")).unwrap(),
+        &MasterKey::generate().unwrap(),
+    )
+    .unwrap();
     data.store.insert_account(&account()).await.unwrap();
     let (entered_tx, entered) = std::sync::mpsc::channel();
     let (release, released) = std::sync::mpsc::channel::<()>();
@@ -81,6 +98,46 @@ async fn reads_do_not_wait_for_a_write_in_progress() {
     );
 }
 
+#[test]
+fn a_second_lock_on_the_data_dir_is_refused_until_the_first_is_dropped() {
+    let parent = tempfile::tempdir().unwrap();
+    let dir = parent.path().join("data");
+    let first = lock_data_dir(&dir).unwrap();
+    assert!(matches!(lock_data_dir(&dir), Err(StorageError::Locked)));
+    drop(first);
+    lock_data_dir(&dir).unwrap();
+}
+
+#[test]
+fn has_database_is_false_until_the_database_is_created() {
+    let parent = tempfile::tempdir().unwrap();
+    let dir = parent.path().join("data");
+    assert!(!has_database(&dir));
+    let lock = lock_data_dir(&dir).unwrap();
+    assert!(!has_database(&dir), "the lock file is not a database");
+    open_data_dir(lock, &MasterKey::generate().unwrap()).unwrap();
+    assert!(has_database(&dir));
+}
+
+/// The lock lives as long as anything that can write to the directory:
+/// a store or blob handle kept after the rest is dropped still holds it,
+/// so a second open can never race it.
+#[tokio::test]
+async fn the_lock_is_held_while_any_store_handle_lives() {
+    let parent = tempfile::tempdir().unwrap();
+    let dir = parent.path().join("data");
+    let data = open_data_dir(
+        lock_data_dir(&dir).unwrap(),
+        &MasterKey::generate().unwrap(),
+    )
+    .unwrap();
+    let DataDir { store, blobs } = data;
+    drop(store);
+    assert!(matches!(lock_data_dir(&dir), Err(StorageError::Locked)));
+    drop(blobs);
+    lock_data_dir(&dir).unwrap();
+}
+
 #[cfg(unix)]
 mod unix {
     use std::os::unix::fs::{PermissionsExt, symlink};
@@ -96,11 +153,15 @@ mod unix {
     fn a_fresh_directory_and_its_files_are_private() {
         let parent = tempfile::tempdir().unwrap();
         let dir = parent.path().join("data");
-        let data = open_data_dir(&dir, &MasterKey::generate().unwrap()).unwrap();
+        let data = open_data_dir(
+            lock_data_dir(&dir).unwrap(),
+            &MasterKey::generate().unwrap(),
+        )
+        .unwrap();
         assert_eq!(mode(&dir), 0o700);
         assert_eq!(mode(&dir.join("blobs")), 0o700);
         // The WAL and shared-memory files exist while the database is open.
-        for file in ["pulse.db", "pulse.db-wal", "pulse.db-shm"] {
+        for file in ["pulse.lock", "pulse.db", "pulse.db-wal", "pulse.db-shm"] {
             let path = dir.join(file);
             assert!(path.exists(), "{file} should exist while open");
             assert_eq!(mode(&path), 0o600, "{file}");
@@ -120,7 +181,7 @@ mod unix {
         let parent = tempfile::tempdir().unwrap();
         let dir = parent.path().join("data");
         let master = MasterKey::generate().unwrap();
-        let data = open_data_dir(&dir, &master).unwrap();
+        let data = open_data_dir(lock_data_dir(&dir).unwrap(), &master).unwrap();
         data.store.insert_account(&account()).await.unwrap();
         drop(data);
         assert!(!dir.join("pulse.db-wal").exists(), "removed on close");
@@ -146,7 +207,11 @@ mod unix {
         let dir = parent.path().join("data");
         std::fs::create_dir(&dir).unwrap();
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o755)).unwrap();
-        open_data_dir(&dir, &MasterKey::generate().unwrap()).unwrap();
+        open_data_dir(
+            lock_data_dir(&dir).unwrap(),
+            &MasterKey::generate().unwrap(),
+        )
+        .unwrap();
         assert_eq!(mode(&dir), 0o700);
     }
 
@@ -158,7 +223,7 @@ mod unix {
         let link = parent.path().join("data");
         symlink(&target, &link).unwrap();
         assert!(matches!(
-            open_data_dir(&link, &MasterKey::generate().unwrap()),
+            lock_data_dir(&link),
             Err(StorageError::UnsafeDirectory(_))
         ));
         assert!(!target.join("pulse.db").exists());

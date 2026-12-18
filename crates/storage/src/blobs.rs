@@ -25,6 +25,7 @@ use pulse_core::{BlobId, CoreResult};
 use pulse_crypto::{KeyPurpose, PurposeKey, open, seal};
 
 use crate::StorageError;
+use crate::lock::DataDirLock;
 use crate::private_dir::{prepare_private_dir, sync_dir};
 
 const MAGIC: &[u8; 4] = b"PLSB";
@@ -39,6 +40,9 @@ const TEMP_EXTENSION: &str = "tmp";
 pub struct FileBlobStore {
     dir: PathBuf,
     key: Arc<PurposeKey>,
+    /// The data directory's lock, when opened through `open_data_dir`
+    /// (see `Database`).
+    lock: Option<Arc<DataDirLock>>,
 }
 
 impl fmt::Debug for FileBlobStore {
@@ -65,7 +69,14 @@ impl FileBlobStore {
         Ok(Self {
             dir,
             key: Arc::new(key),
+            lock: None,
         })
+    }
+
+    /// The same store, holding the data directory's lock.
+    pub(crate) fn holding(mut self, lock: Arc<DataDirLock>) -> Self {
+        self.lock = Some(lock);
+        self
     }
 
     fn path(&self, id: BlobId) -> PathBuf {
@@ -85,12 +96,15 @@ impl BlobStore for FileBlobStore {
         let key = Arc::clone(&self.key);
         let temporary = self.temporary_path(id);
         let target = self.path(id);
+        let lock = self.lock.clone();
         // Sealing and writing share one blocking task: CPU-heavy work stays
         // off the async threads; the plaintext copy is freed (not wiped)
         // when the closure ends.
         // TODO(M2): a cancelled `put` can leave a blob nothing references;
         // sweep orphans by comparing files with DB references (runtime GC).
         tokio::task::spawn_blocking(move || {
+            // A cancelled `put` keeps writing: it keeps the directory too.
+            let _lock = lock;
             let sealed = seal(&key, &plaintext, &associated_data(id))?;
             let result = write_atomically(&temporary, &target, &sealed);
             if result.is_err() {

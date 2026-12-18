@@ -53,6 +53,9 @@ pub enum StorageError {
     /// A previous panic left the connection lock poisoned.
     #[error("the database lock is poisoned")]
     Poisoned,
+    /// Another holder has the data directory's lock (`lock_data_dir`).
+    #[error("the data directory is in use by another Pulse")]
+    Locked,
     /// A blocking task was cancelled or panicked.
     #[error("a storage task failed")]
     TaskFailed,

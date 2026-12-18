@@ -10,7 +10,7 @@ use pulse_core::ports::{AccountRepo, ConversationRepo, MessageRepo, SearchIndex,
 use pulse_core::testing::fixtures::{OWNER, account, batch, incoming};
 use pulse_core::views::ChatListQuery;
 use pulse_search::{FtsSearch, MAX_RESULTS};
-use pulse_storage::{MasterKey, SqliteStore, open_data_dir};
+use pulse_storage::{MasterKey, SqliteStore, lock_data_dir, open_data_dir};
 
 mod common;
 
@@ -236,7 +236,11 @@ async fn search_over_ten_thousand_messages_is_fast() {
 #[ignore = "performance check; run in release mode"]
 async fn search_and_paging_over_an_encrypted_file_are_fast() {
     let dir = tempfile::tempdir().unwrap();
-    let data = open_data_dir(&dir.path().join("data"), &MasterKey::generate().unwrap()).unwrap();
+    let data = open_data_dir(
+        lock_data_dir(&dir.path().join("data")).unwrap(),
+        &MasterKey::generate().unwrap(),
+    )
+    .unwrap();
     seed(&data.store).await;
     searches_are_fast(&FtsSearch::new(data.store.database().clone())).await;
 

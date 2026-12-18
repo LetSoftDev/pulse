@@ -151,7 +151,10 @@ impl MailSession for MemorySession {
                 "the server's answer could not be read".into(),
             ));
         }
-        if self.with_folder(folder, None, |folder| Ok(folder.outage))? {
+        if self.with_folder(folder, None, |folder| {
+            let denied = folder.denied.iter().any(|uid| range.contains(uid));
+            Ok(folder.outage || folder.bodies_refused || denied)
+        })? {
             return Err(CoreError::Protocol(
                 "the mail server refused a command".into(),
             ));
@@ -368,5 +371,9 @@ impl MailSession for MemorySession {
 
     async fn logout(&mut self) -> CoreResult<()> {
         Ok(())
+    }
+
+    fn is_closed(&self) -> bool {
+        self.closed
     }
 }

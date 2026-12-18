@@ -360,13 +360,16 @@ pub async fn uids_since_includes_new_mail(fixture: &TransportFixture) {
     assert!(found.uids.contains(&uid));
 }
 
-/// A missing folder is `NotFound`.
+/// A missing folder is `NotFound`; the refusal leaves the session open
+/// and usable.
 pub async fn missing_folder_is_not_found(fixture: &TransportFixture) {
     let mut session = fixture.session().await;
     let result = session
         .folder_status("Pulse contract: no such folder")
         .await;
     assert!(matches!(result, Err(CoreError::NotFound(_))), "{result:?}");
+    assert!(!session.is_closed());
+    session.folder_status("INBOX").await.unwrap();
 }
 
 /// Appending to a missing folder is `NotFound`, and nothing is created.

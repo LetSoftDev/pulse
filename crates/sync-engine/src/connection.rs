@@ -43,14 +43,22 @@ impl Connection {
         }
     }
 
-    /// Passes `result` on, dropping the session after `Network` or
-    /// `Protocol`: either may have ended it (see `MailTransport`), and
-    /// the next command then connects again.
+    /// Passes `result` on, dropping the session after `Network` or when
+    /// the session says the error ended it (`MailSession::is_closed`); the
+    /// next command then connects again. A refusal keeps the session:
+    /// reconnecting after each one would hammer a busy server.
     pub(crate) fn after<T>(&mut self, result: CoreResult<T>) -> CoreResult<T> {
-        if matches!(result, Err(CoreError::Network(_) | CoreError::Protocol(_))) {
+        let closed = self.session.as_ref().is_some_and(|s| s.is_closed());
+        if closed || matches!(result, Err(CoreError::Network(_))) {
             self.session = None;
         }
         result
+    }
+
+    /// Whether a session is open: `false` after an error ended it (see
+    /// [`Self::after`]) or before the first command.
+    pub(crate) fn is_open(&self) -> bool {
+        self.session.is_some()
     }
 
     /// Logs out, if connected. Errors are ignored: the connection closes

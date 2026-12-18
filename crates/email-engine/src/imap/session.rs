@@ -365,6 +365,10 @@ impl<S: Stream + 'static> MailSession for ImapSession<S> {
         self.selected = None;
         Ok(result?)
     }
+
+    fn is_closed(&self) -> bool {
+        self.session.is_none()
+    }
 }
 
 #[cfg(test)]
@@ -651,6 +655,7 @@ pub(super) mod tests {
             .await
             .unwrap_err();
         assert!(matches!(error, CoreError::Protocol(_)), "{error:?}");
+        assert!(!session.is_closed());
         server.await.unwrap();
     }
 
@@ -804,6 +809,7 @@ pub(super) mod tests {
         server.await.unwrap(); // the script ends: the server hangs up
         let error = session.folder_status("INBOX").await.unwrap_err();
         assert!(error.is_transient(), "{error:?}");
+        assert!(session.is_closed());
         let error = session.list_folders().await.unwrap_err();
         assert!(error.is_transient(), "{error:?}");
     }

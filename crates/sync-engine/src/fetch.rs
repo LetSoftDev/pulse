@@ -26,6 +26,14 @@ pub(crate) struct Fetched {
     pub(crate) through: u32,
 }
 
+/// UIDs just below a range whose headers may show that the server
+/// serves the folder, when the range itself gave no message.
+const PROOF_WINDOW: u32 = 16;
+
+/// Fetches spent at most on that proof: the window is split around
+/// messages the server refuses, like the range.
+const PROOF_TRIES: u32 = 8;
+
 /// Where one folder's range is fetched from.
 pub(crate) struct Source<'a> {
     pub(crate) folder: &'a str,
@@ -37,17 +45,25 @@ pub(crate) struct Source<'a> {
 ///
 /// A `Protocol` error (a refusal without a code, or an answer
 /// `pulse-email` refuses to read) may come from one bad message or from a
-/// server in trouble. Before blaming messages, the server must prove it
-/// serves this folder: a fetch in this range succeeded, or, failing that,
-/// a flags-only fetch of the range does. Without that proof the pass ends
-/// with `Network`, and nothing is recorded. With it the range is bisected,
-/// reconnecting as needed, until one UID is left; that UID is tried once
-/// more as its header only, then recorded as
-/// [`UnreadableReason::RefusedByServer`]. A message the parser refuses is
-/// [`UnreadableReason::NotParseable`]; one the server lists but does not
-/// send is [`UnreadableReason::Unavailable`]. Every record is fetched
-/// again later (`retry.rs`), so a refusal that was the server's after all
-/// costs a delay, not the message.
+/// server in trouble (throttled, over quota). The range is bisected,
+/// reconnecting only when the session ended, until one UID is left; that
+/// UID is tried once more as its header only. A message the parser
+/// refuses is [`UnreadableReason::NotParseable`]; one the server lists but
+/// does not send is [`UnreadableReason::Unavailable`]; one it refuses is
+/// [`UnreadableReason::RefusedByServer`].
+///
+/// Messages are blamed only when the server shows it serves the folder:
+/// it sent data for the range (a message, whole or its header, or an
+/// answer too deeply nested to read, which ends the session), or,
+/// failing that, it sends a header just below the range
+/// (`serves_any_below`). Refusals alone (a `NO`, the session left open)
+/// prove nothing, nor does a server that serves flags but no message
+/// data. Without
+/// that proof the pass ends with `Network` and nothing is recorded, so an
+/// outage never turns into records that become final after their
+/// retries. Every record is fetched again later (`retry.rs`), so a
+/// refusal that was the server's after all costs a delay, not the
+/// message.
 ///
 /// `NotFound` when the folder's UIDVALIDITY is no longer the source's:
 /// the caller resets the folder.
@@ -57,12 +73,13 @@ pub(crate) async fn fetch_range(
     source: &Source<'_>,
     range: RangeInclusive<u32>,
 ) -> CoreResult<Fetched> {
+    let start = *range.start();
     let mut fetched = Fetched {
         messages: Vec::new(),
         unreadable: Vec::new(),
         through: *range.end(),
     };
-    let mut proven = false;
+    let mut search = Search::default();
     // Ranges still to fetch; the lowest is on top, so when the byte
     // budget stops a batch, everything below it is done.
     let mut pending = vec![range];
@@ -70,24 +87,56 @@ pub(crate) async fn fetch_range(
         let batch = match fetch(conn, ctx, source, range.clone()).await {
             Ok(batch) => batch,
             Err(CoreError::Protocol(_)) => {
-                if !proven {
-                    prove_server_serves(conn, source, range.clone()).await?;
-                    proven = true;
-                }
-                isolate(conn, ctx, source, range, &mut pending, &mut fetched).await?;
+                search.served |= !conn.is_open();
+                isolate(
+                    conn,
+                    ctx,
+                    source,
+                    range,
+                    &mut pending,
+                    &mut fetched,
+                    &mut search,
+                )
+                .await?;
                 continue;
             }
             Err(other) => return Err(other),
         };
-        proven = true;
         let through = batch.through;
+        search.served |= !batch.messages.is_empty();
         read_batch(conn, ctx, source, batch, &mut fetched).await?;
         if through < *range.end() {
             fetched.through = through;
             break;
         }
     }
+    let blamed = !search.refused.is_empty() || !fetched.unreadable.is_empty();
+    if blamed && !search.served && !serves_any_below(conn, source, start).await? {
+        return Err(CoreError::Network(
+            "the mail server refuses to send messages".into(),
+        ));
+    }
+    for uid in search.refused {
+        fetched.unreadable.push(unreadable(
+            ctx,
+            source,
+            uid,
+            UnreadableReason::RefusedByServer,
+        ));
+    }
     Ok(fetched)
+}
+
+/// What isolating refused messages found so far.
+#[derive(Default)]
+struct Search {
+    /// The server sent message data for the range: some message came
+    /// (whole or its header), or an answer Pulse could not read, which
+    /// ended the session (mail nested deeper than `pulse-email` reads).
+    /// A refusal (`NO`), which leaves the session open, is not data.
+    served: bool,
+    /// UIDs refused even alone and as their header only.
+    refused: Vec<u32>,
 }
 
 /// One `fetch_messages` call, its UIDVALIDITY checked.
@@ -113,26 +162,43 @@ async fn fetch(
     Ok(batch)
 }
 
-/// A server that refuses even the flags of `range` is in trouble, not
-/// its messages: `Network`, so the pass is retried later.
-async fn prove_server_serves(
+/// Whether the server sends the header of some message in the
+/// [`PROOF_WINDOW`] below `start`: then it serves the folder, and a
+/// refused message in the range is the message's fault. The window is
+/// split around refused messages, at most [`PROOF_TRIES`] fetches.
+async fn serves_any_below(
     conn: &mut Connection,
     source: &Source<'_>,
-    range: RangeInclusive<u32>,
-) -> CoreResult<()> {
-    let result = conn
-        .session()
-        .await?
-        .fetch_flags(source.folder, range, None)
-        .await;
-    match conn.after(result) {
-        Ok(batch) if batch.uidvalidity == source.uidvalidity => Ok(()),
-        Ok(_) => Err(uidvalidity_changed()),
-        Err(CoreError::Protocol(_)) => Err(CoreError::Network(
-            "the mail server refuses to fetch messages".into(),
-        )),
-        Err(other) => Err(other),
+    start: u32,
+) -> CoreResult<bool> {
+    if start <= 1 {
+        return Ok(false);
     }
+    let below = start.saturating_sub(PROOF_WINDOW).max(1)..=start - 1;
+    let mut pending = vec![below];
+    for _ in 0..PROOF_TRIES {
+        let Some(window) = pending.pop() else { break };
+        let result = conn
+            .session()
+            .await?
+            .fetch_messages(source.folder, window.clone(), FetchLimits::per_message(0))
+            .await;
+        match conn.after(result) {
+            Ok(batch) if batch.uidvalidity != source.uidvalidity => {
+                return Err(uidvalidity_changed());
+            }
+            Ok(batch) if !batch.messages.is_empty() => return Ok(true),
+            Ok(_) => {}
+            Err(CoreError::Protocol(_)) if window.start() < window.end() => {
+                let middle = window.start() + (window.end() - window.start()) / 2;
+                pending.push(*window.start()..=middle);
+                pending.push(middle + 1..=*window.end());
+            }
+            Err(CoreError::Protocol(_)) => {}
+            Err(other) => return Err(other),
+        }
+    }
+    Ok(false)
 }
 
 /// A refused `range`: split it, or, for one UID, try its header alone and
@@ -144,6 +210,7 @@ async fn isolate(
     range: RangeInclusive<u32>,
     pending: &mut Vec<RangeInclusive<u32>>,
     fetched: &mut Fetched,
+    search: &mut Search,
 ) -> CoreResult<()> {
     if range.start() < range.end() {
         let middle = range.start() + (range.end() - range.start()) / 2;
@@ -159,16 +226,13 @@ async fn isolate(
         .await;
     match conn.after(header_only) {
         Ok(batch) if batch.uidvalidity == source.uidvalidity => {
+            search.served |= !batch.messages.is_empty();
             read_batch(conn, ctx, source, batch, fetched).await
         }
         Ok(_) => Err(uidvalidity_changed()),
         Err(CoreError::Protocol(_)) => {
-            fetched.unreadable.push(unreadable(
-                ctx,
-                source,
-                uid,
-                UnreadableReason::RefusedByServer,
-            ));
+            search.served |= !conn.is_open();
+            search.refused.push(uid);
             Ok(())
         }
         Err(other) => Err(other),

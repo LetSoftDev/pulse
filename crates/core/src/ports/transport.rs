@@ -193,4 +193,11 @@ pub trait MailSession: Send {
     /// Logs out. Errors are ignored by callers: the connection is closed
     /// either way.
     async fn logout(&mut self) -> CoreResult<()>;
+
+    /// Whether an earlier error ended this session, so that every later
+    /// call would fail with `Network` (see [`MailTransport`]). A refusal
+    /// leaves it open. Callers drop a closed session and connect again,
+    /// and keep an open one: reconnecting after every refusal would hammer
+    /// a server that is refusing because it is busy.
+    fn is_closed(&self) -> bool;
 }

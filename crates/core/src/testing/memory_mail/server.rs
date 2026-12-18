@@ -61,9 +61,16 @@ pub(super) struct MemoryFolder {
     /// parsed, closing the session (like mail nested deeper than
     /// `pulse-email`'s guard).
     pub(super) refused: Vec<u32>,
+    /// UIDs whose fetch the server refuses with a `NO` without a code,
+    /// the session staying usable.
+    pub(super) denied: Vec<u32>,
     /// While set, every fetch of messages or flags fails with `Protocol`
     /// (a `NO` without a code), the session staying usable.
     pub(super) outage: bool,
+    /// While set, every fetch of messages (whole or header only) fails
+    /// with `Protocol`, the session staying usable; flags are still
+    /// served.
+    pub(super) bodies_refused: bool,
     /// UIDs the server lists but whose body it does not send.
     pub(super) omitted: Vec<u32>,
     /// UIDs whose single-part fetch fails with `Protocol` and ends the
@@ -208,11 +215,26 @@ impl InMemoryMailServer {
         }
     }
 
+    /// From now on, every fetch of a range that holds `uid` (whole or
+    /// header only) fails with `Protocol`, as a `NO` without a code would;
+    /// the session stays usable.
+    pub fn deny_fetch(&self, login: &str, folder: &str, uid: u32) {
+        self.with_folder_mut(login, folder, |folder| folder.denied.push(uid));
+    }
+
     /// Starts or ends an outage: while it lasts, every fetch of messages
     /// or flags in `folder` fails with `Protocol`, as a server answering
     /// `NO` without a code to every `UID FETCH` would.
     pub fn set_fetch_outage(&self, login: &str, folder: &str, on: bool) {
         self.with_folder_mut(login, folder, |folder| folder.outage = on);
+    }
+
+    /// Starts or ends a refusal of message data: while it lasts, every
+    /// fetch of messages in `folder` (whole or header only) fails with
+    /// `Protocol`, as a throttled or over-quota server answering `NO` to
+    /// `UID FETCH` would, while flags are still served.
+    pub fn set_body_refusal(&self, login: &str, folder: &str, on: bool) {
+        self.with_folder_mut(login, folder, |folder| folder.bodies_refused = on);
     }
 
     /// Lists `uid` in fetches but leaves its body out (`on`), or sends it
@@ -326,7 +348,9 @@ impl MemoryFolder {
             messages: BTreeMap::new(),
             changes: 0,
             refused: Vec::new(),
+            denied: Vec::new(),
             outage: false,
+            bodies_refused: false,
             omitted: Vec::new(),
             parts_refused: Vec::new(),
         }

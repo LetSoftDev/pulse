@@ -85,15 +85,22 @@ impl DeleteService {
 
     /// `Validation` if a message is being sent or may have been: moving
     /// it would leave the job as the only record (the M2.1 rule).
+    ///
+    /// This check only spares the server a move in the common case; it is
+    /// not re-run after the move. A send that starts during the move is
+    /// caught by `delete_messages`, which makes the same check in the
+    /// transaction that deletes, so a job is never deleted while it may be
+    /// out: the message then stays here (and in Trash on the server) and
+    /// the caller gets `Validation`.
     async fn refuse_sends_in_flight(&self, ids: &[MessageId]) -> CoreResult<()> {
-        for id in ids {
-            if let Some(job) = self.store.job_for_message(*id).await?
-                && matches!(job.state, OutboxState::Sending | OutboxState::Uncertain)
-            {
-                return Err(CoreError::Validation(
-                    "a message may already be on its way; it cannot be deleted yet".into(),
-                ));
-            }
+        let jobs = self.store.jobs_for_messages(ids).await?;
+        if jobs
+            .iter()
+            .any(|job| matches!(job.state, OutboxState::Sending | OutboxState::Uncertain))
+        {
+            return Err(CoreError::Validation(
+                "a message may already be on its way; it cannot be deleted yet".into(),
+            ));
         }
         Ok(())
     }

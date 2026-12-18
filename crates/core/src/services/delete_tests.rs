@@ -84,6 +84,21 @@ async fn messages_go_to_trash_and_are_deleted_here() {
     );
 }
 
+/// The jobs of the messages are read in one call, not one per message.
+#[tokio::test]
+async fn the_send_check_reads_the_jobs_at_once() {
+    let f = with_trash().await;
+    let first = f.arrive(&mail("t1@pulse.example")).await;
+    let second = f.arrive(&mail("t2@pulse.example")).await;
+
+    service(&f)
+        .delete_on_provider(&[first, second])
+        .await
+        .unwrap();
+
+    assert_eq!(f.store.job_reads(), 0);
+}
+
 #[tokio::test]
 async fn a_message_on_two_folders_leaves_both() {
     let f = with_trash().await;

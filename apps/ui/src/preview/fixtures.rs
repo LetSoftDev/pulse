@@ -173,8 +173,17 @@ pub fn anna_timeline(s: &Strings) -> Vec<TimelineItem> {
     build(&messages, first_unread(&messages), NOW, &zone(), s)
 }
 
-/// A chat-list item.
+/// The id of the `n`th sample conversation: the same on every call, so
+/// a row, its header and the selection agree across renders.
+fn conversation_id(n: u8) -> ConversationId {
+    format!("00000000-0000-4000-8000-{n:012}")
+        .parse()
+        .unwrap_or_else(|_| panic!("bad fixture id {n}"))
+}
+
+/// The `n`th sample chat-list item.
 fn item(
+    n: u8,
     title: &str,
     preview: &str,
     at: Timestamp,
@@ -182,7 +191,7 @@ fn item(
     last: (Direction, MessageStatus),
 ) -> ChatListItem {
     ChatListItem {
-        conversation_id: ConversationId::new(),
+        conversation_id: conversation_id(n),
         account_id: AccountId::new(),
         title: Some(title.to_owned()),
         category: Category::Chat,
@@ -200,19 +209,35 @@ pub fn chat_rows(s: &Strings) -> Vec<ChatRowView> {
     let received = (Direction::Incoming, MessageStatus::Received);
     let sent = (Direction::Outgoing, MessageStatus::Sent);
     let items = [
-        item("Anna", "Shall I say 10?", at(0, 14, 52), 2, received),
-        item("Marek", "Friday works for me", at(0, 13, 20), 1, received),
-        item("Elena", "Got it, thanks", at(0, 9, 41), 0, sent),
+        item(1, "Anna", "Shall I say 10?", at(0, 14, 52), 2, received),
         item(
+            2,
+            "Marek",
+            "Friday works for me",
+            at(0, 13, 20),
+            1,
+            received,
+        ),
+        item(3, "Elena", "Got it, thanks", at(0, 9, 41), 0, sent),
+        item(
+            4,
             "Tom",
             "About the van",
             at(-2, 19, 0),
             0,
             (Direction::Outgoing, MessageStatus::Failed),
         ),
-        item("Julia", "You can borrow my van", at(-2, 11, 5), 0, received),
-        item("Daniel", "See you there", at(-3, 17, 30), 0, sent),
         item(
+            5,
+            "Julia",
+            "You can borrow my van",
+            at(-2, 11, 5),
+            0,
+            received,
+        ),
+        item(6, "Daniel", "See you there", at(-3, 17, 30), 0, sent),
+        item(
+            7,
             "Irena",
             "The second one is better",
             at(-4, 10, 0),

@@ -22,6 +22,11 @@ a window.
   `Clock`); write files (the client passes a `Platform`); use a color
   outside `assets/tokens.css`; show a string that is not in the i18n
   tables.
+- **Looking at the screens:** `cargo xtask preview` writes every screen
+  (both themes, English and Russian) as static HTML to `target/preview/`;
+  open `target/preview/index.html` in a browser. The sample data is in
+  `src/preview/fixtures.rs`, the list of screens in
+  `src/preview/gallery.rs`.
 - **Tests:** `cargo test -p pulse-ui`. View logic has unit tests;
   components and screens are rendered to HTML with `dioxus-ssr`; the
   containers run in a headless `VirtualDom` over `pulse_core::testing::

@@ -6,6 +6,8 @@
 //!   container (Docker required), plus the performance smoke tests. Tests
 //!   that need the macOS login keychain (`real_keychain`) are skipped: run
 //!   them by hand.
+//! - `preview` — every screen of the desktop client rendered to static
+//!   HTML in `target/preview/` (open `index.html`); no window is opened.
 //!
 //! See `docs/ENGINEERING.md` §7.
 
@@ -20,8 +22,9 @@ fn main() -> ExitCode {
     let result = match task.as_deref() {
         Some("ci") => ci(),
         Some("test-integration") => test_integration(),
+        Some("preview") => preview(),
         _ => {
-            eprintln!("usage: cargo xtask <ci|test-integration>");
+            eprintln!("usage: cargo xtask <ci|test-integration|preview>");
             return ExitCode::from(2);
         }
     };
@@ -97,6 +100,28 @@ fn test_integration() -> Result<(), String> {
             "real_keychain",
         ],
         &env,
+    )
+}
+
+/// Renders the client's screens to `target/preview/` (ADR 0012).
+fn preview() -> Result<(), String> {
+    let out = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("target")
+        .join("preview");
+    let out = out.to_str().ok_or("the target path is not UTF-8")?;
+    run(
+        "cargo",
+        &[
+            "run",
+            "--quiet",
+            "-p",
+            "pulse-ui",
+            "--example",
+            "preview",
+            "--",
+            out,
+        ],
     )
 }
 

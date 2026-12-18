@@ -10,13 +10,18 @@ use crate::{CoreResult, EmailAddress, Secret};
 /// by `testing::FakeAuthenticator`.
 ///
 /// Errors:
-/// - `Auth`: the user denied access, the redirect was forged, or the
-///   provider refused the code or the refresh token (revoked, expired). The
-///   user must authorize again.
-/// - `Network`: the token endpoint could not be reached; try again later.
+/// - `Auth`: the user denied access, did not finish signing in in time,
+///   the redirect was forged or malformed, or the provider refused the code
+///   or the refresh token (revoked, expired). The user must authorize
+///   again.
+/// - `Network`: the token endpoint could not be reached or is having
+///   trouble, or the local redirect listener could not be opened; try
+///   again later.
+/// - `Protocol`: the token endpoint answered something unexpected, or no
+///   TLS client could be built. Retrying will not help.
 /// - `Validation`: this build has no OAuth client for the provider (no
-///   client id was configured), or the provider has no OAuth at all
-///   (`Generic`).
+///   client id was configured), the provider has no OAuth at all
+///   (`Generic`), or the system browser could not be opened.
 #[async_trait]
 pub trait Authenticator: Send + Sync {
     /// Runs the interactive authorization for `login_hint`'s account and

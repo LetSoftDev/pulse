@@ -11,7 +11,7 @@ is `crates/authentication`; the package is `pulse-auth`.
 - `OAuthAuthenticator` implements `pulse_core::ports::Authenticator`:
   OAuth 2.0 authorization code with PKCE in the system browser, a
   loopback redirect on `127.0.0.1`, and refresh-token exchange, for Gmail
-  and Outlook (Task 6 of M2.2).
+  and Outlook.
 
 **May depend on:** `pulse-core`, `keyring-core` (+ its Apple store),
 `oauth2`, `reqwest`, `rustls`, `rustls-platform-verifier`, `tokio`.

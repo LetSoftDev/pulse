@@ -82,7 +82,9 @@ impl CredentialService {
     /// The credentials to connect with now. An OAuth access token that
     /// expires within [`OAuthGrant::REFRESH_MARGIN`] is refreshed and the
     /// new tokens stored first. `Auth` if nothing is stored (the user must
-    /// sign in again) or the provider refused the refresh token.
+    /// sign in again) or the provider refused the refresh token; `Storage`
+    /// if the keychain refused access or failed; the refresh's own errors
+    /// otherwise (see [`Authenticator`]).
     pub async fn credentials(&self, account: &Account) -> CoreResult<Credentials> {
         self.resolve(account, None).await
     }

@@ -20,6 +20,17 @@ pub(super) struct MemorySession {
     login: String,
 }
 
+/// `uids`, or an empty range when its start is past its end: the port
+/// answers that with an empty batch, and `BTreeMap::range` would panic.
+fn nonempty(uids: RangeInclusive<u32>) -> RangeInclusive<u32> {
+    if uids.start() > uids.end() {
+        // Never matches: UIDs start at 1.
+        0..=0
+    } else {
+        uids
+    }
+}
+
 impl MemorySession {
     pub(super) fn new(server: InMemoryMailServer, login: String) -> Self {
         Self { server, login }
@@ -123,7 +134,7 @@ impl MailSession for MemorySession {
         self.with_folder(folder, None, |folder| {
             let messages = folder
                 .messages
-                .range(uids)
+                .range(nonempty(uids))
                 .map(|(uid, message)| {
                     let size = u32::try_from(message.raw.len()).unwrap_or(u32::MAX);
                     let content = if size > max_bytes {
@@ -162,7 +173,7 @@ impl MailSession for MemorySession {
         self.with_folder(folder, None, |folder| {
             let flags = folder
                 .messages
-                .range(uids)
+                .range(nonempty(uids))
                 .map(|(uid, message)| (*uid, message.flags))
                 .collect();
             Ok(FlagBatch {

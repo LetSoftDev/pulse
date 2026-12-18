@@ -9,7 +9,9 @@ enum Code<'a> {
     None,
     /// A code imap-proto does not parse, as RFC 5530's are.
     Rfc5530(&'a str),
-    /// A code imap-proto parses (`[ALERT]`, `[TRYCREATE]`, …).
+    /// `[TRYCREATE]`: the target folder does not exist (RFC 3501 §6.3.11).
+    TryCreate,
+    /// Another code imap-proto parses (`[ALERT]`, `[READ-ONLY]`, …).
     Other,
 }
 
@@ -22,6 +24,9 @@ fn response_code(no: &str) -> Code<'_> {
     let Some((code, text)) = no.split_once("info") else {
         return Code::None;
     };
+    if code.contains("Some(TryCreate)") {
+        return Code::TryCreate;
+    }
     if !code.contains("code: None") {
         return Code::Other;
     }
@@ -73,6 +78,21 @@ impl EmailError {
         };
         match response_code(text) {
             Code::None | Code::Rfc5530("NONEXISTENT") => Self::NoSuchFolder,
+            code if is_busy(code) => Self::ServerBusy,
+            Code::Rfc5530(_) | Code::TryCreate | Code::Other => Self::Refused,
+        }
+    }
+
+    /// Classifies a refused `APPEND` by its code: `[TRYCREATE]`,
+    /// `[NONEXISTENT]` or no code is a missing folder, the busy codes are
+    /// worth retrying later, any other code (`[OVERQUOTA]`, …) is refused.
+    pub(crate) fn from_append_refusal(error: &async_imap::error::Error) -> Self {
+        use async_imap::error::Error;
+        let Error::No(text) = error else {
+            return Self::from_imap(error);
+        };
+        match response_code(text) {
+            Code::None | Code::TryCreate | Code::Rfc5530("NONEXISTENT") => Self::NoSuchFolder,
             code if is_busy(code) => Self::ServerBusy,
             Code::Rfc5530(_) | Code::Other => Self::Refused,
         }

@@ -108,7 +108,8 @@ pub trait MailSession: Send {
     /// than `max_bytes` comes as [`FetchedContent::HeaderOnly`](crate::model::FetchedContent::HeaderOnly),
     /// with its parts listed.
     /// Messages are not marked `\Seen`. A range past the newest UID is
-    /// empty (the adapter filters IMAP's `n:*` quirk).
+    /// empty (the adapter filters IMAP's `n:*` quirk), and so is a range
+    /// whose start is past its end.
     async fn fetch_messages(
         &mut self,
         folder: &str,
@@ -117,7 +118,8 @@ pub trait MailSession: Send {
     ) -> CoreResult<FetchedBatch>;
 
     /// Flags of the messages in `uids`; with `changed_since` (a stored
-    /// HIGHESTMODSEQ) and CONDSTORE, only those changed since then.
+    /// HIGHESTMODSEQ) and CONDSTORE, only those changed since then. Empty
+    /// ranges are treated as in [`Self::fetch_messages`].
     async fn fetch_flags(
         &mut self,
         folder: &str,
@@ -157,7 +159,8 @@ pub trait MailSession: Send {
 
     /// Appends `mime` to `folder` (generic IMAP's copy in Sent, spec §5)
     /// with the `\Seen` flag. `mime` uses CRLF line ends only, as for
-    /// [`MailTransport::send`]: the bytes are stored as given.
+    /// [`MailTransport::send`]: the bytes are stored as given. `NotFound`
+    /// if the folder does not exist: it is never created.
     async fn append(&mut self, folder: &str, mime: &[u8]) -> CoreResult<()>;
 
     /// Waits in `folder` until the server reports a change, `max_wait`

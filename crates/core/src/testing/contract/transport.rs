@@ -311,6 +311,23 @@ pub async fn range_past_the_newest_uid_is_empty(fixture: &TransportFixture) {
     assert!(flags.flags.is_empty());
 }
 
+/// A range whose start is past its end is empty, not an error or a panic.
+pub async fn reversed_range_is_empty(fixture: &TransportFixture) {
+    let mut session = fixture.session().await;
+    let (_, _, uid, _) = appended(&mut *session, 0).await;
+    let (start, end) = (uid + 1, uid);
+    let batch = session
+        .fetch_messages("INBOX", start..=end, 1024)
+        .await
+        .unwrap();
+    assert!(batch.messages.is_empty(), "{:?}", batch.messages);
+    let flags = session
+        .fetch_flags("INBOX", start..=end, None)
+        .await
+        .unwrap();
+    assert!(flags.flags.is_empty());
+}
+
 /// An unknown Message-ID finds nothing; one with a line break is refused.
 pub async fn message_id_search_misses_and_refuses(fixture: &TransportFixture) {
     let mut session = fixture.session().await;
@@ -350,6 +367,17 @@ pub async fn missing_folder_is_not_found(fixture: &TransportFixture) {
         .folder_status("Pulse contract: no such folder")
         .await;
     assert!(matches!(result, Err(CoreError::NotFound(_))), "{result:?}");
+}
+
+/// Appending to a missing folder is `NotFound`, and nothing is created.
+pub async fn append_to_missing_folder_is_not_found(fixture: &TransportFixture) {
+    let mut session = fixture.session().await;
+    let folder = "Pulse contract: no such folder";
+    let (_, mime) = test_message(0);
+    let result = session.append(folder, &mime).await;
+    assert!(matches!(result, Err(CoreError::NotFound(_))), "{result:?}");
+    let status = session.folder_status(folder).await;
+    assert!(matches!(status, Err(CoreError::NotFound(_))), "{status:?}");
 }
 
 /// A wake-up stored before the call ends IDLE at once, and the session

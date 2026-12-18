@@ -144,7 +144,8 @@ pub(crate) type ImapStep = (&'static str, &'static str);
 
 /// Runs a scripted IMAP session over plain TCP: sends `greeting`, then
 /// answers each step in order. `AUTHENTICATE` and `APPEND` get a
-/// continuation and their data is read; `IDLE` gets `+ idling`, then
+/// continuation and their data is read, unless an `APPEND` reply starts
+/// with `{now}`: then it is sent instead of the continuation; `IDLE` gets `+ idling`, then
 /// `idle_push` (if any), and waits for `DONE`. A reply may contain
 /// `{pause}` (150 ms of silence) or be `{stall}` (5 s of silence, then the
 /// end). Returns the lines received.
@@ -177,7 +178,7 @@ pub(crate) async fn imap_server(
                 let mut response = String::new();
                 read.read_line(&mut response).await.unwrap();
                 seen.push(response.trim_end().to_owned());
-            } else if expected.starts_with("APPEND") {
+            } else if expected.starts_with("APPEND") && !reply.starts_with("{now}") {
                 write.write_all(b"+ go\r\n").await.unwrap();
                 let size: usize = command
                     .rsplit('{')
@@ -203,7 +204,7 @@ pub(crate) async fn imap_server(
                 break;
             }
             // `{pause}` in a reply: a slow server, 150 ms between pieces.
-            let reply = reply.replace("{tag}", tag);
+            let reply = reply.trim_start_matches("{now}").replace("{tag}", tag);
             for (index, piece) in reply.split("{pause}").enumerate() {
                 if index > 0 {
                     tokio::time::sleep(Duration::from_millis(150)).await;

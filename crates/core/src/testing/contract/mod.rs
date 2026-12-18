@@ -201,9 +201,11 @@ macro_rules! mail_transport_contract_tests {
             stale_uidvalidity_is_not_found,
             status_follows_new_mail,
             range_past_the_newest_uid_is_empty,
+            reversed_range_is_empty,
             message_id_search_misses_and_refuses,
             uids_since_includes_new_mail,
             missing_folder_is_not_found,
+            append_to_missing_folder_is_not_found,
             idle_returns_when_woken,
             sent_mail_is_delivered,
         );

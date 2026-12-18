@@ -1,6 +1,7 @@
 //! IMAP over async-imap: connecting, logging in, and the
 //! [`MailSession`](pulse_core::ports::MailSession) operations.
 
+mod append;
 mod connect;
 mod depth;
 mod error;

@@ -16,7 +16,7 @@ use tokio::sync::Notify;
 
 use super::progress::{Progress, Watched, until_idle};
 use super::uids::{imap_date, quote, uid_list, uid_range};
-use super::{Stream, fetch, folders};
+use super::{Stream, append, fetch, folders};
 use crate::EmailError;
 
 /// An authenticated IMAP session. A command fails with `Timeout` when no
@@ -333,13 +333,8 @@ impl<S: Stream + 'static> MailSession for ImapSession<S> {
 
     async fn append(&mut self, folder: &str, mime: &[u8]) -> CoreResult<()> {
         let name = canonical(folder);
-        self.call(async move |session| {
-            session
-                .append(&name, Some("(\\Seen)"), None, mime)
-                .await
-                .map_err(imap)
-        })
-        .await?;
+        self.call(async move |session| append::append(session, &name, mime).await)
+            .await?;
         Ok(())
     }
 

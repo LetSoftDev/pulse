@@ -92,7 +92,8 @@ mod tests {
         assert_eq!(uid_range(&(5..=11)).as_deref(), Some("5:11"));
         assert_eq!(uid_range(&(12..=u32::MAX)).as_deref(), Some("12:*"));
         assert_eq!(uid_range(&(0..=3)).as_deref(), Some("1:3"));
-        // A start past the end: an empty range, as `next_backfill_range` can give.
+        // A start past the end asks for nothing: the port returns an empty
+        // batch for such a range.
         let (start, end) = (9, 3);
         assert_eq!(uid_range(&(start..=end)), None);
         assert_eq!(uid_list(&[1, 5, 9]).unwrap(), "1,5,9");

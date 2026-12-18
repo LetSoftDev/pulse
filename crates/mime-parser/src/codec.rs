@@ -5,7 +5,7 @@ use pulse_core::model::{IncomingMessage, OutgoingMessage, PartialMessage};
 use pulse_core::ports::MimeCodec;
 use pulse_core::{CoreError, CoreResult, Timestamp};
 
-use crate::{MimeError, attachment_content, build_message, parse_message};
+use crate::{MimeError, attachment_content, build_message, parse_message, parse_partial_message};
 
 /// The `mail-parser`/`mail-builder` codec. Stateless: share one instance.
 /// Every method runs on tokio's blocking pool, so it needs a tokio
@@ -19,11 +19,8 @@ impl MimeCodec for MailCodec {
         off_the_runtime(move || parse_message(&raw, fallback_date)).await
     }
 
-    async fn parse_partial(&self, _partial: PartialMessage) -> CoreResult<IncomingMessage> {
-        // Task 4 of M2.3 replaces this with the real parser.
-        Err(CoreError::Protocol(
-            "partial messages are not supported yet".into(),
-        ))
+    async fn parse_partial(&self, partial: PartialMessage) -> CoreResult<IncomingMessage> {
+        off_the_runtime(move || parse_partial_message(&partial)).await
     }
 
     async fn attachment_content(&self, raw: Vec<u8>, part_path: String) -> CoreResult<Vec<u8>> {

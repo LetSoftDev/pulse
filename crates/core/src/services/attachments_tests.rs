@@ -177,20 +177,28 @@ async fn a_message_gone_everywhere_is_not_found_and_stores_nothing() {
     assert_eq!(f.store.attachment(attachment.id).await.unwrap().blob, None);
 }
 
+/// The cache is one byte under its limit; the download itself pushes it
+/// over, and only the least recently used file goes.
 #[tokio::test]
 async fn downloads_beyond_the_cache_limit_evict_the_oldest() {
     let f = ServerFixture::new().await;
+    let limit = Settings::MIN_ATTACHMENT_CACHE_BYTES;
     f.store
         .save_settings(&Settings {
-            attachment_cache_bytes: Settings::MIN_ATTACHMENT_CACHE_BYTES,
+            attachment_cache_bytes: limit,
             ..Settings::default()
         })
         .await
         .unwrap();
-    // Three downloads of 40 MB each (their files are small; the sizes are
-    // what the cache counts), the oldest first.
+    // Three downloads, the oldest first, together one byte under the
+    // limit (their files are small; the sizes are what the cache counts).
+    let sizes = [
+        40 * 1024 * 1024,
+        40 * 1024 * 1024,
+        limit - 80 * 1024 * 1024 - 1,
+    ];
     let mut cached: Vec<BlobId> = Vec::new();
-    for (index, id) in ["c1", "c2", "c3"].into_iter().enumerate() {
+    for (index, (id, bytes)) in ["c1", "c2", "c3"].into_iter().zip(sizes).enumerate() {
         let message = f
             .arrive(&with_file(&format!("{id}@pulse.example"), b"x"))
             .await;
@@ -199,20 +207,25 @@ async fn downloads_beyond_the_cache_limit_evict_the_oldest() {
         f.store
             .set_attachment_blob(
                 attachment.id,
-                Some(DownloadedBlob {
-                    blob,
-                    bytes: 40 * 1024 * 1024,
-                }),
+                Some(DownloadedBlob { blob, bytes }),
                 Timestamp::from_millis(i64::try_from(index).unwrap()),
             )
             .await
             .unwrap();
         cached.push(blob);
     }
+    assert!(
+        f.store
+            .evict_attachments(limit, &[])
+            .await
+            .unwrap()
+            .is_empty(),
+        "under the limit before the download"
+    );
     let message = f.arrive(&with_file("new@pulse.example", b"new")).await;
     let attachment = first_attachment(&f, message).await;
 
-    service(&f).download(attachment.id).await.unwrap();
+    let downloaded = service(&f).download(attachment.id).await.unwrap();
 
     assert!(
         matches!(f.blobs.get(cached[0]).await, Err(CoreError::NotFound(_))),
@@ -220,6 +233,7 @@ async fn downloads_beyond_the_cache_limit_evict_the_oldest() {
     );
     assert_eq!(f.blobs.get(cached[1]).await.unwrap(), b"x");
     assert_eq!(f.blobs.get(cached[2]).await.unwrap(), b"x");
+    assert_eq!(f.blobs.get(downloaded.blob.unwrap()).await.unwrap(), b"new");
 }
 
 /// Its own download never evicts the file it is about to return, even one

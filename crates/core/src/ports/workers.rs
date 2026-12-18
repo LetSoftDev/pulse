@@ -18,8 +18,11 @@ pub trait WorkerControl: Send + Sync {
     /// the account is not stored.
     async fn start_account(&self, account: AccountId) -> CoreResult<()>;
     /// Stops the account's sync and waits until its worker has ended, and
-    /// until no outbox attempt of the account is running. Call it before
-    /// deleting the account. Stopping a stopped account does nothing.
+    /// until no outbox attempt of the account is running, each for a
+    /// bounded time (the worker is aborted; an attempt whose server does
+    /// not answer keeps its job `Sending`, which `delete_account`
+    /// refuses). Call it before deleting the account. Stopping a stopped
+    /// account does nothing.
     async fn stop_account(&self, account: AccountId) -> CoreResult<()>;
     /// Asks for a sync now: one account, or every running one.
     fn sync_now(&self, account: Option<AccountId>);

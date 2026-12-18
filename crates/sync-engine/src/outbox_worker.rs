@@ -186,7 +186,7 @@ impl OutboxWorker {
         if !self.shared.is_enabled(account_id) || self.is_paused(account_id) {
             return Step::Skipped;
         }
-        self.shared.busy.send_replace(Some(account_id));
+        let busy = self.shared.mark_busy(account_id);
         // Re-checked after marking busy: `stop_account` may have run in
         // between, and then waits for `busy` to clear.
         let result = if self.shared.is_enabled(account_id) {
@@ -194,7 +194,7 @@ impl OutboxWorker {
         } else {
             Ok(Step::Skipped)
         };
-        self.shared.busy.send_replace(None);
+        drop(busy);
         match result {
             Ok(Step::Stuck) => {
                 self.postpone(job).await;

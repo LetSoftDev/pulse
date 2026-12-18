@@ -164,7 +164,16 @@ impl WorkerControl for Supervisor {
         if let Some(running) = running {
             self.stop(vec![running]).await;
         }
-        self.outbox.idle_for(account).await;
+        // A send whose server never answers must not hang the caller (an
+        // account deletion). Its job stays `Sending`, which
+        // `delete_account` refuses, so nothing is lost by not waiting.
+        let grace = self.ctx.settings.stop_grace;
+        if tokio::time::timeout(grace, self.outbox.idle_for(account))
+            .await
+            .is_err()
+        {
+            tracing::warn!(?account, "an outbox attempt is still running");
+        }
         Ok(())
     }
 

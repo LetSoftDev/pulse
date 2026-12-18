@@ -2,7 +2,7 @@
 //! send, which one is busy, and the wake-up signal.
 
 use std::collections::HashSet;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use pulse_core::AccountId;
 use tokio::sync::{Notify, watch};
@@ -44,6 +44,16 @@ impl OutboxShared {
             .contains(&account)
     }
 
+    /// Marks `account`'s job as in flight until the guard is dropped:
+    /// also when the task panics or is aborted mid-send, so
+    /// [`Self::idle_for`] never waits for a task that is gone.
+    pub(crate) fn mark_busy(self: &Arc<Self>, account: AccountId) -> BusyGuard {
+        self.busy.send_replace(Some(account));
+        BusyGuard {
+            shared: self.clone(),
+        }
+    }
+
     /// Waits until no job of `account` is in flight. Call after
     /// disabling it, so none starts afterwards.
     pub(crate) async fn idle_for(&self, account: AccountId) {
@@ -59,5 +69,16 @@ impl OutboxShared {
             .iter()
             .copied()
             .collect()
+    }
+}
+
+/// Clears [`OutboxShared::busy`] when dropped.
+pub(crate) struct BusyGuard {
+    shared: Arc<OutboxShared>,
+}
+
+impl Drop for BusyGuard {
+    fn drop(&mut self) {
+        self.shared.busy.send_replace(None);
     }
 }

@@ -43,6 +43,9 @@ pub(super) struct State {
     sent: Vec<SentMail>,
     /// Successful `connect` calls so far.
     connections: u32,
+    /// While set, `send` waits before connecting, like a server that
+    /// does not answer.
+    sends_held: bool,
 }
 
 pub(super) struct User {
@@ -138,6 +141,13 @@ impl InMemoryMailServer {
     /// (unless it is `Accepted`); queued outcomes are used in order.
     pub fn push_send_outcome(&self, outcome: SendOutcome) {
         self.state().send_outcomes.push_back(outcome);
+    }
+
+    /// While `held`, every `send` waits before it connects, as when the
+    /// server does not answer; releasing lets the waiting sends go on.
+    pub fn hold_sends(&self, held: bool) {
+        self.state().sends_held = held;
+        self.shared.changed.notify_waiters();
     }
 
     /// Every message accepted so far, oldest first.
@@ -384,6 +394,14 @@ impl MailTransport for InMemoryMailServer {
         envelope: &Envelope,
         mime: &[u8],
     ) -> CoreResult<SendOutcome> {
+        loop {
+            // Created before the check, so a release in between is seen.
+            let released = self.shared.changed.notified();
+            if !self.state().sends_held {
+                break;
+            }
+            released.await;
+        }
         self.log_in(&account.smtp.host, account, credentials)?;
         let mut state = self.state();
         if let Some(outcome) = state.send_outcomes.pop_front()

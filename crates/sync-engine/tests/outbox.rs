@@ -479,3 +479,43 @@ async fn jobs_that_cannot_be_read_do_not_hold_up_the_rest() {
     }
     workers.shutdown().await;
 }
+
+/// A send that hangs (the server never answers) holds up `stop_account`
+/// for at most `stop_grace`, so deleting the account cannot hang; the
+/// job stays `Sending`, which the store's delete guard respects
+/// (review M-1).
+#[tokio::test(start_paused = true)]
+async fn stop_account_waits_for_a_hung_send_only_so_long() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    h.server.hold_sends(true);
+    let id = queue(&h).await;
+    let workers = h.start().await;
+    eventually("sending", || async {
+        job(&h, id).await.unwrap().state == OutboxState::Sending
+    })
+    .await;
+    let grace = h.ctx.settings.stop_grace;
+    let stopped = tokio::time::timeout(2 * grace, workers.stop_account(h.account.id)).await;
+    assert!(stopped.is_ok(), "stop_account hung");
+    assert_eq!(job(&h, id).await.unwrap().state, OutboxState::Sending);
+    workers.shutdown().await;
+}
+
+/// The outbox task aborted by `shutdown` in the middle of a send no
+/// longer leaves its account marked busy: `stop_account` returns at once
+/// (review M-1).
+#[tokio::test(start_paused = true)]
+async fn an_aborted_send_does_not_leave_its_account_busy() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    h.server.hold_sends(true);
+    let id = queue(&h).await;
+    let workers = h.start().await;
+    eventually("sending", || async {
+        job(&h, id).await.unwrap().state == OutboxState::Sending
+    })
+    .await;
+    workers.shutdown().await;
+    let stopped =
+        tokio::time::timeout(Duration::from_secs(1), workers.stop_account(h.account.id)).await;
+    assert!(stopped.is_ok(), "the aborted send left the account busy");
+}

@@ -1,0 +1,201 @@
+//! The composer's state: text, files, the reply target and the draft it
+//! came from (plan U22: autosave after a pause, only if nothing changed
+//! meanwhile).
+
+use pulse_core::model::{Draft, DraftAttachment};
+use pulse_core::services::SendRequest;
+use pulse_core::{AccountId, ConversationId, Mailbox, MessageId, Timestamp};
+
+/// What the user is writing in one conversation. No `Debug`: it holds the
+/// text.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Composer {
+    /// The text.
+    pub text: String,
+    /// The attached files (already in the blob store).
+    pub files: Vec<DraftAttachment>,
+    /// The message replied to.
+    pub reply_to: Option<MessageId>,
+    /// Bcc recipients of a cancelled send; no field shows them in M3.1,
+    /// they are kept so a cancelled send loses nothing.
+    pub bcc: Vec<Mailbox>,
+    /// The `updated_at` of the draft last loaded or saved; sent with the
+    /// message so the core deletes exactly that draft.
+    pub revision: Option<Timestamp>,
+    /// Bumped on every change; an autosave that finds it changed after
+    /// its pause does not save.
+    pub generation: u64,
+}
+
+impl Composer {
+    /// The composer for a conversation's draft (empty without one).
+    #[must_use]
+    pub fn from_draft(draft: Option<Draft>) -> Self {
+        draft.map_or_else(Self::default, |draft| Self {
+            text: draft.body_text,
+            files: draft.attachments,
+            reply_to: draft.reply_to,
+            bcc: draft.bcc,
+            revision: Some(draft.updated_at),
+            generation: 0,
+        })
+    }
+
+    /// The draft to save, stamped `now`.
+    #[must_use]
+    pub fn to_draft(
+        &self,
+        conversation: ConversationId,
+        account: AccountId,
+        now: Timestamp,
+    ) -> Draft {
+        Draft {
+            conversation_id: conversation,
+            account_id: account,
+            body_text: self.text.clone(),
+            reply_to: self.reply_to,
+            bcc: self.bcc.clone(),
+            attachments: self.files.clone(),
+            updated_at: now,
+        }
+    }
+
+    /// The message to send, or `None` when there is nothing to send (no
+    /// text and no files).
+    #[must_use]
+    pub fn send_request(&self, conversation: ConversationId) -> Option<SendRequest> {
+        let request = SendRequest {
+            conversation,
+            body_text: self.text.trim_end().to_owned(),
+            bcc: self.bcc.clone(),
+            attachments: self.files.clone(),
+            reply_to: self.reply_to,
+            forward_of: None,
+            draft_revision: self.revision,
+        };
+        request.has_content().then_some(request)
+    }
+
+    /// Whether the send button is enabled.
+    #[must_use]
+    pub fn can_send(&self) -> bool {
+        !self.text.trim().is_empty() || !self.files.is_empty()
+    }
+
+    /// Records a change by the user.
+    pub fn edited(&mut self) {
+        self.generation += 1;
+    }
+
+    /// Records that the draft stamped `at` was saved.
+    pub fn saved(&mut self, at: Timestamp) {
+        self.revision = Some(at);
+    }
+
+    /// Empties the composer after a send.
+    pub fn sent(&mut self) {
+        *self = Self {
+            generation: self.generation + 1,
+            ..Self::default()
+        };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pulse_core::{BlobId, EmailAddress};
+
+    use super::*;
+
+    fn file() -> DraftAttachment {
+        DraftAttachment {
+            file_name: "plan.pdf".into(),
+            mime_type: "application/pdf".into(),
+            size: 4,
+            blob: BlobId::new(),
+        }
+    }
+
+    #[test]
+    fn an_empty_composer_sends_nothing() {
+        let mut composer = Composer::default();
+        assert!(composer.send_request(ConversationId::new()).is_none());
+        composer.text = " \n ".into();
+        assert!(composer.send_request(ConversationId::new()).is_none());
+        assert!(!composer.can_send());
+    }
+
+    #[test]
+    fn files_alone_can_be_sent() {
+        let composer = Composer {
+            files: vec![file()],
+            ..Composer::default()
+        };
+        assert!(composer.can_send());
+        let request = composer.send_request(ConversationId::new());
+        assert_eq!(request.map(|r| r.attachments.len()), Some(1));
+    }
+
+    #[test]
+    fn send_request_carries_reply_and_revision() {
+        let reply = MessageId::new();
+        let composer = Composer {
+            text: "Yes \n".into(),
+            reply_to: Some(reply),
+            revision: Some(Timestamp::from_millis(7)),
+            ..Composer::default()
+        };
+        let conversation = ConversationId::new();
+        let request = composer
+            .send_request(conversation)
+            .unwrap_or_else(|| panic!("a request"));
+        assert_eq!(request.conversation, conversation);
+        assert_eq!(request.body_text, "Yes");
+        assert_eq!(request.reply_to, Some(reply));
+        assert_eq!(request.draft_revision, Some(Timestamp::from_millis(7)));
+        assert_eq!(request.forward_of, None);
+    }
+
+    #[test]
+    fn a_draft_round_trips_through_the_composer() {
+        let bcc = Mailbox::new(
+            EmailAddress::parse("boss@pulse.example").unwrap_or_else(|_| panic!()),
+            None,
+        );
+        let draft = Draft {
+            conversation_id: ConversationId::new(),
+            account_id: AccountId::new(),
+            body_text: "Draft".into(),
+            reply_to: Some(MessageId::new()),
+            bcc: vec![bcc],
+            attachments: vec![file()],
+            updated_at: Timestamp::from_millis(5),
+        };
+        let composer = Composer::from_draft(Some(draft.clone()));
+        assert_eq!(composer.revision, Some(Timestamp::from_millis(5)));
+        let again = composer.to_draft(draft.conversation_id, draft.account_id, draft.updated_at);
+        assert_eq!(again, draft);
+        let request = composer.send_request(draft.conversation_id);
+        assert_eq!(
+            request.map(|r| r.bcc.len()),
+            Some(1),
+            "Bcc is passed through"
+        );
+        assert!(Composer::from_draft(None) == Composer::default());
+    }
+
+    #[test]
+    fn edits_bump_the_generation() {
+        let mut composer = Composer::default();
+        composer.edited();
+        composer.edited();
+        assert_eq!(composer.generation, 2);
+        composer.text = "x".into();
+        composer.saved(Timestamp::from_millis(9));
+        assert_eq!(composer.revision, Some(Timestamp::from_millis(9)));
+        composer.sent();
+        assert_eq!(composer.generation, 3);
+        assert!(composer.text.is_empty());
+        assert_eq!(composer.revision, None);
+    }
+}

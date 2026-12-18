@@ -1,8 +1,9 @@
+use pulse_core::BlobId;
 use pulse_core::model::{Attachment, AttachmentMeta, OutboxJob, OutboxState};
-use pulse_core::{AccountId, BlobId, ConversationId, EmailAddress, Mailbox};
 
 use super::*;
 use crate::i18n::EN;
+use crate::view::test_support::message;
 
 fn tz() -> TimeZone {
     TimeZone::UTC
@@ -11,50 +12,6 @@ fn tz() -> TimeZone {
 /// 2026-12-16 at `hh:mm` UTC, plus `day_offset` days.
 fn at(day_offset: i64, hh: i64, mm: i64) -> Timestamp {
     Timestamp::from_millis((1_797_379_200 + day_offset * 86_400 + hh * 3_600 + mm * 60) * 1_000)
-}
-
-fn message(header: &str, date: Timestamp, outgoing: bool) -> MessageView {
-    let conversation = ConversationId::new();
-    let mut message = pulse_core::model::Message {
-        id: MessageId::new(),
-        account_id: AccountId::new(),
-        conversation_id: conversation,
-        message_id_header: header.to_owned(),
-        in_reply_to: None,
-        references: Vec::new(),
-        direction: if outgoing {
-            Direction::Outgoing
-        } else {
-            Direction::Incoming
-        },
-        kind: pulse_core::model::MessageKind::Direct,
-        status: if outgoing {
-            MessageStatus::Sent
-        } else {
-            MessageStatus::Received
-        },
-        from: Mailbox::new(
-            EmailAddress::parse("anna@pulse.example").unwrap_or_else(|_| panic!()),
-            Some("Anna".into()),
-        ),
-        to: Vec::new(),
-        cc: Vec::new(),
-        bcc: Vec::new(),
-        date,
-        subject: None,
-        body_text: format!("Text of {header}\nsecond line"),
-        quoted_text: None,
-        body_html: None,
-        html_omitted: false,
-        partial: false,
-        seen: true,
-        attachments: Vec::new(),
-    };
-    message.seen = true;
-    MessageView {
-        message,
-        outbox: None,
-    }
 }
 
 fn bubbles(items: &[TimelineItem]) -> Vec<&BubbleView> {

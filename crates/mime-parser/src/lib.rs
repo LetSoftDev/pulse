@@ -26,6 +26,7 @@ mod parser;
 mod partial;
 mod parts;
 mod quote;
+mod sanitize;
 mod text_cap;
 mod transfer;
 
@@ -42,5 +43,6 @@ pub use parse::{attachment_content, parse_message};
 pub use parser::MAX_MESSAGE_BYTES;
 pub use partial::parse_partial_message;
 pub use quote::split_quote;
+pub use sanitize::clean_html;
 pub use text_cap::{BODY_CUT_MARKER, MAX_BODY_TEXT_BYTES};
 pub use transfer::decode_transfer;

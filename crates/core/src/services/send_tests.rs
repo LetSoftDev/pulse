@@ -218,6 +218,13 @@ impl MimeCodec for TypesDuringBuild {
         self.store.save_draft(&self.newer).await?;
         FakeMimeCodec.build(message).await
     }
+    async fn clean_html(
+        &self,
+        html: String,
+        images: crate::model::RemoteImages,
+    ) -> CoreResult<crate::model::CleanHtml> {
+        FakeMimeCodec.clean_html(html, images).await
+    }
 }
 
 #[tokio::test]

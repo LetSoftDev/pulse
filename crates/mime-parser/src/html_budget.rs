@@ -173,10 +173,6 @@ impl Budget {
 /// [`MAX_HTML_MARKUP_BYTES`], [`MAX_HTML_TREE_WORK`] or
 /// [`MAX_HTML_PARSE_TIME`]. Comments, processing instructions and
 /// `<template>` contents are left out, as `ammonia` leaves them out.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the sanitizer (M3.2 Task 6) calls it")
-)]
 pub(crate) fn bounded_html(html: &str) -> Result<String, HtmlRefused> {
     bounded_html_within(html, Limits::DEFAULT)
 }

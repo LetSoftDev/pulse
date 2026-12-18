@@ -12,6 +12,8 @@
 //! See `docs/ENGINEERING.md` §7.
 
 mod greenmail;
+#[cfg(test)]
+mod lockfile;
 mod packages;
 
 use std::path::Path;

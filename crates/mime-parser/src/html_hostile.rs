@@ -8,7 +8,10 @@
 
 use std::time::{Duration, Instant};
 
+use pulse_core::model::RemoteImages;
+
 use crate::html_budget::{HtmlRefused, Limits, bounded_html, bounded_html_within, charged_within};
+use crate::sanitize::{clean_with, clean_written};
 use crate::{MAX_HTML_BYTES, MAX_HTML_MARKUP_BYTES, html_to_text};
 
 /// The HTML constructions of the ingest limit tests (`tests/limits.rs`).
@@ -174,6 +177,26 @@ fn deep_nesting_is_written_without_recursion() {
     assert_eq!(written, expected);
 }
 
+/// The whole clean, `ammonia` included, uses no recursion either.
+#[test]
+fn deep_nesting_is_cleaned_without_recursion() {
+    let depth = 100_000;
+    let html = format!("{}x", "<span>".repeat(depth));
+    let clean = std::thread::Builder::new()
+        .stack_size(2 * 1024 * 1024 / 8)
+        .spawn(move || {
+            clean_with(&html, RemoteImages::Blocked, |html| {
+                bounded_html_within(html, Limits::UNTIMED)
+            })
+        })
+        .unwrap()
+        .join()
+        .unwrap()
+        .unwrap();
+    let expected = format!("{}x{}", "<span>".repeat(depth), "</span>".repeat(depth));
+    assert!(clean.html() == expected);
+}
+
 #[test]
 fn comments_and_templates_are_dropped() {
     let html = "<p>a<!-- note --><template><b>hidden</b></template><?pi x?>b</p>\
@@ -247,4 +270,35 @@ fn cleaning_costs_a_small_multiple_of_building() {
         passed += 1;
     }
     assert!(passed > 20, "only {passed} inputs passed");
+}
+
+/// What [`cleaning_costs_a_small_multiple_of_building`] asserts in the
+/// budget's units, in time: for every corpus input that passes,
+/// `ammonia`'s clean of the written-out HTML takes at most 8 times as long
+/// as building it did, or 50 ms. Meaningful in a release build only:
+/// `cargo test --release -p pulse-mime -- --ignored`.
+#[test]
+#[ignore = "timing: meaningful in a release build only"]
+fn cleaning_takes_a_small_multiple_of_building() {
+    let bytes = 32 * 1024;
+    let corpus = amplifying()
+        .into_iter()
+        .chain(nesting(bytes))
+        .chain(ordinary(bytes))
+        .chain([("reopened 100 × 1,000", reopened(100, 0, 1_000))]);
+    for (name, html) in corpus {
+        let started = Instant::now();
+        let Ok(written) = bounded_html_within(&html, Limits::UNTIMED) else {
+            continue;
+        };
+        let building = started.elapsed();
+        let started = Instant::now();
+        clean_written(&written, RemoteImages::Allowed);
+        let cleaning = started.elapsed();
+        let bound = (building * 8).max(Duration::from_millis(50));
+        assert!(
+            cleaning <= bound,
+            "{name}: building took {building:?}, cleaning {cleaning:?}"
+        );
+    }
 }

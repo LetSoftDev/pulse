@@ -5,6 +5,7 @@
 mod account;
 mod activity;
 mod attachment;
+mod clean_html;
 mod contact;
 mod conversation;
 mod credentials;
@@ -27,6 +28,7 @@ mod unreadable;
 pub use account::{Account, AuthMethod, Endpoint, ProviderKind, SecretRef, Security};
 pub use activity::AccountActivity;
 pub use attachment::{Attachment, AttachmentMeta, DownloadedBlob};
+pub use clean_html::{CleanHtml, RemoteImages};
 pub use contact::Contact;
 pub use conversation::{
     Category, CategorySource, Conversation, ConversationKey, ConversationStats,

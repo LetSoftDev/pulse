@@ -25,6 +25,9 @@ pulse-storage = { path = "crates/storage" }
 pulse-sync = { path = "crates/sync-engine" }
 pulse-ui = { path = "apps/ui" }
 
+# Cleans HTML for "Show original" (ADR 0014). Pinned: its policy and
+# the html5ever it parses with are reviewed together (xtask's lock-file test).
+ammonia = "=4.2.6"
 # Errors in apps/ and xtask/ only (ENGINEERING §4).
 anyhow = "1"
 # The macOS login keychain for keyring-core (macOS targets only).

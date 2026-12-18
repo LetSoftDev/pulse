@@ -6,7 +6,7 @@
 
 use async_trait::async_trait;
 
-use crate::model::{IncomingMessage, OutgoingMessage, PartialMessage};
+use crate::model::{CleanHtml, IncomingMessage, OutgoingMessage, PartialMessage, RemoteImages};
 use crate::{CoreResult, Timestamp};
 
 /// Parses received mail and builds outgoing mail.
@@ -60,4 +60,13 @@ pub trait MimeCodec: Send + Sync {
     /// Sent. `Validation` if the message cannot be sent as is (no
     /// recipients).
     async fn build(&self, message: OutgoingMessage) -> CoreResult<Vec<u8>>;
+
+    /// Cleans a message's stored HTML for showing (ADR 0014): no scripts,
+    /// event handlers, forms, frames, stylesheets or CSS that loads
+    /// anything; links only to `http`, `https` and `mailto`; images only
+    /// from `http` and `https`, and only with [`RemoteImages::Allowed`]
+    /// (otherwise they are left out and counted). `Validation` when the
+    /// HTML is too complex to clean within the codec's budget (the UI
+    /// offers the original .eml instead).
+    async fn clean_html(&self, html: String, images: RemoteImages) -> CoreResult<CleanHtml>;
 }

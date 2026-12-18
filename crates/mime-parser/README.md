@@ -24,6 +24,16 @@ The MIME codec of Pulse (spec §3, §5). The crate directory is
 - `decode_part` — the decoded bytes of one part fetched on its own, from
   its Content-Transfer-Encoding (`decode_transfer`; an encoding other than
   RFC 2045's five comes back as it is).
+- `clean_html` — a message's stored HTML made safe to show in "Show
+  original" (ADR 0014, `src/sanitize.rs`): built within the budget below,
+  then cleaned by `ammonia` with an allow-list. No scripts, handlers,
+  forms, frames, stylesheets, `id` or `class`; `style` keeps only CSS
+  properties that cannot load anything; links only to `http`, `https`
+  and `mailto` (with `rel="noopener noreferrer"`); images (`img src` and
+  table `background`) only from `http` and `https`, and only when the
+  user allowed remote images, otherwise removed and counted; `cid:`
+  images removed. HTML too complex for the budget is refused
+  (`Validation`).
 - `build` — `OutgoingMessage` → MIME with `mail-builder`: the typed text,
   then the quote of a reply ("On <date>, <sender> wrote:" and `> ` lines)
   or the header block of a forward; attachments with safe names and
@@ -70,8 +80,9 @@ through `spawn_blocking`. Hostile input is bounded:
   localized notice. Text parts past the structure limits are dropped, not
   read as raw MIME.
 
-May depend on: `pulse-core`, `mail-parser`, `mail-builder`, `html5ever`
-(pinned to the version `ammonia` uses). Must not: do
+May depend on: `pulse-core`, `mail-parser`, `mail-builder`, `ammonia`
+and `html5ever` (both pinned; `html5ever` is the version `ammonia` uses,
+which `cargo test -p xtask` checks in `Cargo.lock`). Must not: do
 I/O, depend on other adapter crates, or log mail content.
 
 Known limits:

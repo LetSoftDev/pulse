@@ -1,12 +1,14 @@
 //! [`MimeCodec`] for the runtime to hand to the sync engine and the outbox.
 
 use async_trait::async_trait;
-use pulse_core::model::{IncomingMessage, OutgoingMessage, PartialMessage};
+use pulse_core::model::{
+    CleanHtml, IncomingMessage, OutgoingMessage, PartialMessage, RemoteImages,
+};
 use pulse_core::ports::MimeCodec;
 use pulse_core::{CoreError, CoreResult, Timestamp};
 
 use crate::{
-    MimeError, attachment_content, build_message, decode_transfer, parse_message,
+    MimeError, attachment_content, build_message, clean_html, decode_transfer, parse_message,
     parse_partial_message,
 };
 
@@ -36,6 +38,10 @@ impl MimeCodec for MailCodec {
 
     async fn build(&self, message: OutgoingMessage) -> CoreResult<Vec<u8>> {
         off_the_runtime(move || build_message(&message)).await
+    }
+
+    async fn clean_html(&self, html: String, images: RemoteImages) -> CoreResult<CleanHtml> {
+        off_the_runtime(move || clean_html(&html, images)).await
     }
 }
 

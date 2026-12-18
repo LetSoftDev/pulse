@@ -23,6 +23,11 @@ pub enum MimeError {
     /// An outgoing message without any recipient.
     #[error("the message has no recipients")]
     NoRecipients,
+    /// HTML to show is too large, or too complex to clean within the
+    /// budget (`MAX_HTML_ELEMENTS` and the rest). Permanent for these
+    /// bytes: the UI offers the original .eml instead.
+    #[error("the HTML is too large or too complex to show")]
+    HtmlTooComplex,
     /// Writing the MIME bytes failed.
     #[error("could not write the message: {0}")]
     Write(#[from] std::io::Error),
@@ -37,7 +42,9 @@ impl From<MimeError> for CoreError {
             MimeError::NoSuchPart => Self::NotFound(error.to_string()),
             // Writing goes to memory, so a failure means the message
             // itself could not be encoded.
-            MimeError::NoRecipients | MimeError::Write(_) => Self::Validation(error.to_string()),
+            MimeError::NoRecipients | MimeError::HtmlTooComplex | MimeError::Write(_) => {
+                Self::Validation(error.to_string())
+            }
         }
     }
 }
@@ -62,6 +69,10 @@ mod tests {
         ));
         assert!(matches!(
             CoreError::from(MimeError::NoRecipients),
+            CoreError::Validation(_)
+        ));
+        assert!(matches!(
+            CoreError::from(MimeError::HtmlTooComplex),
             CoreError::Validation(_)
         ));
     }

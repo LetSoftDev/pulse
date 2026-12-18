@@ -17,7 +17,10 @@ use std::fmt::Write as _;
 
 use async_trait::async_trait;
 
-use crate::model::{AttachmentMeta, HeaderFacts, IncomingMessage, OutgoingMessage, PartialMessage};
+use crate::model::{
+    AttachmentMeta, CleanHtml, HeaderFacts, IncomingMessage, OutgoingMessage, PartialMessage,
+    RemoteImages,
+};
 use crate::ports::MimeCodec;
 use crate::rules::normalize_message_id;
 use crate::{CoreError, CoreResult, EmailAddress, Mailbox, Timestamp};
@@ -133,6 +136,26 @@ impl MimeCodec for FakeMimeCodec {
         out.push_str(&message.body_text);
         Ok(out.into_bytes())
     }
+
+    async fn clean_html(&self, html: String, _images: RemoteImages) -> CoreResult<CleanHtml> {
+        Ok(CleanHtml::new(escape_html(&html), 0))
+    }
+}
+
+/// `text` with the five HTML special characters escaped.
+fn escape_html(text: &str) -> String {
+    let mut escaped = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => escaped.push_str("&amp;"),
+            '<' => escaped.push_str("&lt;"),
+            '>' => escaped.push_str("&gt;"),
+            '"' => escaped.push_str("&quot;"),
+            '\'' => escaped.push_str("&#39;"),
+            c => escaped.push(c),
+        }
+    }
+    escaped
 }
 
 fn parse(raw: &[u8], fallback_date: Timestamp) -> CoreResult<IncomingMessage> {
@@ -270,6 +293,21 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(content, b"abc");
+    }
+
+    #[tokio::test]
+    async fn clean_html_escapes_the_html() {
+        for images in [RemoteImages::Blocked, RemoteImages::Allowed] {
+            let clean = FakeMimeCodec
+                .clean_html("<b class='x'>Tom & \"Anna\"</b>".into(), images)
+                .await
+                .unwrap();
+            assert_eq!(
+                clean.html(),
+                "&lt;b class=&#39;x&#39;&gt;Tom &amp; &quot;Anna&quot;&lt;/b&gt;"
+            );
+            assert_eq!(clean.remote_images_removed(), 0);
+        }
     }
 
     #[tokio::test]

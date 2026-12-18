@@ -16,7 +16,7 @@ use crate::ports::{
 };
 use crate::services::{
     AccountPorts, AccountService, AttachmentService, ConversationService, CredentialService,
-    DraftService, SendRequest, SendService,
+    DraftService, OriginalService, SendRequest, SendService,
 };
 use crate::views::{AccountView, ChatListItem, ChatListQuery, MessageView};
 use crate::{AccountId, AttachmentId, ConversationId, CoreResult, MessageId, OutboxJobId, Secret};
@@ -55,6 +55,7 @@ pub struct PulseCore {
     events: EventBus,
     accounts: AccountService,
     attachments: AttachmentService,
+    originals: OriginalService,
     conversations: ConversationService,
     drafts: DraftService,
     send: SendService,
@@ -81,10 +82,11 @@ impl PulseCore {
                 store.clone(),
                 blobs.clone(),
                 codec.clone(),
-                sessions,
+                sessions.clone(),
                 clock.clone(),
                 events.clone(),
             ),
+            originals: OriginalService::new(store.clone(), blobs.clone(), sessions),
             conversations: ConversationService::new(store.clone(), clock.clone(), events.clone()),
             drafts: DraftService::new(store.clone(), blobs.clone()),
             send: SendService::new(
@@ -258,6 +260,10 @@ impl Pulse for PulseCore {
 
     async fn download_attachment(&self, attachment: AttachmentId) -> CoreResult<Attachment> {
         self.attachments.download(attachment).await
+    }
+
+    async fn message_source(&self, message: MessageId) -> CoreResult<Vec<u8>> {
+        self.originals.source(message).await
     }
 
     fn subscribe(&self) -> EventStream {

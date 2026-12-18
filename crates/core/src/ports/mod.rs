@@ -7,7 +7,8 @@
 //! `pulse-mime`, tested with `.eml` fixtures; its fake arrives with the
 //! first core service that uses it. [`SecretStore`] and [`MailTransport`]
 //! have a fake and a contract suite; [`Authenticator`] has a scripted fake
-//! (its only real implementation needs a browser).
+//! (its only real implementation needs a browser). [`MailSessions`] has
+//! `DirectSessions`, which connects per task.
 
 mod auth;
 mod blobs;
@@ -17,6 +18,7 @@ mod notifier;
 mod outbox;
 mod search;
 mod secrets;
+mod sessions;
 mod store;
 mod transport;
 mod workers;
@@ -29,6 +31,7 @@ pub use notifier::Notifier;
 pub use outbox::{OutboxRepo, QueuedSend};
 pub use search::{SearchHit, SearchIndex, SearchQuery};
 pub use secrets::SecretStore;
+pub use sessions::{MailSessions, SessionFuture, SessionTask, on_session};
 pub use store::{
     AccountRepo, ContactRepo, ConversationRepo, DraftRepo, MessageRepo, SettingsRepo, Store,
     SyncStateRepo,

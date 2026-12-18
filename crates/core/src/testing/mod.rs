@@ -4,6 +4,7 @@
 
 mod clock;
 pub mod contract;
+mod direct_sessions;
 mod fake_auth;
 mod fake_mime;
 pub mod fixtures;
@@ -15,6 +16,7 @@ mod notifier;
 mod workers;
 
 pub use clock::FixedClock;
+pub use direct_sessions::DirectSessions;
 pub use fake_auth::FakeAuthenticator;
 pub use fake_mime::FakeMimeCodec;
 pub use memory_blobs::InMemoryBlobStore;

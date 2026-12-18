@@ -16,8 +16,9 @@ implement, and the services the UI calls.
   `blob_store_contract_tests!`, `search_contract_tests!`,
   `secret_store_contract_tests!`, `mail_transport_contract_tests!`) that
   every adapter runs, plus `InMemorySecretStore`, `FakeAuthenticator`,
-  `InMemoryMailServer` and `RecordingNotifier`. `InMemoryStore` is also the in-memory
-  `SearchIndex`, since search reads the store's own messages. `MimeCodec`
+  `InMemoryMailServer`, `DirectSessions` and `RecordingNotifier`.
+  `InMemoryStore` is also the in-memory `SearchIndex`, since search reads
+  the store's own messages. `MimeCodec`
   has no fake yet: its only implementation, `pulse-mime`, is tested with
   `.eml` fixtures.
 - **Facade:** `facade::Pulse` is the core as the UI sees it (spec §2.3):
@@ -26,6 +27,12 @@ implement, and the services the UI calls.
   saved) and removes them (workers stopped, rows, files and keychain
   secret deleted). `PulseCore` implements `Pulse` over the services from
   `CorePorts`, which the runtime fills.
+- **On-demand IMAP:** `ports::MailSessions` runs IMAP work the user asked
+  for (downloads, "Save original", moves to Trash) on a session outside
+  the sync loop (ADR 0011). The work itself is a closure over `&mut dyn
+  MailSession` written in a core service and passed with `on_session`;
+  the `pulse-sync` supervisor owns the connection. `DirectSessions` (the
+  fake) connects per task.
 - **Notices:** `NoticeService` decides which events become desktop
   notifications (mail that arrived, sends that failed or may have) and
   narrows each `Notice` to the user's content setting before any

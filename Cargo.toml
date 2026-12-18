@@ -34,6 +34,8 @@ argon2 = { version = "0.6", features = ["zeroize"] }
 # IMAP client; tokio runtime only.
 async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
 async-trait = "0.1.92"
+# The bundled Inter font as a data: URL in pulse-ui's stylesheet.
+base64 = "0.22"
 # Objective-C blocks for the UserNotifications callbacks (macOS only).
 block2 = { version = "0.6", default-features = false, features = ["std"] }
 chacha20poly1305 = { version = "0.11", features = ["zeroize"] }

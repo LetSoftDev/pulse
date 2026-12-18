@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+base64.workspace = true
 dioxus.workspace = true
 futures-util.workspace = true
 jiff.workspace = true

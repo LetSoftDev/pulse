@@ -1,14 +1,40 @@
 //! The stylesheet and the theme attribute.
 
+use std::sync::LazyLock;
+
+use base64::Engine as _;
 use pulse_core::model::Theme;
 
-/// The design tokens and the component styles, in that order; the client
-/// puts them in the window's head, the preview in each page.
-pub const STYLESHEET: &str = concat!(
+/// Inter 4.1, the roman variable font (all weights; no italic is used).
+/// OFL 1.1, see `assets/fonts/OFL.txt`.
+const INTER: &[u8] = include_bytes!("../assets/fonts/InterVariable.woff2");
+
+/// The design tokens and the component styles, in that order.
+const TOKENS_AND_COMPONENTS: &str = concat!(
     include_str!("../assets/tokens.css"),
     "\n",
     include_str!("../assets/components.css"),
 );
+
+/// Built once: the WebView has no asset server, so the font travels
+/// inside the stylesheet as a `data:` URL.
+static STYLESHEET: LazyLock<String> = LazyLock::new(|| {
+    let font = base64::engine::general_purpose::STANDARD.encode(INTER);
+    format!(
+        "@font-face {{ font-family: \"Inter\"; font-style: normal; \
+         font-weight: 100 900; font-display: block; \
+         src: url(\"data:font/woff2;base64,{font}\") format(\"woff2\"); }}\n\
+         {TOKENS_AND_COMPONENTS}"
+    )
+});
+
+/// The whole stylesheet: the Inter font face, the design tokens and the
+/// component styles, in that order; the client puts it in the window's
+/// head, the preview in each page.
+#[must_use]
+pub fn stylesheet() -> &'static str {
+    &STYLESHEET
+}
 
 /// The value of the root element's `data-theme` attribute for `theme`
 /// (`tokens.css` defines the three).
@@ -26,9 +52,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_stylesheet_embeds_inter() {
+        let css = stylesheet();
+        assert!(css.contains("@font-face"), "no @font-face");
+        assert!(css.contains("font-family: \"Inter\""), "no Inter family");
+        let prefix = "url(\"data:font/woff2;base64,";
+        let start = css.find(prefix).expect("a woff2 data URL") + prefix.len();
+        let end = start + css[start..].find('"').expect("the URL ends");
+        let font = base64::engine::general_purpose::STANDARD
+            .decode(&css[start..end])
+            .expect("valid base64");
+        assert_eq!(font, INTER);
+        assert!(font.starts_with(b"wOF2"));
+    }
+
+    #[test]
+    fn the_font_face_comes_before_the_tokens() {
+        let css = stylesheet();
+        let face = css.find("@font-face").unwrap_or(usize::MAX);
+        let tokens = css.find("--accent:").unwrap_or(0);
+        assert!(face < tokens, "font face first");
+    }
+
+    #[test]
     fn stylesheet_contains_tokens_then_components() {
-        let tokens = STYLESHEET.find("--accent:").unwrap_or(usize::MAX);
-        let focus = STYLESHEET.find(":focus-visible").unwrap_or(0);
+        let tokens = stylesheet().find("--accent:").unwrap_or(usize::MAX);
+        let focus = stylesheet().find(":focus-visible").unwrap_or(0);
         assert!(tokens < focus, "tokens first");
     }
 
@@ -40,7 +89,7 @@ mod tests {
         for theme in [Theme::System, Theme::Light, Theme::Dark] {
             let selector = format!("[data-theme=\"{}\"]", theme_attr(theme));
             assert!(
-                theme == Theme::Light || STYLESHEET.contains(&selector),
+                theme == Theme::Light || stylesheet().contains(&selector),
                 "{selector}"
             );
         }

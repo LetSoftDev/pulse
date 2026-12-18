@@ -10,6 +10,9 @@ and stops the runtime when the window closes.
   `dioxus-desktop`. It is the only crate that links a renderer.
 - **Must not:** talk to the core other than through the `Pulse` facade
   that `pulse-runtime` builds, or import protocol, SQL or crypto crates.
+- **Assets:** the window's stylesheet, with the bundled Inter font
+  (OFL 1.1), comes from `pulse_ui::style::stylesheet()`; see
+  `apps/ui/README.md`.
 - **Other platforms:** the binary prints that the desktop app is
   macOS-only for now; the workspace still builds and tests there.
 

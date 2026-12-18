@@ -14,7 +14,7 @@ use pulse_runtime::{Adapters, LogGuard, NoticeTexts, PulseRuntime, SystemClock};
 use pulse_ui::app::{App, AppEnv, DraftKeeper, Launch, Platform, SaveDownload};
 use pulse_ui::context::WindowFocus;
 use pulse_ui::screens::StartProblem;
-use pulse_ui::style::STYLESHEET;
+use pulse_ui::style::stylesheet;
 
 use crate::files::save_into;
 use crate::paths;
@@ -165,7 +165,7 @@ fn config(closing: Closing) -> Config {
         .with_min_inner_size(LogicalSize::new(860.0, 600.0));
     Config::new()
         .with_window(window)
-        .with_custom_head(format!("<style>{STYLESHEET}</style>"))
+        .with_custom_head(format!("<style>{}</style>", stylesheet()))
         .with_custom_event_handler(move |event, _| {
             if !matches!(event, Event::LoopDestroyed) {
                 return;

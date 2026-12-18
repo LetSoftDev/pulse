@@ -10,7 +10,7 @@ use std::path::PathBuf;
 use pulse_core::model::Theme;
 use pulse_ui::i18n::Language;
 use pulse_ui::preview::{dom, gallery::SCREENS};
-use pulse_ui::style::{STYLESHEET, theme_attr};
+use pulse_ui::style::{stylesheet, theme_attr};
 
 fn main() -> std::io::Result<()> {
     let out = std::env::args_os()
@@ -50,8 +50,9 @@ fn page(name: &str, language: Language, body: &str) -> String {
     format!(
         "<!DOCTYPE html><html lang=\"{}\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width\">\
-         <title>Pulse · {name}</title><style>{STYLESHEET}</style></head>\
+         <title>Pulse · {name}</title><style>{}</style></head>\
          <body>{body}</body></html>",
-        language.tag()
+        language.tag(),
+        stylesheet()
     )
 }

@@ -6,7 +6,7 @@ it builds and tests headless on every platform; `pulse-client` puts it in
 a window.
 
 - **Layout:** `assets/` (the design tokens in `tokens.css`, the
-  component styles in `components.css`), `src/i18n/` (typed strings,
+  component styles in `components.css`, the Inter font in `fonts/`), `src/i18n/` (typed strings,
   English and Russian), `src/view/` (plain functions: formatting, the
   conversation timeline, form validation, the composer, event refresh
   rules), `src/components/` (small presentational components),
@@ -16,12 +16,19 @@ a window.
 - **May depend on:** `pulse-core` (the `Pulse` facade, its view DTOs, the
   `Clock` port), Dioxus without a renderer (`dioxus` with `macro`,
   `html`, `signals`, `hooks`), `jiff` (the local time zone), `tokio`
-  (timers), `futures-util`.
+  (timers), `futures-util`, `base64` (the font's `data:` URL).
 - **Must not:** import `pulse-runtime`, a renderer (`dioxus-desktop`),
   or protocol, SQL or crypto crates; read the system clock (it gets a
   `Clock`); write files (the client passes a `Platform`); use a color
   outside `assets/tokens.css`; show a string that is not in the i18n
   tables.
+- **Fonts:** Inter 4.1 by The Inter Project Authors, from the
+  `github.com/rsms/inter` release v4.1 (`assets/fonts/InterVariable.woff2`,
+  the roman variable font), under the SIL Open Font License 1.1
+  (`assets/fonts/OFL.txt`). `style::stylesheet()` embeds it as a `data:`
+  URL, because the WebView has no asset server. The OFL allows bundling
+  the font with software; it must not be sold on its own. `cargo deny`
+  checks crate licences only, so this note is the font's record.
 - **Looking at the screens:** `cargo xtask preview` writes every screen
   (both themes, English and Russian) as static HTML to `target/preview/`;
   open `target/preview/index.html` in a browser. The sample data is in

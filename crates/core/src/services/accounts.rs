@@ -59,7 +59,10 @@ impl AccountService {
             self.forget_secret(&account).await;
             return Err(error);
         }
-        ports.workers.start_account(account.id).await?;
+        // The account is saved: a worker that does not start now (Pulse
+        // shutting down) is started by the next start, so this is no
+        // reason to report the account as not added.
+        let _ = ports.workers.start_account(account.id).await;
         self.announce(account.id);
         Ok(account.id)
     }

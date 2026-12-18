@@ -122,6 +122,21 @@ async fn adding_a_password_account_checks_the_sign_in_then_saves_and_starts_it()
 }
 
 #[tokio::test]
+async fn an_account_saved_is_added_even_if_its_worker_does_not_start() {
+    let f = fixture();
+    let mut events = f.events.subscribe();
+    f.workers
+        .fail_next_start(CoreError::Validation("shutting down".into()));
+    let id = f.service.add(generic("anna-pw")).await.unwrap();
+    assert!(f.store.account(id).await.is_ok());
+    let mut seen = Vec::new();
+    while let Some(event) = events.try_recv() {
+        seen.push(event);
+    }
+    assert!(seen.contains(&CoreEvent::AccountStateChanged { account: id }));
+}
+
+#[tokio::test]
 async fn a_wrong_password_saves_nothing() {
     let f = fixture();
     let result = f.service.add(generic("wrong")).await;

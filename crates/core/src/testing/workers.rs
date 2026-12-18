@@ -6,7 +6,7 @@ use async_trait::async_trait;
 
 use crate::model::AccountActivity;
 use crate::ports::WorkerControl;
-use crate::{AccountId, CoreResult};
+use crate::{AccountId, CoreError, CoreResult};
 
 /// One call to [`RecordingWorkers`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +25,7 @@ pub enum WorkerCall {
 #[derive(Debug, Default)]
 pub struct RecordingWorkers {
     calls: Mutex<Vec<WorkerCall>>,
+    start_error: Mutex<Option<CoreError>>,
 }
 
 impl RecordingWorkers {
@@ -43,6 +44,15 @@ impl RecordingWorkers {
             .clone()
     }
 
+    /// The next `start_account` records its call, then fails with `error`
+    /// (as the supervisor does while shutting down).
+    pub fn fail_next_start(&self, error: CoreError) {
+        *self
+            .start_error
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(error);
+    }
+
     fn record(&self, call: WorkerCall) {
         self.calls
             .lock()
@@ -55,7 +65,12 @@ impl RecordingWorkers {
 impl WorkerControl for RecordingWorkers {
     async fn start_account(&self, account: AccountId) -> CoreResult<()> {
         self.record(WorkerCall::Start(account));
-        Ok(())
+        let error = self
+            .start_error
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        error.map_or(Ok(()), Err)
     }
 
     async fn stop_account(&self, account: AccountId) -> CoreResult<()> {

@@ -10,7 +10,9 @@ use dioxus_desktop::tao::event::Event;
 use dioxus_desktop::{Config, LogicalSize, WindowBuilder, WindowEvent, use_wry_event_handler};
 use futures_util::FutureExt as _;
 use jiff::tz::TimeZone;
-use pulse_runtime::{Adapters, LogGuard, NoticeTexts, PulseRuntime, SystemClock};
+use pulse_runtime::{
+    Adapters, LogGuard, NoticeTexts, PulseRuntime, SharedNoticeTexts, SystemClock,
+};
 use pulse_ui::app::{App, AppEnv, DraftKeeper, Launch, Platform, SaveDownload};
 use pulse_ui::context::WindowFocus;
 use pulse_ui::screens::StartProblem;
@@ -31,7 +33,10 @@ pub fn run() -> ExitCode {
     pulse_runtime::install_panic_hook();
     let system_locale = sys_locale::get_locale();
     let drafts = DraftKeeper::default();
-    let (runtime, launch) = match start(home.clone()) {
+    // English until the UI has read the language setting (U44); the UI
+    // sets the words of the user's language here through this handle.
+    let notice_texts = SharedNoticeTexts::new(NoticeTexts::english());
+    let (runtime, launch) = match start(home.clone(), &notice_texts) {
         Ok(runtime) => {
             let env = AppEnv {
                 pulse: runtime.pulse(),
@@ -83,13 +88,16 @@ fn start_logging(home: Option<std::path::PathBuf>) -> Option<LogGuard> {
     }
 }
 
-fn start(home: Option<std::path::PathBuf>) -> Result<PulseRuntime, StartProblem> {
+fn start(
+    home: Option<std::path::PathBuf>,
+    notice_texts: &SharedNoticeTexts,
+) -> Result<PulseRuntime, StartProblem> {
     let data_dir =
         paths::data_dir(std::env::var_os(paths::DATA_DIR_VAR), home).map_err(|error| {
             eprintln!("Pulse could not start: {error}");
             StartProblem::Other
         })?;
-    Adapters::system(NoticeTexts::english())
+    Adapters::system(notice_texts.clone())
         .and_then(|adapters| PulseRuntime::start(&data_dir, adapters))
         .map_err(|error| {
             eprintln!("Pulse could not start: {error}");

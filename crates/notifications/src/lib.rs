@@ -17,4 +17,6 @@ mod texts;
 pub use macos::DesktopNotifier;
 #[cfg(not(target_os = "macos"))]
 pub use other::DesktopNotifier;
-pub use texts::{MAX_BODY_CHARS, MAX_TITLE_CHARS, NoticeTexts, Rendered, render};
+pub use texts::{
+    MAX_BODY_CHARS, MAX_TITLE_CHARS, NoticeTexts, Rendered, SharedNoticeTexts, render,
+};

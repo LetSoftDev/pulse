@@ -6,7 +6,7 @@ use pulse_core::CoreResult;
 use pulse_core::model::Notice;
 use pulse_core::ports::Notifier;
 
-use crate::NoticeTexts;
+use crate::SharedNoticeTexts;
 
 /// Drops every notice: this platform has no desktop build in this
 /// iteration.
@@ -15,7 +15,7 @@ pub struct DesktopNotifier;
 impl DesktopNotifier {
     /// A notifier that drops notices.
     #[must_use]
-    pub fn new(texts: NoticeTexts) -> Self {
+    pub fn new(texts: SharedNoticeTexts) -> Self {
         drop(texts);
         Self
     }
@@ -32,10 +32,11 @@ impl Notifier for DesktopNotifier {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::NoticeTexts;
 
     #[tokio::test]
     async fn notices_are_dropped() {
-        let notifier = DesktopNotifier::new(NoticeTexts::english());
+        let notifier = DesktopNotifier::new(SharedNoticeTexts::new(NoticeTexts::english()));
         notifier
             .notify(Notice::NewMessages { count: 2 })
             .await

@@ -1,6 +1,7 @@
 //! The words of a notice.
 
 use std::fmt;
+use std::sync::{Arc, PoisonError, RwLock};
 
 use pulse_core::model::{Notice, SendProblem};
 
@@ -34,6 +35,38 @@ impl NoticeTexts {
             not_sent: "Not sent".into(),
             maybe_not_sent: "May not have been sent".into(),
         }
+    }
+}
+
+/// The notice words in use, shared between the notifier and the app:
+/// the app [`set`](Self::set)s the table of the user's language whenever
+/// it changes, and the notifier reads the [`current`](Self::current) one
+/// for each notice, so a language switch applies to the next notice
+/// without a restart. Clones share the same words.
+#[derive(Clone, Debug)]
+pub struct SharedNoticeTexts(pub(crate) Arc<RwLock<NoticeTexts>>);
+
+impl SharedNoticeTexts {
+    /// Shares `texts` until the first [`set`](Self::set).
+    #[must_use]
+    pub fn new(texts: NoticeTexts) -> Self {
+        Self(Arc::new(RwLock::new(texts)))
+    }
+
+    /// Words every later notice with `texts`.
+    pub fn set(&self, texts: NoticeTexts) {
+        // A panic while the words were replaced leaves a whole table
+        // (the assignment is one move), so a poisoned lock is still good.
+        *self.0.write().unwrap_or_else(PoisonError::into_inner) = texts;
+    }
+
+    /// The words in use now.
+    #[must_use]
+    pub fn current(&self) -> NoticeTexts {
+        self.0
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 }
 

@@ -19,8 +19,10 @@ pub use adapters::Adapters;
 pub use clock::SystemClock;
 pub use logging::{LogGuard, init_logging};
 pub use panic::install_panic_hook;
-/// The notification wording the app passes to [`Adapters::system`].
-pub use pulse_notifications::NoticeTexts;
+/// The notification wording: the app passes a [`SharedNoticeTexts`] to
+/// [`Adapters::system`] and sets the [`NoticeTexts`] of the user's
+/// language in it.
+pub use pulse_notifications::{NoticeTexts, SharedNoticeTexts};
 pub use runtime::PulseRuntime;
 pub use start_error::{StartError, StartErrorKind};
 pub use wipe::{WipeError, WipeScope};

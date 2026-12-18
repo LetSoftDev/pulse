@@ -156,3 +156,46 @@ fn separators_and_invisible_format_characters_become_spaces() {
         );
     }
 }
+
+/// Words a test can tell from English.
+fn other_words() -> NoticeTexts {
+    NoticeTexts {
+        new_message: "Новое сообщение".into(),
+        new_messages: |count| format!("Новых сообщений: {count}"),
+        not_sent: "Не отправлено".into(),
+        maybe_not_sent: "Возможно, не отправлено".into(),
+    }
+}
+
+#[test]
+fn a_text_change_applies_to_the_next_notice() {
+    let shared = SharedNoticeTexts::new(NoticeTexts::english());
+    let kept_by_the_app = shared.clone();
+    let notice = Notice::NewMessages { count: 3 };
+    assert_eq!(
+        render(&notice, &shared.current()),
+        rendered("3 new messages", "")
+    );
+
+    kept_by_the_app.set(other_words());
+
+    assert_eq!(
+        render(&notice, &shared.current()),
+        rendered("Новых сообщений: 3", "")
+    );
+}
+
+#[test]
+fn a_poisoned_lock_still_gives_the_texts() {
+    let shared = SharedNoticeTexts::new(NoticeTexts::english());
+    let poisoner = shared.clone();
+    let _ = std::thread::spawn(move || {
+        let _guard = poisoner.0.write().unwrap();
+        panic!("poisons the lock");
+    })
+    .join();
+
+    shared.set(other_words());
+
+    assert_eq!(shared.current().not_sent, "Не отправлено");
+}

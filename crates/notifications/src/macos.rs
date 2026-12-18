@@ -18,7 +18,7 @@ use pulse_core::CoreResult;
 use pulse_core::model::Notice;
 use pulse_core::ports::Notifier;
 
-use crate::{NoticeTexts, Rendered, render};
+use crate::{Rendered, SharedNoticeTexts, render};
 
 /// Shows notices in the macOS Notification Center.
 ///
@@ -30,14 +30,15 @@ use crate::{NoticeTexts, Rendered, render};
 /// macOS drops it while notifications are off for Pulse. So turning them
 /// on in System Settings works at once, without a restart.
 pub struct DesktopNotifier {
-    texts: NoticeTexts,
+    texts: SharedNoticeTexts,
     bundled: bool,
 }
 
 impl DesktopNotifier {
-    /// A notifier that words notices with `texts`.
+    /// A notifier that words each notice with the words `texts` holds
+    /// at that moment (the app changes them with the language).
     #[must_use]
-    pub fn new(texts: NoticeTexts) -> Self {
+    pub fn new(texts: SharedNoticeTexts) -> Self {
         let bundled = in_app_bundle();
         if bundled {
             ask_permission();
@@ -52,7 +53,10 @@ impl Notifier for DesktopNotifier {
         if !self.bundled {
             return Ok(());
         }
-        show(&identifier(&notice), &render(&notice, &self.texts));
+        show(
+            &identifier(&notice),
+            &render(&notice, &self.texts.current()),
+        );
         Ok(())
     }
 }
@@ -119,12 +123,13 @@ mod tests {
     use pulse_core::ConversationId;
 
     use super::*;
+    use crate::NoticeTexts;
 
     #[tokio::test]
     async fn outside_an_app_bundle_notices_are_dropped() {
         // A test binary is no app bundle: the framework would abort the
         // process if it were called.
-        let notifier = DesktopNotifier::new(NoticeTexts::english());
+        let notifier = DesktopNotifier::new(SharedNoticeTexts::new(NoticeTexts::english()));
         let notice = Notice::NewMessage {
             conversation: ConversationId::new(),
             sender: Some("Anna".into()),

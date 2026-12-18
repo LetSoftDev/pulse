@@ -5,7 +5,7 @@ use std::sync::Arc;
 use pulse_auth::OAuthAuthenticator;
 use pulse_core::ports::{Authenticator, MailTransport, Notifier, SecretStore};
 use pulse_email::{EmailTransport, TransportConfig};
-use pulse_notifications::{DesktopNotifier, NoticeTexts};
+use pulse_notifications::{DesktopNotifier, SharedNoticeTexts};
 
 use crate::StartError;
 
@@ -25,13 +25,13 @@ pub struct Adapters {
 impl Adapters {
     /// The real adapters: the macOS login keychain, IMAP and SMTP with the
     /// OS trust store, OAuth in the system browser, and desktop
-    /// notifications worded with `texts` (the app passes its localized
-    /// table). Creating the notifier asks the user for permission inside
-    /// an app bundle.
+    /// notifications worded with `texts` (the app keeps a clone and sets
+    /// the table of the user's language whenever it changes). Creating
+    /// the notifier asks the user for permission inside an app bundle.
     ///
     /// `KeychainUnavailable` where Pulse has no keychain adapter yet (not
     /// macOS); `Core` if the OAuth client cannot be set up.
-    pub fn system(texts: NoticeTexts) -> Result<Self, StartError> {
+    pub fn system(texts: SharedNoticeTexts) -> Result<Self, StartError> {
         let authenticator = OAuthAuthenticator::new().map_err(StartError::Core)?;
         Ok(Self {
             secrets: system_keychain()?,

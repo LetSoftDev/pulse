@@ -4,9 +4,12 @@ Desktop notifications: the `Notifier` port of `pulse-core` (spec §2.2,
 ADR 0010).
 
 - **What it does:** `render` words a `Notice` (`NoticeTexts`, English by
-  default; the app passes the localized table) and cuts it to one short
-  line each, with control and bidirectional characters replaced.
-  `DesktopNotifier` hands it to the system and returns without waiting.
+  default) and cuts it to one short line each, with control and
+  bidirectional characters replaced. `DesktopNotifier` reads the words
+  from a `SharedNoticeTexts` for each notice (the app keeps a clone and
+  sets the table of the user's language whenever it changes, so a
+  language switch applies to the next notice), hands the notice to the
+  system and returns without waiting.
   On macOS that is the UserNotifications framework, only inside an app
   bundle (outside one the framework would abort the process); permission
   is asked once when the notifier is created, and macOS itself drops

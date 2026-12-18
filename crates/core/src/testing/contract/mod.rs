@@ -22,7 +22,9 @@
 //! `secret_store_contract_tests!` and `mail_transport_contract_tests!` also
 //! take `ignore = "reason",` before the expression, for adapters that need
 //! a real keychain or mail server: the cases are then `#[ignore]`d and run
-//! with `cargo xtask test-integration`.
+//! with `cargo xtask test-integration`. `mail_transport_contract_tests!`
+//! takes an expression returning a [`transport::TransportFixture`] (or a
+//! reference-like wrapper of one).
 
 // Contract cases are test code: a panic *is* the failure report.
 #![allow(clippy::unwrap_used)]
@@ -31,6 +33,7 @@ pub mod blobs;
 pub mod search;
 pub mod secrets;
 pub mod store;
+pub mod transport;
 
 /// Generates one `#[tokio::test]` per [`store`] contract case.
 #[macro_export]
@@ -170,6 +173,49 @@ macro_rules! secret_store_contract_tests {
     };
 }
 
+/// Generates one `#[tokio::test]` per [`transport`] contract case.
+#[macro_export]
+macro_rules! mail_transport_contract_tests {
+    (@one [$($attr:meta)?] $make:expr; $case:ident) => {
+        #[tokio::test]
+        $(#[$attr])?
+        async fn $case() {
+            let fixture = $make;
+            $crate::testing::contract::transport::$case(&fixture).await;
+        }
+    };
+    // One `@one` per case: the optional attribute cannot repeat inside the
+    // case repetition directly.
+    (@cases $attr:tt $make:expr; $($case:ident),+ $(,)?) => {
+        $( $crate::mail_transport_contract_tests!(@one $attr $make; $case); )+
+    };
+    (@all [$($attr:meta)?] $make:expr) => {
+        $crate::mail_transport_contract_tests!(@cases [$($attr)?] $make;
+            connect_and_list_folders,
+            wrong_credentials_are_refused,
+            unreachable_server_is_a_network_error,
+            appended_message_is_fetched_whole,
+            large_message_comes_as_header_only,
+            large_message_lists_its_parts,
+            flags_are_set_and_cleared,
+            stale_uidvalidity_is_not_found,
+            status_follows_new_mail,
+            range_past_the_newest_uid_is_empty,
+            message_id_search_misses_and_refuses,
+            uids_since_includes_new_mail,
+            missing_folder_is_not_found,
+            idle_returns_when_woken,
+            sent_mail_is_delivered,
+        );
+    };
+    (ignore = $reason:literal, $make:expr) => {
+        $crate::mail_transport_contract_tests!(@all [ignore = $reason] $make);
+    };
+    ($make:expr) => {
+        $crate::mail_transport_contract_tests!(@all [] $make);
+    };
+}
+
 /// Guards against a case being written but never run: every `pub async fn`
 /// in the suites must be listed in its macro, and the other way round.
 #[cfg(test)]
@@ -227,6 +273,12 @@ mod tests {
     fn every_secret_case_is_listed_in_the_macro() {
         let functions = case_functions(&[include_str!("secrets.rs")]);
         assert_eq!(functions, listed_cases("secret_store_contract_tests"));
+    }
+
+    #[test]
+    fn every_transport_case_is_listed_in_the_macro() {
+        let functions = case_functions(&[include_str!("transport.rs")]);
+        assert_eq!(functions, listed_cases("mail_transport_contract_tests"));
     }
 
     #[test]

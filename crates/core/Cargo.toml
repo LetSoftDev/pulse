@@ -10,7 +10,7 @@ publish.workspace = true
 [features]
 # In-memory fakes of every port plus the shared contract tests that every
 # adapter must pass. Enable it in adapters' [dev-dependencies].
-testing = []
+testing = ["tokio/macros", "tokio/time"]
 
 [dependencies]
 async-trait.workspace = true

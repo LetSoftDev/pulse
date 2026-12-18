@@ -1,0 +1,302 @@
+//! The [`MailSession`] half: one logged-in user's view of the folders.
+
+use std::ops::RangeInclusive;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use tokio::sync::Notify;
+
+use super::server::{InMemoryMailServer, MemoryFolder, MemoryMessage, State};
+use super::structure;
+use crate::model::{
+    FetchedBatch, FetchedContent, FetchedMessage, Flag, FlagBatch, FlagChange, Folder,
+    FolderStatus, IdleOutcome, MessageFlags, UidSearch,
+};
+use crate::ports::{MAX_IDLE_WAIT, MailSession};
+use crate::{CoreError, CoreResult, Timestamp};
+
+pub(super) struct MemorySession {
+    server: InMemoryMailServer,
+    login: String,
+}
+
+impl MemorySession {
+    pub(super) fn new(server: InMemoryMailServer, login: String) -> Self {
+        Self { server, login }
+    }
+
+    /// Runs `action` on the folder; `NotFound` if it does not exist or, when
+    /// `uidvalidity` is given, if it changed.
+    fn with_folder<T>(
+        &self,
+        name: &str,
+        uidvalidity: Option<u32>,
+        action: impl FnOnce(&mut MemoryFolder) -> CoreResult<T>,
+    ) -> CoreResult<T> {
+        let mut state = self.server.state();
+        let folder = Self::folder(&mut state, &self.login, name)?;
+        if uidvalidity.is_some_and(|expected| expected != folder.uidvalidity) {
+            return Err(CoreError::NotFound(
+                "the folder's UIDVALIDITY changed".into(),
+            ));
+        }
+        action(folder)
+    }
+
+    fn folder<'a>(
+        state: &'a mut State,
+        login: &str,
+        name: &str,
+    ) -> CoreResult<&'a mut MemoryFolder> {
+        let name = if name.eq_ignore_ascii_case("INBOX") {
+            "INBOX"
+        } else {
+            name
+        };
+        state
+            .users
+            .get_mut(login)
+            .and_then(|user| user.folders.get_mut(name))
+            .ok_or_else(|| CoreError::NotFound("no such folder".into()))
+    }
+
+    fn changes(&self, folder: &str) -> CoreResult<u64> {
+        self.with_folder(folder, None, |folder| Ok(folder.changes))
+    }
+}
+
+fn set(flags: &mut MessageFlags, flag: Flag, value: bool) {
+    match flag {
+        Flag::Seen => flags.seen = value,
+        Flag::Answered => flags.answered = value,
+        Flag::Flagged => flags.flagged = value,
+        Flag::Deleted => flags.deleted = value,
+        Flag::Draft => flags.draft = value,
+    }
+}
+
+/// The header of a raw message: everything up to and including the first
+/// blank line.
+fn header_of(raw: &[u8]) -> Vec<u8> {
+    let end = raw
+        .windows(4)
+        .position(|window| window == b"\r\n\r\n")
+        .map_or(raw.len(), |at| at + 4);
+    raw[..end].to_vec()
+}
+
+#[async_trait]
+impl MailSession for MemorySession {
+    async fn list_folders(&mut self) -> CoreResult<Vec<Folder>> {
+        let state = self.server.state();
+        let user = state
+            .users
+            .get(&self.login)
+            .ok_or_else(|| CoreError::Auth("logged out".into()))?;
+        Ok(user
+            .folders
+            .iter()
+            .map(|(name, folder)| Folder {
+                name: name.clone(),
+                role: folder.role,
+            })
+            .collect())
+    }
+
+    async fn folder_status(&mut self, folder: &str) -> CoreResult<FolderStatus> {
+        self.with_folder(folder, None, |folder| {
+            Ok(FolderStatus {
+                uidvalidity: folder.uidvalidity,
+                uid_next: folder.uid_next,
+                highest_modseq: None,
+                messages: u32::try_from(folder.messages.len()).unwrap_or(u32::MAX),
+            })
+        })
+    }
+
+    async fn fetch_messages(
+        &mut self,
+        folder: &str,
+        uids: RangeInclusive<u32>,
+        max_bytes: u32,
+    ) -> CoreResult<FetchedBatch> {
+        self.with_folder(folder, None, |folder| {
+            let messages = folder
+                .messages
+                .range(uids)
+                .map(|(uid, message)| {
+                    let size = u32::try_from(message.raw.len()).unwrap_or(u32::MAX);
+                    let content = if size > max_bytes {
+                        FetchedContent::HeaderOnly {
+                            header: header_of(&message.raw),
+                            parts: structure::parts(&message.raw)
+                                .into_iter()
+                                .map(|part| part.meta)
+                                .collect(),
+                        }
+                    } else {
+                        FetchedContent::Full(message.raw.clone())
+                    };
+                    FetchedMessage {
+                        uid: *uid,
+                        flags: message.flags,
+                        internal_date: message.internal_date,
+                        size,
+                        content,
+                    }
+                })
+                .collect();
+            Ok(FetchedBatch {
+                uidvalidity: folder.uidvalidity,
+                messages,
+            })
+        })
+    }
+
+    async fn fetch_flags(
+        &mut self,
+        folder: &str,
+        uids: RangeInclusive<u32>,
+        _changed_since: Option<u64>,
+    ) -> CoreResult<FlagBatch> {
+        self.with_folder(folder, None, |folder| {
+            let flags = folder
+                .messages
+                .range(uids)
+                .map(|(uid, message)| (*uid, message.flags))
+                .collect();
+            Ok(FlagBatch {
+                uidvalidity: folder.uidvalidity,
+                highest_modseq: None,
+                flags,
+            })
+        })
+    }
+
+    async fn fetch_part(
+        &mut self,
+        folder: &str,
+        uidvalidity: u32,
+        uid: u32,
+        part_path: &str,
+    ) -> CoreResult<Vec<u8>> {
+        self.with_folder(folder, Some(uidvalidity), |folder| {
+            let message = folder
+                .messages
+                .get(&uid)
+                .ok_or_else(|| CoreError::NotFound("no such message".into()))?;
+            structure::parts(&message.raw)
+                .into_iter()
+                .find(|part| part.meta.path == part_path)
+                .map(|part| part.body)
+                .ok_or_else(|| CoreError::NotFound("no such part".into()))
+        })
+    }
+
+    async fn uids_since(&mut self, folder: &str, since: Timestamp) -> CoreResult<UidSearch> {
+        self.with_folder(folder, None, |folder| {
+            let uids = folder
+                .messages
+                .iter()
+                .filter(|(_, message)| message.internal_date.is_none_or(|date| date >= since))
+                .map(|(uid, _)| *uid)
+                .collect();
+            Ok(UidSearch {
+                uidvalidity: folder.uidvalidity,
+                uids,
+            })
+        })
+    }
+
+    async fn store_flags(
+        &mut self,
+        folder: &str,
+        uidvalidity: u32,
+        uids: &[u32],
+        change: FlagChange,
+    ) -> CoreResult<()> {
+        if uids.is_empty() {
+            return Err(CoreError::Validation("no messages given".into()));
+        }
+        self.with_folder(folder, Some(uidvalidity), |folder| {
+            for uid in uids {
+                if let Some(message) = folder.messages.get_mut(uid) {
+                    match change {
+                        FlagChange::Add(flag) => set(&mut message.flags, flag, true),
+                        FlagChange::Remove(flag) => set(&mut message.flags, flag, false),
+                    }
+                }
+            }
+            folder.changes += 1;
+            Ok(())
+        })?;
+        self.server.shared.changed.notify_waiters();
+        Ok(())
+    }
+
+    async fn find_by_message_id(&mut self, folder: &str, message_id: &str) -> CoreResult<Vec<u32>> {
+        if message_id.contains(['\r', '\n']) {
+            return Err(CoreError::Validation(
+                "a Message-ID cannot contain a line break".into(),
+            ));
+        }
+        let wanted = format!("message-id: <{}>", message_id.to_ascii_lowercase());
+        self.with_folder(folder, None, |folder| {
+            Ok(folder
+                .messages
+                .iter()
+                .filter(|(_, message)| {
+                    String::from_utf8_lossy(&header_of(&message.raw))
+                        .to_ascii_lowercase()
+                        .lines()
+                        .any(|line| line.trim_end() == wanted)
+                })
+                .map(|(uid, _)| *uid)
+                .collect())
+        })
+    }
+
+    async fn append(&mut self, folder: &str, mime: &[u8]) -> CoreResult<()> {
+        self.with_folder(folder, None, |folder| {
+            let flags = MessageFlags {
+                seen: true,
+                ..MessageFlags::default()
+            };
+            folder.add(MemoryMessage {
+                flags,
+                internal_date: None,
+                raw: mime.to_vec(),
+            });
+            Ok(())
+        })?;
+        self.server.shared.changed.notify_waiters();
+        Ok(())
+    }
+
+    async fn idle(
+        &mut self,
+        folder: &str,
+        max_wait: Duration,
+        wake: &Notify,
+    ) -> CoreResult<IdleOutcome> {
+        let start = self.changes(folder)?;
+        let timer = tokio::time::sleep(max_wait.min(MAX_IDLE_WAIT));
+        tokio::pin!(timer);
+        loop {
+            // Registered before the check, so a change in between is not lost.
+            let changed = self.server.shared.changed.notified();
+            if self.changes(folder)? != start {
+                return Ok(IdleOutcome::Changed);
+            }
+            tokio::select! {
+                () = changed => {}
+                () = wake.notified() => return Ok(IdleOutcome::Woken),
+                () = &mut timer => return Ok(IdleOutcome::TimedOut),
+            }
+        }
+    }
+
+    async fn logout(&mut self) -> CoreResult<()> {
+        Ok(())
+    }
+}

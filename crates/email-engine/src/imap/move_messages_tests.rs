@@ -136,3 +136,72 @@ async fn a_refused_copy_is_not_found_without_touching_the_originals() {
     session.folder_status("Trash").await.unwrap();
     server.await.unwrap();
 }
+
+/// A `NO` without a code says nothing about the folder (a quota, a
+/// read-only source, a server policy): only `[TRYCREATE]` or
+/// `[NONEXISTENT]` mean the target is missing.
+#[tokio::test]
+async fn a_codeless_refusal_of_move_is_a_refusal_not_a_missing_folder() {
+    let (mut session, server) = scripted(
+        MOVE,
+        vec![
+            SELECT_INBOX,
+            ("UID MOVE 4 \"Trash\"", "{tag} NO move not allowed\r\n"),
+            STATUS,
+        ],
+        None,
+    )
+    .await;
+    let error = session
+        .move_messages("INBOX", 7, &[4], "Trash")
+        .await
+        .unwrap_err();
+    assert!(matches!(error, CoreError::Protocol(_)), "{error:?}");
+    session.folder_status("Trash").await.unwrap();
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_codeless_refusal_of_copy_is_a_refusal_and_touches_nothing() {
+    let (mut session, server) = scripted(
+        UIDPLUS,
+        vec![
+            SELECT_INBOX,
+            ("UID COPY 4 \"Trash\"", "{tag} NO over quota\r\n"),
+            STATUS,
+        ],
+        None,
+    )
+    .await;
+    let error = session
+        .move_messages("INBOX", 7, &[4], "Trash")
+        .await
+        .unwrap_err();
+    assert!(matches!(error, CoreError::Protocol(_)), "{error:?}");
+    session.folder_status("Trash").await.unwrap();
+    server.await.unwrap();
+}
+
+#[tokio::test]
+async fn a_nonexistent_target_is_not_found() {
+    let (mut session, server) = scripted(
+        MOVE,
+        vec![
+            SELECT_INBOX,
+            (
+                "UID MOVE 4 \"Gone\"",
+                "{tag} NO [NONEXISTENT] no such mailbox\r\n",
+            ),
+            STATUS,
+        ],
+        None,
+    )
+    .await;
+    let error = session
+        .move_messages("INBOX", 7, &[4], "Gone")
+        .await
+        .unwrap_err();
+    assert!(matches!(error, CoreError::NotFound(_)), "{error:?}");
+    session.folder_status("Trash").await.unwrap();
+    server.await.unwrap();
+}

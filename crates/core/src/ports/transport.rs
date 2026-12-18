@@ -172,7 +172,8 @@ pub trait MailSession: Send {
     ///
     /// `Validation` if `uids` is empty or `target` is `folder`; `NotFound`
     /// if `folder`'s UIDVALIDITY changed, or `folder` or `target` does not
-    /// exist (`target` is never created).
+    /// exist (`target` is never created); `Protocol` if the server refuses
+    /// the move for another reason (a quota, a read-only folder).
     async fn move_messages(
         &mut self,
         folder: &str,

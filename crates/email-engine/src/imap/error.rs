@@ -129,6 +129,22 @@ impl EmailError {
         }
     }
 
+    /// Classifies a refused `MOVE` or `COPY` by its code: only
+    /// `[TRYCREATE]` and `[NONEXISTENT]` mean the target folder is missing.
+    /// Unlike `APPEND`, a `NO` without a code is a plain refusal (a quota,
+    /// a read-only source, a server policy): the folder may well exist.
+    pub(crate) fn from_move_refusal(error: &async_imap::error::Error) -> Self {
+        use async_imap::error::Error;
+        let Error::No(text) = error else {
+            return Self::from_imap(error);
+        };
+        match response_code(text) {
+            Code::TryCreate | Code::Rfc5530("NONEXISTENT") => Self::NoSuchFolder,
+            code if is_busy(code) => Self::ServerBusy,
+            Code::None | Code::Rfc5530(_) | Code::Other => Self::Refused,
+        }
+    }
+
     /// Classifies a refused `LOGIN` or `AUTHENTICATE`: `AuthFailed` (the
     /// user must act), unless the RFC 5530 code says the server is busy
     /// (`[UNAVAILABLE]`, `[INUSE]`, `[LIMIT]`, `[SERVERBUG]`), which is worth

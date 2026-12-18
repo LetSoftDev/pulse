@@ -23,8 +23,9 @@ pub(super) struct MoveSupport {
 /// Moves `uids` of the selected folder to `target`. Without MOVE: copy,
 /// flag `\Deleted`, and with UIDPLUS expunge exactly those UIDs; a plain
 /// `EXPUNGE` would also remove messages another client flagged, so
-/// without UIDPLUS the originals stay flagged. A missing target is
-/// `NoSuchFolder` and nothing is flagged.
+/// without UIDPLUS the originals stay flagged. A missing target
+/// (`[TRYCREATE]`, `[NONEXISTENT]`) is `NoSuchFolder`, any other refusal
+/// `Refused`, and nothing is flagged.
 pub(super) async fn move_to<S: Stream>(
     session: &mut Session<Watched<S>>,
     uids: &[u32],
@@ -36,12 +37,12 @@ pub(super) async fn move_to<S: Stream>(
         return session
             .uid_mv(&set, target)
             .await
-            .map_err(|error| EmailError::from_append_refusal(&error));
+            .map_err(|error| EmailError::from_move_refusal(&error));
     }
     session
         .uid_copy(&set, target)
         .await
-        .map_err(|error| EmailError::from_append_refusal(&error))?;
+        .map_err(|error| EmailError::from_move_refusal(&error))?;
     fetch::store(session, uids, FlagChange::Add(Flag::Deleted)).await?;
     if support.uidplus {
         session.get_mut().take_reply();

@@ -10,10 +10,17 @@ mod codec;
 mod error;
 mod file_name;
 mod headers;
+mod html_budget;
+#[cfg(test)]
+mod html_hostile;
 mod html_limits;
 mod html_quote;
+mod html_reparse;
+mod html_sink;
 mod html_tags;
 mod html_text;
+mod html_tree;
+mod html_write;
 mod parse;
 mod parser;
 mod partial;
@@ -26,6 +33,9 @@ pub use build::build_message;
 pub use codec::MailCodec;
 pub use error::MimeError;
 pub use file_name::{MAX_FILE_NAME_BYTES, safe_file_name};
+pub use html_budget::{
+    MAX_HTML_ELEMENTS, MAX_HTML_MARKUP_BYTES, MAX_HTML_PARSE_TIME, MAX_HTML_TREE_WORK,
+};
 pub use html_limits::MAX_HTML_BYTES;
 pub use html_text::html_to_text;
 pub use parse::{attachment_content, parse_message};

@@ -50,15 +50,28 @@ through `spawn_blocking`. Hostile input is bounded:
   tree-building parser takes time in the square of the nesting, which
   stray end tags, comments, attribute values and scripts hide from any
   cheap check. HTML over 2 MiB without its `data:` URLs is not stored
-  (`html_omitted`); the UI offers "Save original (.eml)". Cleaning HTML
-  for display comes with the message view (milestone 3).
+  (`html_omitted`); the UI offers "Save original (.eml)".
+- **HTML for display** ("Show original", ADR 0014) is parsed once with
+  `html5ever` (a fragment in a `<div>`, as `ammonia` parses) into Pulse's
+  own arena tree (`src/html_tree.rs`), through a sink that charges a
+  budget as it builds (`src/html_sink.rs`, `src/html_budget.rs`):
+  `MAX_HTML_ELEMENTS` elements (the tree builder's copies of open
+  formatting elements included), `MAX_HTML_MARKUP_BYTES` of names and
+  attributes, `MAX_HTML_TREE_WORK` units of attribute merging, adoption
+  moves and the comparisons `ammonia`'s own parse will make
+  (`src/html_reparse.rs`), and `MAX_HTML_PARSE_TIME`, checked every 256
+  bytes. Within budget the tree is written back out, well-formed and
+  bounded (`src/html_write.rs`); past it the HTML is refused as too
+  complex. Comments and `<template>` contents are dropped. The hostile
+  cases are in-crate tests (`src/html_hostile.rs`).
 - **Text.** The stored text body and quote together are cut to
   `MAX_BODY_TEXT_BYTES` (1 MiB) at a character boundary, from the end, and
   the cut one ends with `BODY_CUT_MARKER`, which the UI replaces with a
   localized notice. Text parts past the structure limits are dropped, not
   read as raw MIME.
 
-May depend on: `pulse-core`, `mail-parser`, `mail-builder`. Must not: do
+May depend on: `pulse-core`, `mail-parser`, `mail-builder`, `html5ever`
+(pinned to the version `ammonia` uses). Must not: do
 I/O, depend on other adapter crates, or log mail content.
 
 Known limits:
@@ -80,6 +93,8 @@ Known limits:
   shown in the body (a pasted photo) as an attachment. Pulse lists those
   parts anyway, except images the HTML shows through `cid:`.
 
-Test: `cargo test -p pulse-mime`. Fixtures are synthetic `.eml` files in
+Test: `cargo test -p pulse-mime` (the HTML time limit itself:
+`cargo test --release -p pulse-mime -- --ignored`). Fixtures are synthetic
+`.eml` and `.html` files in
 `tests/fixtures/` using only `*.example` addresses; add one for every new
 kind of mail the parser must handle.

@@ -50,6 +50,9 @@ dioxus-ssr = "=0.7.10"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.4"
 hkdf = "0.13"
+# The HTML parser behind "Show original" (ADR 0014): pinned to the version
+# `ammonia` uses, so the tree Pulse budgets is the tree `ammonia` builds.
+html5ever = "=0.40.1"
 # The local time zone for the client's dates (reads the OS zone database).
 jiff = "1.1"
 keyring-core = "1.1"

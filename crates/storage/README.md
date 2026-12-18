@@ -9,6 +9,11 @@ The encrypted local store (spec §2.2, §6).
   master key. The store and blob handles keep the lock, so the directory
   is released only when the last of them (and any work still running) is
   gone. `has_database` tells a first start from a start with a lost key.
+- `delete_data_dir` — the wipe: deletes exactly Pulse's own files
+  (`pulse.db` and its WAL/SHM, `pulse.lock`, `blobs/*.blob`, `blobs/*.tmp`,
+  `blobs/`), then the directory if it is empty. Nothing is deleted
+  recursively and no symlink is followed, so a user's own files next to
+  Pulse's stay.
 - `Database` — two SQLCipher connections (raw 256-bit key from
   `pulse-crypto`): the writer (`call`: WAL mode, foreign keys on,
   migrations in `migrations/` tracked by `PRAGMA user_version`) and the

@@ -30,8 +30,8 @@ use crate::private_dir::{prepare_private_dir, sync_dir};
 
 const MAGIC: &[u8; 4] = b"PLSB";
 const VERSION: u8 = 1;
-const EXTENSION: &str = "blob";
-const TEMP_EXTENSION: &str = "tmp";
+pub(crate) const EXTENSION: &str = "blob";
+pub(crate) const TEMP_EXTENSION: &str = "tmp";
 
 /// Encrypted blob files in one private directory.
 ///

@@ -9,7 +9,7 @@ use crate::StorageError;
 use crate::private_dir::{make_file_private, prepare_private_dir};
 
 /// The lock file inside the data directory.
-const LOCK_FILE: &str = "pulse.lock";
+pub(crate) const LOCK_FILE: &str = "pulse.lock";
 /// The database file inside the data directory.
 pub(crate) const DATABASE_FILE: &str = "pulse.db";
 

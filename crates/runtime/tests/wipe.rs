@@ -1,0 +1,160 @@
+//! `PulseRuntime::wipe` over the core's fakes and the real storage.
+//! Plain tests: `wipe` blocks and must run on a plain thread, as it does
+//! in the app.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
+
+use std::path::Path;
+use std::sync::Arc;
+
+use pulse_core::facade::{NewAccount, Pulse, SignIn};
+use pulse_core::model::{Endpoint, ProviderKind, SecretRef, Security};
+use pulse_core::ports::SecretStore;
+use pulse_core::testing::{
+    FakeAuthenticator, InMemoryMailServer, InMemorySecretStore, RecordingNotifier,
+};
+use pulse_core::{AccountId, Secret};
+use pulse_runtime::{Adapters, PulseRuntime, WipeError, WipeScope};
+
+const ANNA: &str = "anna@pulse.example";
+
+struct World {
+    secrets: Arc<InMemorySecretStore>,
+    server: Arc<InMemoryMailServer>,
+}
+
+impl World {
+    fn new() -> Self {
+        let server = InMemoryMailServer::new();
+        server.add_user(ANNA, &Secret::from("anna-pw".to_owned()));
+        Self {
+            secrets: Arc::new(InMemorySecretStore::new()),
+            server: Arc::new(server),
+        }
+    }
+
+    fn start(&self, dir: &Path) -> PulseRuntime {
+        let adapters = Adapters {
+            secrets: self.secrets.clone(),
+            transport: self.server.clone(),
+            authenticator: Arc::new(FakeAuthenticator::new()),
+            notifier: Arc::new(RecordingNotifier::new()),
+        };
+        PulseRuntime::start(dir, adapters).unwrap()
+    }
+
+    fn has(&self, name: &SecretRef) -> bool {
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        runtime.block_on(self.secrets.get(name)).unwrap().is_some()
+    }
+}
+
+fn add_anna(runtime: &PulseRuntime) -> AccountId {
+    let endpoint = |host: &str| {
+        Some(Endpoint {
+            host: host.into(),
+            port: 993,
+            security: Security::Tls,
+        })
+    };
+    let account = NewAccount {
+        address: ANNA.into(),
+        display_name: None,
+        provider: ProviderKind::Generic,
+        imap: endpoint("imap.pulse.example"),
+        smtp: endpoint("smtp.pulse.example"),
+        login: None,
+        history_days: Some(30),
+        sign_in: SignIn::Password(Secret::from("anna-pw".to_owned())),
+    };
+    runtime
+        .handle()
+        .block_on(runtime.pulse().add_account(account))
+        .unwrap()
+}
+
+/// A data directory (inside a temporary parent) with Anna's account.
+fn started(
+    world: &World,
+) -> (
+    tempfile::TempDir,
+    std::path::PathBuf,
+    PulseRuntime,
+    AccountId,
+) {
+    let parent = tempfile::tempdir().unwrap();
+    let dir = parent.path().join("data");
+    let runtime = world.start(&dir);
+    let anna = add_anna(&runtime);
+    (parent, dir, runtime, anna)
+}
+
+#[test]
+fn wipe_deletes_secrets_and_data() {
+    let world = World::new();
+    let (_parent, dir, runtime, anna) = started(&world);
+    assert!(world.has(&SecretRef::for_account(anna)));
+
+    runtime.wipe(WipeScope::WithMasterKey).unwrap();
+
+    assert!(world.secrets.is_empty(), "no sign-in and no master key");
+    assert!(!dir.exists());
+}
+
+#[test]
+fn wipe_can_keep_the_master_key() {
+    let world = World::new();
+    let (_parent, dir, runtime, anna) = started(&world);
+
+    runtime.wipe(WipeScope::KeepMasterKey).unwrap();
+
+    assert!(!world.has(&SecretRef::for_account(anna)));
+    assert!(world.has(&SecretRef::master_key()));
+    assert!(!dir.exists());
+}
+
+#[test]
+fn wipe_while_a_facade_handle_lives() {
+    let world = World::new();
+    let (_parent, dir, runtime, _) = started(&world);
+    let kept: Arc<dyn Pulse> = runtime.pulse();
+
+    runtime.wipe(WipeScope::WithMasterKey).unwrap();
+
+    assert!(!dir.exists());
+    drop(kept);
+    assert!(!dir.exists(), "closing the database recreates nothing");
+    world.start(&dir).shutdown();
+}
+
+#[test]
+fn a_keychain_failure_is_reported_and_the_data_still_goes() {
+    let world = World::new();
+    let (_parent, dir, runtime, _) = started(&world);
+    world.secrets.set_denied(true);
+
+    let result = runtime.wipe(WipeScope::WithMasterKey);
+
+    assert!(matches!(result, Err(WipeError::Secrets(2))), "{result:?}");
+    assert!(!dir.exists());
+}
+
+#[test]
+fn wipe_inside_an_async_runtime_is_refused_without_deleting() {
+    let world = World::new();
+    let (_parent, dir, runtime, _) = started(&world);
+    let outer = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+
+    let result = outer.block_on(async { runtime.wipe(WipeScope::WithMasterKey) });
+
+    assert!(
+        matches!(result, Err(WipeError::InsideAsyncRuntime)),
+        "{result:?}"
+    );
+    assert!(dir.join("pulse.db").is_file());
+    assert!(world.has(&SecretRef::master_key()));
+}

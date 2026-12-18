@@ -34,6 +34,13 @@ and the background tasks. It holds no rules of its own.
   runtime. The data directory stays locked while any facade handle
   lives, so a second Pulse can never open it meanwhile. `start` and
   `shutdown` block: call them from the app's main thread.
+- **Wiping:** `wipe(scope)` stops the workers (and aborts a removal
+  still finishing in the background), deletes every account's keychain
+  entry and, with `WipeScope::WithMasterKey`, the master key (continuing
+  past failures: `WipeError::Secrets(n)`), shuts the runtime down, then
+  deletes Pulse's files in the data directory, also while the UI still
+  holds a facade handle. It blocks: call it on a plain `std::thread`,
+  never inside a tokio runtime (refused with `InsideAsyncRuntime`).
 - **Use from an app:** `init_logging` once, `install_panic_hook`,
   `PulseRuntime::start(dir, Adapters::system(texts)?)`, use `pulse()`
   (its futures run on any tokio runtime, or on `handle()`), `shutdown`;
@@ -41,5 +48,6 @@ and the background tasks. It holds no rules of its own.
 - **Tests:** `cargo test -p pulse-runtime`. `tests/logging.rs` reads the
   log file back (one test: the subscriber and the hook are per process);
   `tests/runtime.rs` starts and stops Pulse over the core's fakes, with
-  the real storage, search and MIME codec; `src/runtime_tests.rs` does
+  the real storage, search and MIME codec; `tests/export.rs` restores an
+  export into a fresh data directory; `tests/wipe.rs` wipes; `src/runtime_tests.rs` does
   too where it needs the crate-private storage opener.

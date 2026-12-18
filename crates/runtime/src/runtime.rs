@@ -1,12 +1,14 @@
 //! A started Pulse: the tokio runtime, the workers and the facade.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use pulse_core::events::EventBus;
 use pulse_core::facade::Pulse;
-use pulse_core::ports::{BlobStore, Clock, MailSessions, MimeCodec, Store, WorkerControl};
+use pulse_core::ports::{
+    BlobStore, Clock, MailSessions, MimeCodec, SecretStore, Store, WorkerControl,
+};
 use pulse_core::services::{CredentialService, collect_orphan_blobs};
 use pulse_core::{CorePorts, PulseCore};
 use pulse_mime::MailCodec;
@@ -14,10 +16,12 @@ use pulse_search::FtsSearch;
 use pulse_storage::PassphraseArchiveCodec;
 use pulse_sync::{Supervisor, SyncContext, SyncSettings};
 use tokio::runtime::{Handle, Runtime};
+use tokio::task::JoinHandle;
 
 use crate::storage::open_storage;
 use crate::threads::tokio_runtime;
-use crate::{Adapters, StartError, SystemClock};
+use crate::wipe::delete_secrets;
+use crate::{Adapters, StartError, SystemClock, WipeError, WipeScope};
 
 /// How long `shutdown` lets blocking work (a database write, a keychain
 /// call) finish after the workers stopped.
@@ -29,10 +33,23 @@ const BLOCKING_GRACE: Duration = Duration::from_secs(5);
 /// after [`shutdown`](Self::shutdown): a UI that keeps a
 /// [`pulse`](Self::pulse) clone keeps another Pulse out of its data.
 pub struct PulseRuntime {
-    /// `None` once stopped; then the other fields are too.
+    /// `None` once stopped; then `running` is too.
     runtime: Option<Runtime>,
-    supervisor: Option<Arc<Supervisor>>,
-    pulse: Option<Arc<dyn Pulse>>,
+    running: Option<Running>,
+    /// Where the data lives, for [`wipe`](Self::wipe).
+    data_dir: PathBuf,
+}
+
+/// What `compose` started, kept until Pulse stops.
+struct Running {
+    supervisor: Arc<Supervisor>,
+    pulse: Arc<dyn Pulse>,
+    /// The store and the keychain, for the wipe's keychain step.
+    store: Arc<dyn Store>,
+    secrets: Arc<dyn SecretStore>,
+    /// The background task finishing interrupted account removals; the
+    /// wipe aborts it so it cannot touch the keychain afterwards.
+    resuming: JoinHandle<()>,
 }
 
 impl PulseRuntime {
@@ -45,12 +62,12 @@ impl PulseRuntime {
     /// task (tokio forbids blocking there).
     pub fn start(data_dir: &Path, adapters: Adapters) -> Result<Self, StartError> {
         let runtime = tokio_runtime()?;
-        let (supervisor, pulse) = runtime.block_on(compose(data_dir, adapters))?;
+        let running = runtime.block_on(compose(data_dir, adapters))?;
         tracing::info!("Pulse started");
         Ok(Self {
             runtime: Some(runtime),
-            supervisor: Some(supervisor),
-            pulse: Some(pulse),
+            running: Some(running),
+            data_dir: data_dir.to_owned(),
         })
     }
 
@@ -63,9 +80,11 @@ impl PulseRuntime {
     #[must_use]
     pub fn pulse(&self) -> Arc<dyn Pulse> {
         Arc::clone(
-            self.pulse
+            &self
+                .running
                 .as_ref()
-                .expect("set until shutdown, which takes self"),
+                .expect("set until shutdown, which takes self")
+                .pulse,
         )
     }
 
@@ -93,20 +112,74 @@ impl PulseRuntime {
         self.stop();
     }
 
+    /// Stops Pulse and deletes its local data (spec §6, U34), in an order
+    /// that leaves nothing running that could write again:
+    ///
+    /// 1. the workers stop (no sync, send, OAuth refresh or on-demand
+    ///    session runs any more) and an interrupted account removal still
+    ///    finishing in the background is aborted;
+    /// 2. every account's keychain entry (accounts being removed too) and,
+    ///    with [`WipeScope::WithMasterKey`], the master key are deleted; a
+    ///    failure does not stop the rest;
+    /// 3. the runtime shuts down;
+    /// 4. Pulse's own files in the data directory are deleted
+    ///    (`pulse_storage::delete_data_dir`), also while a facade handle
+    ///    still holds the database open.
+    ///
+    /// [`WipeError::Secrets`] counts the keychain entries left behind
+    /// (the files are deleted anyway); [`WipeError::Files`] says the files
+    /// were not all deleted. Facade calls on a kept handle fail
+    /// afterwards: the app should quit.
+    ///
+    /// Blocks. Call it on a plain `std::thread`, never inside a tokio
+    /// runtime (an async task, or `spawn_blocking`, whose threads are
+    /// inside one too): there it could not wait for the workers. That is
+    /// refused with [`WipeError::InsideAsyncRuntime`], deleting nothing.
+    ///
+    /// # Panics
+    ///
+    /// Never: the runtime lives until `shutdown`, which takes `self`.
+    pub fn wipe(mut self, scope: WipeScope) -> Result<(), WipeError> {
+        if Handle::try_current().is_ok() {
+            return Err(WipeError::InsideAsyncRuntime);
+        }
+        let runtime = self
+            .runtime
+            .take()
+            .expect("set until shutdown, which takes self");
+        let running = self.running.take().expect("set together with the runtime");
+        running.resuming.abort();
+        runtime.block_on(running.supervisor.shutdown());
+        let failures = runtime.block_on(delete_secrets(
+            running.store.as_ref(),
+            running.secrets.as_ref(),
+            scope,
+        ));
+        drop(running);
+        runtime.shutdown_timeout(BLOCKING_GRACE);
+        pulse_storage::delete_data_dir(&self.data_dir).map_err(WipeError::Files)?;
+        if failures > 0 {
+            tracing::warn!(failures, "Pulse's data deleted, some keychain entries left");
+            return Err(WipeError::Secrets(failures));
+        }
+        tracing::info!("Pulse's data deleted");
+        Ok(())
+    }
+
     fn stop(&mut self) {
         let Some(runtime) = self.runtime.take() else {
             return;
         };
-        let supervisor = self.supervisor.take();
-        self.pulse = None;
+        let running = self.running.take();
         // Inside a runtime (a drop in an async task, a test's panic) tokio
         // forbids blocking: the tasks are dropped without the grace.
         if Handle::try_current().is_ok() {
+            drop(running);
             runtime.shutdown_background();
             return;
         }
-        if let Some(supervisor) = supervisor {
-            runtime.block_on(supervisor.shutdown());
+        if let Some(running) = running {
+            runtime.block_on(running.supervisor.shutdown());
         }
         runtime.shutdown_timeout(BLOCKING_GRACE);
         tracing::info!("Pulse stopped");
@@ -122,10 +195,7 @@ impl Drop for PulseRuntime {
 }
 
 /// Opens the data and wires the adapters into the workers and the facade.
-async fn compose(
-    data_dir: &Path,
-    adapters: Adapters,
-) -> Result<(Arc<Supervisor>, Arc<dyn Pulse>), StartError> {
+async fn compose(data_dir: &Path, adapters: Adapters) -> Result<Running, StartError> {
     let Adapters {
         secrets,
         transport,
@@ -148,7 +218,7 @@ async fn compose(
     // One service for the workers and the facade: one refresh lock per
     // account.
     let credentials = Arc::new(CredentialService::new(
-        secrets,
+        secrets.clone(),
         authenticator,
         clock.clone(),
     ));
@@ -163,15 +233,11 @@ async fn compose(
         notifier,
         settings: SyncSettings::default(),
     }));
-    for account in store.accounts().await.map_err(StartError::Core)? {
-        if let Err(error) = supervisor.start_account(account.id).await {
-            tracing::warn!(account = ?account.id, ?error, "account not started");
-        }
-    }
+    start_accounts(&supervisor, store.as_ref()).await?;
     let workers: Arc<dyn WorkerControl> = supervisor.clone();
     let sessions: Arc<dyn MailSessions> = supervisor.clone();
     let core = Arc::new(PulseCore::new(CorePorts {
-        store,
+        store: store.clone(),
         blobs,
         search,
         transport,
@@ -183,16 +249,34 @@ async fn compose(
         clock,
         events,
     }));
-    // A removal that Pulse quit or crashed in: its account is hidden and
-    // never started; finish it in the background.
-    let resuming = core.clone();
+    Ok(Running {
+        supervisor,
+        resuming: resume_account_deletions(core.clone()),
+        pulse: core,
+        store,
+        secrets,
+    })
+}
+
+/// Starts every stored account's sync; one that cannot start is logged
+/// by id and skipped.
+async fn start_accounts(supervisor: &Supervisor, store: &dyn Store) -> Result<(), StartError> {
+    for account in store.accounts().await.map_err(StartError::Core)? {
+        if let Err(error) = supervisor.start_account(account.id).await {
+            tracing::warn!(account = ?account.id, ?error, "account not started");
+        }
+    }
+    Ok(())
+}
+
+/// A removal that Pulse quit or crashed in: its account is hidden and
+/// never started; finish it in the background.
+fn resume_account_deletions(core: Arc<PulseCore>) -> JoinHandle<()> {
     tokio::spawn(async move {
-        if let Err(error) = resuming.resume_account_deletions().await {
+        if let Err(error) = core.resume_account_deletions().await {
             tracing::warn!(?error, "an interrupted account removal did not finish");
         }
-    });
-    let pulse: Arc<dyn Pulse> = core;
-    Ok((supervisor, pulse))
+    })
 }
 
 #[cfg(test)]

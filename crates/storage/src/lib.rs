@@ -24,7 +24,7 @@ mod store;
 
 pub use archive_file::PassphraseArchiveCodec;
 pub use blobs::FileBlobStore;
-pub use data_dir::{DataDir, open_data_dir};
+pub use data_dir::{DataDir, delete_data_dir, open_data_dir};
 pub use database::Database;
 pub use error::StorageError;
 pub use lock::{DataDirLock, has_database, lock_data_dir};

@@ -13,6 +13,7 @@ mod runtime;
 mod start_error;
 mod storage;
 mod threads;
+mod wipe;
 
 pub use adapters::Adapters;
 pub use clock::SystemClock;
@@ -22,3 +23,4 @@ pub use panic::install_panic_hook;
 pub use pulse_notifications::NoticeTexts;
 pub use runtime::PulseRuntime;
 pub use start_error::{StartError, StartErrorKind};
+pub use wipe::{WipeError, WipeScope};

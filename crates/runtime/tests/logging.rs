@@ -26,6 +26,7 @@ fn the_log_file_keeps_what_is_safe() {
     tracing::error!(target: "dioxus_desktop::ipc", "SECRET-WINDOW");
     tracing::error!(target: "dioxus_core", "SECRET-WINDOW");
     tracing::error!(target: "dioxus_html", "SECRET-WINDOW");
+    tracing::error!(target: "dioxus_signals", "SECRET-WINDOW");
     tracing::error!(target: "wry::webview", "SECRET-WINDOW");
     tracing::error!(target: "tao", "SECRET-WINDOW");
     std::panic::catch_unwind(|| panic!("SECRET-PAYLOAD")).unwrap_err();

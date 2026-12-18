@@ -59,9 +59,8 @@ pub fn init_logging(dir: &Path) -> Result<LogGuard, StartError> {
         // The window crates log nothing: dioxus-desktop writes a whole
         // IPC event (a typed password, the composer's text) at `error`
         // when it cannot parse it (ADR 0012).
-        .with_target("dioxus_desktop", LevelFilter::OFF)
-        .with_target("dioxus_core", LevelFilter::OFF)
-        .with_target("dioxus_html", LevelFilter::OFF)
+        // A prefix: every `dioxus_*` crate, today's and future ones.
+        .with_target("dioxus", LevelFilter::OFF)
         .with_target("wry", LevelFilter::OFF)
         .with_target("tao", LevelFilter::OFF);
     let layer = tracing_subscriber::fmt::layer()

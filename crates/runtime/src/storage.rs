@@ -38,7 +38,7 @@ pub(crate) async fn open_storage(
 /// The lock, and whether the directory already holds a database.
 fn lock_and_look(dir: &Path) -> Result<(DataDirLock, bool), StorageError> {
     let lock = pulse_storage::lock_data_dir(dir)?;
-    let existing = pulse_storage::has_database(dir);
+    let existing = pulse_storage::has_database(dir)?;
     Ok((lock, existing))
 }
 

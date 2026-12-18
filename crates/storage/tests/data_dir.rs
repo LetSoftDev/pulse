@@ -112,11 +112,35 @@ fn a_second_lock_on_the_data_dir_is_refused_until_the_first_is_dropped() {
 fn has_database_is_false_until_the_database_is_created() {
     let parent = tempfile::tempdir().unwrap();
     let dir = parent.path().join("data");
-    assert!(!has_database(&dir));
+    assert!(!has_database(&dir).unwrap());
     let lock = lock_data_dir(&dir).unwrap();
-    assert!(!has_database(&dir), "the lock file is not a database");
+    assert!(
+        !has_database(&dir).unwrap(),
+        "the lock file is not a database"
+    );
     open_data_dir(lock, &MasterKey::generate().unwrap()).unwrap();
-    assert!(has_database(&dir));
+    assert!(has_database(&dir).unwrap());
+}
+
+/// "Cannot tell" is not "no database": an error other than not-found
+/// (here a directory that may not be searched) is reported, so the
+/// runtime never makes a new key over data it could not see.
+#[cfg(unix)]
+#[test]
+fn has_database_reports_a_directory_it_cannot_look_into() {
+    use std::os::unix::fs::PermissionsExt;
+    let parent = tempfile::tempdir().unwrap();
+    let dir = parent.path().join("data");
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::write(dir.join("probe"), b"").unwrap();
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let as_root = std::fs::symlink_metadata(dir.join("probe")).is_ok();
+    let result = has_database(&dir);
+    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
+    if as_root {
+        return; // root may search any directory: nothing to check.
+    }
+    assert!(matches!(result, Err(StorageError::Io(_))), "{result:?}");
 }
 
 /// The lock lives as long as anything that can write to the directory:

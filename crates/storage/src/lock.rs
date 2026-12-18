@@ -69,7 +69,13 @@ pub fn lock_data_dir(dir: &Path) -> Result<DataDirLock, StorageError> {
 
 /// Whether `dir` holds a database. Then a missing master key is an error,
 /// never a reason to make a new key (the data would become unreadable).
-#[must_use]
-pub fn has_database(dir: &Path) -> bool {
-    std::fs::symlink_metadata(dir.join(DATABASE_FILE)).is_ok()
+///
+/// Only "not found" means no database. Any other error (no permission,
+/// an I/O error) is returned: not knowing must never lead to a new key.
+pub fn has_database(dir: &Path) -> Result<bool, StorageError> {
+    match std::fs::symlink_metadata(dir.join(DATABASE_FILE)) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error.into()),
+    }
 }

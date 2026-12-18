@@ -4,7 +4,8 @@
 use std::time::Duration;
 
 use pulse_core::model::{
-    Account, AuthMethod, Envelope, FolderRole, Message, OutboxJob, OutboxState, SendOutcome,
+    Account, AuthMethod, Credentials, Envelope, FolderRole, Message, OutboxJob, OutboxState,
+    SendOutcome,
 };
 use pulse_core::ports::MailSession;
 use pulse_core::rules::with_fallback_roles;
@@ -19,6 +20,14 @@ impl OutboxWorker {
     /// One attempt. The job is saved as `Sending` (compare-and-set) before
     /// the transaction starts, so whatever happens next it is never sent
     /// twice by accident.
+    ///
+    /// Everything that needs no server (the message, its MIME, the
+    /// credentials, which may wait for a keychain prompt or an OAuth
+    /// refresh) is ready before that mark: a shutdown while it is read
+    /// leaves the job `Queued`. Once marked, a shutdown leaves it
+    /// `Sending`, which the next start turns `Uncertain`: the worker cannot
+    /// tell how far the transport got, and only `Uncertain` never sends
+    /// twice without the user's say.
     pub(crate) async fn send(&mut self, account: &Account, mut job: OutboxJob) -> JobResult {
         let prepared = match self.ctx.store.message(job.message_id).await {
             Ok(message) => self.prepare(&message, &job).await,
@@ -27,6 +36,7 @@ impl OutboxWorker {
             // A read error: postponed, so it does not hold up the rest.
             Err(_) => return Ok(Step::Stuck),
         };
+        let prepared = self.with_credentials(account, prepared).await?;
         if job.start_sending().is_err() {
             return Ok(Step::Skipped);
         }
@@ -44,25 +54,28 @@ impl OutboxWorker {
         self.publish(&job);
         let now = self.ctx.clock.now();
         let outcome = match prepared {
-            Ok((envelope, mime)) => match self.submit(account, &envelope, &mime).await {
-                Ok(outcome) => outcome,
-                // Nothing was sent (`MailTransport::send`): try again
-                // later without counting an attempt, and pause the account.
-                // The credentials could not be read (`Storage`) or the
-                // server not reached or signed in to.
-                Err(
-                    error @ (CoreError::Network(_) | CoreError::Auth(_) | CoreError::Storage(_)),
-                ) => {
-                    if job.release(now.plus(self.ctx.settings.retry_first)).is_ok() {
-                        self.save(&job, OutboxState::Sending).await;
+            Ok((envelope, mime, credentials)) => {
+                match self.submit(account, credentials, &envelope, &mime).await {
+                    Ok(outcome) => outcome,
+                    // Nothing was sent (`MailTransport::send`): try again
+                    // later without counting an attempt, and pause the account.
+                    // The server was not reached or signed in to, or a
+                    // refreshed token could not be stored (`Storage`).
+                    Err(
+                        error
+                        @ (CoreError::Network(_) | CoreError::Auth(_) | CoreError::Storage(_)),
+                    ) => {
+                        if job.release(now.plus(self.ctx.settings.retry_first)).is_ok() {
+                            self.save(&job, OutboxState::Sending).await;
+                        }
+                        return Err(AccountDown(error));
                     }
-                    return Err(AccountDown(error));
+                    // Settings or server need the user (certificate, STARTTLS).
+                    Err(other) => SendOutcome::Permanent(other.to_string()),
                 }
-                // Settings or server need the user (certificate, STARTTLS).
-                Err(other) => SendOutcome::Permanent(other.to_string()),
-            },
-            // The stored message or its MIME cannot be read: only the
-            // user can decide what to do with it.
+            }
+            // The stored message or its MIME cannot be read, or the
+            // credentials failed for a reason only the user can fix.
             Err(error) => SendOutcome::Permanent(error.to_string()),
         };
         let transient = matches!(outcome, SendOutcome::Transient(_));
@@ -90,16 +103,37 @@ impl OutboxWorker {
         Ok((envelope, mime))
     }
 
+    /// Adds the credentials to what `prepare` read. `Err(AccountDown)`
+    /// when they cannot be had now (`Network`, `Auth`, `Storage`): nothing
+    /// is marked or sent, the account pauses and the job waits as it is.
+    async fn with_credentials(
+        &self,
+        account: &Account,
+        prepared: CoreResult<(Envelope, Vec<u8>)>,
+    ) -> Result<CoreResult<(Envelope, Vec<u8>, Credentials)>, AccountDown> {
+        let (envelope, mime) = match prepared {
+            Ok(prepared) => prepared,
+            Err(error) => return Ok(Err(error)),
+        };
+        match self.ctx.credentials.credentials(account).await {
+            Ok(credentials) => Ok(Ok((envelope, mime, credentials))),
+            Err(error @ (CoreError::Network(_) | CoreError::Auth(_) | CoreError::Storage(_))) => {
+                Err(AccountDown(error))
+            }
+            Err(other) => Ok(Err(other)),
+        }
+    }
+
     /// One SMTP submission; an OAuth token the server refuses is
     /// refreshed once.
     async fn submit(
         &self,
         account: &Account,
+        credentials: Credentials,
         envelope: &Envelope,
         mime: &[u8],
     ) -> CoreResult<SendOutcome> {
         let ctx = &self.ctx;
-        let credentials = ctx.credentials.credentials(account).await?;
         match ctx
             .transport
             .send(account, &credentials, envelope, mime)

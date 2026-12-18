@@ -13,12 +13,15 @@ use crate::{CoreError, CoreResult, Secret};
 #[derive(Default)]
 pub struct InMemorySecretStore {
     state: Mutex<State>,
+    /// Signalled when reads are released ([`Self::hold_reads`]).
+    released: tokio::sync::Notify,
 }
 
 #[derive(Default)]
 struct State {
     secrets: HashMap<SecretRef, Secret>,
     denied: bool,
+    held: bool,
 }
 
 impl InMemorySecretStore {
@@ -32,6 +35,13 @@ impl InMemorySecretStore {
     /// whose access the user refused (spec §6).
     pub fn set_denied(&self, denied: bool) {
         self.state().denied = denied;
+    }
+
+    /// While `held`, `get` waits, like a keychain showing the user an
+    /// access prompt; releasing lets the waiting reads go on.
+    pub fn hold_reads(&self, held: bool) {
+        self.state().held = held;
+        self.released.notify_waiters();
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -57,6 +67,14 @@ impl std::fmt::Debug for InMemorySecretStore {
 #[async_trait]
 impl SecretStore for InMemorySecretStore {
     async fn get(&self, name: &SecretRef) -> CoreResult<Option<Secret>> {
+        loop {
+            // Created before the check, so a release in between is seen.
+            let released = self.released.notified();
+            if !self.state().held {
+                break;
+            }
+            released.await;
+        }
         Ok(self.allowed()?.secrets.get(name).cloned())
     }
 

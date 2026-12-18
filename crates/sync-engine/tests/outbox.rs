@@ -538,3 +538,19 @@ async fn refused_credentials_pause_sending_for_long() {
     assert_eq!(h.server.send_attempts(), 1);
     workers.shutdown().await;
 }
+
+/// Pulse shuts down while a send still waits for its credentials (a
+/// keychain prompt, an OAuth refresh): nothing reached the server, so the
+/// job stays `Queued` and is sent normally after the restart, instead of
+/// being left `Sending`, which a restart turns `Uncertain` (review M-8).
+#[tokio::test(start_paused = true)]
+async fn a_shutdown_before_the_server_was_reached_keeps_the_job_queued() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    h.secrets.hold_reads(true);
+    let id = queue(&h).await;
+    let workers = h.start().await;
+    run_for(Duration::from_secs(1)).await;
+    workers.shutdown().await;
+    assert_eq!(job(&h, id).await.unwrap().state, OutboxState::Queued);
+    assert!(h.server.sent().is_empty());
+}

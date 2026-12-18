@@ -50,6 +50,7 @@ pub struct Harness {
     pub blobs: Arc<InMemoryBlobStore>,
     pub clock: Arc<TokioClock>,
     pub events: EventBus,
+    pub secrets: Arc<InMemorySecretStore>,
     pub ctx: Arc<SyncContext>,
     pub account: Account,
 }
@@ -87,8 +88,9 @@ impl Harness {
         account.provider = provider;
         account.history_days = Some(30);
         store.insert_account(&account).await.unwrap();
+        let secrets = Arc::new(InMemorySecretStore::new());
         let credentials = Arc::new(CredentialService::new(
-            Arc::new(InMemorySecretStore::new()),
+            secrets.clone(),
             Arc::new(FakeAuthenticator::new()),
             clock.clone(),
         ));
@@ -113,6 +115,7 @@ impl Harness {
             blobs,
             clock,
             events,
+            secrets,
             ctx,
             account,
         }

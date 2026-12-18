@@ -121,6 +121,7 @@ mod tests {
             from: Mailbox::new(EmailAddress::parse("anna@pulse.example").unwrap(), None),
             to: Vec::new(),
             cc: Vec::new(),
+            bcc: Vec::new(),
             date: Timestamp::from_millis(42),
             subject: Some("Hi".into()),
             body_text: body.into(),

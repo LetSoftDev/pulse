@@ -168,6 +168,7 @@ pub(super) fn message_from_row(row: &Row<'_>) -> Result<(i64, Message), StorageE
         from: mailbox(&text(row, 10)?, row.get(11)?)?,
         to: Vec::new(),
         cc: Vec::new(),
+        bcc: Vec::new(),
         date: Timestamp::from_millis(row.get(12)?),
         subject: row.get(13)?,
         body_text: row.get(14)?,
@@ -211,6 +212,7 @@ pub(super) fn load_message_details(
         match role.as_str() {
             "to" => message.to.push(recipient),
             "cc" => message.cc.push(recipient),
+            "bcc" => message.bcc.push(recipient),
             _ => return Err(StorageError::CorruptRow("recipient role")),
         }
     }
@@ -285,7 +287,7 @@ pub(super) fn insert_message(conn: &Connection, m: &Message) -> Result<i64, Stor
     ])?;
     let seq = conn.last_insert_rowid();
     let mut recipient = conn.prepare_cached(INSERT_RECIPIENT_SQL)?;
-    for (role, list) in [("to", &m.to), ("cc", &m.cc)] {
+    for (role, list) in [("to", &m.to), ("cc", &m.cc), ("bcc", &m.bcc)] {
         for (position, mailbox) in (0_i64..).zip(list) {
             recipient.execute(params![
                 seq,

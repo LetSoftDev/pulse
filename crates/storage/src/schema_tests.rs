@@ -172,11 +172,18 @@ async fn bad_enum_and_boolean_values_are_rejected() {
     assert!(
         run(
             &db,
-            "INSERT INTO message_recipients VALUES (1,'bcc',0,'c@pulse.example',NULL)"
+            "INSERT INTO message_recipients VALUES (1,'from',0,'c@pulse.example',NULL)"
         )
         .await
         .is_err()
     );
+    // Migration 0003: Bcc is kept locally.
+    run(
+        &db,
+        "INSERT INTO message_recipients VALUES (1,'bcc',0,'c@pulse.example',NULL)",
+    )
+    .await
+    .unwrap();
     assert!(
         run(&db, "UPDATE conversations SET key_kind = 'other'")
             .await

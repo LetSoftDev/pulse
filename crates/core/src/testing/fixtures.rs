@@ -62,6 +62,7 @@ pub fn incoming(message_id: &str, from: &str, to: &[&str], date_millis: i64) -> 
         from: mailbox(from, None),
         to: to.iter().map(|address| mailbox(address, None)).collect(),
         cc: Vec::new(),
+        bcc: Vec::new(),
         date: Timestamp::from_millis(date_millis),
         subject: Some("Hello".into()),
         body_text: format!("Body of {message_id}"),

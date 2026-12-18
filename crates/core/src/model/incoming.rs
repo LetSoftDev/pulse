@@ -41,6 +41,10 @@ pub struct IncomingMessage {
     pub to: Vec<Mailbox>,
     /// `Cc` recipients.
     pub cc: Vec<Mailbox>,
+    /// `Bcc` recipients: only in the sender's own copy (a local outgoing
+    /// message, or a Sent copy another client kept them in). They never
+    /// take part in grouping or replies.
+    pub bcc: Vec<Mailbox>,
     /// The `Date` header.
     pub date: Timestamp,
     /// Subject.

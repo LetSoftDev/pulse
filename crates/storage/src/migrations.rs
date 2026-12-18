@@ -17,6 +17,7 @@ use crate::search_fold::register_search_fold;
 const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_init.sql"),
     include_str!("../migrations/0002_mail_data.sql"),
+    include_str!("../migrations/0003_bcc.sql"),
 ];
 
 /// Brings the schema up to date, one transaction per migration.

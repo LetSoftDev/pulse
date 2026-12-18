@@ -122,6 +122,7 @@ mod tests {
             from,
             to,
             cc: Vec::new(),
+            bcc: Vec::new(),
             date: Timestamp::from_millis(0),
             subject: Some("Flat".into()),
             body_text: String::new(),

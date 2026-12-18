@@ -86,6 +86,10 @@ pub struct Message {
     pub to: Vec<Mailbox>,
     /// `Cc` recipients.
     pub cc: Vec<Mailbox>,
+    /// `Bcc` recipients, known only for the owner's own messages (see
+    /// [`IncomingMessage::bcc`](crate::model::IncomingMessage)). Never
+    /// used by reply-all.
+    pub bcc: Vec<Mailbox>,
     /// The `Date` header.
     pub date: Timestamp,
     /// Subject.
@@ -159,6 +163,7 @@ impl Message {
             from: incoming.from.clone(),
             to: incoming.to.clone(),
             cc: incoming.cc.clone(),
+            bcc: incoming.bcc.clone(),
             date: incoming.date,
             subject: incoming.subject.clone(),
             body_text: incoming.body_text.clone(),
@@ -199,6 +204,7 @@ mod tests {
             from: mailbox(from),
             to: vec![mailbox(to)],
             cc: Vec::new(),
+            bcc: Vec::new(),
             date: Timestamp::from_millis(5),
             subject: None,
             body_text: "hi".into(),

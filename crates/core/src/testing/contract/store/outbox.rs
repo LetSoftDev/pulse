@@ -6,7 +6,7 @@ use crate::model::{
     ProviderKind, SendOutcome,
 };
 use crate::ports::{QueuedSend, Store};
-use crate::testing::fixtures::{OWNER, account_at, incoming};
+use crate::testing::fixtures::{OWNER, account_at, incoming, mailbox};
 use crate::views::ChatListQuery;
 use crate::{AccountId, BlobId, CoreError, MessageId, OutboxJobId, Timestamp};
 
@@ -228,6 +228,24 @@ pub async fn the_worker_finds_due_and_scheduled_jobs(store: &dyn Store) {
         ["mid@pulse.example", "late@pulse.example"]
     );
     assert_eq!(store.next_attempt_at().await.unwrap(), Some(at(2_000)));
+}
+
+/// A sent message keeps its Bcc list (the MIME does not hold it), in
+/// order, apart from `To` and `Cc`.
+pub async fn the_local_copy_keeps_its_bcc(store: &dyn Store) {
+    let account = setup(store).await;
+    let mut queued = send(&account, "bcc1@pulse.example", 1_000);
+    let mut message = incoming("bcc1@pulse.example", OWNER, &["anna@pulse.example"], 1_000);
+    message.bcc = vec![
+        mailbox("dana@pulse.example", Some("Dana")),
+        mailbox("eve@pulse.example", None),
+    ];
+    queued.message = FiledMessage::new(&account.address, message.clone());
+    let job = store.enqueue(&queued).await.unwrap();
+    let stored = store.message(job.message_id).await.unwrap();
+    assert_eq!(stored.bcc, message.bcc);
+    assert_eq!(stored.to, message.to);
+    assert!(stored.cc.is_empty());
 }
 
 /// Only a sent job can be removed; its blob comes back and the message

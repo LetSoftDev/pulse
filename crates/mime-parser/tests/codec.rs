@@ -26,6 +26,7 @@ async fn the_port_parses_builds_and_maps_errors() {
         from: mailbox(OWNER, None),
         to: vec![mailbox("anna@pulse.example", None)],
         cc: Vec::new(),
+        bcc: Vec::new(),
         date: Timestamp::from_millis(0),
         subject: None,
         body_text: "Hi".into(),

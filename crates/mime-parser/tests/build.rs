@@ -22,6 +22,7 @@ fn outgoing(body: &str, composition: Composition) -> OutgoingMessage {
         from: mailbox(OWNER, Some("Me Myself")),
         to: vec![mailbox("anna@pulse.example", Some("Анна Новак"))],
         cc: vec![mailbox("bob@pulse.example", None)],
+        bcc: Vec::new(),
         date: SENT_AT,
         subject: Some("Plan".into()),
         body_text: body.into(),
@@ -194,6 +195,42 @@ fn a_message_needs_a_recipient() {
     let error = build_message(&message).unwrap_err();
     assert!(matches!(error, MimeError::NoRecipients));
     assert!(matches!(CoreError::from(error), CoreError::Validation(_)));
+}
+
+/// Bcc recipients get the mail through the SMTP envelope only: the bytes
+/// every recipient (and the Sent copy) gets never name them.
+#[test]
+fn bcc_is_never_written_into_the_message() {
+    let mut message = outgoing("Hi", Composition::New);
+    message.bcc = vec![mailbox("dana@pulse.example", Some("Dana Secret"))];
+    let (raw, parsed) = round_trip(&message);
+    let text = String::from_utf8_lossy(&raw);
+    assert!(!text.to_ascii_lowercase().contains("bcc"), "{text}");
+    assert!(!text.contains("dana") && !text.contains("Secret"), "{text}");
+    assert!(parsed.bcc.is_empty());
+}
+
+#[test]
+fn a_bcc_only_message_is_valid_and_names_no_recipient() {
+    let mut message = outgoing("Hi", Composition::New);
+    message.to.clear();
+    message.cc.clear();
+    message.bcc = vec![mailbox("dana@pulse.example", None)];
+    let (raw, parsed) = round_trip(&message);
+    let text = String::from_utf8_lossy(&raw);
+    // mail-builder quotes the group name, which RFC 5322 allows.
+    assert!(text.contains("To: \"undisclosed-recipients\":;"), "{text}");
+    assert!(!text.contains("dana"), "{text}");
+    assert!(parsed.to.is_empty() && parsed.bcc.is_empty());
+}
+
+/// A Sent copy another client kept the Bcc header in.
+#[test]
+fn a_bcc_header_is_read_back() {
+    let raw = b"From: me@pulse.example\r\nTo: anna@pulse.example\r\n\
+Bcc: dana@pulse.example\r\nMessage-ID: <b1@pulse.example>\r\n\r\nHi\r\n";
+    let parsed = parse_message(raw, Timestamp::from_millis(0)).unwrap();
+    assert_eq!(parsed.bcc, vec![mailbox("dana@pulse.example", None)]);
 }
 
 #[test]

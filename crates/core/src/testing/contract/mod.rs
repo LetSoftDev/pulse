@@ -84,6 +84,7 @@ macro_rules! store_contract_tests {
             save_job_is_compare_and_set,
             save_job_rejects_moves_the_state_machine_forbids,
             the_worker_finds_due_and_scheduled_jobs,
+            the_local_copy_keeps_its_bcc,
             remove_job_only_after_sending,
             delete_account_returns_its_outbox_blobs,
             mark_read_is_oldest_first_and_skips_outgoing,

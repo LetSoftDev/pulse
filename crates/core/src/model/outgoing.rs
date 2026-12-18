@@ -23,6 +23,10 @@ pub struct OutgoingMessage {
     pub to: Vec<Mailbox>,
     /// Copy recipients.
     pub cc: Vec<Mailbox>,
+    /// Blind copy recipients: they get the mail through the SMTP envelope
+    /// only. The built MIME never names them (no `Bcc` header), so no
+    /// recipient, Bcc ones included, learns of them (RFC 5322 §3.6.3).
+    pub bcc: Vec<Mailbox>,
     /// When the user pressed Send.
     pub date: Timestamp,
     /// Subject line; a chat message may have none.
@@ -41,6 +45,7 @@ impl fmt::Debug for OutgoingMessage {
             .field("date", &self.date)
             .field("to", &self.to.len())
             .field("cc", &self.cc.len())
+            .field("bcc", &self.bcc.len())
             .field("composition", &self.composition)
             .field("attachments", &self.attachments.len())
             .finish_non_exhaustive()
@@ -231,6 +236,7 @@ mod tests {
             from: mailbox(OWNER, None),
             to: vec![mailbox("anna@pulse.example", Some("Anna"))],
             cc: Vec::new(),
+            bcc: Vec::new(),
             date: Timestamp::from_millis(5),
             subject: Some("Re: Budget for Anna".into()),
             body_text: "my reply".into(),

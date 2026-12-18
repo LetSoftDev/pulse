@@ -99,6 +99,7 @@ mod tests {
             from: mailbox(from),
             to: to.iter().map(|a| mailbox(a)).collect(),
             cc: cc.iter().map(|a| mailbox(a)).collect(),
+            bcc: Vec::new(),
             date: Timestamp::from_millis(0),
             subject: None,
             body_text: String::new(),

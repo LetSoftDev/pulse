@@ -58,7 +58,8 @@ impl MimeCodec for FakeMimeCodec {
     }
 
     async fn build(&self, message: OutgoingMessage) -> CoreResult<Vec<u8>> {
-        if message.to.is_empty() && message.cc.is_empty() {
+        // Like `pulse-mime`: Bcc alone is enough, and is never written.
+        if message.to.is_empty() && message.cc.is_empty() && message.bcc.is_empty() {
             return Err(CoreError::Validation("a message needs a recipient".into()));
         }
         let join = |list: &[Mailbox]| {
@@ -142,6 +143,7 @@ fn parse(raw: &[u8], fallback_date: Timestamp) -> CoreResult<IncomingMessage> {
         from: Mailbox::new(from, None),
         to: list("To"),
         cc: list("Cc"),
+        bcc: list("Bcc"),
         date: one("Date")
             .and_then(|value| value.parse().ok())
             .map_or(fallback_date, Timestamp::from_millis),
@@ -186,6 +188,7 @@ mod tests {
             from: mailbox(OWNER, None),
             to: vec![mailbox("anna@pulse.example", None)],
             cc: Vec::new(),
+            bcc: Vec::new(),
             date: Timestamp::from_millis(7),
             subject: Some("Hi".into()),
             body_text: "Hello Anna".into(),

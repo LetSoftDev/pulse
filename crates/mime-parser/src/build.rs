@@ -14,8 +14,14 @@ use crate::file_name::safe_file_name;
 /// The MIME bytes of `message`. Every header value goes through
 /// `mail-builder`, which encodes what is not plain ASCII, so a subject or
 /// name cannot add headers.
+///
+/// `message.bcc` is never written: the bytes are what every recipient
+/// gets, Bcc ones included, and what is appended to Sent (ADR 0004). The
+/// Bcc list reaches the server only as SMTP `RCPT TO`. A message with
+/// only Bcc recipients gets `To: undisclosed-recipients:;`, as RFC 5322
+/// §3.6.3 suggests, so no recipient sees an empty or missing `To`.
 pub fn build_message(message: &OutgoingMessage) -> Result<Vec<u8>, MimeError> {
-    if message.to.is_empty() && message.cc.is_empty() {
+    if message.to.is_empty() && message.cc.is_empty() && message.bcc.is_empty() {
         return Err(MimeError::NoRecipients);
     }
     let mut builder = MessageBuilder::new()
@@ -25,6 +31,11 @@ pub fn build_message(message: &OutgoingMessage) -> Result<Vec<u8>, MimeError> {
         .text_body(body(message));
     if !message.to.is_empty() {
         builder = builder.to(addresses(&message.to));
+    } else if message.cc.is_empty() {
+        builder = builder.to(Address::new_group(
+            Some("undisclosed-recipients"),
+            Vec::new(),
+        ));
     }
     if !message.cc.is_empty() {
         builder = builder.cc(addresses(&message.cc));

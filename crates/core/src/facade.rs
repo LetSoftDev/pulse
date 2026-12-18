@@ -116,6 +116,10 @@ pub trait Pulse: Send + Sync {
     ) -> CoreResult<ConversationId>;
     /// Rows of a chat list.
     async fn chat_list(&self, query: ChatListQuery) -> CoreResult<Vec<ChatListItem>>;
+    /// The chat-list row of one conversation: the conversation header, a
+    /// search hit. `NotFound` if it is missing or its account is being
+    /// removed.
+    async fn chat(&self, conversation: ConversationId) -> CoreResult<ChatListItem>;
     /// Up to `limit` messages before `before` (newest page when `None`),
     /// oldest first, each with its outbox job while it has one.
     async fn conversation_page(

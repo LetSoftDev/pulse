@@ -137,6 +137,10 @@ async fn received_mail_has_no_job() {
         .unwrap();
     assert_eq!(page.len(), 1);
     assert!(page[0].outbox.is_none());
+    assert_eq!(
+        f.core.chat(chats[0].conversation_id).await.unwrap(),
+        chats[0]
+    );
 }
 
 #[tokio::test]

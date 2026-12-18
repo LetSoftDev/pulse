@@ -176,6 +176,10 @@ impl Pulse for PulseCore {
         self.conversations.chat_list(&query).await
     }
 
+    async fn chat(&self, conversation: ConversationId) -> CoreResult<ChatListItem> {
+        self.conversations.chat(conversation).await
+    }
+
     async fn conversation_page(
         &self,
         conversation: ConversationId,

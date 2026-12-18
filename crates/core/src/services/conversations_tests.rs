@@ -269,3 +269,60 @@ async fn unknown_ids_are_not_found_and_publish_nothing() {
     assert!(matches!(started, Err(CoreError::NotFound(_))));
     assert!(s.receiver.try_recv().is_none());
 }
+
+#[tokio::test]
+async fn chat_matches_its_chat_list_row() {
+    let s = setup().await;
+    let older = incoming("m1@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+    let mut newer = incoming("m2@pulse.example", "anna@pulse.example", &[OWNER], 2_000);
+    newer.body_text = "\n  Shall I say 10?\nsecond line".into();
+    s.store
+        .ingest(&batch(&s.account, vec![older, newer], None))
+        .await
+        .unwrap();
+    let rows = s
+        .service
+        .chat_list(&ChatListQuery::new(Category::Chat))
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    let chat = s.service.chat(rows[0].conversation_id).await.unwrap();
+    assert_eq!(chat, rows[0]);
+    assert_eq!(chat.preview.as_deref(), Some("Shall I say 10?"));
+    assert_eq!(chat.unread_count, 2);
+}
+
+#[tokio::test]
+async fn an_empty_chat_has_no_preview() {
+    let s = setup().await;
+    let id = s
+        .service
+        .start_chat(s.account.id, "julia@pulse.example", None)
+        .await
+        .unwrap();
+    let chat = s.service.chat(id).await.unwrap();
+    assert_eq!(chat.conversation_id, id);
+    assert_eq!(chat.preview, None);
+    assert_eq!(chat.last_direction, None);
+    assert_eq!(chat.last_status, None);
+}
+
+#[tokio::test]
+async fn a_missing_chat_is_not_found() {
+    let s = setup().await;
+    let error = s.service.chat(ConversationId::new()).await.unwrap_err();
+    assert!(matches!(error, CoreError::NotFound(_)), "{error:?}");
+}
+
+#[tokio::test]
+async fn a_chat_of_an_account_being_removed_is_not_found() {
+    let s = setup().await;
+    let id = s
+        .service
+        .start_chat(s.account.id, "julia@pulse.example", None)
+        .await
+        .unwrap();
+    s.store.begin_account_deletion(s.account.id).await.unwrap();
+    let error = s.service.chat(id).await.unwrap_err();
+    assert!(matches!(error, CoreError::NotFound(_)), "{error:?}");
+}

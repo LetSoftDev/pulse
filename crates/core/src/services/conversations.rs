@@ -5,8 +5,8 @@ use std::sync::Arc;
 use crate::events::{CoreEvent, EventBus};
 use crate::model::{Category, Message};
 use crate::ports::{Clock, Store};
-use crate::views::{ChatListItem, ChatListQuery};
-use crate::{AccountId, ConversationId, CoreResult, EmailAddress, Mailbox, MessageId};
+use crate::views::{ChatListItem, ChatListQuery, preview_of};
+use crate::{AccountId, ConversationId, CoreError, CoreResult, EmailAddress, Mailbox, MessageId};
 
 /// What the chat list and conversation screens call.
 pub struct ConversationService {
@@ -56,6 +56,36 @@ impl ConversationService {
             ..query.clone()
         };
         self.store.chat_list(&query).await
+    }
+
+    /// The chat-list row of one conversation, as [`Self::chat_list`]
+    /// fills it: for the conversation header and for search hits, which
+    /// carry only ids. `NotFound` if it is missing, or its account is being
+    /// removed (the chat lists already leave those out).
+    pub async fn chat(&self, id: ConversationId) -> CoreResult<ChatListItem> {
+        let conversation = self.store.conversation(id).await?;
+        if self
+            .store
+            .accounts_being_deleted()
+            .await?
+            .contains(&conversation.account_id)
+        {
+            return Err(CoreError::NotFound("the conversation".into()));
+        }
+        let newest = self.store.messages_page(id, None, 1).await?.pop();
+        Ok(ChatListItem {
+            conversation_id: conversation.id,
+            account_id: conversation.account_id,
+            title: conversation.title,
+            category: conversation.category,
+            last_message_at: conversation.last_message_at,
+            unread_count: conversation.unread_count,
+            preview: newest
+                .as_ref()
+                .map(|message| preview_of(&message.body_text)),
+            last_direction: newest.as_ref().map(|message| message.direction),
+            last_status: newest.as_ref().map(|message| message.status),
+        })
     }
 
     /// Messages of a conversation, oldest first; `limit` is clamped to

@@ -7,6 +7,10 @@
 //! `Unknown`). TLS is rustls with the OS trust store; there is no
 //! plaintext mode.
 
+// Pinning trusts one certificate without the OS checks: test builds only.
+#[cfg(all(feature = "test-pinning", not(debug_assertions)))]
+compile_error!("test-pinning is for tests only");
+
 mod config;
 mod error;
 mod imap;

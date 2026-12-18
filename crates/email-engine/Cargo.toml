@@ -25,7 +25,8 @@ zeroize.workspace = true
 
 [features]
 # Lets tests trust one self-signed certificate (`TlsTrust::Pinned`).
-# Never enable it in the app: it exists for the GreenMail tests.
+# Never enable it in the app: it exists for the GreenMail tests, and a
+# build without debug assertions (release) refuses it.
 test-pinning = []
 
 [dev-dependencies]

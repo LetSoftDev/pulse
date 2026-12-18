@@ -10,7 +10,8 @@ directory is `crates/email-engine`; the package is `pulse-email`.
   refuses STARTTLS is an error, never a plaintext session. An untrusted
   certificate is `Protocol`; any other TLS failure is `Network`, for IMAP
   and SMTP alike. `TlsTrust::Pinned` exists only with the `test-pinning`
-  feature, for the GreenMail tests; the app never enables it.
+  feature, for the GreenMail tests; the app never enables it, and a
+  build without debug assertions refuses to compile with it.
 - **SMTP:** `mail-send` connects, upgrades and authenticates (PLAIN/LOGIN
   or XOAUTH2); Pulse runs `MAIL`/`RCPT`/`DATA` itself, so the outcome is
   classified as spec §5 requires: a failure from the first byte of the

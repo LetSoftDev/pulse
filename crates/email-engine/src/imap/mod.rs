@@ -8,6 +8,7 @@ mod error;
 mod fetch;
 mod folders;
 mod idle;
+mod move_messages;
 mod progress;
 mod reply;
 mod session;

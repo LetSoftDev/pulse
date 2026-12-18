@@ -86,6 +86,11 @@ impl MemorySession {
     }
 }
 
+/// Whether two names are the same folder (INBOX is case-insensitive).
+fn same_folder(one: &str, other: &str) -> bool {
+    one == other || (one.eq_ignore_ascii_case("INBOX") && other.eq_ignore_ascii_case("INBOX"))
+}
+
 fn set(flags: &mut MessageFlags, flag: Flag, value: bool) {
     match flag {
         Flag::Seen => flags.seen = value,
@@ -296,6 +301,42 @@ impl MailSession for MemorySession {
             folder.changes += 1;
             Ok(())
         })?;
+        self.server.shared.changed.notify_waiters();
+        Ok(())
+    }
+
+    async fn move_messages(
+        &mut self,
+        folder: &str,
+        uidvalidity: u32,
+        uids: &[u32],
+        target: &str,
+    ) -> CoreResult<()> {
+        if uids.is_empty() {
+            return Err(CoreError::Validation("no messages given".into()));
+        }
+        if same_folder(folder, target) {
+            return Err(CoreError::Validation(
+                "a message cannot move to its own folder".into(),
+            ));
+        }
+        // Checks the connection, the folder and its UIDVALIDITY.
+        self.with_folder(folder, Some(uidvalidity), |_| Ok(()))?;
+        let mut state = self.server.state();
+        // Checked before anything leaves the source: a missing target moves
+        // nothing.
+        Self::folder(&mut state, &self.login, target)?;
+        let source = Self::folder(&mut state, &self.login, folder)?;
+        let taken: Vec<MemoryMessage> = uids
+            .iter()
+            .filter_map(|uid| source.messages.remove(uid))
+            .collect();
+        source.changes += 1;
+        let target = Self::folder(&mut state, &self.login, target)?;
+        for message in taken {
+            target.add(message);
+        }
+        drop(state);
         self.server.shared.changed.notify_waiters();
         Ok(())
     }

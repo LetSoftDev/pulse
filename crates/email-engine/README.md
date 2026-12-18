@@ -21,6 +21,12 @@ directory is `crates/email-engine`; the package is `pulse-email`.
 - **IMAP:** `async-imap`. Sessions keep one folder selected and close
   themselves after a connection error. `IDLE` ends with `DONE`, so the
   session stays usable.
+- **Moving messages** (`move_messages`, for "delete on the provider"):
+  `UID MOVE` when the server has `MOVE`; else `UID COPY` and `\Deleted`,
+  then `UID EXPUNGE` of exactly those UIDs with `UIDPLUS`. Without
+  `UIDPLUS` the originals stay flagged: a plain `EXPUNGE` would also
+  remove messages another client flagged. A missing target is
+  `NotFound`; it is never created.
 - **Nesting guard:** imap-proto parses parenthesised lists recursively,
   so every byte received passes a small lexer first (`imap/depth.rs`). A
   response nested deeper than 40 levels is refused (`Protocol`) and the

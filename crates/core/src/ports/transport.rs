@@ -163,6 +163,24 @@ pub trait MailSession: Send {
         change: FlagChange,
     ) -> CoreResult<()>;
 
+    /// Moves the messages `uids` of `folder` (with `uidvalidity`) to
+    /// `target`: UID MOVE (RFC 6851) when the server has it; otherwise UID
+    /// COPY, then `\Deleted` and, with UIDPLUS (RFC 4315), `UID EXPUNGE`
+    /// of exactly these UIDs. Without UIDPLUS the originals stay flagged
+    /// `\Deleted`: a plain EXPUNGE would also remove messages that another
+    /// client flagged. UIDs no longer in the folder are skipped.
+    ///
+    /// `Validation` if `uids` is empty or `target` is `folder`; `NotFound`
+    /// if `folder`'s UIDVALIDITY changed, or `folder` or `target` does not
+    /// exist (`target` is never created).
+    async fn move_messages(
+        &mut self,
+        folder: &str,
+        uidvalidity: u32,
+        uids: &[u32],
+        target: &str,
+    ) -> CoreResult<()>;
+
     /// UIDs of messages whose `Message-ID` header is `<message_id>` (`UID
     /// SEARCH HEADER Message-ID`), lowest first. `message_id` is given
     /// without angle brackets, as Pulse stores it.

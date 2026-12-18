@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::model::{AuthMethod, SecretRef};
-use crate::testing::contract::transport::{TransportFixture, test_message};
+use crate::testing::contract::transport::{TRASH, TransportFixture, test_message};
 use crate::testing::fixtures::account_at;
 
 fn fixture() -> TransportFixture {
@@ -11,6 +11,7 @@ fn fixture() -> TransportFixture {
     let password = |text: &str| Secret::from(text.to_owned());
     server.add_user("anna@pulse.example", &password("anna-pw"));
     server.add_user("ben@pulse.example", &password("ben-pw"));
+    server.add_folder("anna@pulse.example", TRASH, Some(FolderRole::Trash));
     let mut sender = account_at("anna@pulse.example");
     sender.auth = AuthMethod::Password(SecretRef::for_account(sender.id));
     TransportFixture {

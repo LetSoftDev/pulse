@@ -19,12 +19,13 @@ use pulse_core::model::{
     Account, AuthMethod, Credentials, Endpoint, Envelope, SecretRef, Security, SendOutcome,
 };
 use pulse_core::ports::MailTransport;
-use pulse_core::testing::contract::transport::{TransportFixture, test_message};
+use pulse_core::testing::contract::transport::{TRASH, TransportFixture, test_message};
 use pulse_core::testing::fixtures::account_at;
 use pulse_email::{EmailTransport, TlsTrust, TransportConfig, certificate_sha256};
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{DigitallySignedStruct, SignatureScheme};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
 struct Server {
     host: String,
@@ -143,8 +144,43 @@ fn account(address: &str, imap: Endpoint, smtp: Endpoint, oauth: bool) -> Accoun
     account
 }
 
+/// Creates `folder` for `login` over plain IMAP; a `NO` because it exists
+/// already is fine. GreenMail creates nothing but INBOX.
+async fn create_folder(server: &Server, login: &str, password: &str, folder: &str) {
+    let tcp = tokio::net::TcpStream::connect((server.host.as_str(), server.imap))
+        .await
+        .unwrap();
+    let (read, mut write) = tcp.into_split();
+    let mut read = BufReader::new(read);
+    let mut line = String::new();
+    read.read_line(&mut line).await.unwrap(); // greeting
+    let commands = [
+        format!("LOGIN {login} {password}"),
+        format!("CREATE {folder}"),
+        "LOGOUT".to_owned(),
+    ];
+    for (n, command) in commands.iter().enumerate() {
+        let tag = format!("c{n}");
+        write
+            .write_all(format!("{tag} {command}\r\n").as_bytes())
+            .await
+            .unwrap();
+        loop {
+            line.clear();
+            if read.read_line(&mut line).await.unwrap() == 0 {
+                return;
+            }
+            if line.starts_with(&format!("{tag} ")) {
+                assert!(n != 0 || line.contains("OK"), "login refused: {line}");
+                break;
+            }
+        }
+    }
+}
+
 async fn fixture() -> TransportFixture {
     let server = server();
+    create_folder(&server, "anna@pulse.example", "anna-pw", TRASH).await;
     let config = TransportConfig {
         trust: TlsTrust::Pinned(greenmail_certificate(&server).await),
         ..TransportConfig::default()

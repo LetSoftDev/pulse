@@ -17,7 +17,8 @@ use crate::ports::{MailSession, MailTransport};
 use crate::{CoreError, Timestamp};
 
 /// What the cases need: a transport and two accounts on its server, each
-/// with working credentials.
+/// with working credentials. The sender also has a folder named
+/// [`TRASH`], which the move cases use as their target.
 pub struct TransportFixture {
     /// The implementation under test.
     pub transport: Arc<dyn MailTransport>,
@@ -266,6 +267,77 @@ pub async fn flags_are_set_and_cleared(fixture: &TransportFixture) {
         .store_flags("INBOX", uidvalidity, &[], FlagChange::Add(Flag::Seen))
         .await;
     assert!(matches!(empty, Err(CoreError::Validation(_))));
+}
+
+/// The folder the sender has besides INBOX, for the move cases.
+pub const TRASH: &str = "Trash";
+
+/// Moved messages leave the folder and arrive in the target.
+pub async fn moving_messages_takes_them_to_the_target(fixture: &TransportFixture) {
+    let mut session = fixture.session().await;
+    let (moved_id, _, moved, uidvalidity) = appended(&mut *session, 0).await;
+    let (kept_id, _, kept, _) = appended(&mut *session, 0).await;
+    session
+        .move_messages("INBOX", uidvalidity, &[moved], TRASH)
+        .await
+        .unwrap();
+    assert!(
+        session
+            .find_by_message_id("INBOX", &moved_id)
+            .await
+            .unwrap()
+            .is_empty(),
+        "the moved message left INBOX"
+    );
+    assert_eq!(
+        session.find_by_message_id("INBOX", &kept_id).await.unwrap(),
+        vec![kept]
+    );
+    assert_eq!(
+        session
+            .find_by_message_id(TRASH, &moved_id)
+            .await
+            .unwrap()
+            .len(),
+        1,
+        "the moved message is in the target"
+    );
+    session.logout().await.unwrap();
+}
+
+/// A move checks its arguments and folders and moves nothing when one is
+/// wrong.
+pub async fn moving_checks_uidvalidity_and_the_target(fixture: &TransportFixture) {
+    let mut session = fixture.session().await;
+    let (id, _, uid, uidvalidity) = appended(&mut *session, 0).await;
+    let stale = session
+        .move_messages("INBOX", uidvalidity.wrapping_add(1), &[uid], TRASH)
+        .await;
+    assert!(matches!(stale, Err(CoreError::NotFound(_))), "{stale:?}");
+    let missing = session
+        .move_messages("INBOX", uidvalidity, &[uid], "No such folder")
+        .await;
+    assert!(
+        matches!(missing, Err(CoreError::NotFound(_))),
+        "{missing:?}"
+    );
+    let empty = session
+        .move_messages("INBOX", uidvalidity, &[], TRASH)
+        .await;
+    assert!(matches!(empty, Err(CoreError::Validation(_))), "{empty:?}");
+    let itself = session
+        .move_messages("INBOX", uidvalidity, &[uid], "INBOX")
+        .await;
+    assert!(
+        matches!(itself, Err(CoreError::Validation(_))),
+        "{itself:?}"
+    );
+    assert_eq!(
+        session.find_by_message_id("INBOX", &id).await.unwrap(),
+        vec![uid],
+        "nothing was moved"
+    );
+    session.logout().await.unwrap();
 }
 
 /// A stale UIDVALIDITY never touches a message: `NotFound`.

@@ -15,6 +15,7 @@ use pulse_core::ports::MailSession;
 use pulse_core::{CoreResult, Timestamp};
 use tokio::sync::Notify;
 
+use super::move_messages::{MoveSupport, move_to};
 use super::progress::{Progress, Watched, until_idle};
 use super::uids::{imap_date, quote, uid_list, uid_range};
 use super::{Stream, append, fetch, folders};
@@ -29,6 +30,7 @@ pub(crate) struct ImapSession<S: Stream> {
     pub(super) session: Option<Session<Watched<S>>>,
     pub(super) progress: Progress,
     condstore: bool,
+    moves: MoveSupport,
     pub(super) idle_supported: bool,
     pub(super) selected: Option<Selected>,
     pub(super) timeout: Duration,
@@ -86,6 +88,7 @@ impl<S: Stream + 'static> ImapSession<S> {
             session: Some(session),
             progress,
             condstore: false,
+            moves: MoveSupport::default(),
             idle_supported: false,
             selected: None,
             timeout,
@@ -95,6 +98,10 @@ impl<S: Stream + 'static> ImapSession<S> {
             .await?;
         this.condstore = capabilities.has_str("CONDSTORE");
         this.idle_supported = capabilities.has_str("IDLE");
+        this.moves = MoveSupport {
+            atomic: capabilities.has_str("MOVE"),
+            uidplus: capabilities.has_str("UIDPLUS"),
+        };
         Ok(this)
     }
 
@@ -325,6 +332,25 @@ impl<S: Stream + 'static> MailSession for ImapSession<S> {
         uid_list(uids)?;
         self.select_checked(folder, uidvalidity).await?;
         self.call(async |session| fetch::store(session, uids, change).await)
+            .await?;
+        Ok(())
+    }
+
+    async fn move_messages(
+        &mut self,
+        folder: &str,
+        uidvalidity: u32,
+        uids: &[u32],
+        target: &str,
+    ) -> CoreResult<()> {
+        uid_list(uids)?;
+        let target = canonical(target);
+        if canonical(folder) == target {
+            return Err(EmailError::InvalidInput("a message cannot move to its own folder").into());
+        }
+        self.select_checked(folder, uidvalidity).await?;
+        let support = self.moves;
+        self.call(async |session| move_to(session, uids, &target, support).await)
             .await?;
         Ok(())
     }

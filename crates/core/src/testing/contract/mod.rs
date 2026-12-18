@@ -213,6 +213,8 @@ macro_rules! mail_transport_contract_tests {
             large_message_comes_as_header_only,
             large_message_lists_its_parts,
             flags_are_set_and_cleared,
+            moving_messages_takes_them_to_the_target,
+            moving_checks_uidvalidity_and_the_target,
             stale_uidvalidity_is_not_found,
             status_follows_new_mail,
             range_past_the_newest_uid_is_empty,

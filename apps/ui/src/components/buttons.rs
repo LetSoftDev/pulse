@@ -54,12 +54,21 @@ pub fn TextButton(
     onclick: EventHandler<()>,
     #[props(default)] danger: bool,
     #[props(default)] disabled: bool,
+    /// For a button that shows and hides something: whether it is shown
+    /// (`aria-expanded`).
+    #[props(default)]
+    expanded: Option<bool>,
+    /// The id of what it shows and hides (`aria-controls`).
+    #[props(default)]
+    controls: Option<&'static str>,
 ) -> Element {
     rsx! {
         button {
             r#type: "button",
             class: if danger { "btn-text danger" } else { "btn-text" },
             disabled,
+            "aria-expanded": expanded.map(|shown| if shown { "true" } else { "false" }),
+            "aria-controls": controls,
             onclick: move |_| onclick.call(()),
             {label}
         }

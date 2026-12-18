@@ -42,6 +42,22 @@ pub fn list_move(current: Option<usize>, len: usize, key: NavKey) -> Option<usiz
     })
 }
 
+/// The option to select after `key` in a radio group of `len` options
+/// (WAI-ARIA radio group: the arrows move and wrap, Home and End jump,
+/// the selection follows). `None` for any other key.
+#[must_use]
+pub fn radio_move(key: &str, current: usize, len: usize) -> Option<usize> {
+    let last = len.checked_sub(1)?;
+    let current = current.min(last);
+    match key {
+        "ArrowRight" | "ArrowDown" => Some(if current == last { 0 } else { current + 1 }),
+        "ArrowLeft" | "ArrowUp" => Some(if current == 0 { last } else { current - 1 }),
+        "Home" => Some(0),
+        "End" => Some(last),
+        _ => None,
+    }
+}
+
 /// What a key does in the composer's text field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ComposerKey {
@@ -72,6 +88,18 @@ pub fn composer_action(key: &str, shift: bool, composing: bool) -> ComposerKey {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn radio_moves_wrap() {
+        assert_eq!(radio_move("ArrowRight", 0, 3), Some(1));
+        assert_eq!(radio_move("ArrowDown", 2, 3), Some(0));
+        assert_eq!(radio_move("ArrowLeft", 0, 3), Some(2));
+        assert_eq!(radio_move("ArrowUp", 1, 3), Some(0));
+        assert_eq!(radio_move("Home", 2, 3), Some(0));
+        assert_eq!(radio_move("End", 0, 3), Some(2));
+        assert_eq!(radio_move("a", 0, 3), None);
+        assert_eq!(radio_move("ArrowRight", 0, 0), None);
+    }
 
     #[test]
     fn list_moves_clamp() {

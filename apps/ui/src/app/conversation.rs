@@ -5,10 +5,11 @@ use std::sync::Arc;
 
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
+use pulse_core::ports::Clock;
 use pulse_core::views::{ChatListItem, MessageView};
 use pulse_core::{AttachmentId, ConversationId, CoreResult, MessageId, OutboxJobId};
 
-use super::composer::ComposerContainer;
+use super::composer::{Change, ComposerContainer, Owner, apply, autosave, save_now};
 use super::env::{AppEnv, SaveDownload};
 use super::state::AppState;
 use crate::components::FileState;
@@ -30,6 +31,8 @@ struct Pages {
     more: Signal<bool>,
     /// Where *New* goes, decided on the first page (outer `None`: not yet).
     new_from: Signal<Option<Option<MessageId>>>,
+    /// An older page is loading.
+    loading: Signal<bool>,
 }
 
 /// The conversation pane for `id` (keyed by `id`: opening another
@@ -47,13 +50,20 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
     });
     let pages = use_pages(env.pulse.clone(), id, state);
     use_mark_read(env.pulse.clone(), id, header, state);
-    let header_row = header
-        .read()
-        .as_ref()
-        .and_then(|loaded| loaded.as_ref().ok())
-        .cloned();
-    let Some(item) = header_row else {
-        return rsx! { section { class: "conversation" } };
+    let reply_to = use_memo(move || state.composer.read().reply_to);
+    let item = match &*header.read() {
+        Some(Ok(item)) => item.clone(),
+        Some(Err(error)) => {
+            // Gone, or its account is being removed: say so; the list
+            // still works.
+            let text = error_text(s, error).headline;
+            return rsx! {
+                section { class: "conversation",
+                    p { class: "notice", role: "status", {text} }
+                }
+            };
+        }
+        None => return rsx! { section { class: "conversation" } },
     };
     let now = env.clock.now();
     let messages = pages.messages;
@@ -64,24 +74,28 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
         &env.time_zone,
         s,
     );
-    let reply = state.composer.read().reply_to.and_then(|reply| {
+    let reply = reply_to().and_then(|reply| {
         messages
             .read()
             .iter()
             .find(|view| view.message.id == reply)
             .map(|view| quote(&view.message, s))
     });
+    let owner = (id, item.account_id);
     let save = env.platform.save_download.clone();
     let save_file = save.clone();
     let (pulse_more, pulse_retry, pulse_edit) =
         (env.pulse.clone(), env.pulse.clone(), env.pulse.clone());
-    let (pulse_original, pulse_file) = (env.pulse.clone(), env.pulse.clone());
+    let (pulse_original, pulse_file, pulse_reply) =
+        (env.pulse.clone(), env.pulse.clone(), env.pulse.clone());
+    let (clock_edit, clock_reply) = (env.clock.clone(), env.clock.clone());
     let time_zone = env.time_zone.clone();
     rsx! {
         ConversationPane {
             header: row(&item, now, &env.time_zone, s),
             items,
             has_more: (pages.more)(),
+            loading_more: (pages.loading)(),
             notice: (state.notice)(),
             file_states: (state.files)(),
             composer: rsx! { ComposerContainer { conversation: id, account: item.account_id, reply } },
@@ -89,10 +103,9 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
                 spawn(load_older(pulse_more.clone(), id, pages));
             },
             onreply: move |message| {
-                let mut composer = state.composer;
-                let mut draft = composer.write();
-                draft.reply_to = Some(message);
-                draft.edited();
+                if apply(state, id, Change::Reply(message)) {
+                    spawn(autosave(pulse_reply.clone(), clock_reply.clone(), owner, state));
+                }
             },
             onsave_original: move |message: MessageId| {
                 let date = messages.peek().iter().find(|v| v.message.id == message).map(|v| v.message.date);
@@ -107,7 +120,7 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
                 spawn(retry(pulse_retry.clone(), job, state, s));
             },
             onedit: move |job| {
-                spawn(edit(pulse_edit.clone(), job, state, s));
+                spawn(edit(pulse_edit.clone(), clock_edit.clone(), owner, job, state, s));
             },
         }
     }
@@ -120,6 +133,7 @@ fn use_pages(pulse: Arc<dyn Pulse>, id: ConversationId, state: AppState) -> Page
         messages: use_signal(Vec::new),
         more: use_signal(|| false),
         new_from: use_signal(|| None),
+        loading: use_signal(|| false),
     };
     let _newest = use_resource(move || {
         let _ = (state.conversation)();
@@ -132,12 +146,18 @@ fn use_pages(pulse: Arc<dyn Pulse>, id: ConversationId, state: AppState) -> Page
                 mut messages,
                 mut more,
                 mut new_from,
+                ..
             } = pages;
             if new_from.peek().is_none() {
                 new_from.set(Some(first_unread(&page)));
-                more.set(has_more(page.len(), PAGE_SIZE));
             }
+            let page_len = page.len();
             let merged = refresh_newest(&messages.peek(), page);
+            // Only the newest page is loaded (first load, or replaced by
+            // many new messages): older ones exist if it was full.
+            if merged.len() == page_len {
+                more.set(has_more(page_len, PAGE_SIZE));
+            }
             messages.set(merged);
         }
     });
@@ -149,14 +169,20 @@ async fn load_older(pulse: Arc<dyn Pulse>, id: ConversationId, pages: Pages) {
     let Pages {
         mut messages,
         mut more,
+        mut loading,
         ..
     } = pages;
+    if *loading.peek() {
+        return;
+    }
+    loading.set(true);
     let oldest = messages.peek().first().map(|view| view.message.id);
     if let Ok(page) = pulse.conversation_page(id, oldest, PAGE_SIZE).await {
         more.set(has_more(page.len(), PAGE_SIZE));
         let merged = merge_older(&messages.peek(), page);
         messages.set(merged);
     }
+    loading.set(false);
 }
 
 /// Marks the conversation read while it shows unread messages and the
@@ -176,7 +202,9 @@ fn use_mark_read(
         if should_mark_read(Some(id), item, focused) {
             let pulse = pulse.clone();
             let mut chats = state.chats;
-            spawn(async move {
+            // Not tied to the effect: it finishes even if the
+            // conversation closes meanwhile.
+            dioxus::core::spawn_forever(async move {
                 if pulse.mark_read(id).await.is_ok() {
                     chats += 1;
                 }
@@ -249,8 +277,17 @@ pub async fn retry(pulse: Arc<dyn Pulse>, job: OutboxJobId, state: AppState, s: 
     }
 }
 
-/// *Edit*: the failed message goes back into the draft.
-pub async fn edit(pulse: Arc<dyn Pulse>, job: OutboxJobId, state: AppState, s: &'static Strings) {
+/// *Edit*: the failed message goes back into the draft. What is in the
+/// composer is saved first, so the reload loses nothing typed.
+pub async fn edit(
+    pulse: Arc<dyn Pulse>,
+    clock: Arc<dyn Clock>,
+    owner: Owner,
+    job: OutboxJobId,
+    state: AppState,
+    s: &'static Strings,
+) {
+    save_now(pulse.clone(), clock, owner, state, None).await;
     let (mut draft, mut notice) = (state.draft, state.notice);
     match pulse.cancel_outbox(job).await {
         Ok(()) => draft += 1,

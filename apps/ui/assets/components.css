@@ -540,7 +540,8 @@ button:disabled {
 }
 
 .message:hover .message-actions,
-.message-actions:focus-within {
+.message-actions:focus-within,
+.message-actions.open {
   opacity: 1;
 }
 

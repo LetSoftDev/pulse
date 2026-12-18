@@ -1,5 +1,11 @@
 //! The composer over the facade: the draft (loaded, autosaved after a
 //! pause, saved when the conversation closes), files and sending.
+//!
+//! The composer signal is shared, so every save and send first checks
+//! that it holds this conversation's loaded draft and that no send is in
+//! flight (`Composer::may_save`). Saves and sends take the draft lock and
+//! run their facade call as a tokio task, so leaving the conversation
+//! (which cancels this scope's tasks) never cuts one off half-way.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,6 +29,9 @@ use crate::view::timeline::QuoteView;
 /// The pause after the last edit before the draft is saved (plan U22).
 const AUTOSAVE_PAUSE: Duration = Duration::from_millis(800);
 
+/// Whose draft: the conversation and its account.
+pub type Owner = (ConversationId, AccountId);
+
 /// The composer of the open conversation; `reply` is the quote of the
 /// message replied to, when it is on the page.
 #[component]
@@ -34,31 +43,15 @@ pub fn ComposerContainer(
     let env = use_context::<AppEnv>();
     let state = use_context::<AppState>();
     let s = use_strings();
-    let mut composer = state.composer;
-    let busy = use_signal(|| false);
-    let pulse = env.pulse.clone();
-    // The draft is loaded when the conversation opens and after *Edit*.
-    let _draft = use_resource(move || {
-        let _ = (state.draft)();
-        let pulse = pulse.clone();
-        async move {
-            let draft = pulse.draft(conversation).await.ok().flatten();
-            composer.set(Draft::from_draft(draft));
-        }
-    });
-    let (pulse, clock) = (env.pulse.clone(), env.clock.clone());
-    use_drop(move || {
-        let draft = composer.peek();
-        if draft.generation > 0 {
-            let draft = draft.to_draft(conversation, account, clock.now());
-            let pulse = pulse.clone();
-            dioxus::core::spawn_forever(async move {
-                let _ = pulse.save_draft(draft).await;
-            });
-        }
-    });
-    let current = composer.read().clone();
-    let files: Vec<_> = current
+    let owner = (conversation, account);
+    use_draft(env.pulse.clone(), conversation, state, s);
+    use_save_on_leave(env.pulse.clone(), env.clock.clone(), owner, state);
+    let current = state.composer.read().clone();
+    // Until this conversation's draft is loaded, nothing of another one
+    // shows, and nothing can be typed or sent.
+    let ready = current.is_for(conversation);
+    let shown = if ready { current } else { Draft::default() };
+    let files: Vec<_> = shown
         .files
         .iter()
         .map(|file| ComposerFile {
@@ -67,103 +60,197 @@ pub fn ComposerContainer(
             badge: type_badge(&file.file_name, s),
         })
         .collect();
-    let owner = (conversation, account);
-    let (pulse_send, pulse_files) = (env.pulse.clone(), env.pulse.clone());
-    let (pulse_edit, clock_edit) = (env.pulse.clone(), env.clock.clone());
-    let (clock_files, clock_remove, pulse_remove) =
-        (env.clock.clone(), env.clock.clone(), env.pulse.clone());
+    let (pulse, clock) = (env.pulse.clone(), env.clock.clone());
+    let edit = move |change: Change| {
+        if apply(state, conversation, change) {
+            spawn(autosave(pulse.clone(), clock.clone(), owner, state));
+        }
+    };
+    let (remove, clear_reply) = (edit.clone(), edit.clone());
+    let (pulse_send, pulse_files, clock_files) =
+        (env.pulse.clone(), env.pulse.clone(), env.clock.clone());
     rsx! {
         Composer {
-            text: current.text.clone(),
+            text: shown.text.clone(),
             files,
-            reply: reply.filter(|_| current.reply_to.is_some()),
-            can_send: current.can_send(),
-            busy: busy(),
-            oninput: move |text| {
-                {
-                    let mut draft = composer.write();
-                    draft.text = text;
-                    draft.edited();
-                }
-                spawn(autosave(pulse_edit.clone(), clock_edit.clone(), owner, state));
-            },
+            reply: reply.filter(|_| shown.reply_to.is_some()),
+            can_send: ready && shown.can_send(),
+            busy: !ready || shown.sending,
+            oninput: move |text| edit(Change::Text(text)),
             onsend: move |()| {
-                spawn(send(pulse_send.clone(), conversation, state, busy, s));
+                spawn(send(pulse_send.clone(), conversation, state, s));
             },
             onattach: move |picked| {
                 spawn(attach(pulse_files.clone(), clock_files.clone(), owner, picked, state, s));
             },
-            onremove_file: move |index| {
-                {
-                    let mut draft = composer.write();
-                    if index < draft.files.len() {
-                        draft.files.remove(index);
-                        draft.edited();
-                    }
-                }
-                spawn(autosave(pulse_remove.clone(), clock_remove.clone(), owner, state));
-            },
-            onclear_reply: move |()| {
-                let mut draft = composer.write();
-                draft.reply_to = None;
-                draft.edited();
-            },
+            onremove_file: move |index| remove(Change::RemoveFile(index)),
+            onclear_reply: move |()| clear_reply(Change::ClearReply),
         }
     }
+}
+
+/// An edit by the user.
+#[derive(Clone)]
+pub enum Change {
+    /// The text changed.
+    Text(String),
+    /// The file at this index was removed.
+    RemoveFile(usize),
+    /// The reply chip was closed.
+    ClearReply,
+    /// *Reply* on a message.
+    Reply(pulse_core::MessageId),
+}
+
+/// Applies `change` to the composer if it holds `conversation`'s draft
+/// and no send is in flight; returns whether it did (then the draft is
+/// due for an autosave).
+pub fn apply(state: AppState, conversation: ConversationId, change: Change) -> bool {
+    let mut composer = state.composer;
+    let mut draft = composer.write();
+    if !draft.may_save(conversation) {
+        return false;
+    }
+    match change {
+        Change::Text(text) => draft.text = text,
+        Change::RemoveFile(index) if index < draft.files.len() => {
+            draft.files.remove(index);
+        }
+        Change::RemoveFile(_) => return false,
+        Change::ClearReply => draft.reply_to = None,
+        Change::Reply(message) => draft.reply_to = Some(message),
+    }
+    draft.edited();
+    true
+}
+
+/// Loads the conversation's draft when it opens and after *Edit*. If it
+/// cannot be read, the composer stays unavailable rather than empty (an
+/// empty composer would save over the stored draft).
+fn use_draft(
+    pulse: Arc<dyn Pulse>,
+    conversation: ConversationId,
+    state: AppState,
+    s: &'static Strings,
+) {
+    let _draft = use_resource(move || {
+        let _ = (state.draft)();
+        let pulse = pulse.clone();
+        async move {
+            let (mut composer, mut notice) = (state.composer, state.notice);
+            match pulse.draft(conversation).await {
+                Ok(draft) => composer.set(Draft::load(conversation, draft)),
+                Err(error) => notice.set(Some(error_text(s, &error).headline.to_owned())),
+            }
+        }
+    });
+}
+
+/// Saves a changed draft when the conversation closes (plan U22).
+fn use_save_on_leave(pulse: Arc<dyn Pulse>, clock: Arc<dyn Clock>, owner: Owner, state: AppState) {
+    use_drop(move || {
+        // The app's signals are gone when the whole app closes.
+        let (Ok(composer), Ok(lock)) = (state.composer.try_peek(), state.draft_lock.try_peek())
+        else {
+            return;
+        };
+        if composer.generation == 0 || !composer.may_save(owner.0) {
+            return;
+        }
+        let draft = composer.to_draft(owner.0, owner.1, clock.now());
+        let lock = Arc::clone(&lock);
+        let pulse = pulse.clone();
+        tokio::spawn(async move {
+            let _saving = lock.lock().await;
+            let _ = pulse.save_draft(draft).await;
+        });
+    });
 }
 
 /// Saves the draft after [`AUTOSAVE_PAUSE`], unless it changed meanwhile
 /// (a later autosave then saves it).
-pub async fn autosave(
-    pulse: Arc<dyn Pulse>,
-    clock: Arc<dyn Clock>,
-    owner: (ConversationId, AccountId),
-    state: AppState,
-) {
+pub async fn autosave(pulse: Arc<dyn Pulse>, clock: Arc<dyn Clock>, owner: Owner, state: AppState) {
     let generation = state.composer.peek().generation;
     tokio::time::sleep(AUTOSAVE_PAUSE).await;
-    if state.composer.peek().generation == generation {
-        save_now(&pulse, &clock, owner, state).await;
-    }
+    save_now(pulse, clock, owner, state, Some(generation)).await;
 }
 
-/// Saves the draft at once.
-async fn save_now(
-    pulse: &Arc<dyn Pulse>,
-    clock: &Arc<dyn Clock>,
-    (conversation, account): (ConversationId, AccountId),
+/// Saves the draft now if it may be saved (and, with `generation`, only
+/// if it is still that edit).
+pub async fn save_now(
+    pulse: Arc<dyn Pulse>,
+    clock: Arc<dyn Clock>,
+    (conversation, account): Owner,
     state: AppState,
+    generation: Option<u64>,
 ) {
-    let at = clock.now();
-    let draft = state.composer.peek().to_draft(conversation, account, at);
-    if pulse.save_draft(draft).await.is_ok() {
+    let lock = Arc::clone(&state.draft_lock.peek());
+    let guard = lock.lock_owned().await;
+    let draft = {
+        let composer = state.composer.peek();
+        let changed = generation.is_some_and(|generation| generation != composer.generation);
+        if changed || !composer.may_save(conversation) {
+            return;
+        }
+        composer.to_draft(conversation, account, clock.now())
+    };
+    let at = draft.updated_at;
+    let saved = tokio::spawn(async move {
+        let saved = pulse.save_draft(draft).await;
+        drop(guard);
+        saved
+    })
+    .await;
+    if matches!(saved, Ok(Ok(()))) {
         let mut composer = state.composer;
-        composer.write().saved(at);
+        let mut current = composer.write();
+        if current.is_for(conversation) {
+            current.saved(at);
+        }
     }
 }
 
-/// Sends the composer's message; on success the composer is emptied, on
-/// failure the text stays and the error shows.
+/// Sends the composer's message. The composer is read-only meanwhile; on
+/// success it is emptied, on failure the text stays and the error shows.
 pub async fn send(
     pulse: Arc<dyn Pulse>,
     conversation: ConversationId,
     state: AppState,
-    mut busy: Signal<bool>,
     s: &'static Strings,
 ) {
     let (mut composer, mut notice) = (state.composer, state.notice);
-    let Some(request) = composer.peek().send_request(conversation) else {
-        return;
+    let lock = Arc::clone(&state.draft_lock.peek());
+    let guard = lock.lock_owned().await;
+    let request = {
+        let mut draft = composer.write();
+        let request = draft
+            .may_save(conversation)
+            .then(|| draft.send_request(conversation))
+            .flatten();
+        let Some(request) = request else {
+            return;
+        };
+        draft.sending = true;
+        request
     };
-    busy.set(true);
-    let result = pulse.send_message(request).await;
-    busy.set(false);
+    let result = tokio::spawn(async move {
+        let sent = pulse.send_message(request).await;
+        drop(guard);
+        sent
+    })
+    .await;
+    let mut draft = composer.write();
+    if !draft.is_for(conversation) {
+        return;
+    }
+    draft.sending = false;
     match result {
-        Ok(_) => {
-            composer.write().sent();
+        Ok(Ok(_)) => {
+            draft.sent();
             notice.set(None);
         }
-        Err(error) => notice.set(Some(error_text(s, &error).headline.to_owned())),
+        Ok(Err(error)) => notice.set(Some(error_text(s, &error).headline.to_owned())),
+        Err(_) => notice.set(Some(s.error_storage.to_owned())),
     }
 }
 
@@ -172,7 +259,7 @@ pub async fn send(
 pub async fn attach(
     pulse: Arc<dyn Pulse>,
     clock: Arc<dyn Clock>,
-    owner: (ConversationId, AccountId),
+    owner: Owner,
     picked: Vec<FileData>,
     state: AppState,
     s: &'static Strings,
@@ -191,12 +278,16 @@ pub async fn attach(
         let mime = mime_for(&name).to_owned();
         match pulse.attach_file(name, mime, bytes.to_vec()).await {
             Ok(attachment) => {
+                // A file stored for a draft that is gone is collected at
+                // the next start.
                 let mut draft = composer.write();
-                draft.files.push(attachment);
-                draft.edited();
+                if draft.may_save(owner.0) {
+                    draft.files.push(attachment);
+                    draft.edited();
+                }
             }
             Err(error) => notice.set(Some(error_text(s, &error).headline.to_owned())),
         }
     }
-    save_now(&pulse, &clock, owner, state).await;
+    save_now(pulse, clock, owner, state, None).await;
 }

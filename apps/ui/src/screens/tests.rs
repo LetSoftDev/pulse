@@ -51,7 +51,10 @@ fn welcome_offers_connect_and_data_info() {
     assert!(closed.contains("Connect email"), "{closed}");
     assert!(closed.contains("How your data is stored"), "{closed}");
     assert!(!closed.contains(EN.data_info_text), "{closed}");
-    assert!(gallery("welcome-data").contains("There is no Pulse server"));
+    assert!(closed.contains(r#"aria-expanded="false""#), "{closed}");
+    let open = gallery("welcome-data");
+    assert!(open.contains("There is no Pulse server"));
+    assert!(open.contains(r#"aria-expanded="true""#), "{open}");
 }
 
 #[test]

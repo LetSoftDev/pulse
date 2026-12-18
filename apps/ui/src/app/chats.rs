@@ -26,11 +26,13 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
     let env = use_context::<AppEnv>();
     let state = use_context::<AppState>();
     let s = use_strings();
+    let query = use_query(state);
     let pulse = env.pulse.clone();
     let items = use_resource(move || {
-        let (_, category, text) = ((state.chats)(), (state.category)(), (state.search)());
+        let (_, category) = ((state.chats)(), (state.category)());
+        let text = query.read().clone().unwrap_or_default();
         let pulse = pulse.clone();
-        async move { load_rows(pulse, category, text.trim().to_owned()).await }
+        async move { load_rows(pulse, category, text).await }
     });
     let pulse = env.pulse.clone();
     let unread_chats = use_resource(move || {
@@ -78,10 +80,12 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
             onopen: move |id| open(state, id),
             ontab: move |tab| {
                 let mut pane = state.pane;
-                pane.set(match tab {
-                    Tab::Settings => Pane::Settings,
-                    Tab::Chats => Pane::Empty,
-                });
+                // *Chats* leaves an open conversation open.
+                match tab {
+                    Tab::Settings => pane.set(Pane::Settings),
+                    Tab::Chats if *pane.peek() == Pane::Settings => pane.set(Pane::Empty),
+                    Tab::Chats => {}
+                }
             },
         }
     }
@@ -100,6 +104,21 @@ pub fn open(state: AppState, id: ConversationId) {
     pane.set(Pane::Conversation(id));
 }
 
+/// The search text, once typing pauses for [`SEARCH_PAUSE`] (at once when
+/// it is cleared). A resource of its own, so a busy sync refreshing the
+/// list cannot keep restarting the pause.
+fn use_query(state: AppState) -> Resource<String> {
+    use_resource(move || {
+        let text = (state.search)().trim().to_owned();
+        async move {
+            if !text.is_empty() {
+                tokio::time::sleep(SEARCH_PAUSE).await;
+            }
+            text
+        }
+    })
+}
+
 /// The rows to show: search results while there is text, else the
 /// category.
 async fn load_rows(
@@ -110,7 +129,6 @@ async fn load_rows(
     if text.is_empty() {
         return pulse.chat_list(ChatListQuery::new(category)).await;
     }
-    tokio::time::sleep(SEARCH_PAUSE).await;
     let hits = pulse.search(SearchQuery::new(text)).await?;
     let mut seen = Vec::new();
     let mut rows = Vec::new();

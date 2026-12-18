@@ -104,6 +104,28 @@ impl Harness {
         }
     }
 
+    /// Lets the app work until `done` holds for the shared state, for at
+    /// most five seconds.
+    pub async fn until_state(&mut self, what: &str, done: impl Fn(AppState) -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let html = self.step().await;
+            if self.act(&done) {
+                return;
+            }
+            assert!(Instant::now() < deadline, "waited for {what}: {html}");
+        }
+    }
+
+    /// Lets the app work for `time` (for checks that something did not
+    /// happen).
+    pub async fn run_for(&mut self, time: Duration) {
+        let deadline = Instant::now() + time;
+        while Instant::now() < deadline {
+            self.step().await;
+        }
+    }
+
     /// One round: pending work runs (up to 30 ms), then the page renders.
     async fn step(&mut self) -> String {
         let _ = tokio::time::timeout(Duration::from_millis(30), self.dom.wait_for_work()).await;

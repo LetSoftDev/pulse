@@ -18,13 +18,21 @@ pub fn merge_older(loaded: &[MessageView], older: Vec<MessageView>) -> Vec<Messa
 }
 
 /// `newest` (a fresh newest page) replacing the newest part of `loaded`;
-/// loaded messages before it are kept. When `newest` does not reach
-/// back to anything loaded (many new messages), it replaces everything.
+/// loaded messages before it are kept. When `newest` shares no message
+/// with `loaded` (more new messages than a page), it replaces everything:
+/// keeping the old ones would leave a gap *Show earlier* never fills. The
+/// caller then pages back from the new page.
 #[must_use]
 pub fn refresh_newest(loaded: &[MessageView], newest: Vec<MessageView>) -> Vec<MessageView> {
     let Some(first) = newest.first() else {
         return newest;
     };
+    let overlaps = newest
+        .iter()
+        .any(|new| loaded.iter().any(|view| view.message.id == new.message.id));
+    if !overlaps {
+        return newest;
+    }
     let keep = loaded
         .iter()
         .position(|view| view.message.id == first.message.id)
@@ -85,8 +93,10 @@ mod tests {
         assert_eq!(dates(&merged), [1, 2, 3, 4]);
         assert_eq!(merged[2], changed, "the newer copy wins");
 
+        // More new messages than a page: the loaded ones are dropped, not
+        // left behind a gap that *Show earlier* could never fill.
         let far_ahead = refresh_newest(&loaded, vec![view(10), view(11)]);
-        assert_eq!(dates(&far_ahead), [1, 2, 3, 10, 11]);
+        assert_eq!(dates(&far_ahead), [10, 11]);
         assert!(refresh_newest(&loaded, Vec::new()).is_empty());
     }
 

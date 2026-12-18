@@ -23,9 +23,14 @@ pub fn WelcomeScreen(
                 h1 { class: "hero", {s.app_name} }
                 p { class: "lead", {s.welcome_tagline} }
                 PrimaryButton { label: s.connect_email, onclick: move |()| onconnect.call(()) }
-                TextButton { label: s.data_info_button, onclick: move |()| onabout.call(()) }
+                TextButton {
+                    label: s.data_info_button,
+                    expanded: Some(about_open),
+                    controls: "data-info",
+                    onclick: move |()| onabout.call(()),
+                }
                 if about_open {
-                    p { class: "data-info", role: "note", {s.data_info_text} }
+                    p { id: "data-info", class: "data-info", role: "note", {s.data_info_text} }
                 }
             }
         }

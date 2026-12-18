@@ -51,23 +51,33 @@ pub fn Bubble(
                         p { {bubble.text.clone()} }
                     }
                 }
-                div { class: "message-actions",
+                // A disclosure, not an ARIA menu: plain buttons in tab
+                // order. Open, it stays visible; Escape or the pointer
+                // leaving the message closes it, so no hidden button can
+                // take a click.
+                div {
+                    class: "message-actions",
+                    class: if menu_open() { "open" },
+                    onkeydown: move |event| {
+                        if event.key().to_string() == "Escape" {
+                            menu_open.set(false);
+                        }
+                    },
+                    onmouseleave: move |_| menu_open.set(false),
                     button {
                         r#type: "button",
                         class: "more",
                         "aria-label": s.message_actions,
                         title: s.message_actions,
-                        "aria-haspopup": "menu",
                         "aria-expanded": if menu_open() { "true" } else { "false" },
                         onclick: move |_| menu_open.toggle(),
                         Icon { name: IconName::More, size: 20 }
                     }
                     if menu_open() {
-                        div { class: "menu", role: "menu",
+                        div { class: "menu",
                             if bubble.can_reply {
                                 button {
                                     r#type: "button",
-                                    role: "menuitem",
                                     onclick: move |_| {
                                         menu_open.set(false);
                                         onreply.call(());
@@ -77,7 +87,6 @@ pub fn Bubble(
                             }
                             button {
                                 r#type: "button",
-                                role: "menuitem",
                                 onclick: move |_| {
                                     menu_open.set(false);
                                     onsave_original.call(());

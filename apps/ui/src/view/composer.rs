@@ -25,20 +25,45 @@ pub struct Composer {
     /// Bumped on every change; an autosave that finds it changed after
     /// its pause does not save.
     pub generation: u64,
+    /// The conversation whose draft this is; `None` until one is loaded.
+    /// The composer is shared, so every save and send checks it: text
+    /// written in one conversation never goes into another.
+    pub conversation: Option<ConversationId>,
+    /// A send is in flight: nothing may save the draft meanwhile (the
+    /// core deletes exactly the draft the send was made from).
+    pub sending: bool,
 }
 
 impl Composer {
-    /// The composer for a conversation's draft (empty without one).
+    /// The composer for `conversation` with its draft (empty without
+    /// one).
     #[must_use]
-    pub fn from_draft(draft: Option<Draft>) -> Self {
-        draft.map_or_else(Self::default, |draft| Self {
+    pub fn load(conversation: ConversationId, draft: Option<Draft>) -> Self {
+        let loaded = draft.map_or_else(Self::default, |draft| Self {
             text: draft.body_text,
             files: draft.attachments,
             reply_to: draft.reply_to,
             bcc: draft.bcc,
             revision: Some(draft.updated_at),
-            generation: 0,
-        })
+            ..Self::default()
+        });
+        Self {
+            conversation: Some(conversation),
+            ..loaded
+        }
+    }
+
+    /// Whether this is the loaded draft of `conversation`.
+    #[must_use]
+    pub fn is_for(&self, conversation: ConversationId) -> bool {
+        self.conversation == Some(conversation)
+    }
+
+    /// Whether the draft of `conversation` may be saved now: it is
+    /// loaded, and no send is in flight.
+    #[must_use]
+    pub fn may_save(&self, conversation: ConversationId) -> bool {
+        self.is_for(conversation) && !self.sending
     }
 
     /// The draft to save, stamped `now`.
@@ -96,6 +121,7 @@ impl Composer {
     pub fn sent(&mut self) {
         *self = Self {
             generation: self.generation + 1,
+            conversation: self.conversation,
             ..Self::default()
         };
     }
@@ -171,7 +197,7 @@ mod tests {
             attachments: vec![file()],
             updated_at: Timestamp::from_millis(5),
         };
-        let composer = Composer::from_draft(Some(draft.clone()));
+        let composer = Composer::load(draft.conversation_id, Some(draft.clone()));
         assert_eq!(composer.revision, Some(Timestamp::from_millis(5)));
         let again = composer.to_draft(draft.conversation_id, draft.account_id, draft.updated_at);
         assert_eq!(again, draft);
@@ -181,7 +207,22 @@ mod tests {
             Some(1),
             "Bcc is passed through"
         );
-        assert!(Composer::from_draft(None) == Composer::default());
+        let empty = Composer::load(draft.conversation_id, None);
+        assert!(empty.text.is_empty() && empty.revision.is_none());
+    }
+
+    #[test]
+    fn only_the_loaded_conversation_may_save_and_not_while_sending() {
+        let (mine, other) = (ConversationId::new(), ConversationId::new());
+        assert!(!Composer::default().may_save(mine), "nothing loaded yet");
+        let mut composer = Composer::load(mine, None);
+        assert!(composer.may_save(mine));
+        assert!(!composer.may_save(other));
+        composer.sending = true;
+        assert!(!composer.may_save(mine));
+        composer.sent();
+        assert!(composer.is_for(mine), "a sent composer stays with its chat");
+        assert!(composer.may_save(mine));
     }
 
     #[test]

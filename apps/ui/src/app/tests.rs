@@ -2,19 +2,75 @@
 
 use std::sync::Arc;
 
+use std::time::Duration;
+
 use dioxus::prelude::*;
+use pulse_core::ConversationId;
 use pulse_core::facade::Pulse;
 use pulse_core::model::Theme;
 use pulse_core::testing::{FakeCore, WorkerCall};
 
+use super::composer::{Change, Owner};
 use super::env::Launch;
 use super::harness::{Harness, Saved};
-use super::{chats, composer, conversation, settings};
+use super::{AppState, chats, composer, conversation, settings};
 use crate::i18n::EN;
 use crate::screens::StartProblem;
 
 fn pulse(fake: &FakeCore) -> Arc<dyn Pulse> {
     fake.core.clone()
+}
+
+/// Opens conversation `id` and waits until its draft is loaded.
+async fn open_with_composer(app: &mut Harness, id: ConversationId) {
+    app.act(|state| chats::open(state, id));
+    app.until_state("the composer", |state: AppState| {
+        state.composer.peek().is_for(id)
+    })
+    .await;
+}
+
+/// The stored draft text of `id`, if any.
+async fn draft_text(fake: &FakeCore, id: ConversationId) -> Option<String> {
+    fake.core
+        .draft(id)
+        .await
+        .ok()
+        .flatten()
+        .map(|draft| draft.body_text)
+}
+
+/// Types `text` into the open composer, as the text field does.
+fn type_text(app: &Harness, fake: &FakeCore, owner: Owner, text: &str) {
+    let (core, clock) = (pulse(fake), fake.world.clock.clone());
+    app.act(|state| {
+        if composer::apply(state, owner.0, Change::Text(text.into())) {
+            spawn(composer::autosave(core, clock, owner, state));
+        }
+    });
+}
+
+/// Two conversations with Anna and Boris, and the account.
+async fn two_chats(fake: &FakeCore) -> (Owner, ConversationId) {
+    let anna = fake
+        .seed_incoming(
+            "m1@pulse.example",
+            "anna@pulse.example",
+            "Hi from Anna",
+            1_000,
+        )
+        .await;
+    let boris = fake
+        .seed_incoming(
+            "m2@pulse.example",
+            "boris@pulse.example",
+            "Hi from Boris",
+            2_000,
+        )
+        .await;
+    let account = fake.core.chat(anna).await.map(|chat| chat.account_id);
+    let account = account.unwrap_or_else(|error| panic!("{error:?}"));
+    ((anna, account), boris)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -132,12 +188,15 @@ async fn sending_from_the_composer_queues_the_message() {
     app.act(|state| chats::open(state, id));
     app.until("the conversation", |html| html.contains(r#"role="log""#))
         .await;
+    open_with_composer(&mut app, id).await;
     let core = pulse(&fake);
     app.act(|state| {
-        let mut draft = state.composer;
-        draft.write().text = "See you at ten".into();
-        let busy = Signal::new(false);
-        spawn(composer::send(core, id, state, busy, &EN));
+        assert!(composer::apply(
+            state,
+            id,
+            Change::Text("See you at ten".into())
+        ));
+        spawn(composer::send(core, id, state, &EN));
     });
     let html = app
         .until("the sent bubble", |html| {
@@ -209,4 +268,129 @@ async fn a_saved_file_is_written_through_the_platform() {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .clone();
     assert_eq!(saved, [("plan.pdf".to_owned(), b"%PDF-1.7".to_vec())]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn typing_is_saved_after_a_pause() {
+    let fake = FakeCore::new().await;
+    let (anna, _) = two_chats(&fake).await;
+    let mut app = Harness::running(&fake, true);
+    open_with_composer(&mut app, anna.0).await;
+    type_text(&app, &fake, anna, "Draft one");
+    type_text(&app, &fake, anna, "Draft one, two");
+    app.until_core("the autosave", || async {
+        draft_text(&fake, anna.0).await.is_some()
+    })
+    .await;
+    assert_eq!(
+        draft_text(&fake, anna.0).await.as_deref(),
+        Some("Draft one, two")
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_draft_is_saved_when_leaving_and_stays_in_its_chat() {
+    let fake = FakeCore::new().await;
+    let (anna, boris) = two_chats(&fake).await;
+    let mut app = Harness::running(&fake, true);
+    open_with_composer(&mut app, anna.0).await;
+    app.act(|state| composer::apply(state, anna.0, Change::Text("For Anna".into())));
+    app.act(|state| chats::open(state, boris));
+    let html = app
+        .until("Boris's chat", |html| {
+            html.contains(r#"role="log""#) && html.contains("Hi from Boris")
+        })
+        .await;
+    assert!(!html.contains("For Anna"), "{html}");
+    app.until_core("Anna's draft", || async {
+        draft_text(&fake, anna.0).await.as_deref() == Some("For Anna")
+    })
+    .await;
+    app.act(|state| chats::open(state, anna.0));
+    app.run_for(Duration::from_millis(300)).await;
+    assert_eq!(
+        draft_text(&fake, boris).await,
+        None,
+        "Anna's text never lands in Boris's draft"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_send_while_an_autosave_waits_leaves_no_draft() {
+    let fake = FakeCore::new().await;
+    let (anna, _) = two_chats(&fake).await;
+    let mut app = Harness::running(&fake, true);
+    open_with_composer(&mut app, anna.0).await;
+    type_text(&app, &fake, anna, "Sent at once");
+    let core = pulse(&fake);
+    app.act(|state| spawn(composer::send(core, anna.0, state, &EN)));
+    app.until("the sent bubble", |html| {
+        html.contains("Sent at once") && html.contains(EN.status_sending)
+    })
+    .await;
+    // Past the autosave's pause: it must not bring the sent text back.
+    app.run_for(Duration::from_millis(1_200)).await;
+    assert_eq!(draft_text(&fake, anna.0).await, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn leaving_during_a_send_queues_it_and_keeps_no_draft() {
+    let fake = FakeCore::new().await;
+    let (anna, boris) = two_chats(&fake).await;
+    let mut app = Harness::running(&fake, true);
+    open_with_composer(&mut app, anna.0).await;
+    app.act(|state| composer::apply(state, anna.0, Change::Text("Sent, then away".into())));
+    let core = pulse(&fake);
+    app.act(|state| spawn(composer::send(core, anna.0, state, &EN)));
+    app.act(|state| chats::open(state, boris));
+    let core = pulse(&fake);
+    app.until_core("the queued message", || {
+        let core = core.clone();
+        async move {
+            core.conversation_page(anna.0, None, 10)
+                .await
+                .is_ok_and(|page| {
+                    page.iter()
+                        .any(|view| view.message.body_text.contains("Sent, then away"))
+                })
+        }
+    })
+    .await;
+    app.run_for(Duration::from_millis(300)).await;
+    assert_eq!(draft_text(&fake, anna.0).await, None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn search_lists_the_matching_chats() {
+    let fake = FakeCore::new().await;
+    two_chats(&fake).await;
+    let mut app = Harness::running(&fake, true);
+    app.until("both chats", |html| {
+        html.contains("Hi from Anna") && html.contains("Hi from Boris")
+    })
+    .await;
+    app.act(|state| {
+        let mut search = state.search;
+        search.set("Boris".into());
+    });
+    // Results come while sync keeps refreshing the list (every 50 ms,
+    // faster than the typing pause).
+    let only_boris = |html: &str| html.contains("Hi from Boris") && !html.contains("Hi from Anna");
+    let mut found = false;
+    for _ in 0..40 {
+        app.act(|state| {
+            let mut chats = state.chats;
+            chats += 1;
+        });
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if only_boris(&app.until("a round", |_| true).await) {
+            found = true;
+            break;
+        }
+    }
+    let html = app.until("a round", |_| true).await;
+    assert!(
+        found,
+        "search results never showed during refreshes: {html}"
+    );
 }

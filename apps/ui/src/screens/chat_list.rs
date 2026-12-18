@@ -1,6 +1,7 @@
 //! P09: the chat-list column with search, categories, banners and the
 //! bottom navigation.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use dioxus::prelude::*;
@@ -42,11 +43,11 @@ pub fn ChatListPanel(
     ontab: EventHandler<Tab>,
 ) -> Element {
     let s = use_strings();
-    let mut mounted = use_signal(Vec::<Option<Rc<MountedData>>>::new);
+    // By conversation, not position: rows are keyed by id, so a row that
+    // moves keeps its element (and `onmounted` does not run again).
+    let mut mounted = use_signal(HashMap::<ConversationId, Rc<MountedData>>::new);
     let len = rows.len();
-    if mounted.peek().len() != len {
-        mounted.write().resize(len, None);
-    }
+    let ids: Rc<[ConversationId]> = rows.iter().map(|row| row.id).collect();
     // The selected row, else the first, is the one in the tab order.
     let focusable = rows
         .iter()
@@ -90,18 +91,21 @@ pub fn ChatListPanel(
                             let id = row.id;
                             move |()| onopen.call(id)
                         },
-                        onkey: move |key| {
+                        onkey: {
+                            let ids = Rc::clone(&ids);
+                            move |key| {
                             let target = list_move(Some(index), len, key)
-                                .and_then(|next| mounted.peek().get(next).cloned().flatten());
+                                .and_then(|next| mounted.peek().get(&ids[next]).cloned());
                             if let Some(target) = target {
                                 spawn(async move {
                                     let _ = target.set_focus(true).await;
                                 });
                             }
-                        },
-                        onmounted: move |event: MountedEvent| {
-                            if let Some(slot) = mounted.write().get_mut(index) {
-                                *slot = Some(event.data());
+                        }},
+                        onmounted: {
+                            let id = row.id;
+                            move |event: MountedEvent| {
+                                mounted.write().insert(id, event.data());
                             }
                         },
                         row,

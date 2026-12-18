@@ -86,6 +86,9 @@ pub fn Composer(
                     "aria-label": s.message_placeholder,
                     placeholder: s.message_placeholder,
                     rows: "{rows}",
+                    // Read-only while a send is in flight: what is sent
+                    // is what was shown.
+                    readonly: busy,
                     value: "{text}",
                     oninput: move |event| oninput.call(event.value()),
                     onkeydown: move |event| {

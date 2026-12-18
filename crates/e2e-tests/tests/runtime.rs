@@ -11,100 +11,19 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
-use std::path::Path;
-use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use pulse_core::AccountId;
 use pulse_core::events::{CoreEvent, EventStream};
-use pulse_core::facade::{NewAccount, SignIn};
-use pulse_core::model::{AccountActivity, Endpoint, MessageStatus, Notice, ProviderKind, Security};
+use pulse_core::model::{MessageStatus, Notice};
 use pulse_core::services::SendRequest;
-use pulse_core::testing::{FakeAuthenticator, InMemorySecretStore, RecordingNotifier};
-use pulse_core::views::MessageView;
-use pulse_core::{AccountId, Secret};
-use pulse_email::{EmailTransport, TlsTrust, TransportConfig};
-use pulse_runtime::{Adapters, PulseRuntime};
-use support::{env, greenmail_certificate, port, raw_imap};
+use pulse_runtime::PulseRuntime;
+use pulse_support::{ANNA, BEN, Machine, all_idle, greenmail_account, tagged, wait_for};
+use support::env;
 
+#[path = "support/pulse.rs"]
+mod pulse_support;
 mod support;
-
-const ANNA: &str = "anna@pulse.example";
-const BEN: &str = "ben@pulse.example";
-
-/// What survives a restart: the keychain and the notices shown.
-struct Machine {
-    pin: [u8; 32],
-    secrets: Arc<InMemorySecretStore>,
-    notices: Arc<RecordingNotifier>,
-}
-
-impl Machine {
-    fn start(&self, dir: &Path) -> PulseRuntime {
-        let adapters = Adapters {
-            secrets: self.secrets.clone(),
-            transport: Arc::new(EmailTransport::new(TransportConfig {
-                trust: TlsTrust::Pinned(self.pin),
-                ..TransportConfig::default()
-            })),
-            authenticator: Arc::new(FakeAuthenticator::new()),
-            notifier: self.notices.clone(),
-        };
-        PulseRuntime::start(dir, adapters).unwrap()
-    }
-}
-
-fn greenmail_account(address: &str, name: &str, password: &str, host: &str) -> NewAccount {
-    let endpoint = |variable| {
-        Some(Endpoint {
-            host: host.to_owned(),
-            port: port(variable),
-            security: Security::Tls,
-        })
-    };
-    NewAccount {
-        address: address.into(),
-        display_name: Some(name.into()),
-        provider: ProviderKind::Generic,
-        imap: endpoint("PULSE_GREENMAIL_IMAPS"),
-        smtp: endpoint("PULSE_GREENMAIL_SMTPS"),
-        login: None,
-        history_days: Some(30),
-        sign_in: SignIn::Password(Secret::from(password.to_owned())),
-    }
-}
-
-/// Polls `check` for up to a minute of real time.
-fn wait_for(what: &str, mut check: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(60);
-    while !check() {
-        assert!(Instant::now() < deadline, "never happened: {what}");
-        std::thread::sleep(Duration::from_millis(200));
-    }
-}
-
-fn all_idle(runtime: &PulseRuntime, accounts: &[AccountId]) -> bool {
-    let views = runtime
-        .handle()
-        .block_on(runtime.pulse().accounts())
-        .unwrap();
-    accounts.iter().all(|id| {
-        views
-            .iter()
-            .any(|view| view.account.id == *id && view.activity == AccountActivity::Idle)
-    })
-}
-
-/// The messages of `account`'s chat with `peer` whose text holds `token`.
-fn tagged(runtime: &PulseRuntime, account: AccountId, peer: &str, token: &str) -> Vec<MessageView> {
-    let pulse = runtime.pulse();
-    runtime.handle().block_on(async {
-        let chat = pulse.start_chat(account, peer.into(), None).await.unwrap();
-        let page = pulse.conversation_page(chat, None, 200).await.unwrap();
-        page.into_iter()
-            .filter(|view| view.message.body_text.contains(token))
-            .collect()
-    })
-}
 
 /// Waits until every account finished a sync pass reported on `events`.
 fn wait_for_passes(runtime: &PulseRuntime, events: &mut EventStream, accounts: &[AccountId]) {
@@ -129,21 +48,7 @@ fn wait_for_passes(runtime: &PulseRuntime, events: &mut EventStream, accounts: &
 #[ignore = "needs GreenMail: cargo xtask test-integration"]
 fn pulse_end_to_end_through_the_runtime() {
     let host = env("PULSE_GREENMAIL_HOST");
-    let setup = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .unwrap();
-    let pin = setup.block_on(greenmail_certificate(&host, port("PULSE_GREENMAIL_IMAPS")));
-    for (login, password) in [(ANNA, "anna-pw"), (BEN, "ben-pw")] {
-        // `NO` when an earlier test on the same container made it.
-        setup.block_on(raw_imap(&host, login, password, &["CREATE Sent"]));
-    }
-    drop(setup);
-    let machine = Machine {
-        pin,
-        secrets: Arc::new(InMemorySecretStore::new()),
-        notices: Arc::new(RecordingNotifier::new()),
-    };
+    let machine = Machine::for_greenmail(&host, &["CREATE Sent"]);
     let dir = tempfile::tempdir().unwrap();
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)

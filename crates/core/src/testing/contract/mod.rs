@@ -16,8 +16,8 @@
 //! calling crate needs `tokio` with `macros` and `rt` in its dev-dependencies.
 //!
 //! `archive_contract_tests!` takes the same kind of expression as
-//! `store_contract_tests!`; the store must also implement
-//! [`ArchiveRepo`](crate::ports::ArchiveRepo).
+//! `store_contract_tests!`: its cases are the [`Store`](crate::ports::Store)'s
+//! [`ArchiveRepo`](crate::ports::ArchiveRepo) part.
 //!
 //! `search_contract_tests!` takes an expression returning a `(store,
 //! search)` pair: the store the index reads from, and the index. Each must

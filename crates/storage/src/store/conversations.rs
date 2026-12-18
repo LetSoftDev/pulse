@@ -9,6 +9,7 @@ use rusqlite::{Row, params};
 
 use super::SqliteStore;
 use super::accounts::require_account;
+use super::choices::new_conversation;
 use super::codec::{enum_value, limit, parse, text};
 use super::contacts::upsert_contact;
 use super::rows::{find_conversation, load_conversation, save_conversation};
@@ -68,7 +69,8 @@ impl ConversationRepo for SqliteStore {
                 let mut conversation = match find_conversation(&transaction, account, &key)? {
                     Some(existing) => existing,
                     None => {
-                        Conversation::new(account, key, Some(peer.display_name().to_owned()), now)
+                        let title = Some(peer.display_name().to_owned());
+                        new_conversation(&transaction, account, key, title, now)?
                     }
                 };
                 conversation.update_title_from_peer(&peer);

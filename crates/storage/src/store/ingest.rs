@@ -4,14 +4,13 @@
 //! locations, and the batch's unreadable records and cursor, in the
 //! caller's transaction.
 
-use pulse_core::model::{
-    Conversation, FiledMessage, IngestBatch, IngestOutcome, Message, MessageLocation,
-};
+use pulse_core::model::{FiledMessage, IngestBatch, IngestOutcome, Message, MessageLocation};
 use pulse_core::rules::conversation_title;
 use pulse_core::{AccountId, ConversationId, MessageId};
 use rusqlite::{Connection, params};
 
 use super::accounts::require_account;
+use super::choices::new_conversation;
 use super::codec::first_row;
 use super::contacts::upsert_contact;
 use super::rows::{find_conversation, insert_message, save_conversation};
@@ -85,12 +84,13 @@ pub(super) fn insert_new(
     }
     let mut conversation = match find_conversation(conn, batch.account_id, &filed.filing.key)? {
         Some(existing) => existing,
-        None => Conversation::new(
+        None => new_conversation(
+            conn,
             batch.account_id,
             filed.filing.key.clone(),
             conversation_title(&filed.filing, &filed.incoming),
             batch.received_at,
-        ),
+        )?,
     };
     if let Some(peer) = &filed.filing.peer {
         conversation.update_title_from_peer(peer);

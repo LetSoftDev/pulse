@@ -100,6 +100,32 @@ async fn deleting_an_account_removes_everything_it_owns() {
     assert_eq!(found, 0);
 }
 
+/// A pending choice (0011) holds a known key kind and category, one per
+/// key and account, and goes with its account.
+#[tokio::test]
+async fn pending_choices_are_checked_and_go_with_their_account() {
+    let db = seeded().await;
+    let choice = |account: &str, kind: &str, category: &str| {
+        format!(
+            "INSERT INTO conversation_choices VALUES ('{account}','{kind}','b@pulse.example','{category}')"
+        )
+    };
+    assert!(run(&db, &choice("a", "group", "chat")).await.is_err());
+    assert!(run(&db, &choice("a", "direct", "spam")).await.is_err());
+    assert!(run(&db, &choice("x", "direct", "chat")).await.is_err());
+    run(&db, &choice("a", "direct", "chat")).await.unwrap();
+    assert!(
+        run(&db, &choice("a", "direct", "newsletter"))
+            .await
+            .is_err()
+    );
+
+    run(&db, "DELETE FROM accounts WHERE id = 'a'")
+        .await
+        .unwrap();
+    assert_eq!(count(&db, "conversation_choices").await, 0);
+}
+
 #[tokio::test]
 async fn a_message_must_belong_to_its_conversations_account() {
     let db = seeded().await;
@@ -303,6 +329,12 @@ async fn every_enum_variant_fits_its_check_list() {
             key_kinds[i % key_kinds.len()],
             categories[i % categories.len()],
             sources[i % sources.len()],
+        ));
+    }
+    for (i, category) in categories.iter().enumerate() {
+        sql.push_str(&format!(
+            "INSERT INTO conversation_choices VALUES ('a0','{}','p{i}','{category}');",
+            key_kinds[i % key_kinds.len()],
         ));
     }
     let message_rows = directions.len().max(kinds.len()).max(statuses.len());

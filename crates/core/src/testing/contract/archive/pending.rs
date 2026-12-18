@@ -5,15 +5,13 @@
 use super::{anna, choices, plan, restored};
 use crate::Timestamp;
 use crate::model::{Category, CategorySource};
-use crate::ports::{ArchiveRepo, Store};
+use crate::ports::Store;
 use crate::testing::fixtures::{OWNER, batch, incoming, mailbox};
 
 /// Sync creates Anna's chat: it is a newsletter by the user's hand, stays
 /// one with more mail, and once the user resets it the choice is gone
 /// (it was used up, not applied again).
-pub async fn a_pending_choice_applies_when_sync_creates_the_conversation(
-    store: &(impl Store + ArchiveRepo),
-) {
+pub async fn a_pending_choice_applies_when_sync_creates_the_conversation(store: &dyn Store) {
     let account = restored(store).await;
     let first = incoming("a1@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
     let id = store
@@ -50,7 +48,7 @@ pub async fn a_pending_choice_applies_when_sync_creates_the_conversation(
 
 /// Opening Anna's chat (P11) creates it with the pending category; the
 /// choice is used up.
-pub async fn a_pending_choice_applies_when_a_chat_is_opened(store: &(impl Store + ArchiveRepo)) {
+pub async fn a_pending_choice_applies_when_a_chat_is_opened(store: &dyn Store) {
     let account = restored(store).await;
     let anna_mailbox = mailbox("anna@pulse.example", Some("Anna"));
     let now = Timestamp::from_millis(60_000);

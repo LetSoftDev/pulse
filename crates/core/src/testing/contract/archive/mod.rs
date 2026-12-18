@@ -1,13 +1,13 @@
-//! [`ArchiveRepo`] contract (ADR 0013, decision U26): the rows an export
-//! reads, the restore of an import, and pending choices taking effect when
-//! a conversation is created. Every `pub` function is one case; the list
-//! lives in `archive_contract_tests!`.
+//! [`ArchiveRepo`](crate::ports::ArchiveRepo) contract (ADR 0013,
+//! decision U26): the rows an export reads, the restore of an import, and
+//! pending choices taking effect when a conversation is created. Every
+//! `pub` function is one case; the list lives in `archive_contract_tests!`.
 
 use crate::model::{
     Account, ArchivedContact, Category, ConversationKey, DraftAttachment, LanguageSetting,
     PendingChoice, Settings, Theme,
 };
-use crate::ports::{ArchiveRepo, RestoreRows, RestoredDraft, Store};
+use crate::ports::{RestoreRows, RestoredDraft, Store};
 use crate::testing::fixtures::{account, addr, mailbox};
 use crate::views::ChatListQuery;
 use crate::{AccountId, BlobId, ConversationId, Timestamp};
@@ -96,7 +96,7 @@ fn import_of(account: &Account) -> RestoreRows {
 }
 
 /// Restores [`import_of`] a fresh account into an empty store.
-async fn restored(store: &(impl Store + ArchiveRepo)) -> Account {
+async fn restored(store: &dyn Store) -> Account {
     let account = account();
     store
         .restore(&import_of(&account), RESTORED_AT)
@@ -106,7 +106,7 @@ async fn restored(store: &(impl Store + ArchiveRepo)) -> Account {
 }
 
 /// Every conversation in every list (main and archive, all categories).
-async fn every_conversation(store: &(impl Store + ArchiveRepo)) -> Vec<ConversationId> {
+async fn every_conversation(store: &dyn Store) -> Vec<ConversationId> {
     let mut all = Vec::new();
     for category in [Category::Chat, Category::OtherMail, Category::Newsletter] {
         for query in [
@@ -121,7 +121,7 @@ async fn every_conversation(store: &(impl Store + ArchiveRepo)) -> Vec<Conversat
 }
 
 /// The choices of `archive_rows`, in a stable order for comparing.
-async fn choices(store: &(impl Store + ArchiveRepo)) -> Vec<(ConversationKey, Category)> {
+async fn choices(store: &dyn Store) -> Vec<(ConversationKey, Category)> {
     let mut choices: Vec<_> = store
         .archive_rows()
         .await

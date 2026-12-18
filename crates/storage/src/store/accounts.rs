@@ -179,7 +179,8 @@ fn draft_blobs(conn: &Connection, id: AccountId) -> Result<Vec<BlobId>, StorageE
     .collect()
 }
 
-fn insert_account(conn: &Connection, a: &Account) -> Result<(), StorageError> {
+/// Inserts the account row; `Conflict` if its id or address is taken.
+pub(super) fn insert_account(conn: &Connection, a: &Account) -> Result<(), StorageError> {
     conn.execute(
         &format!(
             "INSERT INTO accounts ({ACCOUNT_COLUMNS})

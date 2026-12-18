@@ -31,14 +31,7 @@ impl SettingsRepo for SqliteStore {
             .db
             .call(move |conn| {
                 let transaction = conn.transaction()?;
-                for (key, value) in rows(&settings) {
-                    transaction
-                        .prepare_cached(
-                            "INSERT INTO settings (key, value) VALUES (?1, ?2)
-                             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-                        )?
-                        .execute(params![key, value])?;
-                }
+                save_settings(&transaction, &settings)?;
                 transaction.commit()?;
                 Ok(())
             })
@@ -46,9 +39,21 @@ impl SettingsRepo for SqliteStore {
     }
 }
 
+/// Writes every value of `settings`, in the caller's transaction.
+pub(super) fn save_settings(conn: &Connection, settings: &Settings) -> Result<(), StorageError> {
+    for (key, value) in rows(settings) {
+        conn.prepare_cached(
+            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        )?
+        .execute(params![key, value])?;
+    }
+    Ok(())
+}
+
 /// Every stored row over the defaults. An unknown key (written by a newer
 /// Pulse) is ignored; a value that does not parse is `CorruptRow`.
-fn load_settings(conn: &Connection) -> Result<Settings, StorageError> {
+pub(super) fn load_settings(conn: &Connection) -> Result<Settings, StorageError> {
     let mut settings = Settings::default();
     let mut statement = conn.prepare_cached("SELECT key, value FROM settings")?;
     let mut rows = statement.query([])?;

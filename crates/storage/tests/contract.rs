@@ -13,6 +13,12 @@ mod store {
     pulse_core::store_contract_tests!(Arc::new(SqliteStore::open_in_memory().unwrap()));
 }
 
+mod archive {
+    use super::*;
+
+    pulse_core::archive_contract_tests!(Arc::new(SqliteStore::open_in_memory().unwrap()));
+}
+
 /// The same contract on an encrypted file, where reads go through their
 /// own connection (`query_only`, its own `pulse_fold`): an in-memory
 /// database shares one connection and would hide a read that writes.
@@ -44,6 +50,12 @@ mod on_disk {
     }
 
     pulse_core::store_contract_tests!(on_disk());
+
+    mod archive {
+        use super::on_disk;
+
+        pulse_core::archive_contract_tests!(on_disk());
+    }
 }
 
 mod blobs {

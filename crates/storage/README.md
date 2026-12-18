@@ -18,7 +18,10 @@ The encrypted local store (spec §2.2, §6).
   write in the same transaction, uses `call`. An in-memory database
   (tests) has one connection for both.
 - `SqliteStore` — implements every store port of `pulse-core`, the
-  outbox (`OutboxRepo`) included.
+  outbox (`OutboxRepo`) and the export rows (`ArchiveRepo`) included.
+  Categories an import restored for conversations not synced yet wait in
+  `conversation_choices`; `store/choices.rs` is the one place a new
+  conversation is made, and it takes them.
 - `FileBlobStore` — encrypted files for attachments and outbox MIME.
 
 May depend on: `pulse-core`, `pulse-crypto` (its `MasterKey` is

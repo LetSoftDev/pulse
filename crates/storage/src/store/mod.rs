@@ -2,7 +2,9 @@
 //! One file per port; `rows.rs` holds the SQL ↔ domain mapping they share.
 
 mod accounts;
+mod archive;
 mod blob_refs;
+mod choices;
 mod codec;
 mod contacts;
 mod conversations;

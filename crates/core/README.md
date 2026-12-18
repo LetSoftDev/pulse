@@ -13,7 +13,7 @@ implement, and the services the UI calls.
   clock directly, or log mail content.
 - **Tests:** `cargo test -p pulse-core`. The `testing` feature exports
   in-memory fakes and the contract suites (`store_contract_tests!`,
-  `blob_store_contract_tests!`, `search_contract_tests!`,
+  `archive_contract_tests!`, `blob_store_contract_tests!`, `search_contract_tests!`,
   `secret_store_contract_tests!`, `mail_transport_contract_tests!`) that
   every adapter runs, plus `InMemorySecretStore`, `FakeAuthenticator`,
   `InMemoryMailServer`, `DirectSessions` and `RecordingNotifier`.

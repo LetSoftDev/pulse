@@ -9,7 +9,7 @@ use crate::model::{
     Folder, FolderCursor, IngestBatch, IngestOutcome, Message, MessageLocation, Settings,
     UnreadableMessage,
 };
-use crate::ports::OutboxRepo;
+use crate::ports::{ArchiveRepo, OutboxRepo};
 use crate::views::{ChatListItem, ChatListQuery};
 use crate::{
     AccountId, AttachmentId, BlobId, ConversationId, CoreResult, Mailbox, MessageId, Timestamp,
@@ -296,6 +296,7 @@ pub trait DraftRepo: Send + Sync {
 /// upcasting), so one handle is enough.
 pub trait Store:
     AccountRepo
+    + ArchiveRepo
     + BlobRefRepo
     + ContactRepo
     + ConversationRepo
@@ -309,6 +310,7 @@ pub trait Store:
 
 impl<T> Store for T where
     T: AccountRepo
+        + ArchiveRepo
         + BlobRefRepo
         + ContactRepo
         + ConversationRepo

@@ -1,11 +1,11 @@
-//! What an import writes ([`ArchiveRepo::restore`]).
+//! What an import writes ([`ArchiveRepo::restore`](crate::ports::ArchiveRepo::restore)).
 
 use super::{
     RESTORED_AT, anna, changed_settings, choice, choices, every_conversation, import_of, plan,
     restored_draft,
 };
 use crate::model::{Category, CategorySource, ConversationKey, Settings};
-use crate::ports::{ArchiveRepo, RestoreRows, Store};
+use crate::ports::{RestoreRows, Store};
 use crate::testing::fixtures::{account, account_at};
 use crate::views::ChatListQuery;
 use crate::{AccountId, CoreError};
@@ -13,7 +13,7 @@ use crate::{AccountId, CoreError};
 /// Settings, accounts, contacts, choices and the draft with its
 /// conversation are all there after one call; the draft has no reply
 /// target and its conversation took its choice directly.
-pub async fn restore_writes_everything_in_one_go(store: &(impl Store + ArchiveRepo)) {
+pub async fn restore_writes_everything_in_one_go(store: &dyn Store) {
     let account = account();
     let import = import_of(&account);
     store.restore(&import, RESTORED_AT).await.unwrap();
@@ -72,7 +72,7 @@ pub async fn restore_writes_everything_in_one_go(store: &(impl Store + ArchiveRe
 }
 
 /// With an account stored, even one being deleted, nothing is written.
-pub async fn restore_into_a_pulse_with_accounts_is_refused(store: &(impl Store + ArchiveRepo)) {
+pub async fn restore_into_a_pulse_with_accounts_is_refused(store: &dyn Store) {
     let existing = account_at("existing@pulse.example");
     store.insert_account(&existing).await.unwrap();
     let import = import_of(&account());
@@ -98,7 +98,7 @@ pub async fn restore_into_a_pulse_with_accounts_is_refused(store: &(impl Store +
 /// Rows that contradict each other are refused before anything is
 /// written: accounts sharing an address or an id, a choice or a draft of
 /// an account not in the import, two drafts of one conversation.
-pub async fn restore_refuses_inconsistent_rows(store: &(impl Store + ArchiveRepo)) {
+pub async fn restore_refuses_inconsistent_rows(store: &dyn Store) {
     let owner = account();
     let stranger = AccountId::new();
     let mut broken: Vec<RestoreRows> = Vec::new();
@@ -143,7 +143,7 @@ pub async fn restore_refuses_inconsistent_rows(store: &(impl Store + ArchiveRepo
 /// Only non-empty drafts get a conversation; choices for conversations
 /// that do not exist wait as pending choices, and an empty draft is
 /// dropped.
-pub async fn restore_creates_conversations_only_for_drafts(store: &(impl Store + ArchiveRepo)) {
+pub async fn restore_creates_conversations_only_for_drafts(store: &dyn Store) {
     let owner = account();
     let mut import = import_of(&owner);
     let mut empty = restored_draft(owner.id, anna(), "  ");

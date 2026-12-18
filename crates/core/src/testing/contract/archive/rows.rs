@@ -1,15 +1,15 @@
-//! What an export reads ([`ArchiveRepo::archive_rows`]).
+//! What an export reads ([`ArchiveRepo::archive_rows`](crate::ports::ArchiveRepo::archive_rows)).
 
 use super::{RESTORED_AT, changed_settings, choice, choices, import_of, plan, restored_draft};
 use crate::model::{Category, ConversationKey, Draft};
-use crate::ports::{ArchiveRepo, Store};
+use crate::ports::Store;
 use crate::testing::fixtures::{OWNER, account, account_at, addr, batch, incoming};
 
 /// An untouched conversation and one that is only archived are left out
 /// (archived flags are not exported); a manual category and a draft are
 /// in, with the key and title of the draft's conversation; the settings,
 /// the account and every contact come along.
-pub async fn archive_rows_lists_only_what_the_user_changed(store: &(impl Store + ArchiveRepo)) {
+pub async fn archive_rows_lists_only_what_the_user_changed(store: &dyn Store) {
     let account = account();
     store.insert_account(&account).await.unwrap();
     store.save_settings(&changed_settings()).await.unwrap();
@@ -61,7 +61,7 @@ pub async fn archive_rows_lists_only_what_the_user_changed(store: &(impl Store +
 
 /// An account being deleted is left out with its choices (applied and
 /// pending) and drafts; the other account's stay.
-pub async fn archive_rows_leave_out_accounts_being_deleted(store: &(impl Store + ArchiveRepo)) {
+pub async fn archive_rows_leave_out_accounts_being_deleted(store: &dyn Store) {
     let kept = account();
     let doomed = account_at("second@pulse.example");
     let mut rows = import_of(&kept);

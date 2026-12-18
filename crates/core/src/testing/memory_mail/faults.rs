@@ -111,6 +111,12 @@ impl InMemoryMailServer {
         self.with_folder_mut(login, folder, |folder| folder.parts_refused.push(uid));
     }
 
+    /// The next `logout` of any session never answers, as a server that
+    /// stopped talking without closing the connection.
+    pub fn hang_next_logout(&self) {
+        self.state().hang_logout = true;
+    }
+
     /// From now on, moving messages out of `folder` fails with `Protocol`
     /// (a `NO`), the session staying usable.
     pub fn refuse_move(&self, login: &str, folder: &str) {

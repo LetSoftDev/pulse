@@ -353,6 +353,9 @@ impl MailSession for MemorySession {
     }
 
     async fn logout(&mut self) -> CoreResult<()> {
+        if std::mem::take(&mut self.server.state().hang_logout) {
+            std::future::pending::<()>().await;
+        }
         Ok(())
     }
 

@@ -43,6 +43,8 @@ them and implements `pulse_core::ports::WorkerControl` and `MailSessions`. The c
   work, runs tasks one at a time from a queue of 16, limits each to
   `on_demand_timeout`, and stops with the account: running and queued
   tasks then end with `Network`, later ones are refused (`Validation`).
+  A logout gets two seconds, so a server that stopped answering holds up
+  neither the queue nor a stop.
 - **Time:** delays are tokio timers; timestamps come from the `Clock`
   port. Jitter is derived from ids, not random.
 

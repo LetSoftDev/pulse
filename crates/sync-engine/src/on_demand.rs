@@ -4,6 +4,7 @@
 
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures_util::FutureExt;
 use pulse_core::ports::SessionTask;
@@ -17,6 +18,10 @@ use crate::connection::Connection;
 /// How many tasks may wait for an account's on-demand worker; a caller
 /// past that waits to enqueue.
 pub(crate) const QUEUE: usize = 16;
+
+/// How long a logout may take before the connection is just dropped: a
+/// server that stopped answering must not hold up the queue or a stop.
+const LOGOUT_LIMIT: Duration = Duration::from_secs(2);
 
 /// One task and where its result goes.
 pub(crate) struct Job {
@@ -35,7 +40,10 @@ pub(crate) fn stopped() -> CoreError {
 /// under `on_demand_timeout`; a task that times out or panics drops the
 /// connection (it may be mid-command) and the next task opens a new one.
 /// A task whose caller has gone is skipped. On `cancel` a running task is
-/// dropped and its caller, like every queued one, gets [`stopped`].
+/// dropped and its caller, like every queued one, gets [`stopped`];
+/// `cancel` wins over work that is ready at the same time. A logout is
+/// given at most [`LOGOUT_LIMIT`], and one after the linger is abandoned
+/// on `cancel`.
 pub(crate) async fn serve(
     ctx: Arc<SyncContext>,
     account: AccountId,
@@ -46,14 +54,19 @@ pub(crate) async fn serve(
     loop {
         let open = conn.as_ref().is_some_and(Connection::is_open);
         let job = tokio::select! {
+            biased;
             () = cancel.cancelled() => break,
             job = jobs.recv() => match job {
                 Some(job) => job,
                 None => break,
             },
             () = tokio::time::sleep(ctx.settings.on_demand_linger), if open => {
-                if let Some(mut idle) = conn.take() {
-                    idle.close().await;
+                if let Some(idle) = conn.take() {
+                    tokio::select! {
+                        biased;
+                        () = cancel.cancelled() => break,
+                        () = close(idle) => {}
+                    }
                 }
                 continue;
             }
@@ -64,6 +77,7 @@ pub(crate) async fn serve(
         let limit = ctx.settings.on_demand_timeout;
         let attempt = AssertUnwindSafe(run(&ctx, account, &mut conn, job.task)).catch_unwind();
         let result = tokio::select! {
+            biased;
             () = cancel.cancelled() => {
                 let _ = job.reply.send(Err(stopped()));
                 // Mid-command: dropped, not logged out.
@@ -86,9 +100,14 @@ pub(crate) async fn serve(
         };
         let _ = job.reply.send(result);
     }
-    if let Some(mut idle) = conn.take() {
-        idle.close().await;
+    if let Some(idle) = conn.take() {
+        close(idle).await;
     }
+}
+
+/// Logs out within [`LOGOUT_LIMIT`]; past it the connection is dropped.
+async fn close(mut conn: Connection) {
+    let _ = tokio::time::timeout(LOGOUT_LIMIT, conn.close()).await;
 }
 
 /// Runs `task` on the account's connection, opening it if needed (the

@@ -199,3 +199,36 @@ async fn a_task_whose_caller_left_is_skipped() {
     assert!(!ran.load(Ordering::SeqCst), "the abandoned task never ran");
     supervisor.shutdown().await;
 }
+
+/// A connection whose linger ran out is closing, and its logout hangs.
+async fn closing_with_a_hung_logout(h: &Harness, supervisor: &Supervisor) {
+    count(supervisor, h.account.id).await.unwrap();
+    h.server.hang_next_logout();
+    tokio::time::sleep(Duration::from_secs(31)).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_hung_logout_after_the_linger_does_not_block_the_queue() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let supervisor = idling(&h).await;
+    closing_with_a_hung_logout(&h, &supervisor).await;
+
+    let next = tokio::time::timeout(Duration::from_secs(60), count(&*supervisor, h.account.id));
+
+    assert_eq!(next.await.expect("served").unwrap(), 0);
+    supervisor.shutdown().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn stopping_during_a_hung_logout_ends_at_once() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let supervisor = idling(&h).await;
+    closing_with_a_hung_logout(&h, &supervisor).await;
+    let started = h.clock_elapsed();
+
+    supervisor.stop_account(h.account.id).await.unwrap();
+
+    let took = h.clock_elapsed() - started;
+    assert!(took < Duration::from_secs(1), "{took:?}");
+    supervisor.shutdown().await;
+}

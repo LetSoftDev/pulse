@@ -55,6 +55,8 @@ pub(super) struct State {
     pub(super) offline: bool,
     /// Outages so far: a session opened before the last one is closed.
     pub(super) outages: u32,
+    /// Armed by `hang_next_logout`.
+    pub(super) hang_logout: bool,
 }
 
 pub(super) struct User {

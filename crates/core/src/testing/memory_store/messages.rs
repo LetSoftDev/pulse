@@ -174,6 +174,10 @@ impl MessageRepo for InMemoryStore {
         }
         Ok(())
     }
+
+    async fn delete_messages(&self, ids: &[MessageId]) -> CoreResult<Vec<BlobId>> {
+        super::deletion::delete_messages(&mut self.lock(), ids)
+    }
 }
 
 /// The contract of [`MessageRepo::ingest`] under the caller's lock; the

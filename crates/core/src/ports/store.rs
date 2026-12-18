@@ -154,6 +154,16 @@ pub trait MessageRepo: Send + Sync {
     /// order). Nothing happens if it is not downloaded. `NotFound` if
     /// missing.
     async fn touch_attachment(&self, id: AttachmentId, now: Timestamp) -> CoreResult<()>;
+    /// Deletes the messages with their recipients, attachments, locations,
+    /// queued read marks and outbox jobs, in one transaction, and returns
+    /// the blobs those referred to (downloaded attachments, outbox MIME)
+    /// for the caller to delete. Their conversations get their message
+    /// count, unread count and last activity recomputed and stay, even
+    /// when empty; drafts that replied to them no longer do. Unknown ids
+    /// are ignored. `Validation`, deleting nothing, if a message's job is
+    /// `Sending` or `Uncertain`: the job is the only record that the mail
+    /// may be out.
+    async fn delete_messages(&self, ids: &[MessageId]) -> CoreResult<Vec<BlobId>>;
 }
 
 /// Which blobs rows refer to: the attachment cache (spec §6).

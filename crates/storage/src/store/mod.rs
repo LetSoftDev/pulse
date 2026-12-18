@@ -6,6 +6,7 @@ mod blob_refs;
 mod codec;
 mod contacts;
 mod conversations;
+mod deletion;
 mod drafts;
 mod messages;
 mod outbox;

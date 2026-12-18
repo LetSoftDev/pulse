@@ -40,7 +40,9 @@ An outbox job goes with its message: deleting the message, its
 conversation or its account deletes the job (`ON DELETE CASCADE`, pinned
 by `schema_tests::deleting_a_message_deletes_its_outbox_job`). Code that
 deletes messages must refuse while the job is `sending` or `uncertain`,
-or the only record that the mail may be out is lost (M2.3).
+or the only record that the mail may be out is lost (M2.3);
+`delete_messages` (`store/deletion.rs`) does, inside its transaction, and
+recomputes the conversations' counters from what is left.
 
 Schema changes: add a new `migrations/NNNN_name.sql` and list it in
 `src/migrations.rs`. Never edit a released migration. Migration files must

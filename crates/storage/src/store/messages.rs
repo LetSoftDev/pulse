@@ -221,6 +221,19 @@ impl MessageRepo for SqliteStore {
             })
             .await?)
     }
+
+    async fn delete_messages(&self, ids: &[MessageId]) -> CoreResult<Vec<BlobId>> {
+        let ids = ids.to_vec();
+        Ok(self
+            .db
+            .call(move |conn| {
+                let transaction = conn.transaction()?;
+                let blobs = super::deletion::delete_messages(&transaction, &ids)?;
+                transaction.commit()?;
+                Ok(blobs)
+            })
+            .await?)
+    }
 }
 
 /// The columns of `attachment_from_row`, then the message id.

@@ -8,6 +8,13 @@ use rusqlite::{CachedStatement, Params, Row};
 
 use crate::StorageError;
 
+/// `ids` as a JSON array for `json_each`: ids are UUIDs, so they need no
+/// escaping.
+pub(super) fn id_list<T: std::fmt::Display>(ids: &[T]) -> String {
+    let quoted: Vec<String> = ids.iter().map(|id| format!("\"{id}\"")).collect();
+    format!("[{}]", quoted.join(","))
+}
+
 /// Runs a query that yields at most one row and maps it.
 pub(super) fn first_row<T>(
     statement: &mut CachedStatement<'_>,

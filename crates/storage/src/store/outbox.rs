@@ -10,7 +10,7 @@ use rusqlite::{Connection, Row, params};
 
 use super::SqliteStore;
 use super::accounts::require_account;
-use super::codec::{enum_value, first_row, limit, parse, text};
+use super::codec::{enum_value, first_row, id_list, limit, parse, text};
 use super::drafts::{check_draft, draft_updated_at, load_draft, replace_draft, take_draft};
 use super::messages::{existing_seq, insert_new};
 use crate::StorageError;
@@ -235,13 +235,6 @@ impl OutboxRepo for SqliteStore {
             })
             .await?)
     }
-}
-
-/// `accounts` as a JSON array for `json_each`: ids are UUIDs, so they
-/// need no escaping.
-fn id_list(accounts: &[AccountId]) -> String {
-    let quoted: Vec<String> = accounts.iter().map(|id| format!("\"{id}\"")).collect();
-    format!("[{}]", quoted.join(","))
 }
 
 /// A conversation's counters after one of its messages was deleted.

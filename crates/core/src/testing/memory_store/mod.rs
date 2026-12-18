@@ -8,6 +8,7 @@ mod accounts;
 mod blob_refs;
 mod contacts;
 mod conversations;
+mod deletion;
 mod drafts;
 mod latin_fold;
 mod messages;

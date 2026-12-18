@@ -1,0 +1,13 @@
+[package]
+name = "pulse-ui"
+description = "Pulse's desktop UI: screens, components, design tokens, i18n and view logic (no renderer)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

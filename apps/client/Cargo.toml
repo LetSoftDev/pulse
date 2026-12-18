@@ -1,0 +1,17 @@
+[package]
+name = "pulse-client"
+description = "Pulse for macOS: starts the runtime and opens the desktop window"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "pulse"
+path = "src/main.rs"
+
+[dependencies]
+
+[lints]
+workspace = true

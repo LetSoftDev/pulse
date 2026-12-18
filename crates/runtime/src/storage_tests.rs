@@ -121,3 +121,24 @@ async fn a_second_open_of_the_same_dir_is_refused() {
     drop(first);
     open_storage(dir.path(), &secrets).await.unwrap();
 }
+
+/// The master key is one per OS user: an empty second data directory is
+/// encrypted with the stored key, never given a new one that would make
+/// the first directory unreadable.
+#[tokio::test]
+async fn a_second_data_dir_reuses_the_key_and_never_replaces_it() {
+    let parent = tempfile::tempdir().unwrap();
+    let (first_dir, second_dir) = (parent.path().join("one"), parent.path().join("two"));
+    let secrets = InMemorySecretStore::new();
+    let first = open_storage(&first_dir, &secrets).await.unwrap();
+    let anna = account();
+    first.store.insert_account(&anna).await.unwrap();
+    drop(first);
+    let key = stored_key(&secrets).await.unwrap().expose().to_vec();
+
+    drop(open_storage(&second_dir, &secrets).await.unwrap());
+    let kept = stored_key(&secrets).await.unwrap().expose().to_vec();
+    assert_eq!(kept, key, "the key is kept");
+    let again = open_storage(&first_dir, &secrets).await.unwrap();
+    assert_eq!(again.store.accounts().await.unwrap(), [anna]);
+}

@@ -65,8 +65,11 @@ impl SecretRef {
         Self(format!("pulse-{account}"))
     }
 
-    /// The keychain entry of the master key (spec §6). One per data
-    /// directory; the runtime reads it before opening the database.
+    /// The keychain entry of the master key (spec §6). One per OS user:
+    /// every data directory of that user is encrypted with it. The runtime
+    /// reads it before opening the database and makes a new one only when
+    /// none is stored, so opening another (empty) data directory never
+    /// replaces it.
     #[must_use]
     pub fn master_key() -> Self {
         Self("pulse-master-key".into())

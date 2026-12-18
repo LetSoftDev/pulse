@@ -20,8 +20,9 @@ use super::{Stream, append, fetch, folders};
 use crate::EmailError;
 
 /// An authenticated IMAP session. A command fails with `Timeout` when no
-/// byte moves for the command timeout (`progress.rs`); a timeout or a
-/// broken connection closes the session, and later calls fail with
+/// byte moves for the command timeout (`progress.rs`); a timeout, a
+/// broken connection, a TLS failure or an answer that cannot be parsed
+/// (`EmailError::closes_session`) closes the session, and later calls fail with
 /// `SessionClosed` (drop it and reconnect). IDLE is in `idle.rs`.
 pub(crate) struct ImapSession<S: Stream> {
     pub(super) session: Option<Session<Watched<S>>>,

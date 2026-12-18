@@ -27,13 +27,21 @@ pub const MAX_IDLE_WAIT: Duration = Duration::from_secs(29 * 60);
 ///   reason other than the certificate, or the server said it is busy
 ///   (`[UNAVAILABLE]`, `[INUSE]`, `[LIMIT]`, `[SERVERBUG]`).
 ///   [`CoreError::is_transient`](crate::CoreError::is_transient): reconnect
-///   with backoff. After a lost connection or a timeout the session is
-///   unusable (later calls say so): drop it.
+///   with backoff.
 /// - `Auth`: the credentials were refused. For OAuth, refresh the token once
 ///   and retry; otherwise ask the user.
 /// - `Protocol`: the server's TLS certificate is not trusted, a STARTTLS
 ///   endpoint does not offer STARTTLS, or the server refused a command or
-///   answered something unexpected. Retrying the same call will not help.
+///   answered something Pulse cannot parse (malformed, or nested deeper
+///   than the parser takes). Retrying the same call will not help: a
+///   `Protocol` error from `fetch_messages` comes back for the same range,
+///   so narrow the range to find the message and skip it.
+///
+/// Errors that end a session: after a lost connection, a timeout, a TLS
+/// failure (`Network`) or an answer that could not be parsed (`Protocol`)
+/// the connection is unusable, and every later call fails with `Network`.
+/// Drop the session and connect again. A refusal (`Protocol`, `NotFound`,
+/// `Auth`) or `Validation` leaves the session usable.
 /// - `NotFound`: the folder does not exist, or its UIDVALIDITY is no longer
 ///   the one given (the UIDs are void: resync the folder). The error does
 ///   not say which: the sync engine calls `folder_status` to find out.

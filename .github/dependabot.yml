@@ -4,3 +4,13 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # Rust crates: one weekly PR for compatible updates, one per breaking
+  # (major) update, so a reviewer sees each API change on its own.
+  # Security fixes still come at once (security updates are separate).
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      compatible:
+        update-types: [minor, patch]

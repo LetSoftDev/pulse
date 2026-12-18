@@ -19,10 +19,14 @@ implement, and the services the UI calls.
   in-memory fakes and the contract suites (`store_contract_tests!`,
   `blob_store_contract_tests!`, `search_contract_tests!`,
   `secret_store_contract_tests!`, `mail_transport_contract_tests!`) that
-  every adapter runs, plus `InMemorySecretStore`, `FakeAuthenticator` and
-  `InMemoryMailServer`. `InMemoryStore` is also the in-memory
+  every adapter runs, plus `InMemorySecretStore`, `FakeAuthenticator`,
+  `InMemoryMailServer` and `RecordingNotifier`. `InMemoryStore` is also the in-memory
   `SearchIndex`, since search reads the store's own messages. `MimeCodec`
   has no fake yet: its only implementation, `pulse-mime`, is tested with
   `.eml` fixtures.
+- **Notices:** `NoticeService` decides which events become desktop
+  notifications (mail that arrived, sends that failed or may have) and
+  narrows each `Notice` to the user's content setting before any
+  `Notifier` adapter sees it.
 - **Secrets:** `Secret` is the only type that holds passwords and tokens:
   zeroized on drop, `Debug` prints `Secret([redacted])`, no `Display`.

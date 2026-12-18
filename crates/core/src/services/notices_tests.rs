@@ -1,0 +1,259 @@
+//! Tests of [`NoticeService`](super::NoticeService).
+
+use super::*;
+use crate::events::EventBus;
+use crate::model::{
+    Category, NotificationContent, NotificationSettings, OutboxState, SendProblem, Settings,
+};
+use crate::ports::{AccountRepo, ConversationRepo, MessageRepo, OutboxRepo, SettingsRepo};
+use crate::services::{SendRequest, SendService};
+use crate::testing::fixtures::{OWNER, account, batch, incoming, mailbox};
+use crate::testing::{
+    FakeMimeCodec, FixedClock, InMemoryBlobStore, InMemoryStore, RecordingNotifier,
+    RecordingWorkers,
+};
+use crate::{CoreError, MessageId, Timestamp};
+
+struct Fixture {
+    store: Arc<InMemoryStore>,
+    notifier: Arc<RecordingNotifier>,
+    service: NoticeService,
+    account: crate::model::Account,
+}
+
+async fn fixture() -> Fixture {
+    let store = Arc::new(InMemoryStore::new());
+    let notifier = Arc::new(RecordingNotifier::new());
+    let account = account();
+    store.insert_account(&account).await.unwrap();
+    let service = NoticeService::new(store.clone(), notifier.clone());
+    Fixture {
+        store,
+        notifier,
+        service,
+        account,
+    }
+}
+
+impl Fixture {
+    /// Stores one message from `from` (named `name`) with `body`.
+    async fn receive(&self, id: &str, from: &str, name: Option<&str>, body: &str) -> MessageId {
+        let mut message = incoming(id, from, &[OWNER], 1_000);
+        message.from = mailbox(from, name);
+        message.body_text = body.into();
+        self.store_one(message).await
+    }
+
+    async fn store_one(&self, message: crate::model::IncomingMessage) -> MessageId {
+        let outcome = self
+            .store
+            .ingest(&batch(&self.account, vec![message], None))
+            .await
+            .unwrap();
+        outcome.inserted[0]
+    }
+
+    async fn set_content(&self, content: NotificationContent) {
+        let mut settings = Settings::default();
+        settings.notifications.content = content;
+        self.store.save_settings(&settings).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_new_message_shows_sender_and_text_by_default() {
+    let f = fixture().await;
+    let id = f
+        .receive(
+            "m1@pulse.example",
+            "anna@pulse.example",
+            Some("Anna"),
+            "Shall we meet?",
+        )
+        .await;
+    f.service.new_mail(&[id]).await.unwrap();
+    let conversation = f.store.message(id).await.unwrap().conversation_id;
+    assert_eq!(
+        f.notifier.notices(),
+        [Notice::NewMessage {
+            conversation,
+            sender: Some("Anna".into()),
+            text: Some("Shall we meet?".into()),
+        }]
+    );
+}
+
+#[tokio::test]
+async fn a_sender_without_a_name_is_shown_by_address() {
+    let f = fixture().await;
+    let id = f
+        .receive("m1@pulse.example", "anna@pulse.example", None, "Hi")
+        .await;
+    f.service.new_mail(&[id]).await.unwrap();
+    assert!(matches!(
+        &f.notifier.notices()[0],
+        Notice::NewMessage { sender: Some(sender), .. } if sender == "anna@pulse.example"
+    ));
+}
+
+#[tokio::test]
+async fn the_content_setting_narrows_the_notice() {
+    let f = fixture().await;
+    let id = f
+        .receive(
+            "m1@pulse.example",
+            "anna@pulse.example",
+            Some("Anna"),
+            "Shall we meet?",
+        )
+        .await;
+    f.set_content(NotificationContent::SenderOnly).await;
+    f.service.new_mail(&[id]).await.unwrap();
+    f.set_content(NotificationContent::Nothing).await;
+    f.service.new_mail(&[id]).await.unwrap();
+    let shown: Vec<_> = f
+        .notifier
+        .notices()
+        .into_iter()
+        .map(|notice| match notice {
+            Notice::NewMessage { sender, text, .. } => (sender, text),
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(shown, [(Some("Anna".into()), None), (None, None)]);
+}
+
+#[tokio::test]
+async fn own_read_and_switched_off_mail_does_not_notify() {
+    let f = fixture().await;
+    let own = f
+        .store_one(incoming(
+            "m1@pulse.example",
+            OWNER,
+            &["anna@pulse.example"],
+            1_000,
+        ))
+        .await;
+    let mut read = incoming("m2@pulse.example", "ben@pulse.example", &[OWNER], 1_000);
+    read.seen = true;
+    let read = f.store_one(read).await;
+    let newsletter = f
+        .receive("m3@pulse.example", "news@pulse.example", None, "Issue 7")
+        .await;
+    let conversation = f.store.message(newsletter).await.unwrap().conversation_id;
+    f.store
+        .set_category(conversation, Some(Category::Newsletter))
+        .await
+        .unwrap();
+    let settings = Settings {
+        notifications: NotificationSettings {
+            newsletters: false,
+            ..NotificationSettings::default()
+        },
+        ..Settings::default()
+    };
+    f.store.save_settings(&settings).await.unwrap();
+
+    f.service.new_mail(&[own, read, newsletter]).await.unwrap();
+    assert!(
+        f.notifier.notices().is_empty(),
+        "{:?}",
+        f.notifier.notices()
+    );
+}
+
+#[tokio::test]
+async fn more_than_three_new_messages_make_one_summary() {
+    let f = fixture().await;
+    let mut ids = Vec::new();
+    for n in 1..=4 {
+        let from = format!("person{n}@pulse.example");
+        ids.push(
+            f.receive(&format!("m{n}@pulse.example"), &from, None, "Hi")
+                .await,
+        );
+    }
+    f.service.new_mail(&ids[..3]).await.unwrap();
+    assert_eq!(f.notifier.notices().len(), 3);
+    f.service.new_mail(&ids).await.unwrap();
+    assert_eq!(
+        f.notifier.notices().last(),
+        Some(&Notice::NewMessages { count: 4 })
+    );
+    assert_eq!(f.notifier.notices().len(), 4);
+}
+
+#[tokio::test]
+async fn failed_and_uncertain_sends_notify() {
+    let f = fixture().await;
+    let chat = f
+        .store
+        .open_direct(
+            f.account.id,
+            &mailbox("anna@pulse.example", Some("Anna")),
+            Timestamp::from_millis(1),
+        )
+        .await
+        .unwrap();
+    let send = SendService::new(
+        f.store.clone(),
+        Arc::new(InMemoryBlobStore::new()),
+        Arc::new(FakeMimeCodec),
+        Arc::new(RecordingWorkers::new()),
+        Arc::new(FixedClock::new(Timestamp::from_millis(5_000))),
+        EventBus::default(),
+    );
+    let job = send
+        .send(SendRequest {
+            conversation: chat.id,
+            body_text: "Here is the plan".into(),
+            bcc: Vec::new(),
+            attachments: Vec::new(),
+            reply_to: None,
+            forward_of: None,
+            draft_revision: None,
+        })
+        .await
+        .unwrap();
+    let mut job = f.store.outbox_job(job).await.unwrap();
+    f.service.send_problem(&job).await.unwrap();
+    assert!(
+        f.notifier.notices().is_empty(),
+        "a queued job is no problem"
+    );
+    for (state, problem) in [
+        (OutboxState::Failed, SendProblem::Failed),
+        (OutboxState::Uncertain, SendProblem::Uncertain),
+    ] {
+        job.state = state;
+        f.service.send_problem(&job).await.unwrap();
+        assert_eq!(
+            f.notifier.notices().last(),
+            Some(&Notice::SendProblem {
+                conversation: chat.id,
+                problem,
+                // The outgoing message keeps the address only.
+                recipient: Some("anna@pulse.example".into()),
+                text: Some("Here is the plan".into()),
+            })
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_notifier_error_is_returned_to_the_caller() {
+    let f = fixture().await;
+    let id = f
+        .receive("m1@pulse.example", "anna@pulse.example", None, "Hi")
+        .await;
+    f.notifier
+        .fail_next(CoreError::Protocol("no notification center".into()));
+    assert!(f.service.new_mail(&[id]).await.is_err());
+}
+
+#[tokio::test]
+async fn nothing_new_notifies_nothing() {
+    let f = fixture().await;
+    f.service.new_mail(&[]).await.unwrap();
+    assert!(f.notifier.notices().is_empty());
+}

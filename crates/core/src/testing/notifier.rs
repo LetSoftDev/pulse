@@ -1,0 +1,57 @@
+//! A [`Notifier`] that records the notices it is given.
+
+use std::sync::{Mutex, PoisonError};
+
+use async_trait::async_trait;
+
+use crate::model::Notice;
+use crate::ports::Notifier;
+use crate::{CoreError, CoreResult};
+
+/// Records every notice, for tests. Shows nothing.
+#[derive(Debug, Default)]
+pub struct RecordingNotifier {
+    state: Mutex<State>,
+}
+
+#[derive(Debug, Default)]
+struct State {
+    notices: Vec<Notice>,
+    fail_next: Option<CoreError>,
+}
+
+impl RecordingNotifier {
+    /// No notices yet.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The notices so far, oldest first. A notice whose `notify` failed
+    /// is not among them.
+    #[must_use]
+    pub fn notices(&self) -> Vec<Notice> {
+        self.lock().notices.clone()
+    }
+
+    /// The next `notify` fails with `error` (and records nothing).
+    pub fn fail_next(&self, error: CoreError) {
+        self.lock().fail_next = Some(error);
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+#[async_trait]
+impl Notifier for RecordingNotifier {
+    async fn notify(&self, notice: Notice) -> CoreResult<()> {
+        let mut state = self.lock();
+        if let Some(error) = state.fail_next.take() {
+            return Err(error);
+        }
+        state.notices.push(notice);
+        Ok(())
+    }
+}

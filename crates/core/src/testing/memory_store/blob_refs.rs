@@ -10,6 +10,21 @@ use crate::{BlobId, CoreResult};
 
 #[async_trait]
 impl BlobRefRepo for InMemoryStore {
+    async fn blobs_in_use(&self) -> CoreResult<Vec<BlobId>> {
+        let state = self.lock();
+        let attachments = state
+            .messages
+            .iter()
+            .flat_map(|message| &message.attachments)
+            .filter_map(|attachment| attachment.blob);
+        let jobs = state.outbox.iter().map(|job| job.mime_blob);
+        let drafts = state
+            .drafts
+            .iter()
+            .flat_map(|draft| draft.attachments.iter().map(|file| file.blob));
+        Ok(attachments.chain(jobs).chain(drafts).collect())
+    }
+
     async fn evict_attachments(&self, max_bytes: u64) -> CoreResult<Vec<BlobId>> {
         let mut state = self.lock();
         // Most recently used first, as the SQLite store's running sum.

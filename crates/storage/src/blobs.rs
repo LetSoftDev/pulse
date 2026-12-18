@@ -100,8 +100,8 @@ impl BlobStore for FileBlobStore {
         // Sealing and writing share one blocking task: CPU-heavy work stays
         // off the async threads; the plaintext copy is freed (not wiped)
         // when the closure ends.
-        // TODO(M2): a cancelled `put` can leave a blob nothing references;
-        // sweep orphans by comparing files with DB references (runtime GC).
+        // A cancelled `put` can leave a blob nothing refers to; the orphan
+        // collection at start deletes it.
         tokio::task::spawn_blocking(move || {
             // A cancelled `put` keeps writing: it keeps the directory too.
             let _lock = lock;
@@ -142,6 +142,14 @@ impl BlobStore for FileBlobStore {
         }
     }
 
+    async fn ids(&self) -> CoreResult<Vec<BlobId>> {
+        let dir = self.dir.clone();
+        let ids = tokio::task::spawn_blocking(move || scan_ids(&dir))
+            .await
+            .map_err(|_| StorageError::TaskFailed)??;
+        Ok(ids)
+    }
+
     async fn usage_bytes(&self) -> CoreResult<u64> {
         let dir = self.dir.clone();
         let total = tokio::task::spawn_blocking(move || scan_usage(&dir))
@@ -149,6 +157,28 @@ impl BlobStore for FileBlobStore {
             .map_err(|_| StorageError::TaskFailed)??;
         Ok(total)
     }
+}
+
+/// The ids of the `<uuid>.blob` files; other names are not ours.
+fn scan_ids(dir: &Path) -> Result<Vec<BlobId>, StorageError> {
+    let mut ids = Vec::new();
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path
+            .extension()
+            .is_none_or(|extension| extension != EXTENSION)
+        {
+            continue;
+        }
+        if let Some(id) = path
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .and_then(|stem| stem.parse().ok())
+        {
+            ids.push(id);
+        }
+    }
+    Ok(ids)
 }
 
 /// Sums the sizes of `.blob` files. Runs in one blocking task; a blob deleted

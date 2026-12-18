@@ -29,3 +29,12 @@ pub async fn delete_is_idempotent_and_frees_space(store: &dyn BlobStore) {
     assert!(matches!(store.get(id).await, Err(CoreError::NotFound(_))));
     assert_eq!(store.usage_bytes().await.unwrap(), 0);
 }
+
+/// `ids` lists exactly the stored blobs.
+pub async fn ids_lists_what_is_stored(store: &dyn BlobStore) {
+    let kept = store.put(b"kept").await.unwrap();
+    let deleted = store.put(b"deleted").await.unwrap();
+    store.delete(deleted).await.unwrap();
+
+    assert_eq!(store.ids().await.unwrap(), vec![kept]);
+}

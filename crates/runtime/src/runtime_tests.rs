@@ -6,12 +6,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use pulse_core::facade::{NewAccount, SignIn};
-use pulse_core::model::{Endpoint, ProviderKind, SecretRef, Security};
-use pulse_core::ports::{AccountRepo, SecretStore};
+use pulse_core::model::{Draft, Endpoint, ProviderKind, SecretRef, Security};
+use pulse_core::ports::{AccountRepo, BlobStore, SecretStore};
 use pulse_core::testing::{
     FakeAuthenticator, InMemoryMailServer, InMemorySecretStore, RecordingNotifier,
 };
-use pulse_core::{CoreError, Secret};
+use pulse_core::{CoreError, Secret, Timestamp};
 
 use super::PulseRuntime;
 use crate::Adapters;
@@ -43,6 +43,80 @@ fn block_on<F: Future>(future: F) -> F::Output {
         .build()
         .unwrap()
         .block_on(future)
+}
+
+fn anna() -> NewAccount {
+    NewAccount {
+        address: ANNA.into(),
+        display_name: None,
+        provider: ProviderKind::Generic,
+        imap: endpoint("imap.pulse.example"),
+        smtp: endpoint("smtp.pulse.example"),
+        login: None,
+        history_days: Some(30),
+        sign_in: SignIn::Password(Secret::from("anna-pw".to_owned())),
+    }
+}
+
+fn world() -> (Arc<InMemorySecretStore>, Arc<InMemoryMailServer>) {
+    let server = InMemoryMailServer::new();
+    server.add_user(ANNA, &Secret::from("anna-pw".to_owned()));
+    (Arc::new(InMemorySecretStore::new()), Arc::new(server))
+}
+
+/// Files no row refers to (attached but never saved, or left by a crash)
+/// are deleted at start; a saved draft's file stays.
+#[test]
+fn orphan_files_are_removed_at_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let (secrets, server) = world();
+    let runtime = PulseRuntime::start(dir.path(), adapters(&secrets, &server)).unwrap();
+    let pulse = runtime.pulse();
+    let (kept, unsaved) = runtime.handle().block_on(async {
+        let id = pulse.add_account(anna()).await.unwrap();
+        let chat = pulse
+            .start_chat(id, "ben@pulse.example".into(), None)
+            .await
+            .unwrap();
+        let attach =
+            |name: &str| pulse.attach_file(name.into(), "text/plain".into(), b"text".to_vec());
+        let kept = attach("kept.txt").await.unwrap();
+        let unsaved = attach("unsaved.txt").await.unwrap();
+        let mut draft = pulse.draft(chat).await.unwrap().unwrap_or(Draft {
+            conversation_id: chat,
+            account_id: id,
+            body_text: String::new(),
+            reply_to: None,
+            bcc: Vec::new(),
+            attachments: Vec::new(),
+            updated_at: Timestamp::from_millis(0),
+        });
+        draft.body_text = "later".into();
+        draft.attachments = vec![kept.clone()];
+        pulse.save_draft(draft).await.unwrap();
+        (kept.blob, unsaved.blob)
+    });
+    drop(pulse);
+    runtime.shutdown();
+    let leftover = block_on(async {
+        let data = open_storage(dir.path(), secrets.as_ref()).await.unwrap();
+        data.blobs.put(b"left by a crash").await.unwrap()
+    });
+
+    PulseRuntime::start(dir.path(), adapters(&secrets, &server))
+        .unwrap()
+        .shutdown();
+
+    block_on(async {
+        let data = open_storage(dir.path(), secrets.as_ref()).await.unwrap();
+        assert_eq!(data.blobs.get(kept).await.unwrap(), b"text");
+        for orphan in [unsaved, leftover] {
+            assert!(matches!(
+                data.blobs.get(orphan).await,
+                Err(CoreError::NotFound(_))
+            ));
+        }
+    });
 }
 
 #[test]

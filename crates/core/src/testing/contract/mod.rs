@@ -52,6 +52,7 @@ macro_rules! store_contract_tests {
             account_roundtrip,
             the_least_recently_used_attachments_are_evicted_first,
             eviction_never_touches_outbox_or_draft_files,
+            blobs_in_use_lists_every_reference,
             update_account_changes_settings_but_not_identity,
             ingest_creates_direct_conversation_and_contact,
             message_roundtrip_keeps_all_fields,
@@ -136,6 +137,7 @@ macro_rules! blob_store_contract_tests {
             put_get_roundtrip,
             missing_blob_is_not_found,
             delete_is_idempotent_and_frees_space,
+            ids_lists_what_is_stored,
         );
     };
 }

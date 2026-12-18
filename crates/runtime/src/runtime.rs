@@ -7,7 +7,7 @@ use std::time::Duration;
 use pulse_core::events::EventBus;
 use pulse_core::facade::Pulse;
 use pulse_core::ports::{BlobStore, Clock, MailSessions, MimeCodec, Store, WorkerControl};
-use pulse_core::services::CredentialService;
+use pulse_core::services::{CredentialService, collect_orphan_blobs};
 use pulse_core::{CorePorts, PulseCore};
 use pulse_mime::MailCodec;
 use pulse_search::FtsSearch;
@@ -138,6 +138,12 @@ async fn compose(
     let codec: Arc<dyn MimeCodec> = Arc::new(MailCodec);
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let events = EventBus::default();
+    // Before any worker or the facade exists: no `put` can be in flight,
+    // so every file without a row is an orphan.
+    match collect_orphan_blobs(store.as_ref(), blobs.as_ref()).await {
+        Ok(collected) => tracing::debug!(collected, "orphan blob files deleted"),
+        Err(error) => tracing::warn!(?error, "orphan blob files not collected"),
+    }
     // One service for the workers and the facade: one refresh lock per
     // account.
     let credentials = Arc::new(CredentialService::new(

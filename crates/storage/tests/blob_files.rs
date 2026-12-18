@@ -117,3 +117,22 @@ mod unix {
         ));
     }
 }
+
+/// Only blob files are listed: a temporary file (a write in progress or
+/// left by a crash) and a file of another name are not blobs.
+#[tokio::test]
+async fn ids_skip_temporary_and_foreign_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let blobs = dir.path().join("blobs");
+    let store = FileBlobStore::open(&blobs, blob_key()).unwrap();
+    let kept = store.put(b"kept").await.unwrap();
+    std::fs::write(
+        blobs.join(format!("{}.tmp", pulse_core::BlobId::new())),
+        b"x",
+    )
+    .unwrap();
+    std::fs::write(blobs.join("notes.txt"), b"x").unwrap();
+    std::fs::write(blobs.join("not-a-uuid.blob"), b"x").unwrap();
+
+    assert_eq!(store.ids().await.unwrap(), vec![kept]);
+}

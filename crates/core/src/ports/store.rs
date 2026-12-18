@@ -186,6 +186,10 @@ pub trait BlobRefRepo: Send + Sync {
     /// again. Outbox MIME and draft files are not attachments: they never
     /// count and are never evicted.
     async fn evict_attachments(&self, max_bytes: u64) -> CoreResult<Vec<BlobId>>;
+    /// Every blob a row refers to: downloaded attachments, outbox MIME and
+    /// draft files, of every account (also those being deleted). The
+    /// orphan collection at start keeps exactly these.
+    async fn blobs_in_use(&self) -> CoreResult<Vec<BlobId>>;
 }
 
 /// Sync progress.

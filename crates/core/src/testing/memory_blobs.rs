@@ -44,6 +44,10 @@ impl InMemoryBlobStore {
 
 #[async_trait]
 impl BlobStore for InMemoryBlobStore {
+    async fn ids(&self) -> CoreResult<Vec<BlobId>> {
+        Ok(self.blobs().keys().copied().collect())
+    }
+
     async fn put(&self, bytes: &[u8]) -> CoreResult<BlobId> {
         let id = BlobId::new();
         self.blobs().insert(id, bytes.to_vec());

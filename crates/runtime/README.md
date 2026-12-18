@@ -25,7 +25,8 @@ and the background tasks. It holds no rules of its own.
 - **Starting and stopping:** `PulseRuntime::start(data_dir, adapters)`
   opens the data, wires the adapters (`Adapters::system` gives the real
   ones: login keychain, IMAP/SMTP with the OS trust store, OAuth in the
-  browser, desktop notifications), starts the outbox and every stored
+  browser, desktop notifications), deletes blob files no row refers to
+  (before anything can write one), starts the outbox and every stored
   account, finishes in the background any account removal a quit or
   crash interrupted (those accounts are never started), and hands out
   the facade (`pulse()`, an `Arc<dyn Pulse>`).

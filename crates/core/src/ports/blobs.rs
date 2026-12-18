@@ -16,4 +16,7 @@ pub trait BlobStore: Send + Sync {
     async fn delete(&self, id: BlobId) -> CoreResult<()>;
     /// Stored bytes, for the cache limit (FR-06).
     async fn usage_bytes(&self) -> CoreResult<u64>;
+    /// The ids of every stored blob, in no order. Files that are not
+    /// blobs (temporary files, other names) are not listed.
+    async fn ids(&self) -> CoreResult<Vec<BlobId>>;
 }

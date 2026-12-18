@@ -87,3 +87,22 @@ pub async fn eviction_never_touches_outbox_or_draft_files(store: &dyn Store) {
     assert_eq!(kept.mime_blob, job.mime_blob);
     assert_eq!(store.draft(chat.id).await.unwrap(), Some(saved));
 }
+
+/// `blobs_in_use` lists every blob a row refers to, of every kind, also of
+/// an account being deleted.
+pub async fn blobs_in_use_lists_every_reference(store: &dyn Store) {
+    let account = setup(store).await;
+    let attachment = with_attachment(store, &account, "u1@pulse.example").await;
+    let download = downloaded(store, attachment, 1, 1).await;
+    let job = queued(store, &account, "u2@pulse.example", 2_000).await;
+    let saved = draft(&account, job.conversation_id, "later", 1);
+    store.save_draft(&saved).await.unwrap();
+    store.begin_account_deletion(account.id).await.unwrap();
+
+    let mut in_use = store.blobs_in_use().await.unwrap();
+
+    in_use.sort();
+    let mut expected = vec![download, job.mime_blob, saved.attachments[0].blob];
+    expected.sort();
+    assert_eq!(in_use, expected);
+}

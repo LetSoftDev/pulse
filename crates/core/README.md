@@ -39,6 +39,8 @@ implement, and the services the UI calls.
   original for "Save original (.eml)". `DeleteService` moves messages to
   the provider's Trash and then deletes them here; it refuses while a
   send may be out, for mail not on the server yet, and without a Trash.
+  `collect_orphan_blobs` deletes blob files no row refers to (at start
+  only, before anything writes a blob).
 - **Notices:** `NoticeService` decides which events become desktop
   notifications (mail that arrived, sends that failed or may have) and
   narrows each `Notice` to the user's content setting before any

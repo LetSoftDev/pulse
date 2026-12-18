@@ -39,7 +39,8 @@ Downloaded attachments are a cache (spec §6): each records its decoded
 size (`blob_bytes`) and when it was last used (`blob_used_at`);
 `evict_attachments` forgets the least recently used past the limit and
 returns their blobs. Outbox MIME and draft files are not attachment rows,
-so they are never evicted.
+so they are never evicted. `blobs_in_use` and `FileBlobStore::ids` (the
+`<uuid>.blob` files only) let the runtime delete orphan files at start.
 
 An outbox job goes with its message: deleting the message, its
 conversation or its account deletes the job (`ON DELETE CASCADE`, pinned

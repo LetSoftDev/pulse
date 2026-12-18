@@ -44,7 +44,9 @@ pub use remote::{
     UidSearch,
 };
 pub use sync_state::FolderCursor;
-pub use unreadable::{UNREADABLE_RETRY_GAPS, UnreadableMessage, UnreadableReason};
+pub use unreadable::{
+    UNAVAILABLE_RETRY_GAP, UNREADABLE_RETRY_GAPS, UnreadableMessage, UnreadableReason,
+};
 
 #[cfg(test)]
 mod tests {

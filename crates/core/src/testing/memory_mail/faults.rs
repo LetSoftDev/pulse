@@ -48,6 +48,11 @@ impl InMemoryMailServer {
         self.with_folder_mut(login, folder, |folder| folder.denied.push(uid));
     }
 
+    /// Ends a [`Self::deny_fetch`]: `uid` is served again.
+    pub fn allow_fetch(&self, login: &str, folder: &str, uid: u32) {
+        self.with_folder_mut(login, folder, |folder| folder.denied.retain(|d| *d != uid));
+    }
+
     /// Starts or ends an outage: while it lasts, every fetch of messages
     /// or flags in `folder` fails with `Protocol`, as a server answering
     /// `NO` without a code to every `UID FETCH` would.

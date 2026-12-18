@@ -15,7 +15,9 @@ const RETRIES_PER_PASS: usize = 10;
 
 /// Fetches the folder's due records again: a message read now is stored
 /// (which ends its record), one that fails again is rescheduled, and one
-/// no longer in the folder is forgotten. Returns the messages stored.
+/// no longer in the folder is forgotten. While the server withholds the
+/// folder's mail the records are left as they are. Returns the messages
+/// stored.
 pub(crate) async fn retry_unreadable(
     conn: &mut Connection,
     ctx: &SyncContext,
@@ -37,6 +39,11 @@ pub(crate) async fn retry_unreadable(
     {
         let uid = record.location.uid;
         let fetched = fetch_range(conn, ctx, source, uid..=uid).await?;
+        if fetched.withheld {
+            // Nothing is sent from the folder now: the records wait, due,
+            // for a later pass.
+            break;
+        }
         if let Some(failed) = fetched.unreadable.first() {
             let again = record.failed_again(failed.reason, now);
             ingest

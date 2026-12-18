@@ -13,6 +13,7 @@ use pulse_core::{CoreError, CoreResult};
 
 use crate::SyncContext;
 use crate::connection::Connection;
+use crate::proof::{Proof, prove};
 
 /// What one range gave: messages to store and messages to record as
 /// unreadable, up to `through`. UIDs up to `through` in neither are not
@@ -24,20 +25,18 @@ pub(crate) struct Fetched {
     /// The highest UID covered: the range's end, or lower when the batch
     /// byte budget ran out. The caller continues from `through + 1`.
     pub(crate) through: u32,
+    /// The server sends nothing from the folder now ([`Proof::Withheld`]):
+    /// nothing is covered or recorded, and the caller ends the folder's
+    /// pass, leaving the other folders to sync.
+    pub(crate) withheld: bool,
 }
-
-/// UIDs just below a range whose headers may show that the server
-/// serves the folder, when the range itself gave no message.
-const PROOF_WINDOW: u32 = 16;
-
-/// Fetches spent at most on that proof: the window is split around
-/// messages the server refuses, like the range.
-const PROOF_TRIES: u32 = 8;
 
 /// Where one folder's range is fetched from.
 pub(crate) struct Source<'a> {
     pub(crate) folder: &'a str,
     pub(crate) uidvalidity: u32,
+    /// The folder's UIDNEXT when the pass began: no message is above it.
+    pub(crate) uid_next: u32,
 }
 
 /// Fetches `range` of the folder, at most
@@ -55,15 +54,20 @@ pub(crate) struct Source<'a> {
 /// Messages are blamed only when the server shows it serves the folder:
 /// it sent data for the range (a message, whole or its header, or an
 /// answer too deeply nested to read, which ends the session), or,
-/// failing that, it sends a header just below the range
-/// (`serves_any_below`). Refusals alone (a `NO`, the session left open)
-/// prove nothing, nor does a server that serves flags but no message
-/// data. Without
-/// that proof the pass ends with `Network` and nothing is recorded, so an
-/// outage never turns into records that become final after their
-/// retries. Every record is fetched again later (`retry.rs`), so a
-/// refusal that was the server's after all costs a delay, not the
-/// message.
+/// failing that, the header of another message of the folder
+/// ([`prove`]). Refusals alone (a `NO`, the session left open) prove
+/// nothing, nor does a server that serves flags but no message data.
+/// Without that proof:
+/// - when the folder has no other message to ask for, the refused ones
+///   are recorded as [`UnreadableReason::Unavailable`], which is never
+///   final, and the folder moves on;
+/// - otherwise the server is withholding the folder (an outage): the
+///   result is [`Fetched::withheld`], nothing is recorded, and the range
+///   is fetched again in a later pass.
+///
+/// So one message never stalls a folder, an outage never turns into
+/// records that become final, and every record is fetched again later
+/// (`retry.rs`).
 ///
 /// `NotFound` when the folder's UIDVALIDITY is no longer the source's:
 /// the caller resets the folder.
@@ -73,11 +77,12 @@ pub(crate) async fn fetch_range(
     source: &Source<'_>,
     range: RangeInclusive<u32>,
 ) -> CoreResult<Fetched> {
-    let start = *range.start();
+    let whole = range.clone();
     let mut fetched = Fetched {
         messages: Vec::new(),
         unreadable: Vec::new(),
         through: *range.end(),
+        withheld: false,
     };
     let mut search = Search::default();
     // Ranges still to fetch; the lowest is on top, so when the byte
@@ -111,18 +116,25 @@ pub(crate) async fn fetch_range(
         }
     }
     let blamed = !search.refused.is_empty() || !fetched.unreadable.is_empty();
-    if blamed && !search.served && !serves_any_below(conn, source, start).await? {
-        return Err(CoreError::Network(
-            "the mail server refuses to send messages".into(),
-        ));
+    let mut reason = UnreadableReason::RefusedByServer;
+    if blamed && !search.served {
+        match prove(conn, ctx, source, &whole).await? {
+            Proof::Served => {}
+            Proof::NoOtherMail => reason = UnreadableReason::Unavailable,
+            Proof::Withheld => {
+                return Ok(Fetched {
+                    messages: Vec::new(),
+                    unreadable: Vec::new(),
+                    through: whole.start().saturating_sub(1),
+                    withheld: true,
+                });
+            }
+        }
     }
     for uid in search.refused {
-        fetched.unreadable.push(unreadable(
-            ctx,
-            source,
-            uid,
-            UnreadableReason::RefusedByServer,
-        ));
+        fetched
+            .unreadable
+            .push(unreadable(ctx, source, uid, reason));
     }
     Ok(fetched)
 }
@@ -160,45 +172,6 @@ async fn fetch(
         return Err(uidvalidity_changed());
     }
     Ok(batch)
-}
-
-/// Whether the server sends the header of some message in the
-/// [`PROOF_WINDOW`] below `start`: then it serves the folder, and a
-/// refused message in the range is the message's fault. The window is
-/// split around refused messages, at most [`PROOF_TRIES`] fetches.
-async fn serves_any_below(
-    conn: &mut Connection,
-    source: &Source<'_>,
-    start: u32,
-) -> CoreResult<bool> {
-    if start <= 1 {
-        return Ok(false);
-    }
-    let below = start.saturating_sub(PROOF_WINDOW).max(1)..=start - 1;
-    let mut pending = vec![below];
-    for _ in 0..PROOF_TRIES {
-        let Some(window) = pending.pop() else { break };
-        let result = conn
-            .session()
-            .await?
-            .fetch_messages(source.folder, window.clone(), FetchLimits::per_message(0))
-            .await;
-        match conn.after(result) {
-            Ok(batch) if batch.uidvalidity != source.uidvalidity => {
-                return Err(uidvalidity_changed());
-            }
-            Ok(batch) if !batch.messages.is_empty() => return Ok(true),
-            Ok(_) => {}
-            Err(CoreError::Protocol(_)) if window.start() < window.end() => {
-                let middle = window.start() + (window.end() - window.start()) / 2;
-                pending.push(*window.start()..=middle);
-                pending.push(middle + 1..=*window.end());
-            }
-            Err(CoreError::Protocol(_)) => {}
-            Err(other) => return Err(other),
-        }
-    }
-    Ok(false)
 }
 
 /// A refused `range`: split it, or, for one UID, try its header alone and

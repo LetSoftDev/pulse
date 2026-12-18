@@ -71,6 +71,7 @@ async fn sync_pass(
     let source = Source {
         folder,
         uidvalidity: status.uidvalidity,
+        uid_next: status.uid_next,
     };
     let mut outcome = PassOutcome {
         synced: IdleBaseline {
@@ -87,11 +88,21 @@ async fn sync_pass(
         account: &account,
         source: &source,
         cursor: &mut cursor,
+        withheld: false,
     };
     outcome.inserted += pass.new_mail(status.uid_next.saturating_sub(1)).await?;
+    if pass.withheld {
+        // The server sends nothing from this folder now: the next pass
+        // (after IDLE, or a wake) asks again; the other folders go on.
+        tracing::debug!("the server withholds a folder's mail");
+        return Ok(outcome);
+    }
     outcome.inserted += retry_unreadable(pass.conn, ctx, ingest, &account, &source).await?;
     let floor = history_floor(pass.conn, ctx, &account, folder, &status).await?;
     outcome.inserted += pass.backfill(floor).await?;
+    if pass.withheld {
+        return Ok(outcome);
+    }
     outcome.backfill_pending = !pass.cursor.backfill_done;
 
     refresh_flags(pass.conn, ctx, folder, &status, pass.cursor, memory).await?;
@@ -107,6 +118,11 @@ struct Pass<'a> {
     account: &'a Account,
     source: &'a Source<'a>,
     cursor: &'a mut FolderCursor,
+    /// A fetch found the folder withheld ([`Fetched::withheld`]): the
+    /// pass stops fetching from it.
+    ///
+    /// [`Fetched::withheld`]: crate::fetch::Fetched
+    withheld: bool,
 }
 
 impl Pass<'_> {
@@ -124,6 +140,10 @@ impl Pass<'_> {
                 .min(newest);
             let range = self.cursor.high_uid + 1..=end;
             let fetched = fetch_range(self.conn, self.ctx, self.source, range).await?;
+            if fetched.withheld {
+                self.withheld = true;
+                break;
+            }
             self.cursor.advance_high(fetched.through);
             inserted += self.store(fetched.messages, fetched.unreadable).await?;
         }
@@ -153,6 +173,10 @@ impl Pass<'_> {
             loop {
                 let fetched =
                     fetch_range(self.conn, self.ctx, self.source, next..=*range.end()).await?;
+                if fetched.withheld {
+                    self.withheld = true;
+                    return Ok(inserted);
+                }
                 let done = fetched.through >= *range.end();
                 if done {
                     self.cursor.record_backfill(bottom, bottom <= floor);

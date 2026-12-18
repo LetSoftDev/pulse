@@ -16,6 +16,11 @@ pub const UNREADABLE_RETRY_GAPS: [Duration; 3] = [
     Duration::from_secs(17 * 60 * 60),
 ];
 
+/// How often an [`UnreadableReason::Unavailable`] message is fetched again
+/// once the [`UNREADABLE_RETRY_GAPS`] are used up. Nothing blamed it, so
+/// it is never given up: it comes when the server sends it.
+pub const UNAVAILABLE_RETRY_GAP: Duration = Duration::from_secs(24 * 60 * 60);
+
 string_enum! {
     /// Why a message could not be read.
     pub enum UnreadableReason {
@@ -26,8 +31,11 @@ string_enum! {
         /// The bytes are not mail Pulse can read (`Protocol` from
         /// `MimeCodec::parse`: no sender, no header, too large).
         NotParseable => "not_parseable",
-        /// The server listed it but did not send its body: expunged while
-        /// it was fetched, or left out by a server in trouble.
+        /// The server did not send it, and nothing shows the message is at
+        /// fault: it was listed without its body (expunged while it was
+        /// fetched, or left out by a server in trouble), or refused while
+        /// the folder held no other message that could show the server
+        /// works. Never final: fetched again for as long as it takes.
         Unavailable => "unavailable",
     }
 }
@@ -65,14 +73,18 @@ impl UnreadableMessage {
     }
 
     /// The same message failing again, for `reason`: the next try is
-    /// scheduled from [`UNREADABLE_RETRY_GAPS`], or none when they are
-    /// used up.
+    /// scheduled from [`UNREADABLE_RETRY_GAPS`]. When they are used up the
+    /// record is final, unless the server is the one in doubt
+    /// ([`UnreadableReason::Unavailable`]): then it is tried again every
+    /// [`UNAVAILABLE_RETRY_GAP`].
     #[must_use]
     pub fn failed_again(mut self, reason: UnreadableReason, now: Timestamp) -> Self {
         self.reason = reason;
-        self.next_retry_at = UNREADABLE_RETRY_GAPS
+        let gap = UNREADABLE_RETRY_GAPS
             .get(self.attempts as usize)
-            .map(|gap| now.plus(*gap));
+            .copied()
+            .or((reason == UnreadableReason::Unavailable).then_some(UNAVAILABLE_RETRY_GAP));
+        self.next_retry_at = gap.map(|gap| now.plus(gap));
         self.attempts += 1;
         self
     }
@@ -100,12 +112,31 @@ mod tests {
         let mut tries = vec![record.next_retry_at];
         while let Some(at) = record.next_retry_at {
             assert!(record.is_due(at));
-            record = record.failed_again(UnreadableReason::Unavailable, at);
+            record = record.failed_again(UnreadableReason::NotParseable, at);
             tries.push(record.next_retry_at);
         }
         assert_eq!(record.attempts, 4);
-        assert_eq!(record.reason, UnreadableReason::Unavailable);
+        assert_eq!(record.reason, UnreadableReason::NotParseable);
         let last = tries[2].unwrap();
         assert!(last.as_millis() <= 24 * 60 * 60 * 1000, "{tries:?}");
+    }
+
+    #[test]
+    fn a_message_the_server_does_not_send_is_never_given_up() {
+        let location = MessageLocation {
+            folder: "INBOX".into(),
+            uidvalidity: 7,
+            uid: 3,
+        };
+        let mut at = Timestamp::from_millis(0);
+        let mut record = UnreadableMessage::new(location, UnreadableReason::Unavailable, at);
+        for _ in 0..10 {
+            at = record.next_retry_at.expect("never final");
+            record = record.failed_again(UnreadableReason::Unavailable, at);
+        }
+        assert_eq!(record.next_retry_at, Some(at.plus(UNAVAILABLE_RETRY_GAP)));
+        // Blamed once the server is shown to work: final like the rest.
+        let blamed = record.failed_again(UnreadableReason::RefusedByServer, at);
+        assert_eq!(blamed.next_retry_at, None);
     }
 }

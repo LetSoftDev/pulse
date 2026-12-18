@@ -16,6 +16,7 @@ mod folder_sync;
 mod outbox_job;
 mod outbox_shared;
 mod outbox_worker;
+mod proof;
 mod retry;
 mod supervisor;
 

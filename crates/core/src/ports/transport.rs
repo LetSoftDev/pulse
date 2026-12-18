@@ -117,7 +117,9 @@ pub trait MailSession: Send {
     /// with its parts listed.
     /// Messages are not marked `\Seen`. A range past the newest UID is
     /// empty (the adapter filters IMAP's `n:*` quirk), and so is a range
-    /// whose start is past its end.
+    /// whose start is past its end. A UID of the range may be missing from
+    /// the batch: the message was expunged while it was being fetched. It
+    /// is gone, not stored; record only the messages the batch holds.
     async fn fetch_messages(
         &mut self,
         folder: &str,

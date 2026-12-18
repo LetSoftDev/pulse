@@ -532,6 +532,41 @@ pub(super) mod tests {
         server.await.unwrap();
     }
 
+    /// A server that omits `RFC822.SIZE` gives no size to compare: the
+    /// body is not downloaded blindly. A message expunged between the two
+    /// fetches is missing from the batch.
+    #[tokio::test]
+    async fn an_unknown_size_is_over_the_limit_and_expunged_uids_are_missing() {
+        let (mut session, server) = scripted(
+            FULL,
+            vec![
+                SELECT_INBOX,
+                (
+                    "UID FETCH 5:6 (UID FLAGS INTERNALDATE RFC822.SIZE)",
+                    "* 1 FETCH (UID 5 FLAGS ())\r\n* 2 FETCH (UID 6 FLAGS () RFC822.SIZE 9)\r\n{tag} OK done\r\n",
+                ),
+                ("UID FETCH 6 (UID BODY.PEEK[])", "{tag} OK done\r\n"),
+                (
+                    "UID FETCH 5 (UID BODY.PEEK[HEADER] BODYSTRUCTURE)",
+                    "* 1 FETCH (UID 5 BODY[HEADER] {10}\r\nSubject: x \
+                     BODYSTRUCTURE (\"TEXT\" \"PLAIN\" NIL NIL NIL \"7BIT\" 4 1))\r\n{tag} OK done\r\n",
+                ),
+            ],
+            None,
+        )
+        .await;
+        let batch = session.fetch_messages("INBOX", 5..=6, 1000).await.unwrap();
+        assert_eq!(batch.messages.len(), 1, "UID 6 was expunged meanwhile");
+        let message = &batch.messages[0];
+        assert_eq!((message.uid, message.size), (5, u32::MAX));
+        assert!(
+            matches!(message.content, FetchedContent::HeaderOnly { .. }),
+            "{:?}",
+            message.content
+        );
+        server.await.unwrap();
+    }
+
     #[tokio::test]
     async fn flags_parts_search_and_append() {
         let (mut session, server) = scripted(

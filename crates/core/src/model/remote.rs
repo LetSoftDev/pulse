@@ -178,7 +178,8 @@ pub struct FetchedMessage {
     /// `INTERNALDATE`: when the server received it. The parser's fallback
     /// when the `Date` header is missing.
     pub internal_date: Option<Timestamp>,
-    /// `RFC822.SIZE` in bytes.
+    /// `RFC822.SIZE` in bytes; `u32::MAX` if the server did not send it
+    /// (the message then comes as its header only).
     pub size: u32,
     /// The message or its header.
     pub content: FetchedContent,
@@ -216,7 +217,9 @@ impl fmt::Debug for FetchedMessage {
 pub struct FetchedBatch {
     /// The folder's UIDVALIDITY when the messages were fetched.
     pub uidvalidity: u32,
-    /// The messages, lowest UID first.
+    /// The messages, lowest UID first. A UID of the range may be missing
+    /// even below the newest: the message was expunged while it was being
+    /// fetched. It is gone, not stored: record only the messages here.
     pub messages: Vec<FetchedMessage>,
 }
 

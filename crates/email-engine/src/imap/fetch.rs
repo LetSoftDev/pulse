@@ -55,8 +55,11 @@ fn flags_of(fetch: &Fetch) -> MessageFlags {
 }
 
 /// Messages in `set`, metadata first so that no body over `max_bytes` is
-/// downloaded: those come as their header only. UIDs outside `wanted` are
-/// dropped (`n:*` returns the newest message when `n` is past it).
+/// downloaded: those come as their header only. A message without
+/// `RFC822.SIZE` counts as over the limit, with size `u32::MAX`: its body
+/// is never downloaded blindly. UIDs outside `wanted` are dropped (`n:*`
+/// returns the newest message when `n` is past it), and so are messages
+/// expunged between the two fetches.
 pub(crate) async fn messages<S: Stream>(
     session: &mut Session<S>,
     set: &str,
@@ -72,7 +75,7 @@ pub(crate) async fn messages<S: Stream>(
                 let date = fetch
                     .internal_date()
                     .map(|date| Timestamp::from_millis(date.timestamp_millis()));
-                Some((uid, flags_of(fetch), date, fetch.size.unwrap_or(0)))
+                Some((uid, flags_of(fetch), date, fetch.size.unwrap_or(u32::MAX)))
             })
             .collect();
     metas.sort_by_key(|meta| meta.0);

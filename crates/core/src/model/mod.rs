@@ -6,6 +6,7 @@ mod account;
 mod attachment;
 mod contact;
 mod conversation;
+mod credentials;
 mod folder;
 mod incoming;
 mod ingest;
@@ -13,6 +14,8 @@ mod message;
 mod outbox;
 mod outbox_state;
 mod outgoing;
+mod presets;
+mod remote;
 mod sync_state;
 
 pub use account::{Account, AuthMethod, Endpoint, ProviderKind, SecretRef, Security};
@@ -21,6 +24,7 @@ pub use contact::Contact;
 pub use conversation::{
     Category, CategorySource, Conversation, ConversationKey, ConversationStats,
 };
+pub use credentials::{Credentials, OAuthGrant, TokenResponse};
 pub use folder::{Folder, FolderRole};
 pub use incoming::{HeaderFacts, IncomingMessage};
 pub use ingest::{FiledMessage, IngestBatch, IngestOutcome};
@@ -28,6 +32,11 @@ pub use message::{Direction, Message, MessageKind, MessageLocation, MessageStatu
 pub use outbox::{InvalidTransition, OutboxJob, SendOutcome, retry_delay};
 pub use outbox_state::OutboxState;
 pub use outgoing::{Composition, OriginalMessage, OutgoingAttachment, OutgoingMessage};
+pub use presets::ServerPreset;
+pub use remote::{
+    Envelope, FetchedBatch, FetchedContent, FetchedMessage, Flag, FlagBatch, FlagChange,
+    FolderStatus, IdleOutcome, MessageFlags, RemotePart, UidSearch,
+};
 pub use sync_state::FolderCursor;
 
 #[cfg(test)]

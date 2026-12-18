@@ -8,17 +8,20 @@ use super::outbox_state::{
 use crate::model::{MessageStatus, ProviderKind};
 use crate::{AccountId, BlobId, ConversationId, MessageId, OutboxJobId, Timestamp};
 
-/// The classified result of one SMTP attempt, produced by the mail
-/// transport (spec §5). The strings are server replies, which can echo
-/// recipient addresses, so `Debug` hides them.
+/// The classified result of one SMTP transaction, produced by the mail
+/// transport once it is connected and signed in (spec §5). Failures to
+/// connect or sign in are errors of `MailTransport::send`, not outcomes.
+/// The strings are server replies, which can echo recipient addresses, so
+/// `Debug` hides them.
 #[derive(Clone, PartialEq, Eq)]
 pub enum SendOutcome {
     /// The server accepted the message.
     Accepted,
-    /// A temporary failure before the end of DATA (4xx, network error,
-    /// timeout): safe to retry.
+    /// A temporary failure before the end of DATA (a 4xx reply, a lost
+    /// connection, a timeout): nothing was delivered; safe to retry.
     Transient(String),
-    /// A permanent failure (5xx, authentication, all recipients refused).
+    /// A 5xx reply to `MAIL`, any `RCPT`, `DATA` or the end of DATA:
+    /// nothing was delivered, and retrying the same message will not help.
     Permanent(String),
     /// The connection broke after the end of DATA was sent: the server may or
     /// may not have accepted the message.

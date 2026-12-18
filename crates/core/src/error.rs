@@ -26,6 +26,16 @@ pub enum CoreError {
     NotFound(String),
 }
 
+impl CoreError {
+    /// Whether the same call may succeed later without anyone acting: only
+    /// `Network` (an unreachable server, a dropped connection, a timeout).
+    /// Callers retry these with backoff and report the others.
+    #[must_use]
+    pub const fn is_transient(&self) -> bool {
+        matches!(self, Self::Network(_))
+    }
+}
+
 /// Result alias used throughout the core and its ports.
 pub type CoreResult<T> = Result<T, CoreError>;
 
@@ -44,6 +54,20 @@ impl From<crate::model::InvalidTransition> for CoreError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_network_errors_are_transient() {
+        assert!(CoreError::Network("timeout".into()).is_transient());
+        for error in [
+            CoreError::Auth(String::new()),
+            CoreError::Storage(String::new()),
+            CoreError::Protocol(String::new()),
+            CoreError::Validation(String::new()),
+            CoreError::NotFound(String::new()),
+        ] {
+            assert!(!error.is_transient(), "{error:?}");
+        }
+    }
 
     #[test]
     fn address_errors_become_validation_without_the_input() {

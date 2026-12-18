@@ -65,6 +65,13 @@ impl SecretRef {
         Self(format!("pulse-{account}"))
     }
 
+    /// The keychain entry of the master key (spec §6). One per data
+    /// directory; the runtime reads it before opening the database.
+    #[must_use]
+    pub fn master_key() -> Self {
+        Self("pulse-master-key".into())
+    }
+
     /// Rehydrates a name that was stored earlier (by the database layer).
     /// New names come from [`SecretRef::for_account`].
     #[must_use]
@@ -215,6 +222,7 @@ mod tests {
         assert_eq!(secret, SecretRef::for_account(id));
         assert_eq!(secret.as_str(), format!("pulse-{id}"));
         assert_ne!(secret, SecretRef::for_account(AccountId::new()));
+        assert_ne!(SecretRef::master_key(), secret);
     }
 
     fn account(login: Option<&str>) -> Account {

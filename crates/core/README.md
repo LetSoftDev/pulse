@@ -8,7 +8,7 @@ check in `save_job`), the **ports** (traits) that adapters
 implement, and the services the UI calls.
 
 - **May depend on:** small pure crates only (`async-trait`, `thiserror`,
-  `uuid`, `sha2`, `tokio` with the `sync` feature).
+  `uuid`, `sha2`, `zeroize`, `tokio` with the `sync` feature).
 - **Must not:** do network, filesystem or database I/O, spawn tasks, read the
   clock directly, or log mail content.
 - **One exception:** `ports::SystemClock`, the production `Clock` adapter,
@@ -17,7 +17,12 @@ implement, and the services the UI calls.
   `pulse-runtime`.
 - **Tests:** `cargo test -p pulse-core`. The `testing` feature exports
   in-memory fakes and the contract suites (`store_contract_tests!`,
-  `blob_store_contract_tests!`, `search_contract_tests!`) that every
-  adapter runs. `InMemoryStore` is also the in-memory `SearchIndex`, since
-  search reads the store's own messages. `MimeCodec` has no fake yet: its
-  only implementation, `pulse-mime`, is tested with `.eml` fixtures.
+  `blob_store_contract_tests!`, `search_contract_tests!`,
+  `secret_store_contract_tests!`, `mail_transport_contract_tests!`) that
+  every adapter runs, plus `InMemorySecretStore`, `FakeAuthenticator` and
+  `InMemoryMailServer`. `InMemoryStore` is also the in-memory
+  `SearchIndex`, since search reads the store's own messages. `MimeCodec`
+  has no fake yet: its only implementation, `pulse-mime`, is tested with
+  `.eml` fixtures.
+- **Secrets:** `Secret` is the only type that holds passwords and tokens:
+  zeroized on drop, `Debug` prints `Secret([redacted])`, no `Display`.

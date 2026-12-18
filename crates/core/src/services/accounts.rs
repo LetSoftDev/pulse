@@ -94,15 +94,22 @@ impl AccountService {
             }
         };
         self.announce(id);
-        self.delete_in_batches(id, total).await?;
-        self.announce(id);
+        // The secret goes first, while the hidden account still names it:
+        // the last batch deletes the row, and after a crash past that point
+        // nothing would find the secret again. A hidden account never
+        // syncs, and the batches need no credentials. If the keychain
+        // refuses, the account stays hidden and the next start (or
+        // `remove`) tries again; forgetting an absent secret is no error.
         ports.credentials.forget(&account).await.map_err(|_| {
             CoreError::Storage(
-                "the account was removed, but its password could not be deleted \
-                 from the keychain"
+                "the account's password could not be deleted from the keychain; \
+                 its removal finishes at the next start"
                     .into(),
             )
-        })
+        })?;
+        self.delete_in_batches(id, total).await?;
+        self.announce(id);
+        Ok(())
     }
 
     /// Runs the deletion's batches, deleting their files and reporting

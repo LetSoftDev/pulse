@@ -302,7 +302,7 @@ async fn an_uncertain_send_does_not_block_removal() {
 }
 
 #[tokio::test]
-async fn a_secret_the_keychain_keeps_is_reported_after_removal() {
+async fn a_secret_the_keychain_keeps_is_reported_and_the_account_stays_hidden() {
     let f = fixture();
     let id = f.service.add(generic("anna-pw")).await.unwrap();
     let mut events = f.events.subscribe();
@@ -313,9 +313,11 @@ async fn a_secret_the_keychain_keeps_is_reported_after_removal() {
         panic!("{result:?}");
     };
     assert!(message.contains("keychain"), "{message}");
-    assert!(
-        matches!(f.store.account(id).await, Err(CoreError::NotFound(_))),
-        "the account itself is gone"
+    assert!(f.store.accounts().await.unwrap().is_empty(), "hidden");
+    assert_eq!(
+        f.store.accounts_being_deleted().await.unwrap(),
+        vec![id],
+        "kept for the next start to forget the secret again"
     );
     let mut seen = Vec::new();
     while let Some(event) = events.try_recv() {

@@ -127,3 +127,44 @@ async fn resuming_finishes_every_interrupted_deletion() {
     assert_eq!(f.store.accounts().await.unwrap(), vec![accounts[1].clone()]);
     assert!(f.secret_of(&accounts[1]).await.is_some());
 }
+
+/// The secret goes as soon as the account is hidden: a crash before the
+/// last batch (which deletes the row, after which nothing would find the
+/// secret again) leaves nothing in the keychain.
+#[tokio::test]
+async fn an_interrupted_removal_already_forgot_the_secret() {
+    let f = fixture();
+    let id = f.service.add(generic("anna-pw")).await.unwrap();
+    let account = f.store.account(id).await.unwrap();
+    fill(&f, id, 600).await;
+    f.store.fail_deletion_batches_after(Some(1));
+
+    let result = f.service.remove(id).await;
+
+    assert!(matches!(result, Err(CoreError::Storage(_))), "{result:?}");
+    assert!(f.secret_of(&account).await.is_none());
+}
+
+/// A keychain that refuses the delete stops the removal while the account
+/// is still known (hidden), so resuming tries the secret again.
+#[tokio::test]
+async fn a_secret_the_keychain_kept_is_forgotten_on_resume() {
+    let f = fixture();
+    let id = f.service.add(generic("anna-pw")).await.unwrap();
+    let account = f.store.account(id).await.unwrap();
+    fill(&f, id, 3).await;
+    f.secrets.set_denied(true);
+
+    let result = f.service.remove(id).await;
+
+    assert!(matches!(result, Err(CoreError::Storage(_))), "{result:?}");
+    assert_eq!(f.store.accounts_being_deleted().await.unwrap(), vec![id]);
+    f.secrets.set_denied(false);
+    f.service.resume_deletions().await.unwrap();
+    assert!(f.secret_of(&account).await.is_none());
+    assert!(f.store.accounts_being_deleted().await.unwrap().is_empty());
+    assert!(matches!(
+        f.store.account(id).await,
+        Err(CoreError::NotFound(_))
+    ));
+}

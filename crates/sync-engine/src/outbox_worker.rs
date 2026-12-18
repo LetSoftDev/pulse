@@ -150,7 +150,11 @@ impl OutboxWorker {
         if accounts.is_empty() {
             return Ok(false);
         }
-        for job in self.ctx.store.jobs_in_state(OutboxState::Accepted).await? {
+        let accepted = self.ctx.store.jobs_in_state(OutboxState::Accepted).await?;
+        // A job gone with its account keeps no copy schedule (and no wake).
+        self.copy_failures
+            .retain(|id, _| accepted.iter().any(|job| job.id == *id));
+        for job in accepted {
             let waiting = self
                 .copy_failures
                 .get(&job.id)

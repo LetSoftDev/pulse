@@ -2,7 +2,7 @@
 //! several ports share.
 
 use crate::model::{
-    Account, Contact, Conversation, ConversationKey, Folder, FolderCursor, Message,
+    Account, Contact, Conversation, ConversationKey, Draft, Folder, FolderCursor, Message,
     MessageLocation, OutboxJob, UnreadableMessage,
 };
 use crate::{
@@ -24,6 +24,7 @@ pub(super) struct State {
     /// In creation order.
     pub(super) outbox: Vec<OutboxJob>,
     pub(super) unreadable: Vec<(AccountId, UnreadableMessage)>,
+    pub(super) drafts: Vec<Draft>,
 }
 
 impl State {

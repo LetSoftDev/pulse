@@ -85,7 +85,10 @@ const ACCOUNT_BLOBS_SQL: &str = "\
     SELECT a.blob_id FROM attachments a JOIN messages m ON m.seq = a.message_seq
     WHERE m.account_id = ?1 AND a.blob_id IS NOT NULL
     UNION ALL
-    SELECT mime_blob FROM outbox_jobs WHERE account_id = ?1";
+    SELECT mime_blob FROM outbox_jobs WHERE account_id = ?1
+    UNION ALL
+    SELECT a.blob_id FROM draft_attachments a JOIN drafts d USING (conversation_id)
+    WHERE d.account_id = ?1";
 
 fn account_blobs(conn: &Connection, account: AccountId) -> Result<Vec<BlobId>, StorageError> {
     conn.prepare_cached(ACCOUNT_BLOBS_SQL)?

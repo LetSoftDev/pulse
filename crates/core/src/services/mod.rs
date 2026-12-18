@@ -3,8 +3,10 @@
 
 mod conversations;
 mod credentials;
+mod drafts;
 mod ingest;
 
 pub use conversations::ConversationService;
 pub use credentials::CredentialService;
+pub use drafts::DraftService;
 pub use ingest::IngestService;

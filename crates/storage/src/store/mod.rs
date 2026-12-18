@@ -5,6 +5,7 @@ mod accounts;
 mod codec;
 mod contacts;
 mod conversations;
+mod drafts;
 mod messages;
 mod outbox;
 mod rows;

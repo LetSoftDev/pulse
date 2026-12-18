@@ -94,6 +94,8 @@ macro_rules! store_contract_tests {
             chat_list_preview_is_latest_message_truncated,
             unreadable_messages_are_recorded_and_reset_with_the_folder,
             seen_on_server_marks_read_once,
+            drafts_are_replaced_and_empty_ones_deleted,
+            invalid_drafts_are_refused,
         );
     };
 }
@@ -261,6 +263,7 @@ mod tests {
         let functions = case_functions(&[
             include_str!("store/accounts.rs"),
             include_str!("store/conversations.rs"),
+            include_str!("store/drafts.rs"),
             include_str!("store/ingest.rs"),
             include_str!("store/messages.rs"),
             include_str!("store/outbox.rs"),

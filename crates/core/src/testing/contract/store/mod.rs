@@ -7,6 +7,7 @@ use crate::testing::fixtures::account;
 
 mod accounts;
 mod conversations;
+mod drafts;
 mod ingest;
 mod messages;
 mod outbox;
@@ -14,6 +15,7 @@ mod sync;
 
 pub use accounts::*;
 pub use conversations::*;
+pub use drafts::*;
 pub use ingest::*;
 pub use messages::*;
 pub use outbox::*;

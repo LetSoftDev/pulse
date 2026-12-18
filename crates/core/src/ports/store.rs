@@ -5,7 +5,7 @@
 use async_trait::async_trait;
 
 use crate::model::{
-    Account, Attachment, Category, Contact, Conversation, Folder, FolderCursor, IngestBatch,
+    Account, Attachment, Category, Contact, Conversation, Draft, Folder, FolderCursor, IngestBatch,
     IngestOutcome, Message, MessageLocation, UnreadableMessage,
 };
 use crate::ports::OutboxRepo;
@@ -35,7 +35,8 @@ pub trait AccountRepo: Send + Sync {
     /// particular order: the caller deletes them from the
     /// [`BlobStore`](crate::ports::BlobStore) after this call, so a crash in
     /// between leaves orphan files (collected later), never rows pointing
-    /// at deleted files. `NotFound` if missing.
+    /// at deleted files. Draft attachments are among the blobs.
+    /// `NotFound` if missing.
     async fn delete_account(&self, id: AccountId) -> CoreResult<Vec<BlobId>>;
 }
 
@@ -179,15 +180,38 @@ pub trait SyncStateRepo: Send + Sync {
     ) -> CoreResult<()>;
 }
 
+/// Drafts, one per conversation (ADR 0009).
+#[async_trait]
+pub trait DraftRepo: Send + Sync {
+    /// The conversation's draft, if it has one.
+    async fn draft(&self, conversation: ConversationId) -> CoreResult<Option<Draft>>;
+    /// Stores `draft` as its conversation's draft, replacing the one there;
+    /// an [empty](Draft::is_empty) draft deletes it instead. Returns the
+    /// blobs of attachments the old draft had and the new one does not,
+    /// for the caller to delete. `NotFound` if the conversation is
+    /// missing; `Validation` if it belongs to another account than
+    /// `draft.account_id`, or `reply_to` is not a message of it.
+    async fn save_draft(&self, draft: &Draft) -> CoreResult<Vec<BlobId>>;
+    /// Deletes the conversation's draft, if any; returns its attachment
+    /// blobs for the caller to delete.
+    async fn delete_draft(&self, conversation: ConversationId) -> CoreResult<Vec<BlobId>>;
+}
+
 /// Every persistence port as one trait object (`Arc<dyn Store>`). An
 /// `Arc<dyn Store>` coerces to any single repo trait object (trait
 /// upcasting), so one handle is enough.
 pub trait Store:
-    AccountRepo + ContactRepo + ConversationRepo + MessageRepo + OutboxRepo + SyncStateRepo
+    AccountRepo + ContactRepo + ConversationRepo + DraftRepo + MessageRepo + OutboxRepo + SyncStateRepo
 {
 }
 
 impl<T> Store for T where
-    T: AccountRepo + ContactRepo + ConversationRepo + MessageRepo + OutboxRepo + SyncStateRepo
+    T: AccountRepo
+        + ContactRepo
+        + ConversationRepo
+        + DraftRepo
+        + MessageRepo
+        + OutboxRepo
+        + SyncStateRepo
 {
 }

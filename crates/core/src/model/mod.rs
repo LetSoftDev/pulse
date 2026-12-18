@@ -8,6 +8,7 @@ mod attachment;
 mod contact;
 mod conversation;
 mod credentials;
+mod draft;
 mod folder;
 mod incoming;
 mod ingest;
@@ -28,6 +29,7 @@ pub use conversation::{
     Category, CategorySource, Conversation, ConversationKey, ConversationStats,
 };
 pub use credentials::{Credentials, OAuthGrant, TokenResponse};
+pub use draft::{Draft, DraftAttachment};
 pub use folder::{Folder, FolderRole};
 pub use incoming::{HeaderFacts, IncomingMessage};
 pub use ingest::{FiledMessage, IngestBatch, IngestOutcome};

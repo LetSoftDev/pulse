@@ -211,6 +211,9 @@ impl MimeCodec for TypesDuringBuild {
     async fn attachment_content(&self, raw: Vec<u8>, part_path: String) -> CoreResult<Vec<u8>> {
         FakeMimeCodec.attachment_content(raw, part_path).await
     }
+    async fn decode_part(&self, body: Vec<u8>, encoding: String) -> CoreResult<Vec<u8>> {
+        FakeMimeCodec.decode_part(body, encoding).await
+    }
     async fn build(&self, message: crate::model::OutgoingMessage) -> CoreResult<Vec<u8>> {
         self.store.save_draft(&self.newer).await?;
         FakeMimeCodec.build(message).await

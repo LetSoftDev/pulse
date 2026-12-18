@@ -21,6 +21,9 @@ The MIME codec of Pulse (spec §3, §5). The crate directory is
   `cid:` are left to the HTML), and the list headers the kind rules read. A missing Message-ID
   stays `None`: the core derives the fallback id.
 - `attachment_content` — the decoded bytes of one part, by part number.
+- `decode_part` — the decoded bytes of one part fetched on its own, from
+  its Content-Transfer-Encoding (`decode_transfer`; an encoding other than
+  RFC 2045's five comes back as it is).
 - `build` — `OutgoingMessage` → MIME with `mail-builder`: the typed text,
   then the quote of a reply ("On <date>, <sender> wrote:" and `> ` lines)
   or the header block of a forward; attachments with safe names and

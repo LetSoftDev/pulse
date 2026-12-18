@@ -43,6 +43,17 @@ pub trait MimeCodec: Send + Sync {
     /// `Protocol` as in [`Self::parse`].
     async fn attachment_content(&self, raw: Vec<u8>, part_path: String) -> CoreResult<Vec<u8>>;
 
+    /// Decodes the body of one part fetched with
+    /// [`MailSession::fetch_part`](crate::ports::MailSession::fetch_part)
+    /// from its Content-Transfer-Encoding (`7bit`, `8bit`, `binary`,
+    /// `base64`, `quoted-printable`, as
+    /// [`RemotePart::encoding`](crate::model::RemotePart::encoding) gives
+    /// it; any case). Malformed base64 or quoted-printable is decoded as
+    /// far as it goes, as mail clients do. Any other encoding cannot be
+    /// decoded: the bytes come back as they are (the file the server
+    /// holds), as the IMAP adapter already treats such parts as opaque.
+    async fn decode_part(&self, body: Vec<u8>, transfer_encoding: String) -> CoreResult<Vec<u8>>;
+
     /// Builds the MIME bytes to send. The local copy is these bytes parsed
     /// back with [`Self::parse`], so the chat shows what recipients get.
     /// Line ends are CRLF only: the same bytes are sent and appended to

@@ -9,6 +9,9 @@
 //! <type> <hex content> <name>` line is one attachment, numbered `2`, `3`,
 //! … in order. A message without `From`, or with `Unreadable: yes`, is
 //! refused with `Protocol`, like mail `pulse-mime` cannot read.
+//! `decode_part` has no decoder: it refuses `base64` and
+//! `quoted-printable` with `Protocol` (tests use `7bit`) and passes every
+//! other encoding through.
 
 use std::fmt::Write as _;
 
@@ -76,6 +79,18 @@ impl MimeCodec for FakeMimeCodec {
             .ok_or_else(|| CoreError::NotFound("no such part".into()))?;
         let hex = line.split(' ').nth(1).unwrap_or_default();
         from_hex(hex).ok_or_else(|| CoreError::Protocol("bad attachment".into()))
+    }
+
+    async fn decode_part(&self, body: Vec<u8>, transfer_encoding: String) -> CoreResult<Vec<u8>> {
+        let encoding = transfer_encoding.trim();
+        if encoding.eq_ignore_ascii_case("base64")
+            || encoding.eq_ignore_ascii_case("quoted-printable")
+        {
+            return Err(CoreError::Protocol(
+                "the fake codec decodes no transfer encoding".into(),
+            ));
+        }
+        Ok(body)
     }
 
     async fn build(&self, message: OutgoingMessage) -> CoreResult<Vec<u8>> {
@@ -201,6 +216,26 @@ fn from_hex(hex: &str) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
     use crate::model::{Composition, OutgoingAttachment};
+
+    #[tokio::test]
+    async fn decode_part_passes_plain_bodies_and_refuses_encoded_ones() {
+        for encoding in ["7bit", "8bit", "binary", "x-unknown"] {
+            let body = FakeMimeCodec
+                .decode_part(b"%PDF".to_vec(), encoding.into())
+                .await
+                .unwrap();
+            assert_eq!(body, b"%PDF");
+        }
+        for encoding in ["base64", "Quoted-Printable"] {
+            let refused = FakeMimeCodec
+                .decode_part(b"JVBERg==".to_vec(), encoding.into())
+                .await;
+            assert!(
+                matches!(refused, Err(CoreError::Protocol(_))),
+                "{refused:?}"
+            );
+        }
+    }
     use crate::testing::fixtures::{OWNER, mailbox};
 
     #[tokio::test]

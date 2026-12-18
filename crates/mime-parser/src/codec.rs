@@ -5,7 +5,10 @@ use pulse_core::model::{IncomingMessage, OutgoingMessage, PartialMessage};
 use pulse_core::ports::MimeCodec;
 use pulse_core::{CoreError, CoreResult, Timestamp};
 
-use crate::{MimeError, attachment_content, build_message, parse_message, parse_partial_message};
+use crate::{
+    MimeError, attachment_content, build_message, decode_transfer, parse_message,
+    parse_partial_message,
+};
 
 /// The `mail-parser`/`mail-builder` codec. Stateless: share one instance.
 /// Every method runs on tokio's blocking pool, so it needs a tokio
@@ -25,6 +28,10 @@ impl MimeCodec for MailCodec {
 
     async fn attachment_content(&self, raw: Vec<u8>, part_path: String) -> CoreResult<Vec<u8>> {
         off_the_runtime(move || attachment_content(&raw, &part_path)).await
+    }
+
+    async fn decode_part(&self, body: Vec<u8>, transfer_encoding: String) -> CoreResult<Vec<u8>> {
+        off_the_runtime(move || Ok(decode_transfer(&body, &transfer_encoding))).await
     }
 
     async fn build(&self, message: OutgoingMessage) -> CoreResult<Vec<u8>> {

@@ -23,6 +23,7 @@ apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
 argon2 = { version = "0.6", features = ["zeroize"] }
 async-trait = "0.1.92"
 chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.4"
 hkdf = "0.13"
 keyring-core = "1.1"
@@ -32,7 +33,13 @@ mail-builder = { version = "2.0.2", default-features = false }
 # `full_encoding`: legacy charsets (KOI8-R, Windows-1251, Shift_JIS, ...)
 # through `encoding_rs`.
 mail-parser = { version = "1.0.6", features = ["full_encoding"] }
+oauth2 = { version = "5", default-features = false, features = ["reqwest"] }
+# The token endpoint's HTTP client; TLS comes from our rustls config.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-manual-roots-no-provider"] }
 rusqlite = { version = "0.44", default-features = false, features = ["bundled-sqlcipher", "cache", "functions"] }
+# aws-lc-rs, not ring: ring's provider is deprecated in rustls 0.23.48+.
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-platform-verifier = "0.7"
 sha2 = { version = "0.11", features = ["zeroize"] }
 tempfile = "3.27"
 thiserror = "2.0"

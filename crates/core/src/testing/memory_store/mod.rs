@@ -51,6 +51,13 @@ impl InMemoryStore {
         self.lock().unreadable_rows.push(id);
     }
 
+    /// After `batches` more successful steps, every
+    /// `delete_account_batch` fails with `Storage`, as a full disk would;
+    /// `None` ends the fault.
+    pub fn fail_deletion_batches_after(&self, batches: Option<u32>) {
+        self.lock().deletion_batches_left = batches;
+    }
+
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state
             .lock()

@@ -1,0 +1,129 @@
+//! Tests of removing accounts in batches: progress, interruption and
+//! resuming ([`AccountService::remove`](super::AccountService::remove)).
+
+use super::tests::{ANNA, fixture, generic};
+use crate::events::CoreEvent;
+use crate::facade::{NewAccount, SignIn};
+use crate::ports::{AccountRepo, MessageRepo};
+use crate::testing::WorkerCall;
+use crate::testing::fixtures::{batch, incoming};
+use crate::{AccountId, CoreError, Secret};
+
+/// Stores `count` messages from Ben to Anna's account.
+async fn fill(f: &super::tests::Fixture, id: AccountId, count: usize) {
+    let account = f.store.account(id).await.unwrap();
+    let messages = (0..count)
+        .map(|index| {
+            incoming(
+                &format!("p{index}@pulse.example"),
+                "ben@pulse.example",
+                &[ANNA],
+                1_000,
+            )
+        })
+        .collect();
+    f.store
+        .ingest(&batch(&account, messages, None))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn removing_an_account_reports_progress() {
+    let f = fixture();
+    let id = f.service.add(generic("anna-pw")).await.unwrap();
+    let account = f.store.account(id).await.unwrap();
+    fill(&f, id, 1_200).await;
+    let mut events = f.events.subscribe();
+
+    f.service.remove(id).await.unwrap();
+
+    let published: Vec<CoreEvent> = std::iter::from_fn(|| events.try_recv()).collect();
+    let progress = |deleted| CoreEvent::AccountDeletion {
+        account: id,
+        deleted,
+        total: 1_200,
+    };
+    assert_eq!(
+        published,
+        vec![
+            CoreEvent::AccountStateChanged { account: id },
+            CoreEvent::ConversationsChanged { account: id },
+            progress(500),
+            progress(1_000),
+            progress(1_200),
+            CoreEvent::AccountStateChanged { account: id },
+            CoreEvent::ConversationsChanged { account: id },
+        ]
+    );
+    assert!(f.secret_of(&account).await.is_none());
+}
+
+#[tokio::test]
+async fn an_interrupted_removal_leaves_the_account_hidden_and_resumable() {
+    let f = fixture();
+    let id = f.service.add(generic("anna-pw")).await.unwrap();
+    fill(&f, id, 600).await;
+    f.store.fail_deletion_batches_after(Some(1));
+
+    let result = f.service.remove(id).await;
+
+    assert!(matches!(result, Err(CoreError::Storage(_))), "{result:?}");
+    assert!(f.store.accounts().await.unwrap().is_empty());
+    assert_eq!(f.store.accounts_being_deleted().await.unwrap(), vec![id]);
+    assert_eq!(
+        f.workers.calls(),
+        [WorkerCall::Start(id), WorkerCall::Stop(id)],
+        "a hidden account is never started again"
+    );
+
+    f.store.fail_deletion_batches_after(None);
+    f.service.remove(id).await.unwrap();
+    assert!(matches!(
+        f.store.account(id).await,
+        Err(CoreError::NotFound(_))
+    ));
+    assert!(f.store.accounts_being_deleted().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn resuming_finishes_every_interrupted_deletion() {
+    let f = fixture();
+    let mut ids = Vec::new();
+    for (address, password) in [
+        (ANNA, "anna-pw"),
+        ("ben@pulse.example", "ben-pw"),
+        ("cleo@pulse.example", "cleo-pw"),
+    ] {
+        let secret = Secret::from(password.to_owned());
+        f.server.add_user(address, &secret);
+        let new = NewAccount {
+            address: address.into(),
+            sign_in: SignIn::Password(secret),
+            ..generic(password)
+        };
+        ids.push(f.service.add(new).await.unwrap());
+    }
+    let accounts: Vec<_> = {
+        let mut accounts = Vec::new();
+        for id in &ids {
+            accounts.push(f.store.account(*id).await.unwrap());
+        }
+        accounts
+    };
+    fill(&f, ids[0], 3).await;
+    f.store.begin_account_deletion(ids[0]).await.unwrap();
+    f.store.begin_account_deletion(ids[2]).await.unwrap();
+
+    f.service.resume_deletions().await.unwrap();
+
+    for gone in [0, 2] {
+        assert!(matches!(
+            f.store.account(ids[gone]).await,
+            Err(CoreError::NotFound(_))
+        ));
+        assert!(f.secret_of(&accounts[gone]).await.is_none());
+    }
+    assert_eq!(f.store.accounts().await.unwrap(), vec![accounts[1].clone()]);
+    assert!(f.secret_of(&accounts[1]).await.is_some());
+}

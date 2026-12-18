@@ -40,6 +40,17 @@ pub enum CoreEvent {
         /// The account.
         account: AccountId,
     },
+    /// An account is being deleted: `deleted` of `total` messages are
+    /// gone. Sent after each batch; the last has `deleted == total`, then
+    /// `AccountStateChanged` and `ConversationsChanged` follow.
+    AccountDeletion {
+        /// The account.
+        account: AccountId,
+        /// Messages deleted so far.
+        deleted: u32,
+        /// Messages it had when the deletion began.
+        total: u32,
+    },
     /// Some events were missed (the subscriber fell behind); refetch
     /// everything on screen.
     Resynced,

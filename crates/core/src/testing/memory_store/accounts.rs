@@ -95,6 +95,11 @@ impl AccountRepo for InMemoryStore {
         if limit == 0 {
             return Err(CoreError::Validation("a batch needs a limit".into()));
         }
+        match &mut state.deletion_batches_left {
+            Some(0) => return Err(CoreError::Storage("the disk is full".into())),
+            Some(left) => *left -= 1,
+            None => {}
+        }
         let ids: Vec<MessageId> = state
             .messages
             .iter()

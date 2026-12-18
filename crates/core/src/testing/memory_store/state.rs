@@ -41,6 +41,9 @@ pub(super) struct State {
     /// Accounts whose deletion was begun (the SQLite store's
     /// `accounts.deleting`).
     pub(super) deleting: Vec<AccountId>,
+    /// Deletion steps left before they fail
+    /// (`InMemoryStore::fail_deletion_batches_after`).
+    pub(super) deletion_batches_left: Option<u32>,
 }
 
 impl State {

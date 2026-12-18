@@ -26,7 +26,9 @@ and the background tasks. It holds no rules of its own.
   opens the data, wires the adapters (`Adapters::system` gives the real
   ones: login keychain, IMAP/SMTP with the OS trust store, OAuth in the
   browser, desktop notifications), starts the outbox and every stored
-  account, and hands out the facade (`pulse()`, an `Arc<dyn Pulse>`).
+  account, finishes in the background any account removal a quit or
+  crash interrupted (those accounts are never started), and hands out
+  the facade (`pulse()`, an `Arc<dyn Pulse>`).
   `shutdown` stops the workers within their grace period, then the
   runtime. The data directory stays locked while any facade handle
   lives, so a second Pulse can never open it meanwhile. `start` and
@@ -38,4 +40,5 @@ and the background tasks. It holds no rules of its own.
 - **Tests:** `cargo test -p pulse-runtime`. `tests/logging.rs` reads the
   log file back (one test: the subscriber and the hook are per process);
   `tests/runtime.rs` starts and stops Pulse over the core's fakes, with
-  the real storage, search and MIME codec.
+  the real storage, search and MIME codec; `src/runtime_tests.rs` does
+  too where it needs the crate-private storage opener.

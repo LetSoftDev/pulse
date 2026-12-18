@@ -15,20 +15,20 @@ use crate::testing::{
 };
 use crate::{CoreError, Timestamp};
 
-const ANNA: &str = "anna@pulse.example";
+pub(super) const ANNA: &str = "anna@pulse.example";
 
-struct Fixture {
-    store: Arc<InMemoryStore>,
-    blobs: Arc<InMemoryBlobStore>,
-    secrets: Arc<InMemorySecretStore>,
-    auth: Arc<FakeAuthenticator>,
-    workers: Arc<RecordingWorkers>,
-    server: InMemoryMailServer,
-    events: EventBus,
-    service: AccountService,
+pub(super) struct Fixture {
+    pub(super) store: Arc<InMemoryStore>,
+    pub(super) blobs: Arc<InMemoryBlobStore>,
+    pub(super) secrets: Arc<InMemorySecretStore>,
+    pub(super) auth: Arc<FakeAuthenticator>,
+    pub(super) workers: Arc<RecordingWorkers>,
+    pub(super) server: InMemoryMailServer,
+    pub(super) events: EventBus,
+    pub(super) service: AccountService,
 }
 
-fn fixture() -> Fixture {
+pub(super) fn fixture() -> Fixture {
     let store = Arc::new(InMemoryStore::new());
     let blobs = Arc::new(InMemoryBlobStore::new());
     let server = InMemoryMailServer::new();
@@ -72,7 +72,7 @@ fn endpoint(host: &str) -> Option<Endpoint> {
     })
 }
 
-fn generic(password: &str) -> NewAccount {
+pub(super) fn generic(password: &str) -> NewAccount {
     NewAccount {
         address: ANNA.into(),
         display_name: Some("Anna".into()),
@@ -96,7 +96,7 @@ fn gmail() -> NewAccount {
 }
 
 impl Fixture {
-    async fn secret_of(&self, account: &Account) -> Option<Secret> {
+    pub(super) async fn secret_of(&self, account: &Account) -> Option<Secret> {
         self.secrets.get(account.auth.secret()).await.unwrap()
     }
 }

@@ -63,6 +63,18 @@ pub struct PulseCore {
 }
 
 impl PulseCore {
+    /// Finishes the account removals a quit or crash interrupted. The
+    /// runtime runs it in the background at start; not on the facade, as
+    /// the UI never needs it.
+    ///
+    /// # Errors
+    ///
+    /// The first error of a removal; the others are still tried, and the
+    /// next start tries again.
+    pub async fn resume_account_deletions(&self) -> CoreResult<()> {
+        self.accounts.resume_deletions().await
+    }
+
     /// The facade over `ports`.
     #[must_use]
     pub fn new(ports: CorePorts) -> Self {

@@ -77,24 +77,24 @@ impl AccountService {
         let ports = &self.ports;
         let account = ports.store.account(id).await?;
         ports.workers.stop_account(id).await?;
-        if let Err(error) = ports.store.begin_account_deletion(id).await {
-            // A send still running (or a storage error): the account
-            // stays, so it must keep syncing. If even that fails (Pulse
-            // is shutting down), the next start starts it.
-            let _ = ports.workers.start_account(id).await;
-            return Err(error);
-        }
-        loop {
-            let step = ports.store.delete_account_batch(id, DELETION_BATCH).await?;
-            for blob in step.blobs {
-                // A file left behind is encrypted and unreferenced; the
-                // orphan GC collects it at the next start.
-                let _ = ports.blobs.delete(blob).await;
+        let resumed = ports.store.accounts_being_deleted().await?.contains(&id);
+        let total = match ports.store.begin_account_deletion(id).await {
+            Ok(total) => total,
+            // Another `remove` (a resumed one) finished it meanwhile.
+            Err(CoreError::NotFound(_)) if resumed => return Ok(()),
+            Err(error) => {
+                // A send still running (or a storage error): the account
+                // stays, so it must keep syncing, unless an earlier
+                // removal already hid it. If even that fails (Pulse is
+                // shutting down), the next start starts it.
+                if !resumed {
+                    let _ = ports.workers.start_account(id).await;
+                }
+                return Err(error);
             }
-            if step.done {
-                break;
-            }
-        }
+        };
+        self.announce(id);
+        self.delete_in_batches(id, total).await?;
         self.announce(id);
         ports.credentials.forget(&account).await.map_err(|_| {
             CoreError::Storage(
@@ -103,6 +103,51 @@ impl AccountService {
                     .into(),
             )
         })
+    }
+
+    /// Runs the deletion's batches, deleting their files and reporting
+    /// progress. An error leaves the account hidden; the next start (or
+    /// `remove`) finishes it.
+    async fn delete_in_batches(&self, id: AccountId, total: u32) -> CoreResult<()> {
+        let ports = &self.ports;
+        loop {
+            let step = match ports.store.delete_account_batch(id, DELETION_BATCH).await {
+                Ok(step) => step,
+                // Another `remove` finished it meanwhile.
+                Err(CoreError::NotFound(_)) => return Ok(()),
+                Err(error) => return Err(error),
+            };
+            for blob in step.blobs {
+                // A file left behind is encrypted and unreferenced; the
+                // orphan GC collects it at the next start.
+                let _ = ports.blobs.delete(blob).await;
+            }
+            ports.events.publish(CoreEvent::AccountDeletion {
+                account: id,
+                deleted: total.saturating_sub(step.remaining),
+                total,
+            });
+            if step.done {
+                return Ok(());
+            }
+        }
+    }
+
+    /// Finishes every deletion that a quit or crash interrupted
+    /// ([`AccountRepo::accounts_being_deleted`](crate::ports::AccountRepo::accounts_being_deleted)).
+    /// Each is tried; the first error is returned after the others.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::remove`].
+    pub async fn resume_deletions(&self) -> CoreResult<()> {
+        let mut first_error = None;
+        for id in self.ports.store.accounts_being_deleted().await? {
+            if let Err(error) = self.remove(id).await {
+                first_error.get_or_insert(error);
+            }
+        }
+        first_error.map_or(Ok(()), Err)
     }
 
     /// See [`Pulse::set_password`](crate::facade::Pulse::set_password).
@@ -222,3 +267,7 @@ impl AccountService {
 #[cfg(test)]
 #[path = "accounts_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "accounts_removal_tests.rs"]
+mod removal_tests;

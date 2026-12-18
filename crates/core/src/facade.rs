@@ -84,9 +84,14 @@ pub trait Pulse: Send + Sync {
     /// the server cannot be reached.
     async fn add_account(&self, account: NewAccount) -> CoreResult<AccountId>;
     /// Stops the account and deletes its mail, files and keychain
-    /// secret. `Validation` while a message of it is being sent (try
-    /// again in a moment); `Uncertain` sends do not block it (warn first
-    /// with [`uncertain_sends`](Self::uncertain_sends)).
+    /// secret. The account leaves [`accounts`](Self::accounts) and the
+    /// chat lists at once; its mail is deleted in batches, each reported
+    /// with [`CoreEvent::AccountDeletion`](crate::events::CoreEvent::AccountDeletion).
+    /// If the call fails or its future is dropped part-way, the account
+    /// stays hidden and the removal is finished at the next start.
+    /// `Validation` while a message of it is being sent (try again in a
+    /// moment); `Uncertain` sends do not block it (warn first with
+    /// [`uncertain_sends`](Self::uncertain_sends)).
     async fn remove_account(&self, account: AccountId) -> CoreResult<()>;
     /// Stores a new password for a password account and syncs it now.
     async fn set_password(&self, account: AccountId, password: Secret) -> CoreResult<()>;

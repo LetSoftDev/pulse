@@ -163,7 +163,7 @@ async fn compose(
     }
     let workers: Arc<dyn WorkerControl> = supervisor.clone();
     let sessions: Arc<dyn MailSessions> = supervisor.clone();
-    let pulse: Arc<dyn Pulse> = Arc::new(PulseCore::new(CorePorts {
+    let core = Arc::new(PulseCore::new(CorePorts {
         store,
         blobs,
         search,
@@ -175,5 +175,18 @@ async fn compose(
         clock,
         events,
     }));
+    // A removal that Pulse quit or crashed in: its account is hidden and
+    // never started; finish it in the background.
+    let resuming = core.clone();
+    tokio::spawn(async move {
+        if let Err(error) = resuming.resume_account_deletions().await {
+            tracing::warn!(?error, "an interrupted account removal did not finish");
+        }
+    });
+    let pulse: Arc<dyn Pulse> = core;
     Ok((supervisor, pulse))
 }
+
+#[cfg(test)]
+#[path = "runtime_tests.rs"]
+mod tests;

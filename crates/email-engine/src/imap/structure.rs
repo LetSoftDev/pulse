@@ -5,16 +5,31 @@ use async_imap::imap_proto::{
 };
 use pulse_core::model::RemotePart;
 
+use super::depth::MAX_PAREN_DEPTH;
+
+/// The most parts listed for one message. Real mail has a handful; the
+/// rest of a hostile list is dropped.
+const MAX_PARTS: usize = 256;
+
+/// The longest type, parameter or file name kept, in bytes. Longer values
+/// are dropped (a type falls back to `application/octet-stream`).
+const MAX_FIELD_BYTES: usize = 255;
+
 /// The leaf parts of `structure`, numbered as IMAP does: `1` for a
 /// single-part message, `1`, `2`, `2.1`… inside multiparts. A
-/// `message/rfc822` part is one leaf.
+/// `message/rfc822` part is one leaf. Bounded whatever the server sends:
+/// at most [`MAX_PARTS`] parts, none nested deeper than the nesting guard
+/// allows ([`MAX_PAREN_DEPTH`]), no field over [`MAX_FIELD_BYTES`].
 pub(crate) fn parts_of(structure: &BodyStructure<'_>) -> Vec<RemotePart> {
     let mut parts = Vec::new();
-    collect(structure, "", &mut parts);
+    collect(structure, "", 0, &mut parts);
     parts
 }
 
-fn collect(structure: &BodyStructure<'_>, path: &str, parts: &mut Vec<RemotePart>) {
+fn collect(structure: &BodyStructure<'_>, path: &str, depth: u32, parts: &mut Vec<RemotePart>) {
+    if depth > MAX_PAREN_DEPTH || parts.len() >= MAX_PARTS {
+        return;
+    }
     match structure {
         BodyStructure::Multipart { bodies, .. } => {
             for (index, body) in bodies.iter().enumerate() {
@@ -23,7 +38,7 @@ fn collect(structure: &BodyStructure<'_>, path: &str, parts: &mut Vec<RemotePart
                 } else {
                     format!("{path}.{}", index + 1)
                 };
-                collect(body, &child, parts);
+                collect(body, &child, depth + 1, parts);
             }
         }
         BodyStructure::Basic { common, other, .. }
@@ -40,7 +55,13 @@ fn param(params: &BodyParams<'_>, name: &str) -> Option<String> {
     params
         .as_ref()?
         .iter()
-        .find_map(|(key, value)| key.eq_ignore_ascii_case(name).then(|| value.to_string()))
+        .find_map(|(key, value)| key.eq_ignore_ascii_case(name).then(|| bounded(value)))
+        .flatten()
+}
+
+/// `text`, unless it is longer than [`MAX_FIELD_BYTES`].
+fn bounded(text: &str) -> Option<String> {
+    (text.len() <= MAX_FIELD_BYTES).then(|| text.to_owned())
 }
 
 fn leaf(
@@ -49,11 +70,17 @@ fn leaf(
     other: &BodyContentSinglePart<'_>,
 ) -> RemotePart {
     let disposition = common.disposition.as_ref();
+    let mime_type = format!("{}/{}", common.ty.ty, common.ty.subtype);
     RemotePart {
         path: path.to_owned(),
-        mime_type: format!("{}/{}", common.ty.ty, common.ty.subtype).to_ascii_lowercase(),
+        mime_type: bounded(&mime_type).map_or_else(
+            || "application/octet-stream".into(),
+            |ty| ty.to_ascii_lowercase(),
+        ),
         size: other.octets,
-        disposition: disposition.map(|disposition| disposition.ty.to_ascii_lowercase()),
+        disposition: disposition
+            .and_then(|disposition| bounded(&disposition.ty))
+            .map(|ty| ty.to_ascii_lowercase()),
         file_name: disposition
             .and_then(|disposition| param(&disposition.params, "filename"))
             .or_else(|| param(&common.ty.params, "name")),
@@ -63,7 +90,10 @@ fn leaf(
             ContentEncoding::Binary => "binary".into(),
             ContentEncoding::Base64 => "base64".into(),
             ContentEncoding::QuotedPrintable => "quoted-printable".into(),
-            ContentEncoding::Other(other) => other.to_ascii_lowercase(),
+            // An unknown encoding cannot be decoded: kept as opaque bytes.
+            ContentEncoding::Other(other) => {
+                bounded(other).map_or_else(|| "binary".into(), |name| name.to_ascii_lowercase())
+            }
         },
         charset: param(&common.ty.params, "charset"),
     }
@@ -125,5 +155,34 @@ mod tests {
         );
         assert_eq!(parts[2].disposition.as_deref(), Some("attachment"));
         assert_eq!(parts[2].file_name.as_deref(), Some("report.pdf"));
+    }
+
+    /// A hostile structure cannot make the list unbounded: at most
+    /// `MAX_PARTS` parts, nothing nested deeper than the nesting guard
+    /// lets through, and no field longer than `MAX_FIELD_BYTES`.
+    #[test]
+    fn hostile_structures_are_bounded() {
+        let leaf = r#"("TEXT" "PLAIN" NIL NIL NIL "7BIT" 1 1)"#;
+        let many = format!("({} \"MIXED\")", leaf.repeat(MAX_PARTS + 50));
+        assert_eq!(parts(&many).len(), MAX_PARTS);
+
+        let levels = MAX_PAREN_DEPTH as usize + 5;
+        let deep = format!(
+            "{}{leaf}{}",
+            "(".repeat(levels),
+            " \"MIXED\")".repeat(levels)
+        );
+        assert!(parts(&deep).is_empty());
+
+        let long = "x".repeat(MAX_FIELD_BYTES + 1);
+        let named = format!(
+            r#"("APPLICATION" "{long}" ("NAME" "{long}" "CHARSET" "{long}") NIL NIL "{long}" 9 NIL ("{long}" ("FILENAME" "{long}")) NIL)"#
+        );
+        let part = &parts(&named)[0];
+        assert_eq!(part.mime_type, "application/octet-stream");
+        assert_eq!(part.encoding, "binary");
+        assert_eq!(part.disposition, None);
+        assert_eq!(part.file_name, None);
+        assert_eq!(part.charset, None);
     }
 }

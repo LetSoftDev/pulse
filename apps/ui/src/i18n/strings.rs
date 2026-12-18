@@ -1,0 +1,311 @@
+//! The [`Strings`] table type: one field per message.
+
+/// Declares [`Strings`] and its [`Strings::texts`] list from one field
+/// list, so the two cannot drift apart.
+macro_rules! strings {
+    (
+        texts { $( $(#[$text_meta:meta])* $text:ident, )* }
+        formats { $( $(#[$format_meta:meta])* $format:ident: $format_type:ty, )* }
+    ) => {
+        /// Every message the UI shows, in one language. Plain texts are
+        /// `&'static str`; messages with a number or a name are functions.
+        /// Field names are the i18n keys: add a field here and the
+        /// compiler asks for it in `EN` and `RU`.
+        pub struct Strings {
+            $( $(#[$text_meta])* pub $text: &'static str, )*
+            $( $(#[$format_meta])* pub $format: $format_type, )*
+        }
+
+        impl Strings {
+            /// Every plain text with its key, for the table tests.
+            #[must_use]
+            pub fn texts(&self) -> Vec<(&'static str, &'static str)> {
+                vec![ $( (stringify!($text), self.$text), )* ]
+            }
+        }
+    };
+}
+
+strings! {
+    texts {
+        // Start errors.
+        /// Title: another Pulse runs.
+        start_already_running_title,
+        /// Explanation: another Pulse runs.
+        start_already_running_text,
+        /// Title: keychain refused.
+        start_keychain_title,
+        /// Explanation: keychain refused.
+        start_keychain_text,
+        /// Title: the key of existing data is gone.
+        start_key_missing_title,
+        /// Explanation: the key of existing data is gone.
+        start_key_missing_text,
+        /// Title: the stored key is damaged.
+        start_key_damaged_title,
+        /// Explanation: the stored key is damaged.
+        start_key_damaged_text,
+        /// Title: the key does not open the data.
+        start_wrong_key_title,
+        /// Explanation: the key does not open the data.
+        start_wrong_key_text,
+        /// Title: any other start failure.
+        start_other_title,
+        /// Explanation: any other start failure.
+        start_other_text,
+        /// Button: quit the app.
+        quit,
+
+        // Welcome (P01).
+        /// The app's name.
+        app_name,
+        /// The tagline under the name.
+        welcome_tagline,
+        /// Primary button: add the first account.
+        connect_email,
+        /// Text button: what happens to the data.
+        data_info_button,
+        /// What happens to the data.
+        data_info_text,
+
+        // Add account.
+        /// Title of the add-account screen.
+        add_account_title,
+        /// Provider: Gmail.
+        provider_gmail,
+        /// Provider: Outlook.
+        provider_outlook,
+        /// Provider: any other server.
+        provider_other,
+        /// Under Gmail and Outlook.
+        provider_oauth_hint,
+        /// Under "Other mail".
+        provider_other_hint,
+        /// Field: address.
+        field_address,
+        /// Field: the name on sent mail.
+        field_name,
+        /// Hint under the name field.
+        field_name_hint,
+        /// Field: password.
+        field_password,
+        /// Hint under the password field.
+        field_password_hint,
+        /// Field: login name.
+        field_login,
+        /// Disclosure: the server fields.
+        server_settings,
+        /// Group: IMAP.
+        imap_server,
+        /// Group: SMTP.
+        smtp_server,
+        /// Field: host name.
+        field_host,
+        /// Field: port.
+        field_port,
+        /// Field: connection security.
+        field_security,
+        /// Security: TLS from the start.
+        security_tls,
+        /// Security: STARTTLS.
+        security_starttls,
+        /// Button: OAuth in the browser.
+        continue_in_browser,
+        /// Text while the browser sign-in runs.
+        oauth_waiting,
+        /// Button: the password form instead of OAuth.
+        use_password_instead,
+        /// Button: add the account.
+        connect,
+        /// Text while adding the account.
+        connecting,
+        /// Button: back.
+        back,
+        /// Button: cancel.
+        cancel,
+        /// Field error: empty.
+        error_required,
+        /// Field error: not an address.
+        error_address,
+        /// Field error: not a host name.
+        error_host,
+        /// Field error: not a port.
+        error_port,
+
+        // Chats (P09).
+        /// The chat list's title and nav item.
+        chats,
+        /// Label of the category switch.
+        categories_label,
+        /// Category: chats.
+        category_chats,
+        /// Category: other mail.
+        category_other,
+        /// Category: newsletters.
+        category_newsletters,
+        /// Search field.
+        search,
+        /// Search found nothing.
+        search_no_results,
+        /// An empty chat list.
+        no_chats,
+        /// Prefix of an outgoing preview.
+        you_prefix,
+        /// Preview of a failed send.
+        not_sent,
+        /// Preview of an uncertain send.
+        status_unknown,
+        /// Preview of an empty conversation.
+        no_messages,
+        /// Title of a thread without a subject.
+        no_subject,
+        /// Label of the main navigation.
+        nav_label,
+        /// Nav item and screen: settings.
+        settings,
+        /// Button: sign in again.
+        sign_in,
+        /// Field: the new password of an account.
+        new_password,
+        /// Button: save.
+        save,
+
+        // Conversation (P10).
+        /// The empty right pane.
+        choose_chat,
+        /// Day separator: today.
+        today,
+        /// Day separator: yesterday.
+        yesterday,
+        /// The unread marker.
+        new_marker,
+        /// The user, as an author.
+        you,
+        /// Status: queued or being sent.
+        status_sending,
+        /// Status: accepted by the server.
+        status_sent,
+        /// Button: retry a failed send.
+        try_again,
+        /// Button: take a failed send back into the composer.
+        edit,
+        /// Button: send an uncertain message again.
+        send_again,
+        /// Warning before sending an uncertain message again.
+        may_arrive_twice,
+        /// Button: the message's actions.
+        message_actions,
+        /// Action: reply.
+        reply,
+        /// Action: save the original message.
+        save_original,
+        /// Button: older messages.
+        show_earlier,
+        /// A file being saved.
+        saving,
+        /// A file saved.
+        saved,
+        /// Type badge of a file without a short extension.
+        file_badge_fallback,
+
+        // Composer.
+        /// The text field.
+        message_placeholder,
+        /// Button: attach files.
+        attach,
+        /// Button: send.
+        send,
+        /// Button: drop the reply.
+        remove_reply,
+
+        // Settings.
+        /// Section: accounts.
+        accounts,
+        /// Button: add an account.
+        add_account,
+        /// Section: appearance.
+        appearance,
+        /// Setting: theme.
+        theme,
+        /// Theme: system.
+        theme_system,
+        /// Theme: light.
+        theme_light,
+        /// Theme: dark.
+        theme_dark,
+        /// Setting: language.
+        language,
+        /// Language: system.
+        language_system,
+        /// Language: English (its own name).
+        language_english,
+        /// Language: Russian (its own name).
+        language_russian,
+        /// Account state: not running.
+        activity_stopped,
+        /// Account state: connecting.
+        activity_connecting,
+        /// Account state: syncing.
+        activity_syncing,
+        /// Account state: up to date.
+        activity_idle,
+        /// Account state: offline.
+        activity_offline,
+        /// Account state: needs sign-in.
+        activity_needs_sign_in,
+        /// Account state: failing.
+        activity_failed,
+
+        // Errors (by `CoreError` category).
+        /// Network.
+        error_network,
+        /// Auth.
+        error_auth,
+        /// Storage.
+        error_storage,
+        /// Protocol.
+        error_protocol,
+        /// Validation.
+        error_validation,
+        /// Not found.
+        error_not_found,
+        /// A file could not be written.
+        error_save,
+
+        // Units.
+        /// Bytes.
+        unit_bytes,
+        /// Kilobytes.
+        unit_kb,
+        /// Megabytes.
+        unit_mb,
+        /// Gigabytes.
+        unit_gb,
+        /// The decimal separator.
+        decimal_separator,
+    }
+    formats {
+        /// Short weekday names, Monday first.
+        weekdays: [&'static str; 7],
+        /// Short month names, January first.
+        months: [&'static str; 12],
+        /// "2 new": the unread badge's label.
+        unread: fn(u32) -> String,
+        /// "Reply to Anna".
+        reply_to: fn(&str) -> String,
+        /// "Download Contract.pdf".
+        download_file: fn(&str) -> String,
+        /// "Remove Contract.pdf".
+        remove_file: fn(&str) -> String,
+        /// "Saved to Downloads as Contract.pdf".
+        saved_to: fn(&str) -> String,
+        /// "Contract.pdf is larger than 25 MB".
+        file_too_large: fn(&str) -> String,
+        /// Banner: the account is offline.
+        account_offline: fn(&str) -> String,
+        /// Banner: the account needs sign-in.
+        account_needs_sign_in: fn(&str) -> String,
+        /// Banner: the account cannot sync.
+        account_failed: fn(&str) -> String,
+    }
+}

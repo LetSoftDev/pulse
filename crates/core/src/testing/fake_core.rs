@@ -1,0 +1,155 @@
+//! A whole [`PulseCore`] over the fakes, for the client's tests: the UI
+//! is tested against the real facade and services, with the in-memory
+//! store, blobs, mail server and workers underneath
+//! (`docs/ENGINEERING.md` §6: reuse the core's fakes).
+
+#![allow(clippy::unwrap_used, clippy::missing_panics_doc)]
+
+use std::sync::Arc;
+
+use crate::model::IncomingMessage;
+use crate::ports::{MessageRepo, MimeCodec};
+use crate::services::IngestService;
+use crate::testing::fixtures::{OWNER, incoming};
+use crate::testing::server_fixture::{ServerFixture, with_file};
+use crate::testing::{FakeMimeCodec, RecordingWorkers};
+use crate::{AttachmentId, ConversationId, CorePorts, PulseCore, Timestamp};
+
+/// A [`PulseCore`] over a [`ServerFixture`], with helpers that make mail
+/// arrive the way sync does (stored, then the events published).
+pub struct FakeCore {
+    /// The facade under test.
+    pub core: Arc<PulseCore>,
+    /// The ports underneath: store, blobs, server, clock, events, account.
+    pub world: ServerFixture,
+    /// What the facade asked the background workers to do.
+    pub workers: Arc<RecordingWorkers>,
+    ingest: IngestService,
+}
+
+impl FakeCore {
+    /// One account, signed in on the in-memory server.
+    pub async fn new() -> Self {
+        Self::over(ServerFixture::new().await)
+    }
+
+    /// No account yet (the welcome screen); the server knows the user of
+    /// [`account`](crate::testing::fixtures::account) with the password
+    /// [`PASSWORD`](crate::testing::server_fixture::PASSWORD).
+    #[must_use]
+    pub fn empty() -> Self {
+        Self::over(ServerFixture::empty())
+    }
+
+    fn over(world: ServerFixture) -> Self {
+        let workers = Arc::new(RecordingWorkers::new());
+        let core = Arc::new(PulseCore::new(CorePorts {
+            store: world.store.clone(),
+            blobs: world.blobs.clone(),
+            search: world.store.clone(),
+            transport: world.server.clone(),
+            codec: Arc::new(FakeMimeCodec),
+            credentials: world.credentials.clone(),
+            workers: workers.clone(),
+            sessions: world.sessions.clone(),
+            clock: world.clock.clone(),
+            events: world.events.clone(),
+        }));
+        let ingest = IngestService::new(
+            world.store.clone(),
+            world.clock.clone(),
+            world.events.clone(),
+        );
+        Self {
+            core,
+            world,
+            workers,
+            ingest,
+        }
+    }
+
+    /// A message from `from` to the account owner, with `text`, dated
+    /// `millis`; stored and announced as sync does. Returns its
+    /// conversation.
+    pub async fn seed_incoming(
+        &self,
+        message_id: &str,
+        from: &str,
+        text: &str,
+        millis: i64,
+    ) -> ConversationId {
+        let mut message = incoming(message_id, from, &[OWNER], millis);
+        message.body_text = text.to_owned();
+        self.arrive(message).await
+    }
+
+    /// A message from Anna with one attachment (`plan.pdf`, `content`),
+    /// on the server's INBOX and stored with that location, so the
+    /// attachment can be downloaded. Returns its conversation and the
+    /// attachment.
+    pub async fn seed_with_attachment(
+        &self,
+        message_id: &str,
+        content: &[u8],
+    ) -> (ConversationId, AttachmentId) {
+        let raw = with_file(message_id, content);
+        let location = self.world.deliver("INBOX", &raw);
+        let mut message = FakeMimeCodec
+            .parse(raw, Timestamp::from_millis(1_000))
+            .await
+            .unwrap();
+        message.location = Some(location);
+        let conversation = self.arrive(message).await;
+        let page = self
+            .world
+            .store
+            .messages_page(conversation, None, 1)
+            .await
+            .unwrap();
+        (conversation, page[0].attachments[0].id)
+    }
+
+    async fn arrive(&self, message: IncomingMessage) -> ConversationId {
+        let outcome = self
+            .ingest
+            .ingest(&self.world.account, vec![message], None)
+            .await
+            .unwrap();
+        let id = outcome.inserted[0];
+        self.world.store.message(id).await.unwrap().conversation_id
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::facade::Pulse;
+    use crate::model::Category;
+    use crate::views::ChatListQuery;
+
+    #[tokio::test]
+    async fn fake_core_lists_seeded_mail_and_serves_its_files() {
+        let fake = FakeCore::new().await;
+        let mut events = fake.core.subscribe();
+        let chat = fake
+            .seed_incoming("m1@pulse.example", "anna@pulse.example", "Hi", 1_000)
+            .await;
+        assert!(events.try_recv().is_some(), "the ingest is announced");
+        let rows = fake
+            .core
+            .chat_list(ChatListQuery::new(Category::Chat))
+            .await
+            .unwrap();
+        assert_eq!(rows[0].conversation_id, chat);
+        assert_eq!(rows[0].preview.as_deref(), Some("Hi"));
+
+        let (_, file) = fake.seed_with_attachment("f1@pulse.example", b"%PDF").await;
+        assert_eq!(fake.core.attachment_content(file).await.unwrap(), b"%PDF");
+    }
+
+    #[tokio::test]
+    async fn an_empty_fake_core_has_no_accounts() {
+        let fake = FakeCore::empty();
+        assert!(fake.core.accounts().await.unwrap().is_empty());
+    }
+}

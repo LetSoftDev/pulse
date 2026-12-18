@@ -15,7 +15,9 @@ use crate::{CoreError, CoreResult, Secret};
 /// Calls for one account run one at a time, so when two workers (sync
 /// and outbox) find the token expired, the second sees the first one's
 /// refresh instead of refreshing again: a provider that rotates refresh
-/// tokens would otherwise void the one the other worker just used.
+/// tokens would otherwise void the one the other worker just used. Every
+/// write takes the same lock, so a refresh in flight cannot write its
+/// tokens back after [`Self::forget`] or over a newer [`Self::authorize`].
 pub struct CredentialService {
     secrets: Arc<dyn SecretStore>,
     authenticator: Arc<dyn Authenticator>,
@@ -52,6 +54,8 @@ impl CredentialService {
         if password.is_empty() {
             return Err(CoreError::Validation("the password is empty".into()));
         }
+        let lock = self.lock_for(account);
+        let _guard = lock.lock().await;
         self.secrets.put(name, password).await
     }
 
@@ -68,6 +72,10 @@ impl CredentialService {
             .authorize(account.provider, &account.address)
             .await?;
         let grant = OAuthGrant::from_authorization(response, self.clock.now())?;
+        // Locked for the write only: the sign-in above can take minutes,
+        // and other workers must not wait for it.
+        let lock = self.lock_for(account);
+        let _guard = lock.lock().await;
         self.secrets.put(name, &grant.encode()).await
     }
 
@@ -98,11 +106,13 @@ impl CredentialService {
 
     /// Deletes the account's secret (account removal, spec §6).
     pub async fn forget(&self, account: &Account) -> CoreResult<()> {
+        let lock = self.lock_for(account);
+        let _guard = lock.lock().await;
         self.secrets.delete(account.auth.secret()).await
     }
 
     /// The account's lock: held while its grant is read, refreshed and
-    /// written back.
+    /// written back, and for every other write of its secret.
     fn lock_for(&self, account: &Account) -> Arc<tokio::sync::Mutex<()>> {
         let mut locks = self.locks.lock().unwrap_or_else(PoisonError::into_inner);
         Arc::clone(
@@ -301,6 +311,32 @@ mod tests {
         let replaced = s.service.refresh_now(&account, &refused).await.unwrap();
         assert_eq!(access_token(&replaced), b"at-3");
         assert_eq!(s.auth.refresh_tokens().len(), 2);
+    }
+
+    /// A refresh in flight must not write the tokens back after the
+    /// account was forgotten: writes take the account's lock too.
+    #[tokio::test]
+    async fn forget_during_a_refresh_leaves_nothing_behind() {
+        let s = setup();
+        let account = oauth_account();
+        s.auth
+            .push(Ok(FakeAuthenticator::tokens("at-1", Some("rt-1"), 3600)));
+        s.service.authorize(&account).await.unwrap();
+        s.clock.advance(Duration::from_secs(3600));
+        s.auth
+            .push(Ok(FakeAuthenticator::tokens("at-2", None, 3600)));
+        let (refreshed, forgotten) =
+            tokio::join!(s.service.credentials(&account), s.service.forget(&account));
+        refreshed.unwrap();
+        forgotten.unwrap();
+        assert!(
+            s.secrets
+                .get(account.auth.secret())
+                .await
+                .unwrap()
+                .is_none(),
+            "the refresh wrote the tokens back after forget"
+        );
     }
 
     #[tokio::test]

@@ -9,8 +9,9 @@ ADR 0010).
   `DesktopNotifier` hands it to the system and returns without waiting.
   On macOS that is the UserNotifications framework, only inside an app
   bundle (outside one the framework would abort the process); permission
-  is asked once when the notifier is created. Elsewhere notices are
-  dropped (no desktop build yet).
+  is asked once when the notifier is created, and macOS itself drops
+  notices while they are off, so turning them on applies at once.
+  Elsewhere notices are dropped (no desktop build yet).
 - **What it does not decide:** whether a notice is shown and what it may
   say. `NoticeService` in the core applies the user's settings and leaves
   hidden fields out, so this crate cannot show more than the user chose.

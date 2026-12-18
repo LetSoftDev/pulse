@@ -5,9 +5,6 @@
 //! aborts the process, so nothing here calls it unless the process is a
 //! bundle.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, Ordering};
-
 use async_trait::async_trait;
 use block2::RcBlock;
 use objc2::rc::autoreleasepool;
@@ -23,22 +20,18 @@ use pulse_core::ports::Notifier;
 
 use crate::{NoticeTexts, Rendered, render};
 
-/// The user has not answered the permission prompt yet.
-const UNKNOWN: u8 = 0;
-const GRANTED: u8 = 1;
-const DENIED: u8 = 2;
-
 /// Shows notices in the macOS Notification Center.
 ///
 /// Created once at app start: inside an app bundle it asks the user for
 /// permission then, without waiting, so the first notice is not lost to
 /// the prompt. Outside a bundle every notice is dropped.
+///
+/// It keeps no copy of the user's answer: every notice is handed over and
+/// macOS drops it while notifications are off for Pulse. So turning them
+/// on in System Settings works at once, without a restart.
 pub struct DesktopNotifier {
     texts: NoticeTexts,
     bundled: bool,
-    /// [`UNKNOWN`], [`GRANTED`] or [`DENIED`], set by the framework's
-    /// answer to the permission request.
-    permission: Arc<AtomicU8>,
 }
 
 impl DesktopNotifier {
@@ -46,25 +39,17 @@ impl DesktopNotifier {
     #[must_use]
     pub fn new(texts: NoticeTexts) -> Self {
         let bundled = in_app_bundle();
-        let permission = Arc::new(AtomicU8::new(UNKNOWN));
         if bundled {
-            ask_permission(Arc::clone(&permission));
+            ask_permission();
         }
-        Self {
-            texts,
-            bundled,
-            permission,
-        }
+        Self { texts, bundled }
     }
 }
 
 #[async_trait]
 impl Notifier for DesktopNotifier {
     async fn notify(&self, notice: Notice) -> CoreResult<()> {
-        // While the answer is unknown the notice is still handed over:
-        // the system shows it if the user allows notifications meanwhile
-        // and drops it otherwise.
-        if !self.bundled || self.permission.load(Ordering::Relaxed) == DENIED {
+        if !self.bundled {
             return Ok(());
         }
         show(&identifier(&notice), &render(&notice, &self.texts));
@@ -80,13 +65,14 @@ fn in_app_bundle() -> bool {
     })
 }
 
-/// Asks once for permission to show alerts; the answer arrives later on
-/// a framework thread.
-fn ask_permission(permission: Arc<AtomicU8>) {
+/// Asks once for permission to show alerts. macOS remembers the answer
+/// and applies it to every later notice; nothing here waits for it.
+fn ask_permission() {
     autoreleasepool(|_| {
-        let answered = RcBlock::new(move |granted: Bool, _error: *mut NSError| {
-            let state = if granted.as_bool() { GRANTED } else { DENIED };
-            permission.store(state, Ordering::Relaxed);
+        let answered = RcBlock::new(|granted: Bool, _error: *mut NSError| {
+            if !granted.as_bool() {
+                tracing::debug!("notifications are off for Pulse");
+            }
         });
         UNUserNotificationCenter::currentNotificationCenter()
             .requestAuthorizationWithOptions_completionHandler(

@@ -34,3 +34,5 @@ spawn work outside the `Supervisor`.
 
 **Tests:** `cargo test -p pulse-sync` runs the workers against
 `pulse-core`'s in-memory fakes on tokio's paused clock (no real sleeps).
+The end-to-end test against GreenMail, with the real adapters, lives in
+`pulse-e2e` (`crates/e2e-tests`); run it with `cargo xtask test-integration`.

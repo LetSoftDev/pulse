@@ -1,0 +1,23 @@
+[package]
+name = "pulse-e2e"
+description = "Pulse end-to-end tests: the real adapters wired together against a GreenMail server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# Tests only (ENGINEERING §1): the one crate that may depend on every
+# adapter at once, so adapters never need each other as dev-dependencies.
+[dev-dependencies]
+pulse-core = { workspace = true, features = ["testing"] }
+pulse-email = { workspace = true, features = ["test-pinning"] }
+pulse-mime.workspace = true
+pulse-storage.workspace = true
+pulse-sync.workspace = true
+rustls.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "time"] }
+tokio-rustls.workspace = true
+
+[lints]
+workspace = true

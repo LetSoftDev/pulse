@@ -15,7 +15,10 @@ publish = false
 [workspace.dependencies]
 pulse-core = { path = "crates/core" }
 pulse-crypto = { path = "crates/crypto" }
+pulse-email = { path = "crates/email-engine" }
+pulse-mime = { path = "crates/mime-parser" }
 pulse-storage = { path = "crates/storage" }
+pulse-sync = { path = "crates/sync-engine" }
 
 # The macOS login keychain for keyring-core (macOS targets only).
 apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }

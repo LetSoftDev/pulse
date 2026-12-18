@@ -1518,6 +1518,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "pulse-e2e"
+version = "0.1.0"
+dependencies = [
+ "pulse-core",
+ "pulse-email",
+ "pulse-mime",
+ "pulse-storage",
+ "pulse-sync",
+ "rustls",
+ "tokio",
+ "tokio-rustls",
+]
+
+[[package]]
 name = "pulse-email"
 version = "0.1.0"
 dependencies = [

@@ -48,6 +48,8 @@ impl GreenMail {
             "--name".into(),
             name.clone(),
         ];
+        // A cap, so the JVM sizes its heap for the container, not the host.
+        args.extend(["--memory".into(), "768m".into()]);
         args.extend(["--env".into(), format!("GREENMAIL_OPTS={OPTIONS}")]);
         for (port, _) in PORTS {
             args.extend(["--publish".into(), format!("127.0.0.1::{port}")]);

@@ -8,8 +8,12 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+dioxus.workspace = true
 jiff.workspace = true
 pulse-core.workspace = true
+
+[dev-dependencies]
+dioxus-ssr.workspace = true
 
 [lints]
 workspace = true

@@ -7,6 +7,9 @@
 //! core's `Clock` port. It never imports `pulse-runtime`, a renderer, or
 //! protocol, SQL or crypto crates (`docs/ENGINEERING.md` §1).
 
+pub mod components;
+pub mod context;
 pub mod i18n;
+pub mod preview;
 pub mod style;
 pub mod view;

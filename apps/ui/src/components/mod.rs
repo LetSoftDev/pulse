@@ -1,0 +1,31 @@
+//! Small presentational components (docs/ENGINEERING.md §8): plain props
+//! in, events out; they never call the facade.
+
+pub mod avatar;
+pub mod banner;
+pub mod bubble;
+pub mod buttons;
+pub mod chat_row;
+pub mod composer;
+pub mod day_separator;
+pub mod fields;
+pub mod file_card;
+pub mod icon;
+pub mod logo;
+pub mod segmented;
+
+pub use avatar::{Avatar, AvatarSize};
+pub use banner::{Banner, BannerTone};
+pub use bubble::{Bubble, Quote};
+pub use buttons::{IconButton, PrimaryButton, TextButton};
+pub use chat_row::ChatRow;
+pub use composer::{Composer, ComposerFile};
+pub use day_separator::{DaySeparator, NewMarker};
+pub use fields::{FieldKind, SearchField, TextField};
+pub use file_card::{FileAction, FileCard, FileState};
+pub use icon::{Icon, IconName};
+pub use logo::Logo;
+pub use segmented::Segmented;
+
+#[cfg(test)]
+mod tests;

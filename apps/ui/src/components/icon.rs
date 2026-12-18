@@ -1,0 +1,77 @@
+//! The line icons of concept F (Duo-2): 24×24, stroke 1.8, round caps.
+//! Always decorative (`aria-hidden`); the button carries the label.
+
+use dioxus::prelude::*;
+
+/// Which icon.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IconName {
+    /// Plus: attach, new.
+    Plus,
+    /// Magnifier.
+    Search,
+    /// Speech bubble: the chats tab.
+    Chats,
+    /// Gear: settings.
+    Settings,
+    /// Three dots: more actions.
+    More,
+    /// Arrow up: send.
+    Send,
+    /// Cross: remove, close.
+    Close,
+    /// Arrow into a tray: download.
+    Download,
+    /// Check mark: done.
+    Check,
+    /// Arrow left: back.
+    Back,
+}
+
+/// An icon, `size` pixels square.
+#[component]
+pub fn Icon(name: IconName, #[props(default = 24)] size: u32) -> Element {
+    let size = size.to_string();
+    rsx! {
+        svg {
+            "aria-hidden": "true",
+            class: "icon",
+            width: "{size}",
+            height: "{size}",
+            view_box: "0 0 24 24",
+            fill: "none",
+            stroke: "currentColor",
+            stroke_width: "1.8",
+            stroke_linecap: "round",
+            stroke_linejoin: "round",
+            {shape(name)}
+        }
+    }
+}
+
+fn shape(name: IconName) -> Element {
+    match name {
+        IconName::Plus => rsx! { path { d: "M12 5v14M5 12h14" } },
+        IconName::Search => rsx! {
+            circle { cx: "10.5", cy: "10.5", r: "6.5" }
+            path { d: "m15.5 15.5 5 5" }
+        },
+        IconName::Chats => rsx! {
+            path { d: "M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-5 4v-4.1A2.5 2.5 0 0 1 4 13.5z" }
+        },
+        IconName::Settings => rsx! {
+            path { d: "M10.11 5.16L10.38 2.54L13.62 2.54L13.89 5.16L15.50 5.82L17.54 4.16L19.84 6.46L18.18 8.50L18.84 10.11L21.46 10.38L21.46 13.62L18.84 13.89L18.18 15.50L19.84 17.54L17.54 19.84L15.50 18.18L13.89 18.84L13.62 21.46L10.38 21.46L10.11 18.84L8.50 18.18L6.46 19.84L4.16 17.54L5.82 15.50L5.16 13.89L2.54 13.62L2.54 10.38L5.16 10.11L5.82 8.50L4.16 6.46L6.46 4.16L8.50 5.82z" }
+            circle { cx: "12", cy: "12", r: "3.1" }
+        },
+        IconName::More => rsx! {
+            circle { cx: "5", cy: "12", r: "1.2", fill: "currentColor" }
+            circle { cx: "12", cy: "12", r: "1.2", fill: "currentColor" }
+            circle { cx: "19", cy: "12", r: "1.2", fill: "currentColor" }
+        },
+        IconName::Send => rsx! { path { d: "M12 19V5M6 11l6-6 6 6" } },
+        IconName::Close => rsx! { path { d: "m7 7 10 10M17 7 7 17" } },
+        IconName::Download => rsx! { path { d: "M12 4v11M6.5 10l5.5 5.5 5.5-5.5M5 20h14" } },
+        IconName::Check => rsx! { path { d: "m5 12.5 4.5 4.5L19 7.5" } },
+        IconName::Back => rsx! { path { d: "M15 5l-7 7 7 7" } },
+    }
+}

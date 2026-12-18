@@ -1,0 +1,67 @@
+//! Buttons: the primary pill, round icon buttons, text buttons.
+
+use dioxus::prelude::*;
+
+use super::icon::{Icon, IconName};
+
+/// The accent pill (*Connect email*, *Connect*).
+#[component]
+pub fn PrimaryButton(
+    #[props(into)] label: String,
+    onclick: EventHandler<()>,
+    #[props(default)] disabled: bool,
+    #[props(default)] busy: bool,
+) -> Element {
+    rsx! {
+        button {
+            r#type: "button",
+            class: "btn-primary",
+            disabled: disabled || busy,
+            "aria-busy": if busy { "true" },
+            onclick: move |_| onclick.call(()),
+            {label}
+        }
+    }
+}
+
+/// A round 44 px button with an icon. `label` is required: it is the
+/// button's accessible name (`aria-label`) and its tooltip.
+#[component]
+pub fn IconButton(
+    icon: IconName,
+    #[props(into)] label: String,
+    onclick: EventHandler<()>,
+    #[props(default)] accent: bool,
+    #[props(default)] disabled: bool,
+) -> Element {
+    rsx! {
+        button {
+            r#type: "button",
+            class: if accent { "btn-icon accent" } else { "btn-icon" },
+            "aria-label": "{label}",
+            title: "{label}",
+            disabled,
+            onclick: move |_| onclick.call(()),
+            Icon { name: icon }
+        }
+    }
+}
+
+/// A text-only button (*How your data is stored*, *Try again*).
+#[component]
+pub fn TextButton(
+    #[props(into)] label: String,
+    onclick: EventHandler<()>,
+    #[props(default)] danger: bool,
+    #[props(default)] disabled: bool,
+) -> Element {
+    rsx! {
+        button {
+            r#type: "button",
+            class: if danger { "btn-text danger" } else { "btn-text" },
+            disabled,
+            onclick: move |_| onclick.call(()),
+            {label}
+        }
+    }
+}

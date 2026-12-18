@@ -1,0 +1,117 @@
+//! The composer (P10, P12 Quote, P13 Draft and Files): attach, text,
+//! send; the reply chip and the attached files above.
+
+use dioxus::html::FileData;
+use dioxus::prelude::*;
+
+use super::file_card::{FileAction, FileCard};
+use super::icon::{Icon, IconName};
+use crate::context::use_strings;
+use crate::view::keys::{ComposerKey, composer_action};
+use crate::view::timeline::QuoteView;
+
+/// A file attached to the draft, as the composer shows it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ComposerFile {
+    /// Its name.
+    pub name: String,
+    /// Its size, formatted.
+    pub size: String,
+    /// Its type badge.
+    pub badge: String,
+}
+
+/// The composer. Enter sends, Shift+Enter adds a line, nothing happens
+/// while an input method composes; Escape drops the reply.
+#[component]
+pub fn Composer(
+    #[props(into)] text: String,
+    files: Vec<ComposerFile>,
+    reply: Option<QuoteView>,
+    can_send: bool,
+    #[props(default)] busy: bool,
+    oninput: EventHandler<String>,
+    onsend: EventHandler<()>,
+    onattach: EventHandler<Vec<FileData>>,
+    onremove_file: EventHandler<usize>,
+    onclear_reply: EventHandler<()>,
+) -> Element {
+    let s = use_strings();
+    let rows = text.lines().count().clamp(1, 6).to_string();
+    rsx! {
+        div { class: "composer",
+            if let Some(reply) = reply {
+                div { class: "reply-chip",
+                    div { class: "quote",
+                        span { class: "quote-author", {(s.reply_to)(&reply.author)} }
+                        span { class: "quote-text", {reply.text} }
+                    }
+                    button {
+                        r#type: "button",
+                        class: "btn-icon",
+                        "aria-label": s.remove_reply,
+                        title: s.remove_reply,
+                        onclick: move |_| onclear_reply.call(()),
+                        Icon { name: IconName::Close }
+                    }
+                }
+            }
+            if !files.is_empty() {
+                div { class: "composer-files",
+                    for (index, file) in files.into_iter().enumerate() {
+                        FileCard {
+                            key: "{index}",
+                            name: file.name,
+                            size: file.size,
+                            badge: file.badge,
+                            action: FileAction::Remove,
+                            onaction: move |()| onremove_file.call(index),
+                        }
+                    }
+                }
+            }
+            div { class: "composer-row",
+                label { class: "btn-icon attach", title: s.attach,
+                    input {
+                        r#type: "file",
+                        multiple: true,
+                        class: "visually-hidden",
+                        "aria-label": s.attach,
+                        disabled: busy,
+                        onchange: move |event| onattach.call(event.files()),
+                    }
+                    Icon { name: IconName::Plus }
+                }
+                textarea {
+                    "aria-label": s.message_placeholder,
+                    placeholder: s.message_placeholder,
+                    rows: "{rows}",
+                    value: "{text}",
+                    oninput: move |event| oninput.call(event.value()),
+                    onkeydown: move |event| {
+                        let key = event.key().to_string();
+                        match composer_action(&key, event.modifiers().shift(), event.is_composing()) {
+                            ComposerKey::Send => {
+                                event.prevent_default();
+                                if can_send && !busy {
+                                    onsend.call(());
+                                }
+                            }
+                            ComposerKey::ClearReply => onclear_reply.call(()),
+                            ComposerKey::Newline | ComposerKey::None => {}
+                        }
+                    },
+                }
+                button {
+                    r#type: "button",
+                    class: "btn-icon accent",
+                    "aria-label": s.send,
+                    title: s.send,
+                    disabled: !can_send || busy,
+                    onclick: move |_| onsend.call(()),
+                    Icon { name: IconName::Send }
+                }
+            }
+        }
+    }
+}

@@ -34,6 +34,11 @@ async-trait = "0.1.92"
 # Objective-C blocks for the UserNotifications callbacks (macOS only).
 block2 = { version = "0.6", default-features = false, features = ["std"] }
 chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
+# The desktop UI (ADR 0012): no renderer, no devtools, no logger; the
+# three Dioxus crates move in lockstep.
+dioxus = { version = "=0.7.10", default-features = false, features = ["macro", "html", "signals", "hooks"] }
+# Renders components to HTML for pulse-ui's tests and `cargo xtask preview`.
+dioxus-ssr = "=0.7.10"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.4"
 hkdf = "0.13"

@@ -68,6 +68,22 @@ pub(crate) async fn submit<S: AsyncRead + AsyncWrite + Unpin>(
     mime: &[u8],
     config: &TransportConfig,
 ) -> SendOutcome {
+    if let Err(refused) = send_envelope(client, envelope).await {
+        return refused;
+    }
+    let (body, marker) = dot_stuff(mime);
+    if let Err(failed) = send_body(client, &body, config).await {
+        return failed;
+    }
+    end_data(client, marker, config).await
+}
+
+/// `MAIL FROM`, every `RCPT TO` and `DATA`, up to the server's 354. Any
+/// refusal is the message's outcome: nothing was sent to anyone.
+async fn send_envelope<S: AsyncRead + AsyncWrite + Unpin>(
+    client: &mut SmtpClient<S>,
+    envelope: &Envelope,
+) -> Result<(), SendOutcome> {
     let mut parameters = Parameters::default();
     let non_ascii = std::iter::once(envelope.from())
         .chain(envelope.recipients())
@@ -79,7 +95,7 @@ pub(crate) async fn submit<S: AsyncRead + AsyncWrite + Unpin>(
         .mail_from(envelope.from().as_str(), &parameters)
         .await
     {
-        return classify::before_data(&error);
+        return Err(classify::before_data(&error));
     }
     for recipient in envelope.recipients() {
         if let Err(error) = client
@@ -87,15 +103,24 @@ pub(crate) async fn submit<S: AsyncRead + AsyncWrite + Unpin>(
             .await
         {
             let _ = client.rset().await;
-            return classify::before_data(&error);
+            return Err(classify::before_data(&error));
         }
     }
     match client.cmd(b"DATA\r\n").await {
-        Ok(reply) if reply.code() == 354 => {}
-        Ok(reply) => return classify::by_code(reply.code(), &reply.to_string()),
-        Err(error) => return classify::before_data(&error),
+        Ok(reply) if reply.code() == 354 => Ok(()),
+        Ok(reply) => Err(classify::by_code(reply.code(), &reply.to_string())),
+        Err(error) => Err(classify::before_data(&error)),
     }
-    let (body, marker) = dot_stuff(mime);
+}
+
+/// The dot-stuffed body, in pieces that must each move within the command
+/// timeout. A failure is `Transient`: without the marker the server cannot
+/// accept the message.
+async fn send_body<S: AsyncRead + AsyncWrite + Unpin>(
+    client: &mut SmtpClient<S>,
+    body: &[u8],
+    config: &TransportConfig,
+) -> Result<(), SendOutcome> {
     for piece in body.chunks(BODY_CHUNK) {
         let written = tokio::time::timeout(config.command_timeout, async {
             client.stream.write_all(piece).await?;
@@ -103,11 +128,21 @@ pub(crate) async fn submit<S: AsyncRead + AsyncWrite + Unpin>(
         })
         .await;
         if !matches!(written, Ok(Ok(()))) {
-            return SendOutcome::Transient(
+            return Err(SendOutcome::Transient(
                 "the connection failed while the message was being sent".into(),
-            );
+            ));
         }
     }
+    Ok(())
+}
+
+/// The end-of-data marker and the server's verdict. From the marker's
+/// first byte on, only a 2xx/4xx/5xx reply is conclusive.
+async fn end_data<S: AsyncRead + AsyncWrite + Unpin>(
+    client: &mut SmtpClient<S>,
+    marker: &[u8],
+    config: &TransportConfig,
+) -> SendOutcome {
     let reply = tokio::time::timeout(config.data_end_timeout, async {
         client
             .stream

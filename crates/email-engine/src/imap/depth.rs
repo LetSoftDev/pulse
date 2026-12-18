@@ -118,15 +118,7 @@ impl DepthGuard {
         }
         match self.state {
             State::Normal => self.normal(byte),
-            State::Cr => {
-                if byte == b'\n' {
-                    self.end_line();
-                    Ok(())
-                } else {
-                    self.state = State::Normal;
-                    self.normal(byte)
-                }
-            }
+            State::Cr => self.after_cr(byte),
             State::Quoted => {
                 self.state = match byte {
                     b'\\' => State::QuotedEscape,
@@ -142,64 +134,74 @@ impl DepthGuard {
                 self.state = State::Quoted;
                 Ok(())
             }
-            State::Count { length, digits } => match byte {
-                b'0'..=b'9' if digits < MAX_LITERAL_DIGITS => {
-                    let length = length * 10 + u64::from(byte - b'0');
-                    self.state = State::Count {
-                        length,
-                        digits: digits + 1,
-                    };
-                    Ok(())
-                }
-                b'0'..=b'9' => Err(refused("literal too long")),
-                b'+' if digits > 0 => {
-                    self.state = State::CountPlus { length };
-                    Ok(())
-                }
-                b'}' if digits > 0 => {
-                    self.state = State::Announced { length };
-                    Ok(())
-                }
-                _ => {
-                    self.state = State::Normal;
-                    self.normal(byte)
-                }
-            },
-            State::CountPlus { length } => {
-                if byte == b'}' {
-                    self.state = State::Announced { length };
-                    Ok(())
-                } else {
-                    self.state = State::Normal;
-                    self.normal(byte)
-                }
-            }
-            State::Announced { length } => {
-                if byte == b'\r' {
-                    self.state = State::AnnouncedCr { length };
-                    Ok(())
-                } else {
-                    self.state = State::Normal;
-                    self.normal(byte)
-                }
-            }
-            State::AnnouncedCr { length } => {
-                if byte != b'\n' {
-                    self.state = State::Normal;
-                    return self.normal(byte);
-                }
-                if self.line == Line::Text {
-                    return Err(refused("a literal in free text"));
-                }
-                self.state = if length == 0 {
-                    State::Normal
-                } else {
-                    State::Literal { left: length }
-                };
+            State::Count { length, digits } => self.count(byte, length, digits),
+            State::CountPlus { length } if byte == b'}' => {
+                self.state = State::Announced { length };
                 Ok(())
+            }
+            State::Announced { length } if byte == b'\r' => {
+                self.state = State::AnnouncedCr { length };
+                Ok(())
+            }
+            State::AnnouncedCr { length } if byte == b'\n' => self.start_literal(length),
+            // Not a literal after all: the bytes so far were plain text.
+            State::CountPlus { .. } | State::Announced { .. } | State::AnnouncedCr { .. } => {
+                self.state = State::Normal;
+                self.normal(byte)
             }
             State::Literal { .. } => Ok(()),
         }
+    }
+
+    /// After a CR outside a string: CRLF ends the line.
+    fn after_cr(&mut self, byte: u8) -> io::Result<()> {
+        if byte == b'\n' {
+            self.end_line();
+            Ok(())
+        } else {
+            self.state = State::Normal;
+            self.normal(byte)
+        }
+    }
+
+    /// Inside `{digits`: one more digit, `+`, `}`, or not a literal.
+    fn count(&mut self, byte: u8, length: u64, digits: u32) -> io::Result<()> {
+        match byte {
+            b'0'..=b'9' if digits < MAX_LITERAL_DIGITS => {
+                self.state = State::Count {
+                    length: length * 10 + u64::from(byte - b'0'),
+                    digits: digits + 1,
+                };
+                Ok(())
+            }
+            b'0'..=b'9' => Err(refused("literal too long")),
+            b'+' if digits > 0 => {
+                self.state = State::CountPlus { length };
+                Ok(())
+            }
+            b'}' if digits > 0 => {
+                self.state = State::Announced { length };
+                Ok(())
+            }
+            _ => {
+                self.state = State::Normal;
+                self.normal(byte)
+            }
+        }
+    }
+
+    /// `{n}` and CRLF: the next `n` bytes are skipped, unless the line is
+    /// free text, where imap-proto would not read a literal.
+    fn start_literal(&mut self, length: u64) -> io::Result<()> {
+        if self.line == Line::Text {
+            return Err(refused("a literal in free text"));
+        }
+        self.state = if length == 0 {
+            State::Normal
+        } else {
+            State::Literal { left: length }
+        };
+        Ok(())
     }
 
     /// Outside strings and literals.

@@ -4,6 +4,32 @@ use crate::model::Category;
 use crate::{CoreError, CoreResult};
 
 string_enum! {
+    /// How the app looks. `System` follows the macOS appearance, also
+    /// when it changes while Pulse runs.
+    pub enum Theme {
+        /// Light or dark, as the system is.
+        System => "system",
+        /// Always light.
+        Light => "light",
+        /// Always dark.
+        Dark => "dark",
+    }
+}
+
+string_enum! {
+    /// The language of the app. `System` takes the system language when
+    /// Pulse has it (English and Russian), English otherwise.
+    pub enum LanguageSetting {
+        /// The system language.
+        System => "system",
+        /// English.
+        English => "en",
+        /// Russian.
+        Russian => "ru",
+    }
+}
+
+string_enum! {
     /// How much a desktop notification may show. macOS keeps notification
     /// text in its own database, outside Pulse's encryption (threat
     /// model), so the user can narrow it.
@@ -66,6 +92,10 @@ pub struct Settings {
     /// recently used are evicted beyond it (spec §6). Outbox and draft
     /// files never count and are never evicted.
     pub attachment_cache_bytes: u64,
+    /// How the app looks.
+    pub theme: Theme,
+    /// The language of the app.
+    pub language: LanguageSetting,
 }
 
 impl Settings {
@@ -92,6 +122,8 @@ impl Default for Settings {
         Self {
             notifications: NotificationSettings::default(),
             attachment_cache_bytes: Self::DEFAULT_ATTACHMENT_CACHE_BYTES,
+            theme: Theme::System,
+            language: LanguageSetting::System,
         }
     }
 }
@@ -99,6 +131,28 @@ impl Default for Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn theme_and_language_default_to_the_system() {
+        let settings = Settings::default();
+        assert_eq!(settings.theme, Theme::System);
+        assert_eq!(settings.language, LanguageSetting::System);
+    }
+
+    #[test]
+    fn string_forms_roundtrip() {
+        for theme in [Theme::System, Theme::Light, Theme::Dark] {
+            assert_eq!(Theme::parse(theme.as_str()), Some(theme));
+        }
+        for language in [
+            LanguageSetting::System,
+            LanguageSetting::English,
+            LanguageSetting::Russian,
+        ] {
+            assert_eq!(LanguageSetting::parse(language.as_str()), Some(language));
+        }
+        assert_eq!(Theme::parse("sepia"), None);
+    }
 
     #[test]
     fn a_new_install_notifies_every_category_with_sender_and_text() {

@@ -3,7 +3,7 @@
 
 use async_trait::async_trait;
 use pulse_core::CoreResult;
-use pulse_core::model::{NotificationContent, Settings};
+use pulse_core::model::{LanguageSetting, NotificationContent, Settings, Theme};
 use pulse_core::ports::SettingsRepo;
 use rusqlite::{Connection, params};
 
@@ -16,6 +16,8 @@ const CHATS: &str = "notifications.chats";
 const OTHER_MAIL: &str = "notifications.other_mail";
 const NEWSLETTERS: &str = "notifications.newsletters";
 const CACHE_BYTES: &str = "attachments.cache_bytes";
+const THEME: &str = "appearance.theme";
+const LANGUAGE: &str = "appearance.language";
 
 #[async_trait]
 impl SettingsRepo for SqliteStore {
@@ -63,13 +65,15 @@ fn load_settings(conn: &Connection) -> Result<Settings, StorageError> {
             OTHER_MAIL => notifications.other_mail = flag(&value, OTHER_MAIL)?,
             NEWSLETTERS => notifications.newsletters = flag(&value, NEWSLETTERS)?,
             CACHE_BYTES => settings.attachment_cache_bytes = parse(&value, CACHE_BYTES)?,
+            THEME => settings.theme = enum_value(&value, Theme::parse, THEME)?,
+            LANGUAGE => settings.language = enum_value(&value, LanguageSetting::parse, LANGUAGE)?,
             _ => {}
         }
     }
     Ok(settings)
 }
 
-fn rows(settings: &Settings) -> [(&'static str, String); 5] {
+fn rows(settings: &Settings) -> [(&'static str, String); 7] {
     let n = &settings.notifications;
     let flag = |on: bool| if on { "1" } else { "0" }.to_owned();
     [
@@ -78,6 +82,8 @@ fn rows(settings: &Settings) -> [(&'static str, String); 5] {
         (OTHER_MAIL, flag(n.other_mail)),
         (NEWSLETTERS, flag(n.newsletters)),
         (CACHE_BYTES, settings.attachment_cache_bytes.to_string()),
+        (THEME, settings.theme.as_str().to_owned()),
+        (LANGUAGE, settings.language.as_str().to_owned()),
     ]
 }
 
@@ -114,6 +120,18 @@ mod tests {
             .call(|conn| {
                 conn.execute_batch(
                     "UPDATE settings SET value = 'yes' WHERE key = 'notifications.chats'",
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        assert!(store.settings().await.is_err());
+        store
+            .db
+            .call(|conn| {
+                conn.execute_batch(
+                    "UPDATE settings SET value = '1' WHERE key = 'notifications.chats';
+                     INSERT INTO settings VALUES ('appearance.theme', 'sepia');",
                 )?;
                 Ok(())
             })

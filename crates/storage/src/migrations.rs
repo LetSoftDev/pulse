@@ -54,6 +54,7 @@ fn apply(connection: &mut Connection, migrations: &[&str]) -> Result<(), Storage
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::schema_tests::{ACCOUNT, CONVERSATION};
 
     fn version(connection: &Connection) -> i64 {
         connection
@@ -92,6 +93,82 @@ mod tests {
             .collect::<Result<_, _>>()
             .unwrap();
         assert_eq!(tables, ["first"]);
+    }
+
+    /// A database written by schema version 2 (M2.2) keeps its mail
+    /// through 0003-0005, including the recipients table that 0003
+    /// rebuilds, with the connection set up as `Database` sets it up
+    /// (review M-6).
+    #[test]
+    fn a_version_2_database_keeps_its_mail_when_upgraded() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        connection
+            .pragma_update(None, "foreign_keys", "ON")
+            .unwrap();
+        connection
+            .pragma_update(None, "recursive_triggers", "ON")
+            .unwrap();
+        register_search_fold(&connection).unwrap();
+        apply(&mut connection, &MIGRATIONS[..2]).unwrap();
+        connection
+            .execute_batch(&format!(
+                "{ACCOUNT}; {CONVERSATION};
+                 INSERT INTO messages (seq, id, account_id, conversation_id,
+                     message_id_header, references_list, direction, kind, status,
+                     from_address, date, subject, body_text, seen, html_omitted)
+                 VALUES (1, 'm', 'a', 'c', 'm1@pulse.example', '', 'in', 'direct',
+                     'received', 'b@pulse.example', 1, 'Quarterly plan', 'See you', 0, 0);
+                 INSERT INTO message_recipients VALUES
+                     (1, 'to', 0, 'a@pulse.example', 'Anna'),
+                     (1, 'cc', 0, 'c@pulse.example', NULL);"
+            ))
+            .unwrap();
+
+        migrate(&mut connection).unwrap();
+
+        let recipients: Vec<(String, i64, String, Option<String>)> = connection
+            .prepare(
+                "SELECT role, position, address, name FROM message_recipients
+                 WHERE message_seq = 1 ORDER BY role",
+            )
+            .unwrap()
+            .query_map([], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            recipients,
+            [
+                ("cc".into(), 0, "c@pulse.example".into(), None),
+                (
+                    "to".into(),
+                    0,
+                    "a@pulse.example".into(),
+                    Some("Anna".into())
+                ),
+            ]
+        );
+        let (partial, found): (i64, i64) = connection
+            .query_row(
+                "SELECT partial, (SELECT count(*) FROM messages_fts
+                     WHERE messages_fts MATCH 'quarterly') FROM messages WHERE seq = 1",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!((partial, found), (0, 1));
+        // The rebuilt table still cascades from its message.
+        connection
+            .execute_batch("DELETE FROM messages WHERE seq = 1")
+            .unwrap();
+        let left: i64 = connection
+            .query_row("SELECT count(*) FROM message_recipients", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(left, 0);
     }
 
     #[test]

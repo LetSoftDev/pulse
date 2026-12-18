@@ -73,7 +73,7 @@ impl ConversationRepo for SqliteStore {
     async fn conversation(&self, id: ConversationId) -> CoreResult<Conversation> {
         Ok(self
             .db
-            .call(move |conn| load_conversation(conn, id))
+            .read(move |conn| load_conversation(conn, id))
             .await?)
     }
 
@@ -81,7 +81,7 @@ impl ConversationRepo for SqliteStore {
         let query = query.clone();
         Ok(self
             .db
-            .call(move |conn| {
+            .read(move |conn| {
                 conn.prepare_cached(CHAT_LIST_SQL)?
                     .query_and_then(
                         params![

@@ -31,7 +31,7 @@ impl SyncStateRepo for SqliteStore {
         let folder = folder.to_owned();
         Ok(self
             .db
-            .call(move |conn| {
+            .read(move |conn| {
                 first_row(
                     &mut conn.prepare_cached(SELECT_CURSOR_SQL)?,
                     params![account.to_string(), folder],
@@ -91,7 +91,7 @@ impl SyncStateRepo for SqliteStore {
     async fn folders(&self, account: AccountId) -> CoreResult<Vec<Folder>> {
         Ok(self
             .db
-            .call(move |conn| {
+            .read(move |conn| {
                 conn.prepare_cached(
                     "SELECT name, role FROM folders WHERE account_id = ?1 ORDER BY name",
                 )?
@@ -112,7 +112,7 @@ impl SyncStateRepo for SqliteStore {
     async fn unreadable_messages(&self, account: AccountId) -> CoreResult<Vec<UnreadableMessage>> {
         Ok(self
             .db
-            .call(move |conn| {
+            .read(move |conn| {
                 let sql = format!(
                     "SELECT {UNREADABLE_COLUMNS} FROM unreadable_messages
                      WHERE account_id = ?1 ORDER BY folder, uidvalidity, uid"
@@ -133,7 +133,7 @@ impl SyncStateRepo for SqliteStore {
         let folder = folder.to_owned();
         Ok(self
             .db
-            .call(move |conn| {
+            .read(move |conn| {
                 let sql = format!(
                     "SELECT {UNREADABLE_COLUMNS} FROM unreadable_messages
                      WHERE account_id = ?1 AND folder = ?2 AND next_retry_at <= ?3
@@ -158,7 +158,7 @@ impl SyncStateRepo for SqliteStore {
         let folder = folder.to_owned();
         Ok(self
             .db
-            .call(move |conn| {
+            .read(move |conn| {
                 let next: Option<i64> = conn
                     .prepare_cached(
                         "SELECT min(next_retry_at) FROM unreadable_messages

@@ -10,14 +10,19 @@ use zeroize::Zeroizing;
 
 use crate::StorageError;
 use crate::migrations::migrate;
+use crate::search_fold::register_search_fold;
 
-/// A shared SQLite connection. Cheap to clone.
+/// The encrypted database: a writer connection and a reader connection,
+/// each behind a mutex. Cheap to clone.
 ///
-/// One connection behind a mutex is enough for a desktop client and keeps
-/// transactions simple; all work runs on tokio's blocking pool.
+/// One writer keeps transactions simple. Reads get their own connection
+/// so a long write (an ingest batch) never holds up the chat list: in WAL
+/// mode the reader sees the last commit while the writer works. All work
+/// runs on tokio's blocking pool.
 #[derive(Clone)]
 pub struct Database {
-    connection: Arc<Mutex<Connection>>,
+    writer: Arc<Mutex<Connection>>,
+    reader: Arc<Mutex<Connection>>,
 }
 
 impl Database {
@@ -52,44 +57,35 @@ impl Database {
         // WAL makes commits cheaper (appends to a log) and crash-safe;
         // SQLCipher encrypts WAL pages like the main file.
         connection.pragma_update(None, "journal_mode", "WAL")?;
-        Self::prepare(connection)
-    }
-
-    /// An unencrypted in-memory database with the full schema, for tests.
-    pub fn open_in_memory() -> Result<Self, StorageError> {
-        Self::prepare(Connection::open_in_memory()?)
-    }
-
-    fn prepare(mut connection: Connection) -> Result<Self, StorageError> {
-        // SQLite ignores the schema's foreign keys (and their cascades)
-        // unless this is on for the connection.
-        connection.pragma_update(None, "foreign_keys", "ON")?;
-        // Keep temporary tables and sort spills in memory, never on disk
-        // unencrypted (spec §6).
-        connection.pragma_update(None, "temp_store", "MEMORY")?;
-        // Overwrite deleted content with zeros instead of leaving it in free
-        // pages (FTS5 needs its own option, set in the migration).
-        connection.pragma_update(None, "secure_delete", "ON")?;
-        // `INSERT OR REPLACE` deletes rows without firing DELETE triggers
-        // otherwise, corrupting the FTS index.
-        connection.pragma_update(None, "recursive_triggers", "ON")?;
-        // The store reuses ~30 statements; ingest runs them thousands of
-        // times per batch, so keep them all prepared (default is 16).
-        connection.set_prepared_statement_cache_capacity(64);
-        migrate(&mut connection)?;
+        let writer = prepare_writer(connection)?;
+        let reader = open_reader(path, key)?;
         Ok(Self {
-            connection: Arc::new(Mutex::new(connection)),
+            writer: Arc::new(Mutex::new(writer)),
+            reader: Arc::new(Mutex::new(reader)),
         })
     }
 
-    /// Runs `work` with exclusive access to the connection on the blocking
-    /// pool. Use `connection.transaction()` inside for atomic changes.
+    /// An unencrypted in-memory database with the full schema, for tests.
+    /// It has one connection for writes and reads: a second in-memory
+    /// connection would be a second, empty database.
+    pub fn open_in_memory() -> Result<Self, StorageError> {
+        let writer = Arc::new(Mutex::new(prepare_writer(Connection::open_in_memory()?)?));
+        Ok(Self {
+            reader: Arc::clone(&writer),
+            writer,
+        })
+    }
+
+    /// Runs `work` with exclusive access to the writer connection on the
+    /// blocking pool. Use `connection.transaction()` inside for atomic
+    /// changes, and for reads whose result decides a write in the same
+    /// transaction.
     pub async fn call<T, F>(&self, work: F) -> Result<T, StorageError>
     where
         F: FnOnce(&mut Connection) -> Result<T, StorageError> + Send + 'static,
         T: Send + 'static,
     {
-        let connection = Arc::clone(&self.connection);
+        let connection = Arc::clone(&self.writer);
         tokio::task::spawn_blocking(move || {
             // A panic in earlier work leaves the lock poisoned, but never a
             // half-applied change: rusqlite transactions roll back on drop.
@@ -100,6 +96,61 @@ impl Database {
         .await
         .map_err(|_| StorageError::TaskFailed)?
     }
+
+    /// Runs `work` on the reader connection on the blocking pool. It sees
+    /// the last commit and refuses writes (`query_only`). Each call is
+    /// its own snapshot: a read whose answer a later write relies on must
+    /// be checked again by that write (as the store's compare-and-set
+    /// updates do).
+    pub async fn read<T, F>(&self, work: F) -> Result<T, StorageError>
+    where
+        F: FnOnce(&Connection) -> Result<T, StorageError> + Send + 'static,
+        T: Send + 'static,
+    {
+        let connection = Arc::clone(&self.reader);
+        tokio::task::spawn_blocking(move || {
+            let guard = connection.lock().unwrap_or_else(PoisonError::into_inner);
+            work(&guard)
+        })
+        .await
+        .map_err(|_| StorageError::TaskFailed)?
+    }
+}
+
+/// Sets up the writer connection and migrates the schema.
+fn prepare_writer(mut connection: Connection) -> Result<Connection, StorageError> {
+    // SQLite ignores the schema's foreign keys (and their cascades)
+    // unless this is on for the connection.
+    connection.pragma_update(None, "foreign_keys", "ON")?;
+    // Keep temporary tables and sort spills in memory, never on disk
+    // unencrypted (spec §6).
+    connection.pragma_update(None, "temp_store", "MEMORY")?;
+    // Overwrite deleted content with zeros instead of leaving it in free
+    // pages (FTS5 needs its own option, set in the migration).
+    connection.pragma_update(None, "secure_delete", "ON")?;
+    // `INSERT OR REPLACE` deletes rows without firing DELETE triggers
+    // otherwise, corrupting the FTS index.
+    connection.pragma_update(None, "recursive_triggers", "ON")?;
+    // The store reuses ~30 statements; ingest runs them thousands of
+    // times per batch, so keep them all prepared (default is 16).
+    connection.set_prepared_statement_cache_capacity(64);
+    migrate(&mut connection)?;
+    Ok(connection)
+}
+
+/// Opens the reader connection of the database the writer just opened
+/// and migrated.
+fn open_reader(path: &Path, key: &PurposeKey) -> Result<Connection, StorageError> {
+    let connection = Connection::open(path)?;
+    connection.execute_batch(&key_statement(key))?;
+    // A read must never change the database: the writer owns every change.
+    connection.pragma_update(None, "query_only", "ON")?;
+    // Sorts of large lists spill to memory, never to unencrypted files.
+    connection.pragma_update(None, "temp_store", "MEMORY")?;
+    // The search queries and the FTS tables call `pulse_fold`.
+    register_search_fold(&connection)?;
+    connection.set_prepared_statement_cache_capacity(64);
+    Ok(connection)
 }
 
 impl fmt::Debug for Database {
@@ -233,7 +284,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db =
             Database::open(&dir.path().join("pulse.db"), &key(4, KeyPurpose::Database)).unwrap();
-        let guard = db.connection.lock().unwrap();
+        let guard = db.writer.lock().unwrap();
         let pragma = |name: &str| -> i64 {
             guard
                 .pragma_query_value(None, name, |row| row.get(0))
@@ -247,5 +298,48 @@ mod tests {
             .pragma_query_value(None, "journal_mode", |row| row.get(0))
             .unwrap();
         assert_eq!(mode, "wal");
+    }
+
+    #[test]
+    fn the_reader_refuses_writes_and_keeps_temp_data_in_memory() {
+        let dir = tempfile::tempdir().unwrap();
+        let db =
+            Database::open(&dir.path().join("pulse.db"), &key(4, KeyPurpose::Database)).unwrap();
+        let guard = db.reader.lock().unwrap();
+        let pragma = |name: &str| -> i64 {
+            guard
+                .pragma_query_value(None, name, |row| row.get(0))
+                .unwrap()
+        };
+        assert_eq!(pragma("query_only"), 1);
+        assert_eq!(pragma("temp_store"), 2); // MEMORY
+        assert!(
+            guard
+                .execute(
+                    "INSERT INTO contacts (id, address) VALUES ('k', 'a@pulse.example')",
+                    []
+                )
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn the_reader_sees_the_last_commit() {
+        let dir = tempfile::tempdir().unwrap();
+        let db =
+            Database::open(&dir.path().join("pulse.db"), &key(4, KeyPurpose::Database)).unwrap();
+        db.call(|conn| {
+            Ok(conn.execute(
+                "INSERT INTO contacts (id, address) VALUES ('k', 'a@pulse.example')",
+                [],
+            )?)
+        })
+        .await
+        .unwrap();
+        let count: i64 = db
+            .read(|conn| Ok(conn.query_row("SELECT count(*) FROM contacts", [], |row| row.get(0))?))
+            .await
+            .unwrap();
+        assert_eq!(count, 1);
     }
 }

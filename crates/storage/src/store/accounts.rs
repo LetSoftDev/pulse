@@ -25,7 +25,7 @@ impl AccountRepo for SqliteStore {
     async fn account(&self, id: AccountId) -> CoreResult<Account> {
         Ok(self
             .db
-            .call(move |conn| {
+            .read(move |conn| {
                 let sql = format!("SELECT {ACCOUNT_COLUMNS} FROM accounts WHERE id = ?1");
                 first_row(
                     &mut conn.prepare_cached(&sql)?,
@@ -40,7 +40,7 @@ impl AccountRepo for SqliteStore {
     async fn accounts(&self) -> CoreResult<Vec<Account>> {
         Ok(self
             .db
-            .call(|conn| {
+            .read(|conn| {
                 let sql =
                     format!("SELECT {ACCOUNT_COLUMNS} FROM accounts ORDER BY created_at, rowid");
                 conn.prepare_cached(&sql)?

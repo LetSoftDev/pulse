@@ -4,6 +4,8 @@
 // Test code: a panic *is* the failure report.
 #![allow(clippy::unwrap_used)]
 
+use std::time::Duration;
+
 use pulse_core::ports::{AccountRepo, BlobStore};
 use pulse_core::testing::fixtures::account;
 use pulse_crypto::MasterKey;
@@ -46,6 +48,39 @@ fn another_master_key_is_refused() {
     ));
 }
 
+/// A long write (an ingest batch) must not hold up the chat list: reads
+/// use their own connection and see the last commit (WAL).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn reads_do_not_wait_for_a_write_in_progress() {
+    let parent = tempfile::tempdir().unwrap();
+    let data = open_data_dir(&parent.path().join("data"), &MasterKey::generate().unwrap()).unwrap();
+    data.store.insert_account(&account()).await.unwrap();
+    let (entered_tx, entered) = std::sync::mpsc::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let db = data.store.database().clone();
+    let writer = tokio::spawn(async move {
+        db.call(move |conn| {
+            let tx = conn.transaction()?;
+            tx.execute("UPDATE accounts SET display_name = 'x'", [])?;
+            entered_tx.send(()).unwrap();
+            released.recv().unwrap();
+            tx.commit()?;
+            Ok(())
+        })
+        .await
+    });
+    tokio::task::spawn_blocking(move || entered.recv().unwrap())
+        .await
+        .unwrap();
+    let read = tokio::time::timeout(Duration::from_secs(2), data.store.accounts()).await;
+    release.send(()).unwrap();
+    writer.await.unwrap().unwrap();
+    assert_eq!(
+        read.expect("the read waited for the writer").unwrap().len(),
+        1
+    );
+}
+
 #[cfg(unix)]
 mod unix {
     use std::os::unix::fs::{PermissionsExt, symlink};
@@ -71,6 +106,38 @@ mod unix {
             assert_eq!(mode(&path), 0o600, "{file}");
         }
         drop(data);
+    }
+
+    /// SQLite deletes `-wal` and `-shm` when the last connection closes
+    /// and creates them again on the next open, outside `open_data_dir`'s
+    /// chmod. It gives them the database file's mode; this pins that, so
+    /// a SQLite or VFS change that breaks it fails here.
+    #[tokio::test]
+    async fn recreated_wal_and_shm_files_stay_private() {
+        use pulse_crypto::KeyPurpose;
+        use pulse_storage::SqliteStore;
+
+        let parent = tempfile::tempdir().unwrap();
+        let dir = parent.path().join("data");
+        let master = MasterKey::generate().unwrap();
+        let data = open_data_dir(&dir, &master).unwrap();
+        data.store.insert_account(&account()).await.unwrap();
+        drop(data);
+        assert!(!dir.join("pulse.db-wal").exists(), "removed on close");
+
+        let store =
+            SqliteStore::open(&dir.join("pulse.db"), &master.derive(KeyPurpose::Database)).unwrap();
+        store
+            .insert_account(&pulse_core::testing::fixtures::account_at(
+                "ben@pulse.example",
+            ))
+            .await
+            .unwrap();
+        for file in ["pulse.db-wal", "pulse.db-shm"] {
+            let path = dir.join(file);
+            assert!(path.exists(), "{file} recreated");
+            assert_eq!(mode(&path), 0o600, "{file}");
+        }
     }
 
     #[test]

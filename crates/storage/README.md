@@ -5,14 +5,20 @@ The encrypted local store (spec §2.2, §6).
 - `open_data_dir` — the entry point for applications: makes the data
   directory private (0700, no symlinks) and opens `pulse.db` and `blobs/`
   inside it with keys derived from the master key.
-- `Database` — one SQLCipher connection (raw 256-bit key from
-  `pulse-crypto`), WAL mode, foreign keys on, temp data in memory,
-  migrations in `migrations/` tracked by `PRAGMA user_version`.
+- `Database` — two SQLCipher connections (raw 256-bit key from
+  `pulse-crypto`): the writer (`call`: WAL mode, foreign keys on,
+  migrations in `migrations/` tracked by `PRAGMA user_version`) and the
+  reader (`read`: `query_only`, so queries never wait for a long write
+  and never write). Temp data stays in memory on both. Store methods
+  that only read use `read`; anything that writes, or reads to decide a
+  write in the same transaction, uses `call`. An in-memory database
+  (tests) has one connection for both.
 - `SqliteStore` — implements every store port of `pulse-core`, the
   outbox (`OutboxRepo`) included.
 - `FileBlobStore` — encrypted files for attachments and outbox MIME.
 
-May depend on: `pulse-core`, `pulse-crypto`, `rusqlite`, `tokio`
+May depend on: `pulse-core`, `pulse-crypto` (its `MasterKey` is
+re-exported for `open_data_dir` callers), `rusqlite`, `tokio`
 (`rt`, `fs`). Must not depend on other adapters, do network I/O, or log
 mail content.
 
@@ -58,4 +64,5 @@ table's triggers with it, and the index would silently stop following
 I/O and migrations): call them through `spawn_blocking` from async code.
 
 Test: `cargo test -p pulse-storage`. The store passes the same contract
-suite as the in-memory fake in `pulse-core` (`tests/contract.rs`).
+suite as the in-memory fake in `pulse-core` (`tests/contract.rs`), in
+memory and on an encrypted file (to run every query on the reader).

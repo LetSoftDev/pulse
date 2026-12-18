@@ -15,7 +15,7 @@ impl DraftRepo for SqliteStore {
     async fn draft(&self, conversation: ConversationId) -> CoreResult<Option<Draft>> {
         Ok(self
             .db
-            .call(move |conn| load_draft(conn, conversation))
+            .read(move |conn| load_draft(conn, conversation))
             .await?)
     }
 

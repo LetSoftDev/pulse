@@ -24,3 +24,7 @@ pub use data_dir::{DataDir, open_data_dir};
 pub use database::Database;
 pub use error::StorageError;
 pub use store::SqliteStore;
+
+/// The key [`open_data_dir`] takes, re-exported so callers that only open
+/// the data directory need no direct `pulse-crypto` dependency.
+pub use pulse_crypto::MasterKey;

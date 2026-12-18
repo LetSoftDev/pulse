@@ -1,14 +1,16 @@
-//! Search over a real (in-memory) store.
+//! Search over a real store (in memory, or on an encrypted file).
 
 // Test code: a panic *is* the failure report.
 #![allow(clippy::unwrap_used)]
 
 use std::time::Instant;
 
-use pulse_core::ports::{AccountRepo, MessageRepo, SearchIndex, SearchQuery};
+use pulse_core::model::Category;
+use pulse_core::ports::{AccountRepo, ConversationRepo, MessageRepo, SearchIndex, SearchQuery};
 use pulse_core::testing::fixtures::{OWNER, account, batch, incoming};
+use pulse_core::views::ChatListQuery;
 use pulse_search::{FtsSearch, MAX_RESULTS};
-use pulse_storage::SqliteStore;
+use pulse_storage::{MasterKey, SqliteStore, open_data_dir};
 
 mod common;
 
@@ -222,6 +224,46 @@ async fn a_subject_only_match_gets_a_snippet_from_the_subject() {
 #[tokio::test]
 #[ignore = "performance check; run in release mode"]
 async fn search_over_ten_thousand_messages_is_fast() {
+    let store = SqliteStore::open_in_memory().unwrap();
+    seed(&store).await;
+    searches_are_fast(&FtsSearch::new(store.database().clone())).await;
+}
+
+/// The same on the encrypted file the app uses (SQLCipher decrypts every
+/// page read), searched through the reader connection; and a conversation
+/// page, the other query the UI waits on, answers in under 300 ms.
+#[tokio::test]
+#[ignore = "performance check; run in release mode"]
+async fn search_and_paging_over_an_encrypted_file_are_fast() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = open_data_dir(&dir.path().join("data"), &MasterKey::generate().unwrap()).unwrap();
+    seed(&data.store).await;
+    searches_are_fast(&FtsSearch::new(data.store.database().clone())).await;
+
+    let mut conversations = Vec::new();
+    for category in [Category::Chat, Category::OtherMail, Category::Newsletter] {
+        conversations.extend(
+            data.store
+                .chat_list(&ChatListQuery::new(category))
+                .await
+                .unwrap(),
+        );
+    }
+    let conversation = conversations.first().expect("seeded").conversation_id;
+    let started = Instant::now();
+    let page = data
+        .store
+        .messages_page(conversation, None, 50)
+        .await
+        .unwrap();
+    let elapsed = started.elapsed();
+    eprintln!("page: {} messages in {elapsed:?}", page.len());
+    assert!(!page.is_empty());
+    assert!(elapsed.as_millis() < 300, "page took {elapsed:?}");
+}
+
+/// 10 000 messages of about 300 words from 300 people.
+async fn seed(store: &SqliteStore) {
     const VOCABULARY: [&str; 16] = [
         "alpha",
         "project",
@@ -240,7 +282,6 @@ async fn search_over_ten_thousand_messages_is_fast() {
         "contract",
         "plan",
     ];
-    let store = SqliteStore::open_in_memory().unwrap();
     let account = account();
     store.insert_account(&account).await.unwrap();
     for chunk in 0..20 {
@@ -266,8 +307,9 @@ async fn search_over_ten_thousand_messages_is_fast() {
             .await
             .unwrap();
     }
-    let search = FtsSearch::new(store.database().clone());
+}
 
+async fn searches_are_fast(search: &FtsSearch) {
     for query in ["проект сроки", "a"] {
         let started = Instant::now();
         let hits = search

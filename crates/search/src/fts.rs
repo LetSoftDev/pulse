@@ -66,7 +66,7 @@ impl SearchIndex for FtsSearch {
         let account = query.account.map(|id| id.to_string());
         Ok(self
             .db
-            .call(move |conn| {
+            .read(move |conn| {
                 conn.prepare_cached(SEARCH_SQL)?
                     .query_and_then(params![expression, i64::from(limit), account], hit_from_row)?
                     .collect()

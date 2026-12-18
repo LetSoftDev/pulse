@@ -19,7 +19,7 @@ zeroize.workspace = true
 [dev-dependencies]
 pulse-core = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
-tokio = { workspace = true, features = ["rt", "fs", "macros"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "fs", "macros", "time"] }
 
 [lints]
 workspace = true

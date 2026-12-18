@@ -1571,6 +1571,7 @@ dependencies = [
  "pulse-core",
  "pulse-storage",
  "rusqlite",
+ "tempfile",
  "tokio",
 ]
 

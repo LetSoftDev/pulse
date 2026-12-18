@@ -77,7 +77,7 @@ impl MessageRepo for SqliteStore {
     ) -> CoreResult<Vec<Message>> {
         Ok(self
             .db
-            .call(move |conn| {
+            .read(move |conn| {
                 // An unknown `before` makes the sub-select NULL, so the
                 // comparison is NULL and the page is empty, as the port requires.
                 let rows = page_rows(conn, conversation, before, limit(limit_count))?;
@@ -94,13 +94,13 @@ impl MessageRepo for SqliteStore {
     }
 
     async fn message(&self, id: MessageId) -> CoreResult<Message> {
-        Ok(self.db.call(move |conn| load_message(conn, id)).await?)
+        Ok(self.db.read(move |conn| load_message(conn, id)).await?)
     }
 
     async fn message_locations(&self, id: MessageId) -> CoreResult<Vec<MessageLocation>> {
         Ok(self
             .db
-            .call(move |conn| {
+            .read(move |conn| {
                 let seq = message_seq(conn, id)?.ok_or(StorageError::NotFound("message"))?;
                 conn.prepare_cached(SELECT_LOCATIONS_SQL)?
                     .query_and_then([seq], |row| {
@@ -118,7 +118,7 @@ impl MessageRepo for SqliteStore {
     async fn attachment(&self, id: AttachmentId) -> CoreResult<Attachment> {
         Ok(self
             .db
-            .call(move |conn| {
+            .read(move |conn| {
                 first_row(
                     &mut conn.prepare_cached(SELECT_ATTACHMENT_SQL)?,
                     [id.to_string()],

@@ -64,7 +64,7 @@ impl OutboxRepo for SqliteStore {
     async fn outbox_job(&self, id: OutboxJobId) -> CoreResult<OutboxJob> {
         Ok(self
             .db
-            .call(move |conn| {
+            .read(move |conn| {
                 let sql = format!("SELECT {JOB_COLUMNS} FROM outbox_jobs WHERE id = ?1");
                 first_row(
                     &mut conn.prepare_cached(&sql)?,
@@ -79,7 +79,7 @@ impl OutboxRepo for SqliteStore {
     async fn job_for_message(&self, message: MessageId) -> CoreResult<Option<OutboxJob>> {
         Ok(self
             .db
-            .call(move |conn| {
+            .read(move |conn| {
                 let sql = format!("SELECT {JOB_COLUMNS} FROM outbox_jobs WHERE message_id = ?1");
                 first_row(
                     &mut conn.prepare_cached(&sql)?,
@@ -99,7 +99,7 @@ impl OutboxRepo for SqliteStore {
         let accounts = id_list(accounts);
         Ok(self
             .db
-            .call(move |conn| {
+            .read(move |conn| {
                 conn.prepare_cached(&DUE_JOBS_SQL)?
                     .query_and_then(
                         params![now.as_millis(), limit(limit_count), accounts],
@@ -113,7 +113,7 @@ impl OutboxRepo for SqliteStore {
     async fn jobs_in_state(&self, state: OutboxState) -> CoreResult<Vec<OutboxJob>> {
         Ok(self
             .db
-            .call(move |conn| {
+            .read(move |conn| {
                 conn.prepare_cached(&JOBS_IN_STATE_SQL)?
                     .query_and_then([state.as_str()], job_from_row)?
                     .collect()
@@ -125,7 +125,7 @@ impl OutboxRepo for SqliteStore {
         let accounts = id_list(accounts);
         Ok(self
             .db
-            .call(move |conn| {
+            .read(move |conn| {
                 let millis: Option<i64> = conn
                     .prepare_cached(
                         "SELECT min(next_attempt_at) FROM outbox_jobs
@@ -141,7 +141,7 @@ impl OutboxRepo for SqliteStore {
     async fn count_jobs(&self, account: AccountId, state: OutboxState) -> CoreResult<u32> {
         Ok(self
             .db
-            .call(move |conn| {
+            .read(move |conn| {
                 let count: i64 = conn
                     .prepare_cached(
                         "SELECT count(*) FROM outbox_jobs WHERE account_id = ?1 AND state = ?2",

@@ -16,7 +16,7 @@ impl ContactRepo for SqliteStore {
         let query = query.to_owned();
         Ok(self
             .db
-            .call(move |conn| {
+            .read(move |conn| {
                 // Filtering in Rust keeps matching identical to
                 // `Contact::matches` (SQLite's `lower()` is ASCII-only).
                 // Contact lists are small, so this is cheap.

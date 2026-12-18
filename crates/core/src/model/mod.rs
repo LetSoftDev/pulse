@@ -38,7 +38,7 @@ pub use outgoing::{Composition, OriginalMessage, OutgoingAttachment, OutgoingMes
 pub use presets::ServerPreset;
 pub use remote::{
     Envelope, FetchedBatch, FetchedContent, FetchedMessage, Flag, FlagBatch, FlagChange,
-    FolderStatus, IdleOutcome, MessageFlags, PartialMessage, RemotePart, UidSearch,
+    FolderStatus, IdleBaseline, IdleOutcome, MessageFlags, PartialMessage, RemotePart, UidSearch,
 };
 pub use sync_state::FolderCursor;
 pub use unreadable::{UNREADABLE_RETRY_GAPS, UnreadableMessage, UnreadableReason};

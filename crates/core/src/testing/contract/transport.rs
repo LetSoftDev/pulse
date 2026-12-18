@@ -10,8 +10,8 @@ use std::time::Duration;
 use tokio::sync::Notify;
 
 use crate::model::{
-    Account, Credentials, Envelope, FetchedContent, Flag, FlagChange, FolderRole, IdleOutcome,
-    RemotePart, SendOutcome,
+    Account, Credentials, Envelope, FetchedContent, Flag, FlagChange, FolderRole, FolderStatus,
+    IdleBaseline, IdleOutcome, RemotePart, SendOutcome,
 };
 use crate::ports::{MailSession, MailTransport};
 use crate::{CoreError, Timestamp};
@@ -386,12 +386,45 @@ pub async fn idle_returns_when_woken(fixture: &TransportFixture) {
     let mut session = fixture.session().await;
     let wake = Notify::new();
     wake.notify_one();
+    let status = session.folder_status("INBOX").await.unwrap();
     let outcome = session
-        .idle("INBOX", Duration::from_secs(60), &wake)
+        .idle("INBOX", baseline(&status), Duration::from_secs(60), &wake)
         .await
         .unwrap();
-    assert_eq!(outcome, IdleOutcome::Woken);
+    // Other cases append to the same INBOX in parallel; mail that arrived
+    // since `folder_status` is reported first, also at once.
+    assert!(
+        matches!(outcome, IdleOutcome::Woken | IdleOutcome::Changed),
+        "{outcome:?}"
+    );
     session.folder_status("INBOX").await.unwrap();
+}
+
+/// Mail that arrived between the caller's `folder_status` and IDLE is
+/// reported at once, not after `max_wait` (the sync engine would
+/// otherwise leave it waiting for up to 29 minutes).
+pub async fn idle_reports_mail_that_arrived_before_it(fixture: &TransportFixture) {
+    let mut session = fixture.session().await;
+    let status = session.folder_status("INBOX").await.unwrap();
+    let mut other = fixture.session().await;
+    appended(&mut *other, 0).await;
+    let outcome = session
+        .idle(
+            "INBOX",
+            baseline(&status),
+            Duration::from_secs(20),
+            &Notify::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(outcome, IdleOutcome::Changed);
+}
+
+fn baseline(status: &FolderStatus) -> IdleBaseline {
+    IdleBaseline {
+        uidvalidity: status.uidvalidity,
+        uid_next: status.uid_next,
+    }
 }
 
 /// Sent mail is accepted and lands in the recipient's INBOX.

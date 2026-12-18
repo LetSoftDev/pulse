@@ -10,7 +10,7 @@ use super::server::{InMemoryMailServer, MemoryFolder, MemoryMessage, State};
 use super::structure;
 use crate::model::{
     FetchedBatch, FetchedContent, FetchedMessage, Flag, FlagBatch, FlagChange, Folder,
-    FolderStatus, IdleOutcome, MessageFlags, UidSearch,
+    FolderStatus, IdleBaseline, IdleOutcome, MessageFlags, UidSearch,
 };
 use crate::ports::{MAX_IDLE_WAIT, MailSession};
 use crate::{CoreError, CoreResult, Timestamp};
@@ -287,9 +287,16 @@ impl MailSession for MemorySession {
     async fn idle(
         &mut self,
         folder: &str,
+        synced: IdleBaseline,
         max_wait: Duration,
         wake: &Notify,
     ) -> CoreResult<IdleOutcome> {
+        let current = self.with_folder(folder, None, |folder| {
+            Ok((folder.uidvalidity, folder.uid_next))
+        })?;
+        if current != (synced.uidvalidity, synced.uid_next) {
+            return Ok(IdleOutcome::Changed);
+        }
         let start = self.changes(folder)?;
         let timer = tokio::time::sleep(max_wait.min(MAX_IDLE_WAIT));
         tokio::pin!(timer);

@@ -210,6 +210,7 @@ macro_rules! mail_transport_contract_tests {
             missing_folder_is_not_found,
             append_to_missing_folder_is_not_found,
             idle_returns_when_woken,
+            idle_reports_mail_that_arrived_before_it,
             sent_mail_is_delivered,
         );
     };

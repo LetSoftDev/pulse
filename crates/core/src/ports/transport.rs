@@ -10,7 +10,7 @@ use tokio::sync::Notify;
 
 use crate::model::{
     Account, Credentials, Envelope, FetchedBatch, FlagBatch, FlagChange, Folder, FolderStatus,
-    IdleOutcome, SendOutcome, UidSearch,
+    IdleBaseline, IdleOutcome, SendOutcome, UidSearch,
 };
 use crate::{CoreResult, Timestamp};
 
@@ -175,12 +175,16 @@ pub trait MailSession: Send {
 
     /// Waits in `folder` until the server reports a change, `max_wait`
     /// passes, or `wake` is notified (a permit stored before the call counts).
+    /// Returns `Changed` at once when the folder's UIDVALIDITY or UIDNEXT
+    /// differ from `synced`: mail that arrived after the caller's last
+    /// `folder_status` and before IDLE began is never left waiting.
     /// `max_wait` is capped at [`MAX_IDLE_WAIT`]. Ends IDLE cleanly, so the session stays
     /// usable. Without the IDLE extension it just waits for `max_wait` or
     /// `wake`.
     async fn idle(
         &mut self,
         folder: &str,
+        synced: IdleBaseline,
         max_wait: Duration,
         wake: &Notify,
     ) -> CoreResult<IdleOutcome>;

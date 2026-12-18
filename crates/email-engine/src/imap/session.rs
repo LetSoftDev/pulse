@@ -8,7 +8,7 @@ use async_imap::types::Name;
 use async_trait::async_trait;
 use futures_util::TryStreamExt;
 use pulse_core::model::{
-    FetchedBatch, FlagBatch, FlagChange, Folder, FolderStatus, IdleOutcome, UidSearch,
+    FetchedBatch, FlagBatch, FlagChange, Folder, FolderStatus, IdleBaseline, IdleOutcome, UidSearch,
 };
 use pulse_core::ports::MailSession;
 use pulse_core::{CoreResult, Timestamp};
@@ -37,8 +37,8 @@ pub(crate) struct ImapSession<S: Stream> {
 #[derive(Clone)]
 pub(super) struct Selected {
     pub(super) folder: String,
-    uidvalidity: u32,
-    uid_next: u32,
+    pub(super) uidvalidity: u32,
+    pub(super) uid_next: u32,
     messages: u32,
     highest_modseq: Option<u64>,
 }
@@ -342,10 +342,11 @@ impl<S: Stream + 'static> MailSession for ImapSession<S> {
     async fn idle(
         &mut self,
         folder: &str,
+        synced: IdleBaseline,
         max_wait: Duration,
         wake: &Notify,
     ) -> CoreResult<IdleOutcome> {
-        Ok(self.idle_in(folder, max_wait, wake).await?)
+        Ok(self.idle_in(folder, synced, max_wait, wake).await?)
     }
 
     async fn logout(&mut self) -> CoreResult<()> {

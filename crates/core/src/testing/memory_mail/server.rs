@@ -312,8 +312,13 @@ mod tests {
         .unwrap();
         let (_, mime) = test_message(0);
         let wake = Notify::new();
+        let status = idler.folder_status("INBOX").await.unwrap();
+        let synced = crate::model::IdleBaseline {
+            uidvalidity: status.uidvalidity,
+            uid_next: status.uid_next,
+        };
         let (outcome, sent) = tokio::join!(
-            idler.idle("INBOX", std::time::Duration::from_secs(60), &wake),
+            idler.idle("INBOX", synced, std::time::Duration::from_secs(60), &wake),
             fixture.transport.send(
                 &fixture.sender,
                 &fixture.sender_credentials,
@@ -333,9 +338,15 @@ mod tests {
             .connect(&fixture.recipient, &fixture.recipient_credentials)
             .await
             .unwrap();
+        let status = session.folder_status("INBOX").await.unwrap();
+        let synced = crate::model::IdleBaseline {
+            uidvalidity: status.uidvalidity,
+            uid_next: status.uid_next,
+        };
         let outcome = session
             .idle(
                 "INBOX",
+                synced,
                 std::time::Duration::from_millis(20),
                 &Notify::new(),
             )

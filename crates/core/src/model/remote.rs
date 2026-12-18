@@ -274,6 +274,17 @@ pub struct UidSearch {
     pub uids: Vec<u32>,
 }
 
+/// What the caller of [`MailSession::idle`](crate::ports::MailSession::idle)
+/// has synced: the folder's UIDVALIDITY and UIDNEXT from the
+/// `folder_status` its last sync pass used.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IdleBaseline {
+    /// UIDVALIDITY the caller synced.
+    pub uidvalidity: u32,
+    /// UIDNEXT the caller synced up to (exclusive).
+    pub uid_next: u32,
+}
+
 /// Why [`MailSession::idle`](crate::ports::MailSession::idle) returned.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IdleOutcome {

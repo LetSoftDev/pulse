@@ -7,7 +7,7 @@ use std::time::Duration;
 use async_imap::extensions::idle::IdleResponse;
 use async_imap::imap_proto::{Response, Status};
 use async_imap::types::UnsolicitedResponse;
-use pulse_core::model::IdleOutcome;
+use pulse_core::model::{IdleBaseline, IdleOutcome};
 use pulse_core::ports::MAX_IDLE_WAIT;
 use tokio::sync::Notify;
 
@@ -22,6 +22,7 @@ impl<S: Stream + 'static> ImapSession<S> {
     pub(super) async fn idle_in(
         &mut self,
         folder: &str,
+        synced: IdleBaseline,
         max_wait: Duration,
         wake: &Notify,
     ) -> Result<IdleOutcome, EmailError> {
@@ -30,7 +31,13 @@ impl<S: Stream + 'static> ImapSession<S> {
             .selected
             .as_ref()
             .is_some_and(|selected| selected.folder == canonical(folder));
-        self.select(folder, false).await?;
+        let selected = self.select(folder, false).await?;
+        // A fresh SELECT already counts mail that arrived after the
+        // caller's STATUS; IDLE would only report later changes.
+        if selected.uidvalidity != synced.uidvalidity || selected.uid_next > synced.uid_next {
+            self.drain_changes();
+            return Ok(IdleOutcome::Changed);
+        }
         // Changes the server reported while the folder stayed selected
         // since the caller's last sync would not be reported again.
         // Responses left from another folder are dropped either way.
@@ -119,6 +126,12 @@ mod tests {
     use crate::imap::session::tests::{BARE, FULL, SELECT_INBOX, scripted};
     use pulse_core::ports::MailSession;
 
+    /// Matches `SELECT_INBOX`: nothing new since the caller's sync.
+    const SYNCED: IdleBaseline = IdleBaseline {
+        uidvalidity: 7,
+        uid_next: 12,
+    };
+
     #[tokio::test]
     async fn idle_times_out_wakes_and_reports_changes() {
         let (mut session, server) = scripted(
@@ -133,13 +146,13 @@ mod tests {
         .await;
         let wake = Notify::new();
         let outcome = session
-            .idle("INBOX", Duration::from_millis(200), &wake)
+            .idle("INBOX", SYNCED, Duration::from_millis(200), &wake)
             .await
             .unwrap();
         assert_eq!(outcome, IdleOutcome::TimedOut);
         wake.notify_one(); // a stored wake-up: the next idle returns at once
         let outcome = session
-            .idle("INBOX", Duration::from_secs(10), &wake)
+            .idle("INBOX", SYNCED, Duration::from_secs(10), &wake)
             .await
             .unwrap();
         assert_eq!(outcome, IdleOutcome::Woken);
@@ -157,11 +170,61 @@ mod tests {
         )
         .await;
         let outcome = session
-            .idle("INBOX", Duration::from_secs(10), &Notify::new())
+            .idle("INBOX", SYNCED, Duration::from_secs(10), &Notify::new())
             .await
             .unwrap();
         assert_eq!(outcome, IdleOutcome::Changed);
         server.await.unwrap();
+    }
+
+    /// Mail that arrived after the caller's STATUS shows in SELECT's
+    /// UIDNEXT: reported without starting IDLE.
+    #[tokio::test]
+    async fn mail_newer_than_the_callers_sync_is_reported_at_once() {
+        let (mut session, server) = scripted(FULL, vec![SELECT_INBOX], None).await;
+        let behind = IdleBaseline {
+            uid_next: 10,
+            ..SYNCED
+        };
+        let outcome = session
+            .idle("INBOX", behind, Duration::from_secs(10), &Notify::new())
+            .await
+            .unwrap();
+        assert_eq!(outcome, IdleOutcome::Changed);
+        let seen = server.await.unwrap();
+        assert!(!seen.iter().any(|line| line.contains("IDLE")), "{seen:?}");
+    }
+
+    /// Sync fetches and then idles in the same folder: it stays selected,
+    /// and mail the server announced during the fetch is reported at once
+    /// (`SyncPlan` puts the watched folder last for this).
+    #[tokio::test]
+    async fn mail_announced_while_fetching_is_reported_without_selecting_again() {
+        let (mut session, server) = scripted(
+            FULL,
+            vec![
+                SELECT_INBOX,
+                (
+                    "UID FETCH 11:11 (UID FLAGS)",
+                    "* 3 FETCH (UID 11 FLAGS ())\r\n* 4 EXISTS\r\n{tag} OK done\r\n",
+                ),
+            ],
+            None,
+        )
+        .await;
+        session.fetch_flags("INBOX", 11..=11, None).await.unwrap();
+        let outcome = session
+            .idle("INBOX", SYNCED, Duration::from_secs(10), &Notify::new())
+            .await
+            .unwrap();
+        assert_eq!(outcome, IdleOutcome::Changed);
+        let seen = server.await.unwrap();
+        let selects = seen
+            .iter()
+            .filter(|line| line.starts_with("SELECT"))
+            .count();
+        assert_eq!(selects, 1, "{seen:?}");
+        assert!(!seen.iter().any(|line| line.contains("IDLE")), "{seen:?}");
     }
 
     #[tokio::test]
@@ -176,7 +239,7 @@ mod tests {
         )
         .await;
         let outcome = session
-            .idle("INBOX", Duration::from_millis(50), &Notify::new())
+            .idle("INBOX", SYNCED, Duration::from_millis(50), &Notify::new())
             .await
             .unwrap();
         assert_eq!(outcome, IdleOutcome::TimedOut);

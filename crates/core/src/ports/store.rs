@@ -98,7 +98,9 @@ pub trait MessageRepo: Send + Sync {
     /// 4. Locations already known are ignored. A stored message's
     ///    location also ends any unreadable record there: it was read.
     /// 5. The unreadable messages are recorded, replacing a record at the
-    ///    same location (a retry that failed again).
+    ///    same location (a retry that failed again) unless the stored one
+    ///    has more tries. The record keeps the earliest `found_at` and
+    ///    stays `arrived` once it was.
     /// 6. The cursor, if any, is saved (insert or replace).
     async fn ingest(&self, batch: &IngestBatch) -> CoreResult<IngestOutcome>;
     /// Up to `limit` messages of `conversation` that come before message

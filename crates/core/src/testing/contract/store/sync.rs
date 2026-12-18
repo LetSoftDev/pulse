@@ -421,6 +421,9 @@ pub async fn unavailable_records_count_no_tries_and_remember_arrival(store: &dyn
     let stored = store.unreadable_messages(account.id).await.unwrap();
     assert_eq!(stored.len(), 1);
     assert!(stored[0].arrived, "{stored:?}");
+    // Found again: its age, which sets the retry gap, still counts from
+    // the first time.
+    assert_eq!(stored[0].found_at, first.found_at, "{stored:?}");
 }
 
 /// The earliest retry of a folder after a given time: what the sync

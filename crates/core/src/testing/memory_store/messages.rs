@@ -227,10 +227,13 @@ pub(super) fn ingest(state: &mut State, batch: &IngestBatch) -> CoreResult<Inges
             continue;
         }
         let arrived = unreadable.arrived || stored.is_some_and(|entry| entry.1.arrived);
+        let mut kept = unreadable.clone().with_arrived(arrived);
+        if let Some((_, known)) = stored {
+            // Its age still counts from the first time it was found.
+            kept.found_at = kept.found_at.min(known.found_at);
+        }
         state.unreadable.retain(|entry| !same_place(entry));
-        state
-            .unreadable
-            .push((batch.account_id, unreadable.clone().with_arrived(arrived)));
+        state.unreadable.push((batch.account_id, kept));
     }
     if let Some(cursor) = &batch.cursor {
         state

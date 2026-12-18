@@ -226,8 +226,9 @@ pub(super) fn forget_unreadable(
 
 /// Records one unreadable message. A record at the same place is replaced
 /// by a later failure of it (as many tries or more), never by a fresh
-/// first failure, which would restart its retries. Once found among
-/// arriving mail, a record stays marked so.
+/// first failure, which would restart its retries. It keeps the time it
+/// was first found (the `Unavailable` retry gap grows with its age), and
+/// once found among arriving mail it stays marked so.
 pub(super) fn save_unreadable(
     conn: &Connection,
     account: AccountId,
@@ -240,7 +241,7 @@ pub(super) fn save_unreadable(
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
          ON CONFLICT (account_id, folder, uidvalidity, uid) DO UPDATE SET
              reason = excluded.reason,
-             found_at = excluded.found_at,
+             found_at = min(excluded.found_at, unreadable_messages.found_at),
              attempts = excluded.attempts,
              next_retry_at = excluded.next_retry_at,
              arrived = max(excluded.arrived, unreadable_messages.arrived)

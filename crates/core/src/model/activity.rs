@@ -20,7 +20,7 @@ pub enum AccountActivity {
     /// (or enter the password). Retried on `sync_now`.
     NeedsSignIn,
     /// The server answered in a way retrying will not fix (an untrusted
-    /// certificate, no STARTTLS, no INBOX). Retried rarely, and on
-    /// `sync_now`.
+    /// certificate, no STARTTLS, no INBOX): retried rarely, and on
+    /// `sync_now`. Also a local storage failure, retried with backoff.
     Failed,
 }

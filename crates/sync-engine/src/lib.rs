@@ -1,0 +1,20 @@
+//! Pulse background work (spec §4, §5): one sync worker per account and
+//! the [`Supervisor`] that runs them and implements
+//! `pulse_core::ports::WorkerControl`.
+//!
+//! Uses only `pulse-core` ports; the runtime wires the adapters in
+//! (`docs/ENGINEERING.md` §1). The crate directory is
+//! `crates/sync-engine`; the package is `pulse-sync`.
+
+mod account_worker;
+mod activity;
+mod backoff;
+mod connection;
+mod context;
+mod fetch;
+mod folder_sync;
+mod retry;
+mod supervisor;
+
+pub use context::{SyncContext, SyncSettings};
+pub use supervisor::Supervisor;

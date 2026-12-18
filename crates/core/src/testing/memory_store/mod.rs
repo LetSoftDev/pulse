@@ -32,6 +32,15 @@ impl InMemoryStore {
         Self::default()
     }
 
+    /// Every stored message, ordered by `Message-ID`: lets sync tests
+    /// check "stored once" without knowing the conversations.
+    #[must_use]
+    pub fn all_messages(&self) -> Vec<crate::model::Message> {
+        let mut all = self.lock().messages.clone();
+        all.sort_by(|a, b| a.message_id_header.cmp(&b.message_id_header));
+        all
+    }
+
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state
             .lock()

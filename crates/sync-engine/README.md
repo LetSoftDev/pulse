@@ -1,0 +1,29 @@
+# pulse-sync
+
+Pulse's background work (spec §4, §5): one sync worker per account and the
+`Supervisor` that runs them and implements
+`pulse_core::ports::WorkerControl`. The crate directory is
+`crates/sync-engine`; the package is `pulse-sync`.
+
+- **Sync worker:** connects, lists folders (fallback roles without
+  SPECIAL-USE), syncs the account's plan (Gmail: All Mail; others: Sent,
+  then INBOX), waits in IDLE, reconnects with backoff. New mail in explicit
+  UID ranges; history backfilled downward to the account's window; a
+  UIDVALIDITY change resets the folder; `\Seen` from the server marks mail
+  read; drafts on the server are skipped. A message the server refuses,
+  leaves out or the codec cannot read is isolated (bisection) and recorded
+  as unreadable, then fetched again on a schedule (three more tries within
+  a day). Nothing is recorded while the server fails every fetch of a
+  folder: that is an outage, retried with backoff. Mail over the fetch
+  limit is stored from its header, its text part and its part list.
+- **Time:** delays are tokio timers; timestamps come from the `Clock`
+  port. Jitter is derived from ids, not random.
+
+**May depend on:** `pulse-core`, `tokio`, `tokio-util`, `tracing`,
+`async-trait`; in tests, `pulse-core`'s `testing` feature. **Must not:**
+depend on adapter crates (not even in tests), log mail content,
+addresses, folder names or server replies (log domain types with `?`), or
+spawn work outside the `Supervisor`.
+
+**Tests:** `cargo test -p pulse-sync` runs the workers against
+`pulse-core`'s in-memory fakes on tokio's paused clock (no real sleeps).

@@ -1,7 +1,7 @@
 //! Project chores for contributors: `cargo xtask <task>`.
 //!
-//! - `ci` — exactly what CI runs: format check, clippy, tests, rustdoc,
-//!   cargo-deny.
+//! - `ci` — exactly what CI runs: format check, clippy, tests, each
+//!   library crate's tests compiled on its own, rustdoc, cargo-deny.
 //! - `test-integration` — the `#[ignore]`d tests against a GreenMail
 //!   container (Docker required), plus the performance smoke tests. Tests
 //!   that need the macOS login keychain (`real_keychain`) are skipped: run
@@ -10,7 +10,9 @@
 //! See `docs/ENGINEERING.md` §7.
 
 mod greenmail;
+mod packages;
 
+use std::path::Path;
 use std::process::{Command, ExitCode};
 
 fn main() -> ExitCode {
@@ -57,6 +59,13 @@ fn ci() -> Result<(), String> {
         ],
     )?;
     run("cargo", &["test", "--workspace", "--all-features"])?;
+    // One crate at a time, default features: a feature a crate uses but
+    // does not ask for is hidden by unification in the workspace build.
+    // `check` only, so it costs seconds, not another test build.
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    for name in packages::library_crates(&workspace)? {
+        run("cargo", &["check", "--quiet", "--tests", "-p", &name])?;
+    }
     // Broken intra-doc links and malformed doc comments are warnings in
     // rustdoc; `missing_docs` alone does not catch them.
     run_with_env(

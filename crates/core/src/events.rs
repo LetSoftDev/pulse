@@ -2,7 +2,7 @@
 
 use tokio::sync::broadcast::{self, error::TryRecvError};
 
-use crate::{AccountId, ConversationId};
+use crate::{AccountId, ConversationId, OutboxJobId};
 
 /// Something the UI may need to refetch.
 ///
@@ -22,6 +22,23 @@ pub enum CoreEvent {
     MessagesChanged {
         /// The conversation.
         conversation: ConversationId,
+    },
+    /// An outbox job changed state (spec §5), or was removed.
+    OutboxStatusChanged {
+        /// The job.
+        job: OutboxJobId,
+    },
+    /// A sync step of the account finished: new mail, a folder caught up,
+    /// or backfill moved on.
+    SyncProgress {
+        /// The account.
+        account: AccountId,
+    },
+    /// The account's connection state changed (online, offline, needs
+    /// sign-in, error): re-read it from the account list.
+    AccountStateChanged {
+        /// The account.
+        account: AccountId,
     },
     /// Some events were missed (the subscriber fell behind); refetch
     /// everything on screen.

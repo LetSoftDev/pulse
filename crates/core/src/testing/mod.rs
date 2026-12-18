@@ -10,6 +10,7 @@ mod memory_blobs;
 mod memory_mail;
 mod memory_secrets;
 mod memory_store;
+mod workers;
 
 pub use clock::FixedClock;
 pub use fake_auth::FakeAuthenticator;
@@ -17,3 +18,4 @@ pub use memory_blobs::InMemoryBlobStore;
 pub use memory_mail::{InMemoryMailServer, SentMail};
 pub use memory_secrets::InMemorySecretStore;
 pub use memory_store::InMemoryStore;
+pub use workers::{RecordingWorkers, WorkerCall};

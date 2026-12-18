@@ -18,6 +18,7 @@ mod search;
 mod secrets;
 mod store;
 mod transport;
+mod workers;
 
 pub use auth::Authenticator;
 pub use blobs::BlobStore;
@@ -28,3 +29,4 @@ pub use search::{SearchHit, SearchIndex, SearchQuery};
 pub use secrets::SecretStore;
 pub use store::{AccountRepo, ContactRepo, ConversationRepo, MessageRepo, Store, SyncStateRepo};
 pub use transport::{MAX_IDLE_WAIT, MailSession, MailTransport};
+pub use workers::WorkerControl;

@@ -3,6 +3,7 @@
 //! [`crate::rules`].
 
 mod account;
+mod activity;
 mod attachment;
 mod contact;
 mod conversation;
@@ -19,6 +20,7 @@ mod remote;
 mod sync_state;
 
 pub use account::{Account, AuthMethod, Endpoint, ProviderKind, SecretRef, Security};
+pub use activity::AccountActivity;
 pub use attachment::{Attachment, AttachmentMeta};
 pub use contact::Contact;
 pub use conversation::{

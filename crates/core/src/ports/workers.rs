@@ -1,0 +1,30 @@
+//! Background work, as the core sees it (spec §2.2, §2.3).
+
+use async_trait::async_trait;
+
+use crate::model::AccountActivity;
+use crate::{AccountId, CoreResult};
+
+/// The core's handle to the background workers: implemented by the
+/// `pulse-sync` supervisor and wired by the runtime, so facade commands
+/// reach the workers without `pulse-core` depending on `pulse-sync`.
+///
+/// `sync_now` and `wake_outbox` only nudge: they return at once, never
+/// fail, and a nudge for work that is not running is ignored.
+#[async_trait]
+pub trait WorkerControl: Send + Sync {
+    /// Starts syncing the stored account (after it was added, or at
+    /// startup). Starting a running account does nothing. `NotFound` if
+    /// the account is not stored.
+    async fn start_account(&self, account: AccountId) -> CoreResult<()>;
+    /// Stops the account's sync and waits until its worker has ended, and
+    /// until no outbox attempt of the account is running. Call it before
+    /// deleting the account. Stopping a stopped account does nothing.
+    async fn stop_account(&self, account: AccountId) -> CoreResult<()>;
+    /// Asks for a sync now: one account, or every running one.
+    fn sync_now(&self, account: Option<AccountId>);
+    /// Tells the outbox worker to look at the queue now.
+    fn wake_outbox(&self);
+    /// What the account's sync worker is doing now.
+    fn activity(&self, account: AccountId) -> AccountActivity;
+}

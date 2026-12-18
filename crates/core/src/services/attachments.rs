@@ -56,13 +56,37 @@ impl AttachmentService {
         // the first one returned. The attachment stays pinned in the
         // cache until this download returns.
         let _guard = self.locks.lock(id).await;
+        self.ensure(id).await
+    }
+
+    /// See [`Pulse::attachment_content`](crate::facade::Pulse::attachment_content).
+    ///
+    /// # Errors
+    ///
+    /// As the facade method says.
+    pub async fn content(&self, id: AttachmentId) -> CoreResult<Vec<u8>> {
+        // The file is read before the guard drops: until then no other
+        // download's `fit_cache` may evict it.
+        let _guard = self.locks.lock(id).await;
+        let attachment = self.ensure(id).await?;
+        let blob = attachment
+            .blob
+            .ok_or_else(|| CoreError::NotFound("the attachment's file".into()))?;
+        self.blobs.get(blob).await
+    }
+
+    /// The attachment, downloaded if it was not yet (or marked used).
+    /// The caller holds its download lock.
+    async fn ensure(&self, id: AttachmentId) -> CoreResult<Attachment> {
         let attachment = self.store.attachment(id).await?;
         if attachment.blob.is_some() {
             self.store.touch_attachment(id, self.clock.now()).await?;
             return Ok(attachment);
         }
         let message = self.store.message(attachment.message_id).await?;
-        let content = self.content(&message, &attachment.meta.part_path).await?;
+        let content = self
+            .fetch_content(&message, &attachment.meta.part_path)
+            .await?;
         let bytes = u64::try_from(content.len()).unwrap_or(u64::MAX);
         let blob = self.blobs.put(&content).await?;
         let downloaded = DownloadedBlob { blob, bytes };
@@ -107,7 +131,7 @@ impl AttachmentService {
     /// (plan decision 4), or taken from its outbox MIME before it is on
     /// the server. Decoding runs here, on the codec's blocking pool, not
     /// on the IMAP worker.
-    async fn content(&self, message: &Message, part_path: &str) -> CoreResult<Vec<u8>> {
+    async fn fetch_content(&self, message: &Message, part_path: &str) -> CoreResult<Vec<u8>> {
         let locations = self.store.message_locations(message.id).await?;
         if locations.is_empty() {
             let job = self

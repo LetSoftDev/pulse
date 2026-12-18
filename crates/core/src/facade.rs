@@ -183,6 +183,11 @@ pub trait Pulse: Send + Sync {
     /// than 64 MB or the account is not running; `Network`/`Auth` as for
     /// sync.
     async fn download_attachment(&self, attachment: AttachmentId) -> CoreResult<Attachment>;
+    /// Like [`download_attachment`](Self::download_attachment), and
+    /// returns the file's bytes, for saving it. The file is read before
+    /// any other download can evict it. Errors as for
+    /// `download_attachment`.
+    async fn attachment_content(&self, attachment: AttachmentId) -> CoreResult<Vec<u8>>;
     /// The message as the server holds it (RFC 5322 bytes), for "Save
     /// original (.eml)"; a message not sent yet gives the bytes Pulse will
     /// send. The UI writes the file. Errors as for

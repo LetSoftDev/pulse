@@ -1,5 +1,9 @@
 //! The world of the on-demand services' tests: an account whose mail is on
 //! the in-memory server and stored with its locations, as sync stores it.
+//! Public (feature `testing`) so the client's tests reuse it through
+//! [`FakeCore`](super::FakeCore).
+
+#![allow(clippy::unwrap_used, clippy::missing_panics_doc)]
 
 use std::sync::Arc;
 
@@ -16,50 +20,90 @@ use crate::testing::{
 };
 use crate::{MessageId, Secret, Timestamp};
 
-const PASSWORD: &str = "owner-pw";
+/// The account's password on the server and in the secret store.
+pub const PASSWORD: &str = "owner-pw";
 
-pub(crate) struct ServerFixture {
-    pub(crate) store: Arc<InMemoryStore>,
-    pub(crate) blobs: Arc<InMemoryBlobStore>,
-    pub(crate) server: Arc<InMemoryMailServer>,
-    pub(crate) sessions: Arc<DirectSessions>,
-    pub(crate) clock: Arc<FixedClock>,
-    pub(crate) events: EventBus,
-    pub(crate) account: Account,
+/// An account (`OWNER`, password `owner-pw`) whose password is in the
+/// secret store and known to the in-memory server.
+pub struct ServerFixture {
+    /// The store, holding the account.
+    pub store: Arc<InMemoryStore>,
+    /// The blob store.
+    pub blobs: Arc<InMemoryBlobStore>,
+    /// The mail server, with the account's user.
+    pub server: Arc<InMemoryMailServer>,
+    /// On-demand sessions over the server.
+    pub sessions: Arc<DirectSessions>,
+    /// The secret store holding the account's password.
+    pub secrets: Arc<InMemorySecretStore>,
+    /// The credentials the sessions sign in with: give the same one to
+    /// anything else that talks to the server.
+    pub credentials: Arc<CredentialService>,
+    /// Starts at 10 000 ms.
+    pub clock: Arc<FixedClock>,
+    /// The events of the services built on this fixture.
+    pub events: EventBus,
+    /// The account.
+    pub account: Account,
 }
 
 impl ServerFixture {
-    pub(crate) async fn new() -> Self {
+    /// The fixture with [`account`](crate::testing::fixtures::account).
+    pub async fn new() -> Self {
         Self::with_account(account()).await
     }
 
-    pub(crate) async fn with_account(account: Account) -> Self {
-        let store = Arc::new(InMemoryStore::new());
-        store.insert_account(&account).await.unwrap();
-        let secrets = Arc::new(InMemorySecretStore::new());
-        let password = Secret::from(PASSWORD.to_owned());
-        secrets
-            .put(&crate::model::SecretRef::for_account(account.id), &password)
+    /// The fixture with `account`.
+    pub async fn with_account(account: Account) -> Self {
+        let fixture = Self::empty_with(account);
+        fixture
+            .store
+            .insert_account(&fixture.account)
             .await
             .unwrap();
+        fixture
+            .secrets
+            .put(
+                &crate::model::SecretRef::for_account(fixture.account.id),
+                &Secret::from(PASSWORD.to_owned()),
+            )
+            .await
+            .unwrap();
+        fixture
+    }
+
+    /// The same world with no account stored yet (the server knows the
+    /// user of [`account`](crate::testing::fixtures::account), so adding
+    /// it with the password `owner-pw` works).
+    #[must_use]
+    pub fn empty() -> Self {
+        Self::empty_with(account())
+    }
+
+    fn empty_with(account: Account) -> Self {
+        let store = Arc::new(InMemoryStore::new());
+        let secrets = Arc::new(InMemorySecretStore::new());
+        let password = Secret::from(PASSWORD.to_owned());
         let server = Arc::new(InMemoryMailServer::new());
         server.add_user(account.login_name(), &password);
         let clock = Arc::new(FixedClock::new(Timestamp::from_millis(10_000)));
         let credentials = Arc::new(CredentialService::new(
-            secrets,
+            secrets.clone(),
             Arc::new(FakeAuthenticator::new()),
             clock.clone(),
         ));
         let sessions = Arc::new(DirectSessions::new(
             store.clone(),
             server.clone(),
-            credentials,
+            credentials.clone(),
         ));
         Self {
             store,
             blobs: Arc::new(InMemoryBlobStore::new()),
             server,
             sessions,
+            secrets,
+            credentials,
             clock,
             events: EventBus::default(),
             account,
@@ -67,7 +111,7 @@ impl ServerFixture {
     }
 
     /// Puts `raw` in `folder` on the server; returns its location.
-    pub(crate) fn deliver(&self, folder: &str, raw: &[u8]) -> MessageLocation {
+    pub fn deliver(&self, folder: &str, raw: &[u8]) -> MessageLocation {
         let uid = self
             .server
             .deliver(self.account.login_name(), folder, raw, None)
@@ -80,7 +124,7 @@ impl ServerFixture {
     }
 
     /// Stores `raw` (fake format) as received at `at`, whole, as sync does.
-    pub(crate) async fn store_whole(&self, raw: &[u8], at: &[MessageLocation]) -> MessageId {
+    pub async fn store_whole(&self, raw: &[u8], at: &[MessageLocation]) -> MessageId {
         let parsed = FakeMimeCodec
             .parse(raw.to_vec(), Timestamp::from_millis(1_000))
             .await
@@ -90,7 +134,7 @@ impl ServerFixture {
 
     /// Stores the message at `at` from its header and part list, as sync
     /// stores mail over its whole-fetch limit.
-    pub(crate) async fn store_partial(&self, at: &MessageLocation) -> MessageId {
+    pub async fn store_partial(&self, at: &MessageLocation) -> MessageId {
         let password = crate::model::Credentials::Password(Secret::from(PASSWORD.to_owned()));
         let mut session = self.server.connect(&self.account, &password).await.unwrap();
         let batch = session
@@ -114,7 +158,7 @@ impl ServerFixture {
 
     /// Saves the server's folder list to the store, as sync does (roles by
     /// name filled in).
-    pub(crate) async fn save_folders(&self) {
+    pub async fn save_folders(&self) {
         let password = crate::model::Credentials::Password(Secret::from(PASSWORD.to_owned()));
         let mut session = self.server.connect(&self.account, &password).await.unwrap();
         let folders = crate::rules::with_fallback_roles(session.list_folders().await.unwrap());
@@ -125,7 +169,7 @@ impl ServerFixture {
     }
 
     /// The Message-IDs of the mail in `folder` on the server.
-    pub(crate) fn ids_on_server(&self, folder: &str) -> Vec<String> {
+    pub fn ids_on_server(&self, folder: &str) -> Vec<String> {
         self.server
             .raw_messages(self.account.login_name(), folder)
             .iter()
@@ -139,7 +183,7 @@ impl ServerFixture {
     }
 
     /// Delivers `raw` to INBOX and stores it whole.
-    pub(crate) async fn arrive(&self, raw: &[u8]) -> MessageId {
+    pub async fn arrive(&self, raw: &[u8]) -> MessageId {
         let at = self.deliver("INBOX", raw);
         self.store_whole(raw, &[at]).await
     }
@@ -165,7 +209,7 @@ impl ServerFixture {
 }
 
 /// A fake-format message from Anna to the owner with one attachment.
-pub(crate) fn with_file(message_id: &str, content: &[u8]) -> Vec<u8> {
+pub fn with_file(message_id: &str, content: &[u8]) -> Vec<u8> {
     let hex: String = content.iter().map(|byte| format!("{byte:02x}")).collect();
     format!(
         "From: anna@pulse.example\r\nTo: {OWNER}\r\nSubject: File\r\nMessage-ID: <{message_id}>\r\n\
@@ -176,7 +220,7 @@ pub(crate) fn with_file(message_id: &str, content: &[u8]) -> Vec<u8> {
 
 /// A real MIME message (the in-memory server reads its structure) with a
 /// `7bit` attachment as part 2.
-pub(crate) fn mime_with_file(message_id: &str, content: &str) -> Vec<u8> {
+pub fn mime_with_file(message_id: &str, content: &str) -> Vec<u8> {
     format!(
         "From: anna@pulse.example\r\nTo: {OWNER}\r\nSubject: Big\r\nMessage-ID: <{message_id}>\r\n\
          Date: 2000\r\nMIME-Version: 1.0\r\n\

@@ -298,6 +298,10 @@ impl Pulse for PulseCore {
         self.attachments.download(attachment).await
     }
 
+    async fn attachment_content(&self, attachment: AttachmentId) -> CoreResult<Vec<u8>> {
+        self.attachments.content(attachment).await
+    }
+
     async fn message_source(&self, message: MessageId) -> CoreResult<Vec<u8>> {
         self.originals.source(message).await
     }

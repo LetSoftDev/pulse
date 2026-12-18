@@ -3,8 +3,8 @@
 use super::*;
 use crate::model::Settings;
 use crate::ports::{BlobRefRepo, ConversationRepo, MessageRepo, SettingsRepo};
-use crate::services::server_fixture::{ServerFixture, mime_with_file, with_file};
 use crate::services::{SendRequest, SendService};
+use crate::testing::server_fixture::{ServerFixture, mime_with_file, with_file};
 use crate::testing::{FakeMimeCodec, RecordingWorkers};
 use crate::{BlobId, ConversationId, Timestamp};
 
@@ -284,4 +284,57 @@ async fn two_downloads_of_one_attachment_share_one_file() {
     assert_eq!(first, second);
     assert_eq!(f.blobs.get(first.unwrap()).await.unwrap(), b"%PDF");
     assert_eq!(f.sessions.runs(), 1, "fetched once");
+}
+
+#[tokio::test]
+async fn content_downloads_once_and_returns_the_bytes() {
+    let f = ServerFixture::new().await;
+    let message = f.arrive(&with_file("f1@pulse.example", b"%PDF")).await;
+    let attachment = first_attachment(&f, message).await;
+    let service = service(&f);
+
+    assert_eq!(service.content(attachment.id).await.unwrap(), b"%PDF");
+    let runs = f.sessions.runs();
+    assert_eq!(service.content(attachment.id).await.unwrap(), b"%PDF");
+    assert_eq!(f.sessions.runs(), runs, "fetched once");
+}
+
+#[tokio::test]
+async fn content_of_a_missing_attachment_is_not_found() {
+    let f = ServerFixture::new().await;
+    let error = service(&f)
+        .content(crate::AttachmentId::new())
+        .await
+        .unwrap_err();
+    assert!(matches!(error, CoreError::NotFound(_)), "{error:?}");
+}
+
+/// The file is read while its download still pins it: another download
+/// that pushes the cache over its limit cannot evict it in between.
+#[tokio::test]
+async fn content_is_read_before_another_download_can_evict_it() {
+    let f = ServerFixture::new().await;
+    f.store
+        .save_settings(&Settings {
+            attachment_cache_bytes: 3,
+            ..Settings::default()
+        })
+        .await
+        .unwrap();
+    let first = f.arrive(&with_file("a@pulse.example", b"aaa")).await;
+    let second = f.arrive(&with_file("b@pulse.example", b"bbb")).await;
+    let (first, second) = (
+        first_attachment(&f, first).await,
+        first_attachment(&f, second).await,
+    );
+    let service = service(&f);
+    let gate = f.blobs.pause_gets();
+
+    let (bytes, ()) = tokio::join!(service.content(first.id), async {
+        gate.parked().await;
+        service.download(second.id).await.unwrap();
+        gate.release();
+    });
+
+    assert_eq!(bytes.unwrap(), b"aaa");
 }

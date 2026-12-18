@@ -4,9 +4,9 @@ use super::*;
 use crate::events::CoreEvent;
 use crate::model::{DownloadedBlob, FolderRole, OutboxState, ProviderKind, SendOutcome};
 use crate::ports::{ConversationRepo, MessageRepo, OutboxRepo};
-use crate::services::server_fixture::{ServerFixture, with_file};
 use crate::services::{SendRequest, SendService};
 use crate::testing::fixtures::{account, account_at, mailbox};
+use crate::testing::server_fixture::{ServerFixture, with_file};
 use crate::testing::{FakeMimeCodec, RecordingWorkers};
 use crate::{Timestamp, testing::fixtures::OWNER};
 

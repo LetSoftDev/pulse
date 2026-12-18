@@ -57,9 +57,9 @@ mod tests {
     use crate::model::MessageLocation;
     use crate::ports::{ConversationRepo, MessageRepo, OutboxRepo};
     use crate::services::server_fetch::fetch_part_of;
-    use crate::services::server_fixture::{ServerFixture, mime_with_file, with_file};
     use crate::services::{SendRequest, SendService};
     use crate::testing::fixtures::mailbox;
+    use crate::testing::server_fixture::{ServerFixture, mime_with_file, with_file};
     use crate::testing::{FakeMimeCodec, RecordingWorkers};
 
     fn service(f: &ServerFixture) -> OriginalService {

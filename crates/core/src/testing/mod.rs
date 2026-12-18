@@ -14,6 +14,7 @@ mod memory_mail;
 mod memory_secrets;
 mod memory_store;
 mod notifier;
+pub mod server_fixture;
 mod workers;
 
 pub use clock::FixedClock;
@@ -21,7 +22,7 @@ pub use deletion::delete_whole;
 pub use direct_sessions::DirectSessions;
 pub use fake_auth::FakeAuthenticator;
 pub use fake_mime::FakeMimeCodec;
-pub use memory_blobs::InMemoryBlobStore;
+pub use memory_blobs::{GetGate, InMemoryBlobStore};
 pub use memory_mail::{InMemoryMailServer, SentMail};
 pub use memory_secrets::InMemorySecretStore;
 pub use memory_store::InMemoryStore;

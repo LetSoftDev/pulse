@@ -1,7 +1,9 @@
 //! An in-memory [`BlobStore`].
 
 use std::collections::HashMap;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+
+use tokio::sync::{Notify, watch};
 
 use async_trait::async_trait;
 
@@ -13,6 +15,35 @@ use crate::{BlobId, CoreError, CoreResult};
 #[derive(Default)]
 pub struct InMemoryBlobStore {
     blobs: Mutex<HashMap<BlobId, Vec<u8>>>,
+    /// Set by [`InMemoryBlobStore::pause_gets`] until released.
+    gate: Mutex<Option<Arc<Gate>>>,
+}
+
+/// Holds `get` calls back; see [`InMemoryBlobStore::pause_gets`].
+#[derive(Debug)]
+pub struct GetGate {
+    gate: Arc<Gate>,
+}
+
+#[derive(Debug)]
+struct Gate {
+    /// Becomes `true` on release.
+    open: watch::Sender<bool>,
+    /// Fired when a `get` starts waiting.
+    parked: Notify,
+}
+
+impl GetGate {
+    /// Waits until a `get` is held at the gate.
+    pub async fn parked(&self) {
+        self.gate.parked.notified().await;
+    }
+
+    /// Lets every held `get` (and later ones) through. A held `get` looks
+    /// its blob up only now, so a test sees what happened meanwhile.
+    pub fn release(&self) {
+        self.gate.open.send_replace(true);
+    }
 }
 
 impl std::fmt::Debug for InMemoryBlobStore {
@@ -35,6 +66,39 @@ impl InMemoryBlobStore {
         self.blobs().len()
     }
 
+    /// Holds every `get` until [`GetGate::release`]: lets a test run
+    /// something while a reader is between deciding to read a blob and
+    /// reading it.
+    #[must_use]
+    pub fn pause_gets(&self) -> GetGate {
+        let (open, _) = watch::channel(false);
+        let gate = Arc::new(Gate {
+            open,
+            parked: Notify::new(),
+        });
+        *self
+            .gate
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(gate.clone());
+        GetGate { gate }
+    }
+
+    async fn wait_at_gate(&self) {
+        let gate = self
+            .gate
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if let Some(gate) = gate {
+            let mut open = gate.open.subscribe();
+            if !*open.borrow() {
+                gate.parked.notify_one();
+                // The sender lives in `gate`, so this ends with `release`.
+                let _ = open.wait_for(|open| *open).await;
+            }
+        }
+    }
+
     fn blobs(&self) -> std::sync::MutexGuard<'_, HashMap<BlobId, Vec<u8>>> {
         self.blobs
             .lock()
@@ -55,6 +119,7 @@ impl BlobStore for InMemoryBlobStore {
     }
 
     async fn get(&self, id: BlobId) -> CoreResult<Vec<u8>> {
+        self.wait_at_gate().await;
         self.blobs()
             .get(&id)
             .cloned()

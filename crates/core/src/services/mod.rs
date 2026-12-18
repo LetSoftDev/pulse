@@ -16,8 +16,6 @@ mod originals;
 mod send;
 mod send_request;
 mod server_fetch;
-#[cfg(test)]
-mod server_fixture;
 
 pub use accounts::{AccountPorts, AccountService};
 pub use attachments::AttachmentService;

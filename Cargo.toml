@@ -33,7 +33,11 @@ mail-builder = { version = "2.0.2", default-features = false }
 # `full_encoding`: legacy charsets (KOI8-R, Windows-1251, Shift_JIS, ...)
 # through `encoding_rs`.
 mail-parser = { version = "1.0.6", features = ["full_encoding"] }
+# SMTP connection, TLS and AUTH; Pulse writes DATA itself (ADR 0007).
+mail-send = { version = "0.7", default-features = false, features = ["aws_lc_rs", "tls12"] }
 oauth2 = { version = "5", default-features = false, features = ["reqwest"] }
+# Test certificates only.
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem", "crypto"] }
 # The token endpoint's HTTP client; TLS comes from our rustls config.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-manual-roots-no-provider"] }
 rusqlite = { version = "0.44", default-features = false, features = ["bundled-sqlcipher", "cache", "functions"] }
@@ -44,6 +48,7 @@ sha2 = { version = "0.11", features = ["zeroize"] }
 tempfile = "3.27"
 thiserror = "2.0"
 tokio = { version = "1.54", default-features = false }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12"] }
 uuid = { version = "1.29", features = ["v4"] }
 zeroize = "1.9"
 

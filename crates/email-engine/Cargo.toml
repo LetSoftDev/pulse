@@ -1,0 +1,32 @@
+[package]
+name = "pulse-email"
+description = "Pulse mail transport: IMAP and SMTP over TLS"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mail-send.workspace = true
+pulse-core.workspace = true
+rustls.workspace = true
+rustls-platform-verifier.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tokio-rustls.workspace = true
+zeroize.workspace = true
+
+[features]
+# Lets tests trust one self-signed certificate (`TlsTrust::Pinned`).
+# Never enable it in the app: it exists for the GreenMail tests.
+test-pinning = []
+
+[dev-dependencies]
+pulse-core = { workspace = true, features = ["testing"] }
+rcgen.workspace = true
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
+
+[lints]
+workspace = true

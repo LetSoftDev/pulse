@@ -528,6 +528,40 @@ async fn a_sync_worker_that_panics_is_restarted() {
     workers.shutdown().await;
 }
 
+/// A worker that panicked is not started again once its account was
+/// stopped while it waited for the restart.
+#[tokio::test(start_paused = true)]
+async fn a_panicked_worker_of_a_stopped_account_is_not_restarted() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    h.server.panic_next_connection();
+    let workers = h.start().await;
+    eventually("failed", || async {
+        workers.activity(h.account.id) == AccountActivity::Failed
+    })
+    .await;
+    workers.stop_account(h.account.id).await.unwrap();
+    let connections = h.server.connections();
+    run_for(Duration::from_secs(3_600)).await;
+    assert_eq!(h.server.connections(), connections, "no restart");
+    workers.shutdown().await;
+}
+
+/// The same after a shutdown: nothing is restarted.
+#[tokio::test(start_paused = true)]
+async fn a_panicked_worker_is_not_restarted_after_shutdown() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    h.server.panic_next_connection();
+    let workers = h.start().await;
+    eventually("failed", || async {
+        workers.activity(h.account.id) == AccountActivity::Failed
+    })
+    .await;
+    workers.shutdown().await;
+    let connections = h.server.connections();
+    run_for(Duration::from_secs(3_600)).await;
+    assert_eq!(h.server.connections(), connections, "no restart");
+}
+
 /// A worker started from another tokio runtime (the UI's, when it adds an
 /// account) runs on the supervisor's runtime, with its large stacks, and
 /// lives on when that other runtime ends (review I1 of the M2.4 plan).

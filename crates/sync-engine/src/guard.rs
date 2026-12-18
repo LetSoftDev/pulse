@@ -43,3 +43,56 @@ pub(crate) async fn restarting<F, Fut>(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::time::Duration;
+
+    use super::*;
+
+    fn backoff() -> Backoff {
+        Backoff::new(Duration::from_secs(1), Duration::from_secs(1), 0)
+    }
+
+    type Worker = std::pin::Pin<Box<dyn Future<Output = ()> + Send>>;
+
+    /// A worker that panics when it runs, counting how often it was made.
+    fn panicking(made: &Arc<AtomicU32>) -> impl FnMut() -> Worker {
+        let made = Arc::clone(made);
+        move || {
+            made.fetch_add(1, Ordering::SeqCst);
+            Box::pin(async { panic!("the worker failed") })
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_worker_cancelled_when_it_panicked_is_not_restarted() {
+        let cancel = CancellationToken::new();
+        let made = Arc::new(AtomicU32::new(0));
+        let token = cancel.clone();
+        let on_panic = move || token.cancel();
+        let guarded = restarting("test", backoff(), cancel, on_panic, panicking(&made));
+        tokio::time::timeout(Duration::from_secs(60), guarded)
+            .await
+            .expect("it gives up");
+        assert_eq!(made.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_worker_cancelled_while_waiting_to_restart_is_not_restarted() {
+        let cancel = CancellationToken::new();
+        let made = Arc::new(AtomicU32::new(0));
+        let token = cancel.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            token.cancel();
+        });
+        let guarded = restarting("test", backoff(), cancel, || {}, panicking(&made));
+        tokio::time::timeout(Duration::from_secs(60), guarded)
+            .await
+            .expect("it gives up");
+        assert_eq!(made.load(Ordering::SeqCst), 1);
+    }
+}

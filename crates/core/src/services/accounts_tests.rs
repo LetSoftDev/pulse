@@ -254,6 +254,56 @@ async fn removing_an_account_with_a_send_in_flight_restarts_it() {
 }
 
 #[tokio::test]
+async fn an_uncertain_send_does_not_block_removal() {
+    let f = fixture();
+    let id = f.service.add(generic("anna-pw")).await.unwrap();
+    let job = queue_send(&f, id).await;
+    let mut uncertain = f.store.outbox_job(job).await.unwrap();
+    uncertain.start_sending().unwrap();
+    f.store
+        .save_job(&uncertain, OutboxState::Queued)
+        .await
+        .unwrap();
+    uncertain
+        .recover_interrupted(Timestamp::from_millis(3_000), ProviderKind::Generic)
+        .unwrap();
+    f.store
+        .save_job(&uncertain, OutboxState::Sending)
+        .await
+        .unwrap();
+    assert_eq!(uncertain.state, OutboxState::Uncertain);
+
+    f.service.remove(id).await.unwrap();
+    assert!(matches!(
+        f.store.account(id).await,
+        Err(CoreError::NotFound(_))
+    ));
+}
+
+#[tokio::test]
+async fn a_secret_the_keychain_keeps_is_reported_after_removal() {
+    let f = fixture();
+    let id = f.service.add(generic("anna-pw")).await.unwrap();
+    let mut events = f.events.subscribe();
+    f.secrets.set_denied(true);
+
+    let result = f.service.remove(id).await;
+    let Err(CoreError::Storage(message)) = &result else {
+        panic!("{result:?}");
+    };
+    assert!(message.contains("keychain"), "{message}");
+    assert!(
+        matches!(f.store.account(id).await, Err(CoreError::NotFound(_))),
+        "the account itself is gone"
+    );
+    let mut seen = Vec::new();
+    while let Some(event) = events.try_recv() {
+        seen.push(event);
+    }
+    assert!(seen.contains(&CoreEvent::AccountStateChanged { account: id }));
+}
+
+#[tokio::test]
 async fn set_password_and_sign_in_again_wake_the_workers() {
     let f = fixture();
     let id = f.service.add(generic("anna-pw")).await.unwrap();

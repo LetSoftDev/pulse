@@ -18,6 +18,7 @@ mod settings;
 mod state;
 mod sync_state;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use state::State;
@@ -26,6 +27,8 @@ use state::State;
 #[derive(Default)]
 pub struct InMemoryStore {
     state: Mutex<State>,
+    /// See [`InMemoryStore::yield_after_settings_reads`].
+    yield_settings_reads: AtomicBool,
 }
 
 impl InMemoryStore {
@@ -63,6 +66,18 @@ impl InMemoryStore {
     /// `None` ends the fault.
     pub fn fail_deletion_batches_after(&self, batches: Option<u32>) {
         self.lock().deletion_batches_left = batches;
+    }
+
+    /// While `on`, every `SettingsRepo::settings` call reads the settings
+    /// and then yields to the executor before answering, as a database
+    /// read would: lets tests interleave two read–edit–write sequences of
+    /// the settings (each reads before either writes).
+    pub fn yield_after_settings_reads(&self, on: bool) {
+        self.yield_settings_reads.store(on, Ordering::Relaxed);
+    }
+
+    fn yields_settings_reads(&self) -> bool {
+        self.yield_settings_reads.load(Ordering::Relaxed)
     }
 
     /// How many single-message reads (`MessageRepo::message`) were made:

@@ -42,6 +42,9 @@ pub struct AppState {
     pub accounts: Signal<u64>,
     /// Settings generation.
     pub settings: Signal<u64>,
+    /// Held from reading the settings to storing the edited copy, so two
+    /// quick changes (theme, then language) both land.
+    pub settings_lock: Signal<Arc<tokio::sync::Mutex<()>>>,
     /// The open conversation's composer.
     pub composer: Signal<Composer>,
     /// Bumped to reload the draft from the core (after *Edit*).
@@ -68,6 +71,7 @@ impl AppState {
             conversation: Signal::new(0),
             accounts: Signal::new(0),
             settings: Signal::new(0),
+            settings_lock: Signal::new(Arc::new(tokio::sync::Mutex::new(()))),
             composer: Signal::new(Composer::default()),
             draft: Signal::new(0),
             draft_lock: Signal::new(Arc::new(tokio::sync::Mutex::new(()))),

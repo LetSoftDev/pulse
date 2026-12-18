@@ -7,7 +7,7 @@ use std::time::Duration;
 use dioxus::prelude::*;
 use pulse_core::ConversationId;
 use pulse_core::facade::Pulse;
-use pulse_core::model::Theme;
+use pulse_core::model::{LanguageSetting, Theme};
 use pulse_core::testing::{FakeCore, WorkerCall};
 
 use super::composer::{Change, Owner};
@@ -230,6 +230,30 @@ async fn the_theme_setting_is_saved_and_applied() {
         fake.core.settings().await.map(|s| s.theme).ok(),
         Some(Theme::Dark)
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_quick_settings_changes_both_land() {
+    let fake = FakeCore::new().await;
+    // Each settings read lets the other change run, as a database would.
+    fake.world.store.yield_after_settings_reads(true);
+    let mut app = Harness::running(&fake, true);
+    let (theme, language) = (pulse(&fake), pulse(&fake));
+    app.act(|state| {
+        spawn(async move {
+            let dark = settings::change(theme, state, |settings| settings.theme = Theme::Dark);
+            let russian = settings::change(language, state, |settings| {
+                settings.language = LanguageSetting::Russian;
+            });
+            futures_util::future::join(dark, russian).await;
+        })
+    });
+    app.until_core("both changes saved", || async {
+        fake.core.settings().await.is_ok_and(|settings| {
+            settings.theme == Theme::Dark && settings.language == LanguageSetting::Russian
+        })
+    })
+    .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -10,7 +10,11 @@ use crate::ports::SettingsRepo;
 #[async_trait]
 impl SettingsRepo for InMemoryStore {
     async fn settings(&self) -> CoreResult<Settings> {
-        Ok(self.lock().settings.unwrap_or_default())
+        let settings = self.lock().settings.unwrap_or_default();
+        if self.yields_settings_reads() {
+            tokio::task::yield_now().await;
+        }
+        Ok(settings)
     }
 
     async fn save_settings(&self, settings: &Settings) -> CoreResult<()> {

@@ -52,13 +52,26 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
 }
 
 /// Reads the settings, applies `edit` and stores them; the root reads
-/// them again (theme and language apply at once).
-pub async fn change(pulse: Arc<dyn Pulse>, state: AppState, edit: impl FnOnce(&mut Settings)) {
-    let Ok(mut settings) = pulse.settings().await else {
-        return;
-    };
-    edit(&mut settings);
-    if pulse.update_settings(settings).await.is_ok() {
+/// them again (theme and language apply at once). Changes run one at a
+/// time, so a quick second change starts from the first one's result.
+pub async fn change(
+    pulse: Arc<dyn Pulse>,
+    state: AppState,
+    edit: impl FnOnce(&mut Settings) + Send + 'static,
+) {
+    let lock = Arc::clone(&state.settings_lock.peek());
+    let guard = lock.lock_owned().await;
+    // A task of its own holds the lock until the write is done, even if
+    // the pane that started it unmounts meanwhile.
+    let saved = tokio::spawn(async move {
+        let mut settings = pulse.settings().await?;
+        edit(&mut settings);
+        let saved = pulse.update_settings(settings).await;
+        drop(guard);
+        saved
+    })
+    .await;
+    if matches!(saved, Ok(Ok(()))) {
         let mut generation = state.settings;
         generation += 1;
     }

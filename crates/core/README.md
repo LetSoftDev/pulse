@@ -35,7 +35,10 @@ implement, and the services the UI calls.
   fake) connects per task. `AttachmentService` downloads attachments
   (the whole message again, or for mail stored from its structure only,
   the part itself) and keeps downloads under the cache limit, least
-  recently used out first.
+  recently used out first. `OriginalService` fetches a message's
+  original for "Save original (.eml)". `DeleteService` moves messages to
+  the provider's Trash and then deletes them here; it refuses while a
+  send may be out, for mail not on the server yet, and without a Trash.
 - **Notices:** `NoticeService` decides which events become desktop
   notifications (mail that arrived, sends that failed or may have) and
   narrows each `Notice` to the user's content setting before any

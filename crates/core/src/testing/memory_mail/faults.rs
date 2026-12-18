@@ -111,6 +111,12 @@ impl InMemoryMailServer {
         self.with_folder_mut(login, folder, |folder| folder.parts_refused.push(uid));
     }
 
+    /// From now on, moving messages out of `folder` fails with `Protocol`
+    /// (a `NO`), the session staying usable.
+    pub fn refuse_move(&self, login: &str, folder: &str) {
+        self.with_folder_mut(login, folder, |folder| folder.moves_refused = true);
+    }
+
     fn with_folder_mut(&self, login: &str, folder: &str, change: impl FnOnce(&mut MemoryFolder)) {
         if let Some(folder) = self
             .state()

@@ -5,7 +5,9 @@ use std::sync::Arc;
 
 use crate::events::EventBus;
 use crate::model::{Account, FetchLimits, FetchedContent, MessageLocation, PartialMessage};
-use crate::ports::{AccountRepo, MailTransport, MessageRepo, MimeCodec, SecretStore};
+use crate::ports::{
+    AccountRepo, MailTransport, MessageRepo, MimeCodec, SecretStore, SyncStateRepo,
+};
 use crate::services::CredentialService;
 use crate::testing::fixtures::{OWNER, account, batch};
 use crate::testing::{
@@ -108,6 +110,32 @@ impl ServerFixture {
             .await
             .unwrap();
         self.store_at(parsed, std::slice::from_ref(at)).await
+    }
+
+    /// Saves the server's folder list to the store, as sync does (roles by
+    /// name filled in).
+    pub(crate) async fn save_folders(&self) {
+        let password = crate::model::Credentials::Password(Secret::from(PASSWORD.to_owned()));
+        let mut session = self.server.connect(&self.account, &password).await.unwrap();
+        let folders = crate::rules::with_fallback_roles(session.list_folders().await.unwrap());
+        self.store
+            .save_folders(self.account.id, &folders)
+            .await
+            .unwrap();
+    }
+
+    /// The Message-IDs of the mail in `folder` on the server.
+    pub(crate) fn ids_on_server(&self, folder: &str) -> Vec<String> {
+        self.server
+            .raw_messages(self.account.login_name(), folder)
+            .iter()
+            .filter_map(|raw| {
+                String::from_utf8_lossy(raw)
+                    .lines()
+                    .find_map(|line| line.strip_prefix("Message-ID: <"))
+                    .map(|rest| rest.trim_end_matches('>').to_owned())
+            })
+            .collect()
     }
 
     /// Delivers `raw` to INBOX and stores it whole.

@@ -16,7 +16,7 @@ use crate::ports::{
 };
 use crate::services::{
     AccountPorts, AccountService, AttachmentService, ConversationService, CredentialService,
-    DraftService, OriginalService, SendRequest, SendService,
+    DeleteService, DraftService, OriginalService, SendRequest, SendService,
 };
 use crate::views::{AccountView, ChatListItem, ChatListQuery, MessageView};
 use crate::{AccountId, AttachmentId, ConversationId, CoreResult, MessageId, OutboxJobId, Secret};
@@ -56,6 +56,7 @@ pub struct PulseCore {
     accounts: AccountService,
     attachments: AttachmentService,
     originals: OriginalService,
+    deletes: DeleteService,
     conversations: ConversationService,
     drafts: DraftService,
     send: SendService,
@@ -86,7 +87,8 @@ impl PulseCore {
                 clock.clone(),
                 events.clone(),
             ),
-            originals: OriginalService::new(store.clone(), blobs.clone(), sessions),
+            originals: OriginalService::new(store.clone(), blobs.clone(), sessions.clone()),
+            deletes: DeleteService::new(store.clone(), blobs.clone(), sessions, events.clone()),
             conversations: ConversationService::new(store.clone(), clock.clone(), events.clone()),
             drafts: DraftService::new(store.clone(), blobs.clone()),
             send: SendService::new(
@@ -269,6 +271,10 @@ impl Pulse for PulseCore {
 
     async fn message_source(&self, message: MessageId) -> CoreResult<Vec<u8>> {
         self.originals.source(message).await
+    }
+
+    async fn delete_on_provider(&self, messages: Vec<MessageId>) -> CoreResult<()> {
+        self.deletes.delete_on_provider(&messages).await
     }
 
     fn subscribe(&self) -> EventStream {

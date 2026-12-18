@@ -88,6 +88,8 @@ pub(super) struct MemoryFolder {
     /// UIDs whose single-part fetch fails with `Protocol` and ends the
     /// session.
     pub(super) parts_refused: Vec<u32>,
+    /// While set, moving messages out fails with `Protocol`.
+    pub(super) moves_refused: bool,
 }
 
 #[derive(Clone)]
@@ -307,6 +309,7 @@ impl MemoryFolder {
             bodies_refused: false,
             omitted: Vec::new(),
             parts_refused: Vec::new(),
+            moves_refused: false,
         }
     }
 

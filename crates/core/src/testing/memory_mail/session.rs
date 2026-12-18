@@ -336,7 +336,12 @@ impl MailSession for MemorySession {
             ));
         }
         // Checks the connection, the folder and its UIDVALIDITY.
-        self.with_folder(folder, Some(uidvalidity), |_| Ok(()))?;
+        self.with_folder(folder, Some(uidvalidity), |folder| {
+            if folder.moves_refused {
+                return Err(CoreError::Protocol("the server refused the move".into()));
+            }
+            Ok(())
+        })?;
         let mut state = self.server.state();
         // Checked before anything leaves the source: a missing target moves
         // nothing.

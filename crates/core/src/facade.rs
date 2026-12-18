@@ -179,6 +179,14 @@ pub trait Pulse: Send + Sync {
     /// send. The UI writes the file. Errors as for
     /// [`download_attachment`](Self::download_attachment).
     async fn message_source(&self, message: MessageId) -> CoreResult<Vec<u8>>;
+    /// Moves the messages to the provider's Trash and deletes them here.
+    /// Call it only after the user confirmed (spec §2.3). `Validation`,
+    /// changing nothing, if one is being sent or may have been (`Sending`,
+    /// `Uncertain`), is not on the server yet (cancel its send instead),
+    /// the messages belong to two accounts, or the account has no Trash
+    /// folder. If the server fails part-way, the messages it moved are
+    /// deleted here and the error is returned. Their conversations stay.
+    async fn delete_on_provider(&self, messages: Vec<MessageId>) -> CoreResult<()>;
 
     /// Changes to show: a new stream that gets every event from now on.
     fn subscribe(&self) -> EventStream;

@@ -20,6 +20,11 @@ directory is `crates/email-engine`; the package is `pulse-email`.
 - **IMAP:** `async-imap`. Sessions keep one folder selected and close
   themselves after a connection error. `IDLE` ends with `DONE`, so the
   session stays usable.
+- **Nesting guard:** imap-proto parses parenthesised lists recursively,
+  so every byte received passes a small lexer first (`imap/depth.rs`). A
+  response nested deeper than 40 levels is refused (`Protocol`) and the
+  session closes, instead of the stack overflowing. Real mail needs about
+  36 for 32 MIME levels.
 - **Timeouts are for silence:** an IMAP command fails when no byte moves
   for `command_timeout`; SMTP applies it per 64 KiB piece of the body.
   Long transfers over slow links keep going.

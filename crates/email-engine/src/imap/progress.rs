@@ -1,6 +1,7 @@
 //! Inactivity timeouts. A command fails when no byte has moved for a whole
 //! timeout, not when it takes long: a large fetch or append over a slow
-//! link keeps going as long as data flows.
+//! link keeps going as long as data flows. The same wrapper runs every
+//! byte received through the nesting guard (`depth.rs`).
 
 use std::future::Future;
 use std::io;
@@ -12,6 +13,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 
+use super::depth::DepthGuard;
 use crate::EmailError;
 
 /// Counts reads and writes that moved at least one byte.
@@ -28,11 +30,15 @@ impl Progress {
     }
 }
 
-/// A connection that reports its traffic to a [`Progress`].
+/// A connection that reports its traffic to a [`Progress`] and refuses a
+/// response nested deeper than the parser can take ([`DepthGuard`]). After
+/// a refusal every read fails: the response stream is broken.
 #[derive(Debug)]
 pub(crate) struct Watched<S> {
     inner: S,
     progress: Progress,
+    guard: DepthGuard,
+    refused: bool,
 }
 
 impl<S> Watched<S> {
@@ -42,8 +48,15 @@ impl<S> Watched<S> {
         let watched = Self {
             inner,
             progress: progress.clone(),
+            guard: DepthGuard::default(),
+            refused: false,
         };
         (watched, progress)
+    }
+
+    /// The connection, for a TLS upgrade after `STARTTLS`.
+    pub(crate) fn into_inner(self) -> S {
+        self.inner
     }
 }
 
@@ -53,10 +66,20 @@ impl<S: AsyncRead + Unpin> AsyncRead for Watched<S> {
         cx: &mut Context<'_>,
         buf: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
+        if self.refused {
+            return Poll::Ready(Err(io::ErrorKind::InvalidData.into()));
+        }
         let before = buf.filled().len();
         let poll = Pin::new(&mut self.inner).poll_read(cx, buf);
         if matches!(poll, Poll::Ready(Ok(()))) && buf.filled().len() > before {
             self.progress.bump();
+            let this = &mut *self;
+            if let Err(error) = this.guard.scan(&buf.filled()[before..]) {
+                // The parser must never see these bytes.
+                buf.set_filled(before);
+                this.refused = true;
+                return Poll::Ready(Err(error));
+            }
         }
         poll
     }

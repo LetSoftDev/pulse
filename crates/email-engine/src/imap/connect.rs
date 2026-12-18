@@ -8,6 +8,7 @@ use tokio_rustls::client::TlsStream;
 use zeroize::Zeroizing;
 
 use super::Stream;
+use super::progress::Watched;
 use crate::{EmailError, TransportConfig, tls};
 
 /// The server name for SNI and the certificate check.
@@ -47,6 +48,8 @@ pub(crate) async fn open(
 /// refuses is an error, never a plaintext session. Bytes the server sent
 /// after its `OK` are dropped with the reader (no STARTTLS injection).
 async fn start_tls(tcp: TcpStream) -> Result<TcpStream, EmailError> {
+    // Watched for its nesting guard: the plaintext greeting is parsed too.
+    let (tcp, _progress) = Watched::new(tcp);
     let mut client = Client::new(tcp);
     client
         .read_response()
@@ -62,7 +65,7 @@ async fn start_tls(tcp: TcpStream) -> Result<TcpStream, EmailError> {
             }
             other => EmailError::from_imap(&other),
         })?;
-    Ok(client.into_inner())
+    Ok(client.into_inner().into_inner())
 }
 
 /// SASL XOAUTH2 (Google, Microsoft): the initial response once; an empty

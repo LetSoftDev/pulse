@@ -694,17 +694,18 @@ pub(super) mod tests {
                 SELECT_INBOX,
                 (
                     "UID FETCH 5 (UID BODY.PEEK[1])",
-                    "* 1 FETCH (UID 5 BODY[1] {20}\r\nabcd{pause}efgh{pause}ijkl{pause}mnop{pause}qrst)\r\n{tag} OK done\r\n",
+                    "* 1 FETCH (UID 5 BODY[1] {24}\r\nabc{pause}def{pause}ghi{pause}jkl{pause}mno{pause}pqr{pause}stu{pause}vwx)\r\n{tag} OK done\r\n",
                 ),
                 ("UID FETCH 5 (UID BODY.PEEK[1])", "{stall}"),
             ],
             None,
-            Duration::from_millis(300),
+            Duration::from_secs(1),
         )
         .await;
-        // Four pauses of 150 ms: 600 ms in all, twice the timeout.
+        // Seven pauses of 200 ms: 1.4 s in all, past the 1 s timeout, while
+        // no single silence comes near it.
         let part = session.fetch_part("INBOX", 7, 5, "1").await.unwrap();
-        assert_eq!(part, b"abcdefghijklmnopqrst");
+        assert_eq!(part, b"abcdefghijklmnopqrstuvwx");
         let stalled = session.fetch_part("INBOX", 7, 5, "1").await.unwrap_err();
         assert!(stalled.is_transient(), "{stalled:?}");
         server.abort();

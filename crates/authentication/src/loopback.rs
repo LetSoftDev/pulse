@@ -231,7 +231,8 @@ pub(crate) mod tests {
         let idle = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
         let browser =
             tokio::spawn(async move { browser_request(port, &get("/?state=s-1&code=ok")).await });
-        let code = tokio::time::timeout(Duration::from_secs(1), listener.wait_for_code("s-1"))
+        // Well under the idle connection's 5 s, with room for a slow CI.
+        let code = tokio::time::timeout(Duration::from_secs(3), listener.wait_for_code("s-1"))
             .await
             .expect("served before the idle connection's timeout");
         assert_eq!(code.unwrap(), "ok");
@@ -253,7 +254,7 @@ pub(crate) mod tests {
             }
             let mut extra = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
             let mut byte = [0_u8; 1];
-            let read = tokio::time::timeout(Duration::from_secs(1), extra.read(&mut byte)).await;
+            let read = tokio::time::timeout(Duration::from_secs(3), extra.read(&mut byte)).await;
             assert!(
                 matches!(read, Ok(Ok(0))),
                 "the extra connection must be closed: {read:?}"

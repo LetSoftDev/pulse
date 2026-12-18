@@ -23,6 +23,7 @@ struct Fixture {
     secrets: Arc<InMemorySecretStore>,
     auth: Arc<FakeAuthenticator>,
     workers: Arc<RecordingWorkers>,
+    server: InMemoryMailServer,
     events: EventBus,
     service: AccountService,
 }
@@ -45,7 +46,7 @@ fn fixture() -> Fixture {
     let service = AccountService::new(AccountPorts {
         store: store.clone(),
         blobs: blobs.clone(),
-        transport: Arc::new(server),
+        transport: Arc::new(server.clone()),
         credentials,
         workers: workers.clone(),
         clock,
@@ -57,6 +58,7 @@ fn fixture() -> Fixture {
         secrets,
         auth,
         workers,
+        server,
         events,
         service,
     }
@@ -170,6 +172,25 @@ async fn a_known_address_is_refused_before_signing_in() {
     );
     assert_eq!(f.auth.authorizations(), 0, "the browser never opened");
     assert_eq!(f.store.accounts().await.unwrap().len(), 1);
+}
+
+/// An address whose removal is still running (interrupted, resumed at
+/// the next start) is refused before anything is signed in or saved.
+#[tokio::test]
+async fn an_address_still_being_removed_cannot_be_added_again() {
+    let f = fixture();
+    let id = f.service.add(generic("anna-pw")).await.unwrap();
+    f.store.begin_account_deletion(id).await.unwrap();
+    let connections = f.server.connections();
+
+    let result = f.service.add(generic("anna-pw")).await;
+
+    assert!(
+        matches!(result, Err(CoreError::Validation(_))),
+        "{result:?}"
+    );
+    assert_eq!(f.server.connections(), connections, "no sign-in");
+    assert_eq!(f.store.accounts_being_deleted().await.unwrap(), vec![id]);
 }
 
 #[tokio::test]

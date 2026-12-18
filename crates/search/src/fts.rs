@@ -26,6 +26,7 @@ const SEARCH_SQL: &str = "
         SELECT m.seq, m.id, m.conversation_id, m.account_id, m.date, m.subject, m.body_text
         FROM messages_fts
         JOIN messages m ON m.seq = messages_fts.rowid
+        JOIN accounts a ON a.id = m.account_id AND a.deleting = 0
         WHERE messages_fts MATCH ?1 AND (?3 IS NULL OR m.account_id = ?3)
         ORDER BY m.date DESC, m.seq DESC
         LIMIT ?2

@@ -8,6 +8,7 @@ mod attachment;
 mod contact;
 mod conversation;
 mod credentials;
+mod deletion;
 mod draft;
 mod folder;
 mod incoming;
@@ -31,6 +32,7 @@ pub use conversation::{
     Category, CategorySource, Conversation, ConversationKey, ConversationStats,
 };
 pub use credentials::{Credentials, OAuthGrant, TokenResponse};
+pub use deletion::DeletionStep;
 pub use draft::{Draft, DraftAttachment};
 pub use folder::{Folder, FolderRole};
 pub use incoming::{HeaderFacts, IncomingMessage};

@@ -24,6 +24,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0007_settings.sql"),
     include_str!("../migrations/0008_attachment_cache.sql"),
     include_str!("../migrations/0009_seen_push.sql"),
+    include_str!("../migrations/0010_account_deletion.sql"),
 ];
 
 /// Brings the schema up to date, one transaction per migration.

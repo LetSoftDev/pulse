@@ -46,13 +46,24 @@ pub(super) fn delete_messages(
     conn: &Connection,
     ids: &[MessageId],
 ) -> Result<Vec<BlobId>, StorageError> {
-    let ids = id_list(ids);
-    let may_be_out = conn.prepare_cached(MAY_BE_OUT_SQL)?.exists([&ids])?;
+    let may_be_out = conn
+        .prepare_cached(MAY_BE_OUT_SQL)?
+        .exists([id_list(ids)])?;
     if may_be_out {
         return Err(StorageError::InvalidValue(
             "a message may already be on its way",
         ));
     }
+    remove_messages(conn, ids)
+}
+
+/// Deletes `ids` without the send check (an account being deleted, whose
+/// workers are stopped); returns their blobs.
+pub(super) fn remove_messages(
+    conn: &Connection,
+    ids: &[MessageId],
+) -> Result<Vec<BlobId>, StorageError> {
+    let ids = id_list(ids);
     let blobs = conn
         .prepare_cached(BLOBS_SQL)?
         .query_and_then([&ids], |row| parse(&text(row, 0)?, "blob id"))?

@@ -274,7 +274,9 @@ pub async fn folders_are_replaced_as_a_list(store: &dyn Store) {
     let stored = store.folders(account.id).await.unwrap();
     assert_eq!(stored, second);
 
-    store.delete_account(account.id).await.unwrap();
+    crate::testing::delete_whole(store, account.id, 2)
+        .await
+        .unwrap();
     assert!(store.folders(account.id).await.unwrap().is_empty());
     assert_eq!(store.folders(other.id).await.unwrap().len(), 1);
 }

@@ -3,9 +3,11 @@
 use async_trait::async_trait;
 
 use super::InMemoryStore;
-use crate::model::{Account, OutboxState};
+use super::deletion::remove_messages;
+use super::state::{State, to_usize};
+use crate::model::{Account, DeletionStep, OutboxState};
 use crate::ports::AccountRepo;
-use crate::{AccountId, BlobId, CoreError, CoreResult};
+use crate::{AccountId, BlobId, CoreError, CoreResult, MessageId};
 
 #[async_trait]
 impl AccountRepo for InMemoryStore {
@@ -34,7 +36,13 @@ impl AccountRepo for InMemoryStore {
     }
 
     async fn accounts(&self) -> CoreResult<Vec<Account>> {
-        let mut accounts = self.lock().accounts.clone();
+        let state = self.lock();
+        let mut accounts: Vec<Account> = state
+            .accounts
+            .iter()
+            .filter(|account| !state.deleting.contains(&account.id))
+            .cloned()
+            .collect();
         accounts.sort_by_key(|account| account.created_at);
         Ok(accounts)
     }
@@ -58,7 +66,7 @@ impl AccountRepo for InMemoryStore {
         Ok(())
     }
 
-    async fn delete_account(&self, id: AccountId) -> CoreResult<Vec<BlobId>> {
+    async fn begin_account_deletion(&self, id: AccountId) -> CoreResult<u32> {
         let mut state = self.lock();
         state.require_account(id)?;
         if state
@@ -70,36 +78,77 @@ impl AccountRepo for InMemoryStore {
                 "a message of this account is being sent".into(),
             ));
         }
-        let drafts = state
-            .drafts
-            .iter()
-            .filter(|draft| draft.account_id == id)
-            .flat_map(|draft| draft.attachments.iter().map(|a| a.blob))
-            .collect::<Vec<_>>();
-        let attachments = state
+        if !state.deleting.contains(&id) {
+            state.deleting.push(id);
+        }
+        Ok(message_count(&state, id))
+    }
+
+    async fn delete_account_batch(&self, id: AccountId, limit: u32) -> CoreResult<DeletionStep> {
+        let mut state = self.lock();
+        state.require_account(id)?;
+        if !state.deleting.contains(&id) {
+            return Err(CoreError::Validation(
+                "the account's deletion was not begun".into(),
+            ));
+        }
+        if limit == 0 {
+            return Err(CoreError::Validation("a batch needs a limit".into()));
+        }
+        let ids: Vec<MessageId> = state
             .messages
             .iter()
             .filter(|message| message.account_id == id)
-            .flat_map(|message| &message.attachments)
-            .filter_map(|attachment| attachment.blob);
-        let outbox = state
-            .outbox
-            .iter()
-            .filter(|job| job.account_id == id)
-            .map(|job| job.mime_blob);
-        let blobs = attachments.chain(outbox).chain(drafts).collect();
-        state.accounts.retain(|account| account.id != id);
-        state
-            .conversations
-            .retain(|conversation| conversation.account_id != id);
-        state.messages.retain(|message| message.account_id != id);
-        state.locations.retain(|(account, _, _)| *account != id);
-        state.cursors.retain(|cursor| cursor.account_id != id);
-        state.folders.retain(|(account, _)| *account != id);
-        state.outbox.retain(|job| job.account_id != id);
-        state.drafts.retain(|draft| draft.account_id != id);
-        state.unreadable.retain(|(account, _)| *account != id);
-        state.prune_contacts();
-        Ok(blobs)
+            .take(to_usize(limit))
+            .map(|message| message.id)
+            .collect();
+        let mut blobs = remove_messages(&mut state, &ids)?;
+        let remaining = message_count(&state, id);
+        if remaining == 0 {
+            blobs.extend(remove_account(&mut state, id));
+        }
+        Ok(DeletionStep {
+            blobs,
+            remaining,
+            done: remaining == 0,
+        })
     }
+
+    async fn accounts_being_deleted(&self) -> CoreResult<Vec<AccountId>> {
+        let state = self.lock();
+        let mut accounts: Vec<&Account> = state
+            .accounts
+            .iter()
+            .filter(|account| state.deleting.contains(&account.id))
+            .collect();
+        accounts.sort_by_key(|account| account.created_at);
+        Ok(accounts.into_iter().map(|account| account.id).collect())
+    }
+}
+
+fn message_count(state: &State, id: AccountId) -> u32 {
+    let count = state.messages.iter().filter(|m| m.account_id == id).count();
+    u32::try_from(count).unwrap_or(u32::MAX)
+}
+
+/// The last step: everything left of the account; returns its draft files.
+fn remove_account(state: &mut State, id: AccountId) -> Vec<BlobId> {
+    let drafts = state
+        .drafts
+        .iter()
+        .filter(|draft| draft.account_id == id)
+        .flat_map(|draft| draft.attachments.iter().map(|a| a.blob))
+        .collect();
+    state.accounts.retain(|account| account.id != id);
+    state.deleting.retain(|deleting| *deleting != id);
+    state
+        .conversations
+        .retain(|conversation| conversation.account_id != id);
+    state.cursors.retain(|cursor| cursor.account_id != id);
+    state.folders.retain(|(account, _)| *account != id);
+    state.drafts.retain(|draft| draft.account_id != id);
+    state.unreadable.retain(|(account, _)| *account != id);
+    state.seen_pending.retain(|(account, _)| *account != id);
+    state.prune_contacts();
+    drafts
 }

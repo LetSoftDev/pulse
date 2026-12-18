@@ -179,6 +179,18 @@ impl Supervisor {
 impl WorkerControl for Supervisor {
     async fn start_account(&self, account: AccountId) -> CoreResult<()> {
         self.ctx.store.account(account).await?;
+        // A hidden account whose rows are going must never sync again.
+        if self
+            .ctx
+            .store
+            .accounts_being_deleted()
+            .await?
+            .contains(&account)
+        {
+            return Err(CoreError::Validation(
+                "this account is being removed".into(),
+            ));
+        }
         let mut tasks = self.lock();
         if tasks.shut_down {
             return Err(CoreError::Validation("Pulse is shutting down".into()));
@@ -246,7 +258,8 @@ impl WorkerControl for Supervisor {
         self.stop(running).await;
         // A send whose server never answers must not hang the caller (an
         // account deletion). Its job stays `Sending`, which
-        // `delete_account` refuses, so nothing is lost by not waiting.
+        // `begin_account_deletion` refuses, so nothing is lost by not
+        // waiting.
         let grace = self.ctx.settings.stop_grace;
         if tokio::time::timeout(grace, self.outbox.idle_for(account))
             .await

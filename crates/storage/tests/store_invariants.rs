@@ -93,7 +93,9 @@ async fn full_text_index_follows_ingest_and_account_deletion() {
         .unwrap();
     assert_eq!(fts_hits(&store, "zeppelin").await, 1);
 
-    store.delete_account(account.id).await.unwrap();
+    pulse_core::testing::delete_whole(&store, account.id, 500)
+        .await
+        .unwrap();
 
     assert_eq!(fts_hits(&store, "zeppelin").await, 0);
     assert_eq!(count(&store, "messages").await, 0);

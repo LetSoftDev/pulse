@@ -38,6 +38,9 @@ pub(super) struct State {
     /// `message_locations.seen_pending`). Only those still in `locations`
     /// count.
     pub(super) seen_pending: Vec<(AccountId, MessageLocation)>,
+    /// Accounts whose deletion was begun (the SQLite store's
+    /// `accounts.deleting`).
+    pub(super) deleting: Vec<AccountId>,
 }
 
 impl State {

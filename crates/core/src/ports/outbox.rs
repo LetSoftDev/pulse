@@ -50,8 +50,8 @@ impl fmt::Debug for QueuedSend {
 ///
 /// The job's MIME blob: deleting the message or its conversation leaves it
 /// for the orphan GC;
-/// [`delete_account`](crate::ports::AccountRepo::delete_account) returns it
-/// to the caller to delete.
+/// [`delete_account_batch`](crate::ports::AccountRepo::delete_account_batch)
+/// returns it to the caller to delete.
 ///
 /// Contract: `pulse_core::testing::contract::store` (outbox cases).
 #[async_trait]

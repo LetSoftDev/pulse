@@ -195,7 +195,9 @@ async fn deleted_accounts_disappear_from_the_index() {
     )])
     .await;
     assert_eq!(find(&search, "квартальный").await.len(), 1);
-    store.delete_account(account.id).await.unwrap();
+    pulse_core::testing::delete_whole(&store, account.id, 500)
+        .await
+        .unwrap();
     assert!(find(&search, "квартальный").await.is_empty());
 }
 

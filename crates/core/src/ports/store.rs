@@ -5,8 +5,8 @@
 use async_trait::async_trait;
 
 use crate::model::{
-    Account, Attachment, Category, Contact, Conversation, DownloadedBlob, Draft, Folder,
-    FolderCursor, IngestBatch, IngestOutcome, Message, MessageLocation, Settings,
+    Account, Attachment, Category, Contact, Conversation, DeletionStep, DownloadedBlob, Draft,
+    Folder, FolderCursor, IngestBatch, IngestOutcome, Message, MessageLocation, Settings,
     UnreadableMessage,
 };
 use crate::ports::OutboxRepo;
@@ -22,7 +22,7 @@ pub trait AccountRepo: Send + Sync {
     async fn insert_account(&self, account: &Account) -> CoreResult<()>;
     /// The account; `NotFound` if missing.
     async fn account(&self, id: AccountId) -> CoreResult<Account>;
-    /// All accounts, oldest first.
+    /// All accounts, oldest first, except those being deleted.
     async fn accounts(&self) -> CoreResult<Vec<Account>>;
     /// Replaces the settings of the stored account `account.id`: display
     /// name, provider, servers, authentication, history window and login.
@@ -30,17 +30,28 @@ pub trait AccountRepo: Send + Sync {
     /// `Validation` if `account.address` differs from the stored one.
     /// `NotFound` if missing.
     async fn update_account(&self, account: &Account) -> CoreResult<()>;
-    /// Deletes the account and everything stored for it, plus contacts no
-    /// remaining conversation refers to. Returns the blobs its rows
-    /// referred to (downloaded attachments and outbox MIME), in no
-    /// particular order: the caller deletes them from the
-    /// [`BlobStore`](crate::ports::BlobStore) after this call, so a crash in
-    /// between leaves orphan files (collected later), never rows pointing
-    /// at deleted files. Draft attachments are among the blobs.
-    /// `Validation` while one of its outbox jobs is `Sending` (stop the
-    /// account's workers first: the attempt's result must not be lost);
-    /// `NotFound` if missing.
-    async fn delete_account(&self, id: AccountId) -> CoreResult<Vec<BlobId>>;
+    /// Starts deleting the account: from now on `accounts`, chat lists and
+    /// search leave it out, and only `account` and the deletion methods
+    /// see it. Returns how many messages it has. Calling it again (to
+    /// resume) is fine. `Validation` while one of its outbox jobs is
+    /// `Sending` (stop the account's workers first: the attempt's result
+    /// must not be lost; nothing changes then); `NotFound` if missing.
+    async fn begin_account_deletion(&self, id: AccountId) -> CoreResult<u32>;
+    /// Deletes up to `limit` messages of an account being deleted, with
+    /// everything that hangs off them, in one transaction. When none are
+    /// left, the same call deletes the rest: conversations, drafts,
+    /// folders, cursors, the account row, and contacts no remaining
+    /// conversation refers to. Returns the blobs of the deleted rows
+    /// (downloaded attachments, outbox MIME, and with the last step draft
+    /// files): the caller deletes them from the
+    /// [`BlobStore`](crate::ports::BlobStore) after this call, so a crash
+    /// in between leaves orphan files (collected at start), never rows
+    /// pointing at deleted files. `Validation` if the deletion was not
+    /// begun or `limit` is 0; `NotFound` if missing.
+    async fn delete_account_batch(&self, id: AccountId, limit: u32) -> CoreResult<DeletionStep>;
+    /// Accounts whose deletion was begun and not finished (Pulse quit or
+    /// crashed in between), oldest first.
+    async fn accounts_being_deleted(&self) -> CoreResult<Vec<AccountId>>;
 }
 
 /// Contacts (people with a direct conversation).

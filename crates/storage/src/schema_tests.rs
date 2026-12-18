@@ -10,7 +10,9 @@ use pulse_core::model::{
 
 use crate::{Database, StorageError};
 
-pub(crate) const ACCOUNT: &str = "INSERT INTO accounts VALUES ('a','a@pulse.example',NULL,'generic','imap.pulse.example',993,'tls','smtp.pulse.example',465,'tls','password','secret-a',NULL,0,NULL)";
+/// Names its columns: the migration tests insert it into databases of
+/// every version, before and after `deleting` (0010) was added.
+pub(crate) const ACCOUNT: &str = "INSERT INTO accounts (id, address, display_name, provider, imap_host, imap_port, imap_security, smtp_host, smtp_port, smtp_security, auth_kind, auth_secret, history_days, created_at, login) VALUES ('a','a@pulse.example',NULL,'generic','imap.pulse.example',993,'tls','smtp.pulse.example',465,'tls','password','secret-a',NULL,0,NULL)";
 pub(crate) const CONVERSATION: &str = "INSERT INTO conversations VALUES ('c','a','direct','b@pulse.example',NULL,'chat','auto',0,0,NULL,0,0,0,0)";
 
 pub(crate) fn message(seq: i64, id: &str, header: &str, subject: &str, body: &str) -> String {
@@ -103,7 +105,7 @@ async fn a_message_must_belong_to_its_conversations_account() {
     let db = seeded().await;
     run(
         &db,
-        "INSERT INTO accounts VALUES ('b','b@pulse.example',NULL,'generic','imap.pulse.example',993,'tls','smtp.pulse.example',465,'tls','password','secret-b',NULL,0,NULL)",
+        "INSERT INTO accounts VALUES ('b','b@pulse.example',NULL,'generic','imap.pulse.example',993,'tls','smtp.pulse.example',465,'tls','password','secret-b',NULL,0,NULL,0)",
     )
     .await
     .unwrap();
@@ -281,7 +283,7 @@ async fn every_enum_variant_fits_its_check_list() {
     let account_rows = providers.len().max(securities.len()).max(auth_kinds.len());
     for i in 0..account_rows {
         sql.push_str(&format!(
-            "INSERT INTO accounts VALUES ('a{i}','a{i}@pulse.example',NULL,'{}','h',993,'{}','h',465,'{}','{}','s',NULL,0,NULL);",
+            "INSERT INTO accounts VALUES ('a{i}','a{i}@pulse.example',NULL,'{}','h',993,'{}','h',465,'{}','{}','s',NULL,0,NULL,0);",
             providers[i % providers.len()],
             securities[i % securities.len()],
             securities[(i + 1) % securities.len()],
@@ -290,8 +292,8 @@ async fn every_enum_variant_fits_its_check_list() {
     }
     // Every security value must also appear in the *other* column.
     sql.push_str(&format!(
-        "INSERT INTO accounts VALUES ('s1','s1@pulse.example',NULL,'generic','h',993,'{0}','h',465,'{1}','password','s',NULL,0,NULL);\
-         INSERT INTO accounts VALUES ('s2','s2@pulse.example',NULL,'generic','h',993,'{1}','h',465,'{0}','password','s',NULL,0,NULL);",
+        "INSERT INTO accounts VALUES ('s1','s1@pulse.example',NULL,'generic','h',993,'{0}','h',465,'{1}','password','s',NULL,0,NULL,0);\
+         INSERT INTO accounts VALUES ('s2','s2@pulse.example',NULL,'generic','h',993,'{1}','h',465,'{0}','password','s',NULL,0,NULL,0);",
         securities[0], securities[securities.len() - 1],
     ));
     let conversation_rows = categories.len().max(sources.len()).max(key_kinds.len());
@@ -360,7 +362,7 @@ async fn an_outbox_job_must_belong_to_its_conversations_account() {
         .unwrap();
     run(
         &db,
-        "INSERT INTO accounts VALUES ('b','b@pulse.example',NULL,'generic','imap.pulse.example',993,'tls','smtp.pulse.example',465,'tls','password','secret-b',NULL,0,NULL)",
+        "INSERT INTO accounts VALUES ('b','b@pulse.example',NULL,'generic','imap.pulse.example',993,'tls','smtp.pulse.example',465,'tls','password','secret-b',NULL,0,NULL,0)",
     )
     .await
     .unwrap();

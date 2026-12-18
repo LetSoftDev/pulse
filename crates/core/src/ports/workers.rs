@@ -15,14 +15,14 @@ use crate::{AccountId, CoreResult};
 pub trait WorkerControl: Send + Sync {
     /// Starts syncing the stored account (after it was added, or at
     /// startup). Starting a running account does nothing. `NotFound` if
-    /// the account is not stored.
+    /// the account is not stored; `Validation` if it is being deleted.
     async fn start_account(&self, account: AccountId) -> CoreResult<()>;
     /// Stops the account's sync and waits until its worker has ended, and
     /// until no outbox attempt of the account is running, each for a
     /// bounded time (the worker is aborted; an attempt whose server does
-    /// not answer keeps its job `Sending`, which `delete_account`
-    /// refuses). Call it before deleting the account. Stopping a stopped
-    /// account does nothing.
+    /// not answer keeps its job `Sending`, which
+    /// `begin_account_deletion` refuses). Call it before deleting the
+    /// account. Stopping a stopped account does nothing.
     async fn stop_account(&self, account: AccountId) -> CoreResult<()>;
     /// Asks for a sync now: one account, or every running one.
     fn sync_now(&self, account: Option<AccountId>);

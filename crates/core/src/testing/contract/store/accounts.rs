@@ -3,6 +3,7 @@
 use super::setup;
 use crate::model::{Account, AuthMethod, Category, Endpoint, ProviderKind, SecretRef, Security};
 use crate::ports::Store;
+use crate::testing::delete_whole;
 use crate::testing::fixtures::{OWNER, account, account_at, batch, incoming, mailbox};
 use crate::views::ChatListQuery;
 use crate::{AccountId, CoreError, Timestamp};
@@ -21,13 +22,13 @@ pub async fn account_roundtrip(store: &dyn Store) {
         store.insert_account(&duplicate).await,
         Err(CoreError::Validation(_))
     ));
-    store.delete_account(account.id).await.unwrap();
+    delete_whole(store, account.id, 2).await.unwrap();
     assert!(matches!(
         store.account(account.id).await,
         Err(CoreError::NotFound(_))
     ));
     assert!(matches!(
-        store.delete_account(account.id).await,
+        delete_whole(store, account.id, 2).await,
         Err(CoreError::NotFound(_))
     ));
 }
@@ -41,7 +42,7 @@ pub async fn delete_account_removes_its_data(store: &dyn Store) {
         .await
         .unwrap();
 
-    store.delete_account(account.id).await.unwrap();
+    delete_whole(store, account.id, 2).await.unwrap();
     assert!(matches!(
         store.conversation(outcome.conversations[0]).await,
         Err(CoreError::NotFound(_))
@@ -113,7 +114,7 @@ pub async fn delete_account_keeps_shared_contacts_and_other_accounts(store: &dyn
         .await
         .unwrap();
 
-    store.delete_account(doomed.id).await.unwrap();
+    delete_whole(store, doomed.id, 2).await.unwrap();
 
     assert_eq!(store.contacts("anna", 10).await.unwrap().len(), 1);
     assert!(store.contacts("marek", 10).await.unwrap().is_empty());

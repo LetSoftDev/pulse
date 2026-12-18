@@ -23,6 +23,7 @@ const CHAT_LIST_SQL: &str = "
     LEFT JOIN messages m ON m.seq = (
         SELECT seq FROM messages WHERE conversation_id = c.id ORDER BY date DESC, seq DESC LIMIT 1)
     WHERE c.category = ?1 AND c.archived = ?2 AND (?3 IS NULL OR c.account_id = ?3)
+      AND c.account_id IN (SELECT id FROM accounts WHERE deleting = 0)
     ORDER BY COALESCE(c.last_message_at, c.created_at) DESC
     LIMIT ?4";
 

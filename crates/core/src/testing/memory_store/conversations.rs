@@ -43,6 +43,7 @@ impl ConversationRepo for InMemoryStore {
             .iter()
             .filter(|c| c.category == query.category && c.archived == query.archived)
             .filter(|c| query.account.is_none_or(|account| account == c.account_id))
+            .filter(|c| !state.deleting.contains(&c.account_id))
             .map(|c| {
                 let last = state.last_message(c.id);
                 let item = ChatListItem {

@@ -6,6 +6,7 @@ use crate::model::{
     ProviderKind, SendOutcome,
 };
 use crate::ports::{QueuedSend, Store};
+use crate::testing::delete_whole;
 use crate::testing::fixtures::{OWNER, account_at, incoming, mailbox};
 use crate::views::ChatListQuery;
 use crate::{AccountId, BlobId, CoreError, MessageId, OutboxJobId, Timestamp};
@@ -351,7 +352,7 @@ pub async fn delete_account_returns_its_outbox_blobs(store: &dyn Store) {
         .unwrap();
 
     assert_eq!(
-        store.delete_account(doomed.id).await.unwrap(),
+        delete_whole(store, doomed.id, 2).await.unwrap(),
         vec![gone.mime_blob]
     );
     assert_eq!(

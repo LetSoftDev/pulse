@@ -3,6 +3,7 @@
 use super::setup;
 use crate::model::{Account, AttachmentMeta, DownloadedBlob};
 use crate::ports::Store;
+use crate::testing::delete_whole;
 use crate::testing::fixtures::{OWNER, account_at, batch, incoming};
 use crate::{AttachmentId, BlobId, ConversationId, CoreError, MessageId, Timestamp};
 
@@ -162,10 +163,10 @@ pub async fn delete_account_returns_its_blobs(store: &dyn Store) {
             .unwrap();
     }
 
-    let mut blobs = store.delete_account(doomed.id).await.unwrap();
+    let mut blobs = delete_whole(store, doomed.id, 2).await.unwrap();
     blobs.sort();
     let mut expected = vec![first, second];
     expected.sort();
     assert_eq!(blobs, expected);
-    assert_eq!(store.delete_account(kept.id).await.unwrap(), vec![other]);
+    assert_eq!(delete_whole(store, kept.id, 2).await.unwrap(), vec![other]);
 }

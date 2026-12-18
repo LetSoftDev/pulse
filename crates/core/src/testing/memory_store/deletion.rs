@@ -16,6 +16,12 @@ pub(super) fn delete_messages(state: &mut State, ids: &[MessageId]) -> CoreResul
             "a message may already be on its way".into(),
         ));
     }
+    remove_messages(state, ids)
+}
+
+/// Deletes `ids` and what refers to them without the send check (an
+/// account being deleted); returns their blobs.
+pub(super) fn remove_messages(state: &mut State, ids: &[MessageId]) -> CoreResult<Vec<BlobId>> {
     let doomed: Vec<_> = state
         .messages
         .iter()

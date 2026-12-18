@@ -1,14 +1,15 @@
 //! [`AccountRepo`] on SQLite.
 
 use async_trait::async_trait;
-use pulse_core::model::Account;
+use pulse_core::model::{Account, DeletionStep};
 use pulse_core::ports::AccountRepo;
-use pulse_core::{AccountId, BlobId, CoreResult};
+use pulse_core::{AccountId, BlobId, CoreResult, MessageId};
 use rusqlite::{Connection, params};
 
 use super::SqliteStore;
 use super::codec::{first_row, parse, text};
 use super::contacts::prune_contacts;
+use super::deletion::remove_messages;
 use super::rows::{ACCOUNT_COLUMNS, account_from_row};
 use crate::StorageError;
 
@@ -41,8 +42,10 @@ impl AccountRepo for SqliteStore {
         Ok(self
             .db
             .read(|conn| {
-                let sql =
-                    format!("SELECT {ACCOUNT_COLUMNS} FROM accounts ORDER BY created_at, rowid");
+                let sql = format!(
+                    "SELECT {ACCOUNT_COLUMNS} FROM accounts WHERE deleting = 0
+                     ORDER BY created_at, rowid"
+                );
                 conn.prepare_cached(&sql)?
                     .query_and_then([], account_from_row)?
                     .collect()
@@ -58,11 +61,12 @@ impl AccountRepo for SqliteStore {
             .await?)
     }
 
-    async fn delete_account(&self, id: AccountId) -> CoreResult<Vec<BlobId>> {
+    async fn begin_account_deletion(&self, id: AccountId) -> CoreResult<u32> {
         Ok(self
             .db
             .call(move |conn| {
                 let transaction = conn.transaction()?;
+                require_account(&transaction, id)?;
                 let sending = first_row(
                     &mut transaction.prepare_cached(
                         "SELECT 1 FROM outbox_jobs WHERE account_id = ?1 AND state = 'sending'",
@@ -75,39 +79,104 @@ impl AccountRepo for SqliteStore {
                         "a message of this account is being sent",
                     ));
                 }
-                let blobs = account_blobs(&transaction, id)?;
-                // Conversations, messages, locations and cursors go with it
-                // (ON DELETE CASCADE); the FTS triggers clean the index.
-                if transaction.execute("DELETE FROM accounts WHERE id = ?1", [id.to_string()])? == 0
-                {
-                    return Err(StorageError::NotFound("account"));
-                }
-                prune_contacts(&transaction)?;
+                transaction.execute(
+                    "UPDATE accounts SET deleting = 1 WHERE id = ?1",
+                    [id.to_string()],
+                )?;
+                let count = message_count(&transaction, id)?;
                 transaction.commit()?;
-                Ok(blobs)
+                Ok(count)
+            })
+            .await?)
+    }
+
+    async fn delete_account_batch(&self, id: AccountId, limit: u32) -> CoreResult<DeletionStep> {
+        Ok(self
+            .db
+            .call(move |conn| {
+                let transaction = conn.transaction()?;
+                let step = delete_account_batch(&transaction, id, limit)?;
+                transaction.commit()?;
+                Ok(step)
+            })
+            .await?)
+    }
+
+    async fn accounts_being_deleted(&self) -> CoreResult<Vec<AccountId>> {
+        Ok(self
+            .db
+            .read(|conn| {
+                conn.prepare_cached(
+                    "SELECT id FROM accounts WHERE deleting = 1 ORDER BY created_at, rowid",
+                )?
+                .query_and_then([], |row| parse(&text(row, 0)?, "account id"))?
+                .collect()
             })
             .await?)
     }
 }
 
-/// Blobs referenced by the rows of `account`: downloaded attachments and
-/// outbox MIME. Read inside the deleting transaction, before the cascade
-/// removes the rows.
-const ACCOUNT_BLOBS_SQL: &str = "\
-    SELECT a.blob_id FROM attachments a JOIN messages m ON m.seq = a.message_seq
-    WHERE m.account_id = ?1 AND a.blob_id IS NOT NULL
-    UNION ALL
-    SELECT mime_blob FROM outbox_jobs WHERE account_id = ?1
-    UNION ALL
-    SELECT a.blob_id FROM draft_attachments a JOIN drafts d USING (conversation_id)
-    WHERE d.account_id = ?1";
-
-fn account_blobs(conn: &Connection, account: AccountId) -> Result<Vec<BlobId>, StorageError> {
-    conn.prepare_cached(ACCOUNT_BLOBS_SQL)?
-        .query_and_then([account.to_string()], |row| {
-            parse(&text(row, 0)?, "blob id")
+/// The next `limit` messages of the account (oldest rows first), with
+/// everything that hangs off them; at none left, the account itself.
+fn delete_account_batch(
+    conn: &Connection,
+    id: AccountId,
+    limit: u32,
+) -> Result<DeletionStep, StorageError> {
+    let deleting: Option<bool> = first_row(
+        &mut conn.prepare_cached("SELECT deleting FROM accounts WHERE id = ?1")?,
+        [id.to_string()],
+        |row| Ok(row.get(0)?),
+    )?;
+    match deleting {
+        None => return Err(StorageError::NotFound("account")),
+        Some(false) => {
+            return Err(StorageError::InvalidValue(
+                "the account's deletion was not begun",
+            ));
+        }
+        Some(true) => {}
+    }
+    if limit == 0 {
+        return Err(StorageError::InvalidValue("a batch needs a limit"));
+    }
+    let batch: Vec<MessageId> = conn
+        .prepare_cached("SELECT id FROM messages WHERE account_id = ?1 ORDER BY seq LIMIT ?2")?
+        .query_and_then(params![id.to_string(), i64::from(limit)], |row| {
+            parse(&text(row, 0)?, "message id")
         })?
-        .collect()
+        .collect::<Result<_, StorageError>>()?;
+    let mut blobs = remove_messages(conn, &batch)?;
+    let remaining = message_count(conn, id)?;
+    if remaining == 0 {
+        // Conversations, drafts, folders, cursors and unreadable records go
+        // with it (ON DELETE CASCADE).
+        blobs.extend(draft_blobs(conn, id)?);
+        conn.execute("DELETE FROM accounts WHERE id = ?1", [id.to_string()])?;
+        prune_contacts(conn)?;
+    }
+    Ok(DeletionStep {
+        blobs,
+        remaining,
+        done: remaining == 0,
+    })
+}
+
+fn message_count(conn: &Connection, id: AccountId) -> Result<u32, StorageError> {
+    let count: i64 = conn
+        .prepare_cached("SELECT count(*) FROM messages WHERE account_id = ?1")?
+        .query_row([id.to_string()], |row| row.get(0))?;
+    Ok(u32::try_from(count).unwrap_or(u32::MAX))
+}
+
+/// Files of the account's drafts: the last step returns them.
+fn draft_blobs(conn: &Connection, id: AccountId) -> Result<Vec<BlobId>, StorageError> {
+    conn.prepare_cached(
+        "SELECT a.blob_id FROM draft_attachments a JOIN drafts d USING (conversation_id)
+         WHERE d.account_id = ?1",
+    )?
+    .query_and_then([id.to_string()], |row| parse(&text(row, 0)?, "blob id"))?
+    .collect()
 }
 
 fn insert_account(conn: &Connection, a: &Account) -> Result<(), StorageError> {

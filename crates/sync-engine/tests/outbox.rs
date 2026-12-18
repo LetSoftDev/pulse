@@ -259,7 +259,9 @@ async fn a_stopped_account_sends_nothing() {
     workers.start_account(h.account.id).await.unwrap();
     eventually("sent", || async { job(&h, id).await.is_err() }).await;
     workers.stop_account(h.account.id).await.unwrap();
-    h.store.delete_account(h.account.id).await.unwrap();
+    pulse_core::testing::delete_whole(h.store.as_ref(), h.account.id, 500)
+        .await
+        .unwrap();
     workers.shutdown().await;
 }
 

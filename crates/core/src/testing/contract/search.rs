@@ -176,6 +176,16 @@ pub async fn a_query_without_words_finds_nothing(store: &dyn Store, search: &dyn
 pub async fn deleted_accounts_are_not_found(store: &dyn Store, search: &dyn SearchIndex) {
     let account = seed(store, &[("m1@pulse.example", 1, "Квартал", "отчёт")]).await;
     assert_eq!(dates(search, SearchQuery::new("квартал")).await, [1]);
-    store.delete_account(account.id).await.unwrap();
+    crate::testing::delete_whole(store, account.id, 2)
+        .await
+        .unwrap();
+    assert!(dates(search, SearchQuery::new("квартал")).await.is_empty());
+}
+
+/// Mail of an account being deleted is no longer found, from the start of
+/// the deletion.
+pub async fn an_account_being_deleted_is_not_searched(store: &dyn Store, search: &dyn SearchIndex) {
+    let account = seed(store, &[("m1@pulse.example", 1, "Квартал", "отчёт")]).await;
+    store.begin_account_deletion(account.id).await.unwrap();
     assert!(dates(search, SearchQuery::new("квартал")).await.is_empty());
 }

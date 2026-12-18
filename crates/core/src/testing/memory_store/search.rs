@@ -28,6 +28,7 @@ impl SearchIndex for InMemoryStore {
             .iter()
             .enumerate()
             .filter(|(_, message)| query.account.is_none_or(|id| id == message.account_id))
+            .filter(|(_, message)| !state.deleting.contains(&message.account_id))
             .filter_map(|(index, message)| {
                 let snippet = snippet(message, &terms)?;
                 let hit = SearchHit {

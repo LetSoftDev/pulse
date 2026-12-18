@@ -4,6 +4,7 @@
 
 mod clock;
 pub mod contract;
+mod deletion;
 mod direct_sessions;
 mod fake_auth;
 mod fake_mime;
@@ -16,6 +17,7 @@ mod notifier;
 mod workers;
 
 pub use clock::FixedClock;
+pub use deletion::delete_whole;
 pub use direct_sessions::DirectSessions;
 pub use fake_auth::FakeAuthenticator;
 pub use fake_mime::FakeMimeCodec;

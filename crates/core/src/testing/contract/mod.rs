@@ -82,6 +82,10 @@ macro_rules! store_contract_tests {
             mark_read_queues_seen_for_the_server,
             deleting_messages_updates_their_conversation_and_returns_blobs,
             deleting_a_message_whose_send_may_be_out_is_refused,
+            an_account_is_deleted_in_batches,
+            an_account_being_deleted_is_hidden,
+            deletion_is_refused_while_a_send_is_running,
+            a_batch_without_begin_is_refused,
             folders_are_replaced_as_a_list,
             invalid_folder_lists_are_rejected,
             enqueue_files_the_message_as_sending,
@@ -157,6 +161,7 @@ macro_rules! search_contract_tests {
             newest_first_up_to_the_limit,
             a_query_without_words_finds_nothing,
             deleted_accounts_are_not_found,
+            an_account_being_deleted_is_not_searched,
         );
     };
 }
@@ -278,6 +283,7 @@ mod tests {
         // Add new case files here; every `pub async fn` in a case file is a
         // contract case.
         let functions = case_functions(&[
+            include_str!("store/account_deletion.rs"),
             include_str!("store/accounts.rs"),
             include_str!("store/blob_refs.rs"),
             include_str!("store/conversations.rs"),

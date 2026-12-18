@@ -10,6 +10,11 @@ use crate::services::CredentialService;
 use crate::views::AccountView;
 use crate::{AccountId, CoreError, CoreResult, EmailAddress, Secret};
 
+/// Messages deleted per transaction when an account is removed: keeps
+/// each write short, so sync of the other accounts and the UI's writes
+/// are not held up behind a large account.
+pub const DELETION_BATCH: u32 = 500;
+
 /// What [`AccountService`] is built from.
 pub struct AccountPorts {
     /// Every store port.
@@ -72,20 +77,23 @@ impl AccountService {
         let ports = &self.ports;
         let account = ports.store.account(id).await?;
         ports.workers.stop_account(id).await?;
-        let blobs = match ports.store.delete_account(id).await {
-            Ok(blobs) => blobs,
-            Err(error) => {
-                // A send still running (or a storage error): the account
-                // stays, so it must keep syncing. If even that fails (Pulse
-                // is shutting down), the next start starts it.
-                let _ = ports.workers.start_account(id).await;
-                return Err(error);
+        if let Err(error) = ports.store.begin_account_deletion(id).await {
+            // A send still running (or a storage error): the account
+            // stays, so it must keep syncing. If even that fails (Pulse
+            // is shutting down), the next start starts it.
+            let _ = ports.workers.start_account(id).await;
+            return Err(error);
+        }
+        loop {
+            let step = ports.store.delete_account_batch(id, DELETION_BATCH).await?;
+            for blob in step.blobs {
+                // A file left behind is encrypted and unreferenced; the
+                // orphan GC collects it at the next start.
+                let _ = ports.blobs.delete(blob).await;
             }
-        };
-        for blob in blobs {
-            // A file left behind is encrypted and unreferenced; the orphan
-            // GC (M2.5) collects it.
-            let _ = ports.blobs.delete(blob).await;
+            if step.done {
+                break;
+            }
         }
         self.announce(id);
         ports.credentials.forget(&account).await.map_err(|_| {
@@ -139,6 +147,15 @@ impl AccountService {
             return Err(CoreError::Validation(
                 "this account is already added".into(),
             ));
+        }
+        // An interrupted removal is hidden but still owns the address
+        // until the next start finishes it.
+        for id in self.ports.store.accounts_being_deleted().await? {
+            if self.ports.store.account(id).await?.address == address {
+                return Err(CoreError::Validation(
+                    "this account is still being removed; try again in a moment".into(),
+                ));
+            }
         }
         let preset = new.provider.preset();
         let imap = new

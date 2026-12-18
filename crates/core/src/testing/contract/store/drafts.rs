@@ -6,6 +6,7 @@ use crate::model::{
     ProviderKind, SendOutcome,
 };
 use crate::ports::{QueuedSend, Store};
+use crate::testing::delete_whole;
 use crate::testing::fixtures::{OWNER, account_at, incoming, mailbox};
 use crate::{BlobId, ConversationId, CoreError, Timestamp};
 
@@ -263,12 +264,12 @@ pub async fn delete_account_waits_for_sending_and_returns_draft_blobs(store: &dy
     job.start_sending().unwrap();
     store.save_job(&job, OutboxState::Queued).await.unwrap();
     assert!(matches!(
-        store.delete_account(account.id).await,
+        delete_whole(store, account.id, 2).await,
         Err(CoreError::Validation(_))
     ));
     job.release(Timestamp::from_millis(9_000)).unwrap();
     store.save_job(&job, OutboxState::Sending).await.unwrap();
-    let blobs = store.delete_account(account.id).await.unwrap();
+    let blobs = delete_whole(store, account.id, 2).await.unwrap();
     assert!(blobs.contains(&saved.attachments[0].blob));
     assert!(blobs.contains(&job.mime_blob));
 }

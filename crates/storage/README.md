@@ -26,9 +26,14 @@ re-exported for `open_data_dir` callers), `rusqlite`, `tokio`
 (`rt`, `fs`). Must not depend on other adapters, do network I/O, or log
 mail content.
 
-`delete_account` returns the blob ids the account's rows referred to
-(downloaded attachments, outbox MIME); the caller deletes those files after
-the transaction, so a crash leaves orphan files, never dangling rows.
+Accounts are deleted in batches: `begin_account_deletion` sets
+`accounts.deleting` (the account leaves the account list, chat lists and
+search at once), then each `delete_account_batch` deletes some messages in
+its own short transaction and returns the blob ids their rows referred to
+(downloaded attachments, outbox MIME; draft files with the last step). The
+caller deletes those files after the transaction, so a crash leaves orphan
+files, never dangling rows; a deletion a crash interrupted is listed by
+`accounts_being_deleted` and finished at the next start.
 
 Downloaded attachments are a cache (spec §6): each records its decoded
 size (`blob_bytes`) and when it was last used (`blob_used_at`);

@@ -5,6 +5,7 @@ use crate::model::Account;
 use crate::ports::Store;
 use crate::testing::fixtures::account;
 
+mod account_deletion;
 mod accounts;
 mod blob_refs;
 mod conversations;
@@ -16,6 +17,7 @@ mod outbox;
 mod settings;
 mod sync;
 
+pub use account_deletion::*;
 pub use accounts::*;
 pub use blob_refs::*;
 pub use conversations::*;

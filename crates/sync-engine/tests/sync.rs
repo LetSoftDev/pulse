@@ -11,7 +11,7 @@ use pulse_core::model::Credentials;
 use pulse_core::model::{
     AccountActivity, Flag, FlagChange, Notice, ProviderKind, UnreadableReason,
 };
-use pulse_core::ports::{MailTransport, MessageRepo, SyncStateRepo, WorkerControl};
+use pulse_core::ports::{AccountRepo, MailTransport, MessageRepo, SyncStateRepo, WorkerControl};
 use pulse_core::testing::fixtures::OWNER;
 use pulse_core::{CoreError, Secret};
 use support::{DAY, Harness, PEER, START, eventually, run_for};
@@ -266,6 +266,25 @@ async fn stop_account_ends_its_worker() {
     run_for(Duration::from_secs(600)).await;
     assert_eq!(h.server.connections(), connections);
     assert!(h.messages().is_empty());
+    workers.shutdown().await;
+}
+
+/// An account being deleted (hidden, its rows going in batches) never
+/// syncs again: starting it is refused and opens no connection.
+#[tokio::test(start_paused = true)]
+async fn an_account_being_deleted_is_never_started() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    h.store.begin_account_deletion(h.account.id).await.unwrap();
+    let workers = pulse_sync::Supervisor::start(h.ctx.clone());
+
+    let result = workers.start_account(h.account.id).await;
+
+    assert!(
+        matches!(result, Err(CoreError::Validation(_))),
+        "{result:?}"
+    );
+    run_for(Duration::from_secs(60)).await;
+    assert_eq!(h.server.connections(), 0);
     workers.shutdown().await;
 }
 

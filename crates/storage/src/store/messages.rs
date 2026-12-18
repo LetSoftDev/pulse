@@ -4,16 +4,19 @@ use std::sync::LazyLock;
 
 use async_trait::async_trait;
 use pulse_core::model::{
-    Attachment, Conversation, FiledMessage, IngestBatch, IngestOutcome, Message, MessageLocation,
+    Attachment, Conversation, DownloadedBlob, FiledMessage, IngestBatch, IngestOutcome, Message,
+    MessageLocation,
 };
 use pulse_core::ports::MessageRepo;
 use pulse_core::rules::conversation_title;
-use pulse_core::{AccountId, AttachmentId, BlobId, ConversationId, CoreResult, MessageId};
+use pulse_core::{
+    AccountId, AttachmentId, BlobId, ConversationId, CoreResult, MessageId, Timestamp,
+};
 use rusqlite::{Connection, params};
 
 use super::SqliteStore;
 use super::accounts::require_account;
-use super::codec::{first_row, limit, parse, text};
+use super::codec::{first_row, limit, parse, text, to_i64};
 use super::contacts::upsert_contact;
 use super::rows::{
     MESSAGE_COLUMNS, attachment_from_row, find_conversation, insert_message, load_message,
@@ -171,8 +174,12 @@ impl MessageRepo for SqliteStore {
     async fn set_attachment_blob(
         &self,
         id: AttachmentId,
-        blob: Option<BlobId>,
+        blob: Option<DownloadedBlob>,
+        now: Timestamp,
     ) -> CoreResult<Option<BlobId>> {
+        let bytes = blob.map_or(Ok(0), |blob| to_i64(blob.bytes, "attachment bytes"))?;
+        let used_at = blob.map(|_| now.as_millis());
+        let blob = blob.map(|blob| blob.blob.to_string());
         Ok(self
             .db
             .call(move |conn| {
@@ -185,11 +192,32 @@ impl MessageRepo for SqliteStore {
                 )?
                 .ok_or(StorageError::NotFound("attachment"))?;
                 transaction.execute(
-                    "UPDATE attachments SET blob_id = ?2 WHERE id = ?1",
-                    params![id.to_string(), blob.map(|blob| blob.to_string())],
+                    "UPDATE attachments SET blob_id = ?2, blob_bytes = ?3, blob_used_at = ?4
+                     WHERE id = ?1",
+                    params![id.to_string(), blob, bytes, used_at],
                 )?;
                 transaction.commit()?;
                 previous.map(|id| parse(&id, "blob id")).transpose()
+            })
+            .await?)
+    }
+
+    async fn touch_attachment(&self, id: AttachmentId, now: Timestamp) -> CoreResult<()> {
+        Ok(self
+            .db
+            .call(move |conn| {
+                let found: Option<i64> = first_row(
+                    &mut conn.prepare_cached("SELECT 1 FROM attachments WHERE id = ?1")?,
+                    [id.to_string()],
+                    |row| Ok(row.get(0)?),
+                )?;
+                found.ok_or(StorageError::NotFound("attachment"))?;
+                conn.execute(
+                    "UPDATE attachments SET blob_used_at = ?2
+                     WHERE id = ?1 AND blob_id IS NOT NULL",
+                    params![id.to_string(), now.as_millis()],
+                )?;
+                Ok(())
             })
             .await?)
     }

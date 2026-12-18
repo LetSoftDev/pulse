@@ -1,13 +1,15 @@
 //! The data behind [`InMemoryStore`](super::InMemoryStore) and the helpers
 //! several ports share.
 
+use std::collections::HashMap;
+
 use crate::model::{
-    Account, Contact, Conversation, ConversationKey, Draft, Folder, FolderCursor, Message,
-    MessageLocation, OutboxJob, Settings, UnreadableMessage,
+    Account, Attachment, Contact, Conversation, ConversationKey, Draft, Folder, FolderCursor,
+    Message, MessageLocation, OutboxJob, Settings, UnreadableMessage,
 };
 use crate::{
-    AccountId, ContactId, ConversationId, CoreError, CoreResult, EmailAddress, Mailbox, MessageId,
-    Timestamp,
+    AccountId, AttachmentId, ContactId, ConversationId, CoreError, CoreResult, EmailAddress,
+    Mailbox, MessageId, Timestamp,
 };
 
 /// Everything the store holds, behind one lock like a SQLite transaction.
@@ -29,9 +31,19 @@ pub(super) struct State {
     pub(super) settings: Option<Settings>,
     /// Messages whose reads fail (`InMemoryStore::fail_message_reads`).
     pub(super) unreadable_rows: Vec<MessageId>,
+    /// Downloaded attachments: decoded size and when last used (the
+    /// SQLite store's `blob_bytes` and `blob_used_at`).
+    pub(super) cached: HashMap<AttachmentId, (u64, Timestamp)>,
 }
 
 impl State {
+    pub(super) fn attachment_mut(&mut self, id: AttachmentId) -> Option<&mut Attachment> {
+        self.messages
+            .iter_mut()
+            .flat_map(|message| &mut message.attachments)
+            .find(|attachment| attachment.id == id)
+    }
+
     pub(super) fn require_account(&self, id: AccountId) -> CoreResult<()> {
         if self.accounts.iter().any(|account| account.id == id) {
             Ok(())

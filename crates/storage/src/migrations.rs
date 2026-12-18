@@ -22,6 +22,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0005_drafts.sql"),
     include_str!("../migrations/0006_unreadable_retry.sql"),
     include_str!("../migrations/0007_settings.sql"),
+    include_str!("../migrations/0008_attachment_cache.sql"),
 ];
 
 /// Brings the schema up to date, one transaction per migration.
@@ -56,7 +57,7 @@ fn apply(connection: &mut Connection, migrations: &[&str]) -> Result<(), Storage
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::schema_tests::{ACCOUNT, CONVERSATION};
+    use crate::schema_tests::{ACCOUNT, CONVERSATION, message};
 
     fn version(connection: &Connection) -> i64 {
         connection
@@ -227,6 +228,37 @@ mod tests {
             })
             .unwrap();
         assert_eq!(left, 0);
+    }
+
+    /// Attachments of schema version 7 survive 0008: downloaded ones keep
+    /// their blob and count as zero bytes, used never (evicted first).
+    #[test]
+    fn a_version_7_database_keeps_its_attachments_when_upgraded() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        connection
+            .pragma_update(None, "foreign_keys", "ON")
+            .unwrap();
+        register_search_fold(&connection).unwrap();
+        apply(&mut connection, &MIGRATIONS[..7]).unwrap();
+        connection
+            .execute_batch(&format!(
+                "{ACCOUNT}; {CONVERSATION}; {};
+                 INSERT INTO attachments VALUES
+                     ('t', 1, 0, '2', 'plan.pdf', 'application/pdf', 3, 'b');",
+                message(1, "m", "m1@pulse.example", "Plan", "See")
+            ))
+            .unwrap();
+
+        migrate(&mut connection).unwrap();
+
+        let row: (String, i64, Option<i64>) = connection
+            .query_row(
+                "SELECT blob_id, blob_bytes, blob_used_at FROM attachments WHERE id = 't'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(row, ("b".into(), 0, None));
     }
 
     #[test]

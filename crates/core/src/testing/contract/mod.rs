@@ -50,6 +50,8 @@ macro_rules! store_contract_tests {
     ($make:expr) => {
         $crate::store_contract_tests!(@cases $make;
             account_roundtrip,
+            the_least_recently_used_attachments_are_evicted_first,
+            eviction_never_touches_outbox_or_draft_files,
             update_account_changes_settings_but_not_identity,
             ingest_creates_direct_conversation_and_contact,
             message_roundtrip_keeps_all_fields,
@@ -274,6 +276,7 @@ mod tests {
         // contract case.
         let functions = case_functions(&[
             include_str!("store/accounts.rs"),
+            include_str!("store/blob_refs.rs"),
             include_str!("store/conversations.rs"),
             include_str!("store/drafts.rs"),
             include_str!("store/ingest.rs"),

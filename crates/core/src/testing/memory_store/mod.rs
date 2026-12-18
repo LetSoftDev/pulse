@@ -5,6 +5,7 @@
 //! `pulse-storage`'s `store/`; `state.rs` holds the data they share.
 
 mod accounts;
+mod blob_refs;
 mod contacts;
 mod conversations;
 mod drafts;

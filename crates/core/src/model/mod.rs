@@ -25,7 +25,7 @@ mod unreadable;
 
 pub use account::{Account, AuthMethod, Endpoint, ProviderKind, SecretRef, Security};
 pub use activity::AccountActivity;
-pub use attachment::{Attachment, AttachmentMeta};
+pub use attachment::{Attachment, AttachmentMeta, DownloadedBlob};
 pub use contact::Contact;
 pub use conversation::{
     Category, CategorySource, Conversation, ConversationKey, ConversationStats,

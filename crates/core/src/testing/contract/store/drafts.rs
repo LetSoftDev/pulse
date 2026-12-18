@@ -10,7 +10,7 @@ use crate::testing::fixtures::{OWNER, account_at, incoming, mailbox};
 use crate::{BlobId, ConversationId, CoreError, Timestamp};
 
 /// Queues a message from the owner to Anna and returns its job.
-async fn queued(store: &dyn Store, account: &Account, id: &str, at: i64) -> OutboxJob {
+pub(super) async fn queued(store: &dyn Store, account: &Account, id: &str, at: i64) -> OutboxJob {
     let message = incoming(id, account.address.as_str(), &["anna@pulse.example"], at);
     store
         .enqueue(&QueuedSend {
@@ -24,7 +24,12 @@ async fn queued(store: &dyn Store, account: &Account, id: &str, at: i64) -> Outb
         .unwrap()
 }
 
-fn draft(account: &Account, conversation: ConversationId, text: &str, files: usize) -> Draft {
+pub(super) fn draft(
+    account: &Account,
+    conversation: ConversationId,
+    text: &str,
+    files: usize,
+) -> Draft {
     Draft {
         conversation_id: conversation,
         account_id: account.id,

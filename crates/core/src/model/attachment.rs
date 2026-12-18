@@ -40,6 +40,15 @@ pub struct Attachment {
     pub blob: Option<BlobId>,
 }
 
+/// The downloaded content of an attachment, as the store records it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DownloadedBlob {
+    /// Where the content is, in the [`BlobStore`](crate::ports::BlobStore).
+    pub blob: BlobId,
+    /// Its decoded size, counted against the cache limit.
+    pub bytes: u64,
+}
+
 impl Attachment {
     /// A not-yet-downloaded attachment of `message_id`.
     #[must_use]

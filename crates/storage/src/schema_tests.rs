@@ -54,7 +54,7 @@ async fn deleting_an_account_removes_everything_it_owns() {
         &db,
         "INSERT INTO message_recipients VALUES (1,'to',0,'c@pulse.example',NULL);
          INSERT INTO message_locations VALUES ('a','INBOX',1,7,1);
-         INSERT INTO attachments VALUES ('att',1,0,'1.2','f.txt','text/plain',3,NULL);
+         INSERT INTO attachments VALUES ('att',1,0,'1.2','f.txt','text/plain',3,NULL,0,NULL);
          INSERT INTO folder_cursors VALUES ('a','INBOX',1,7,NULL,0,NULL);",
     )
     .await
@@ -124,14 +124,14 @@ async fn attachment_positions_are_unique_per_message() {
         .unwrap();
     run(
         &db,
-        "INSERT INTO attachments VALUES ('x1',1,0,'1','a.txt','text/plain',1,NULL)",
+        "INSERT INTO attachments VALUES ('x1',1,0,'1','a.txt','text/plain',1,NULL,0,NULL)",
     )
     .await
     .unwrap();
     assert!(
         run(
             &db,
-            "INSERT INTO attachments VALUES ('x2',1,0,'2','b.txt','text/plain',1,NULL)"
+            "INSERT INTO attachments VALUES ('x2',1,0,'2','b.txt','text/plain',1,NULL,0,NULL)"
         )
         .await
         .is_err()

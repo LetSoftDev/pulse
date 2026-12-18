@@ -1,10 +1,10 @@
 //! Message paging cases of the [`Store`] contract.
 
 use super::setup;
-use crate::model::{Account, AttachmentMeta};
+use crate::model::{Account, AttachmentMeta, DownloadedBlob};
 use crate::ports::Store;
 use crate::testing::fixtures::{OWNER, account_at, batch, incoming};
-use crate::{AttachmentId, BlobId, ConversationId, CoreError, MessageId};
+use crate::{AttachmentId, BlobId, ConversationId, CoreError, MessageId, Timestamp};
 
 /// Pages hold the newest messages before a given message, returned oldest
 /// first. Messages sharing a date are never skipped (Date headers have
@@ -65,7 +65,11 @@ pub async fn messages_page_is_oldest_first_and_paginates(store: &dyn Store) {
 
 /// Stores a message from Anna to `account` with one attachment; returns
 /// the attachment's id.
-async fn with_attachment(store: &dyn Store, account: &Account, id: &str) -> AttachmentId {
+pub(super) async fn with_attachment(
+    store: &dyn Store,
+    account: &Account,
+    id: &str,
+) -> AttachmentId {
     let mut message = incoming(id, "anna@pulse.example", &[account.address.as_str()], 1_000);
     message.attachments = vec![AttachmentMeta {
         part_path: "2".into(),
@@ -95,19 +99,27 @@ pub async fn attachment_blob_can_be_linked_and_unlinked(store: &dyn Store) {
     assert_eq!(attachment.blob, None);
 
     let (first, second) = (BlobId::new(), BlobId::new());
+    let now = Timestamp::from_millis(1_000);
+    let downloaded = |blob| Some(DownloadedBlob { blob, bytes: 10 });
     assert_eq!(
-        store.set_attachment_blob(id, Some(first)).await.unwrap(),
+        store
+            .set_attachment_blob(id, downloaded(first), now)
+            .await
+            .unwrap(),
         None
     );
     assert_eq!(store.attachment(id).await.unwrap().blob, Some(first));
     let message = store.message(attachment.message_id).await.unwrap();
     assert_eq!(message.attachments[0].blob, Some(first));
     assert_eq!(
-        store.set_attachment_blob(id, Some(second)).await.unwrap(),
+        store
+            .set_attachment_blob(id, downloaded(second), now)
+            .await
+            .unwrap(),
         Some(first)
     );
     assert_eq!(
-        store.set_attachment_blob(id, None).await.unwrap(),
+        store.set_attachment_blob(id, None, now).await.unwrap(),
         Some(second)
     );
     assert_eq!(store.attachment(id).await.unwrap().blob, None);
@@ -118,7 +130,13 @@ pub async fn attachment_blob_can_be_linked_and_unlinked(store: &dyn Store) {
         Err(CoreError::NotFound(_))
     ));
     assert!(matches!(
-        store.set_attachment_blob(unknown, Some(first)).await,
+        store
+            .set_attachment_blob(unknown, downloaded(first), now)
+            .await,
+        Err(CoreError::NotFound(_))
+    ));
+    assert!(matches!(
+        store.touch_attachment(unknown, now).await,
         Err(CoreError::NotFound(_))
     ));
 }
@@ -137,7 +155,11 @@ pub async fn delete_account_returns_its_blobs(store: &dyn Store) {
         (&kept, "k1@pulse.example", Some(other)),
     ] {
         let attachment = with_attachment(store, account, id).await;
-        store.set_attachment_blob(attachment, blob).await.unwrap();
+        let blob = blob.map(|blob| DownloadedBlob { blob, bytes: 1 });
+        store
+            .set_attachment_blob(attachment, blob, Timestamp::from_millis(1))
+            .await
+            .unwrap();
     }
 
     let mut blobs = store.delete_account(doomed.id).await.unwrap();

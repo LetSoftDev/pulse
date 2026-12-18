@@ -30,6 +30,12 @@ mail content.
 (downloaded attachments, outbox MIME); the caller deletes those files after
 the transaction, so a crash leaves orphan files, never dangling rows.
 
+Downloaded attachments are a cache (spec §6): each records its decoded
+size (`blob_bytes`) and when it was last used (`blob_used_at`);
+`evict_attachments` forgets the least recently used past the limit and
+returns their blobs. Outbox MIME and draft files are not attachment rows,
+so they are never evicted.
+
 An outbox job goes with its message: deleting the message, its
 conversation or its account deletes the job (`ON DELETE CASCADE`, pinned
 by `schema_tests::deleting_a_message_deletes_its_outbox_job`). Code that

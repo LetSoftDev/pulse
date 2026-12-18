@@ -6,7 +6,9 @@ use async_trait::async_trait;
 
 use super::InMemoryStore;
 use super::state::{State, to_usize};
-use crate::model::{Attachment, Direction, IngestBatch, IngestOutcome, Message, MessageLocation};
+use crate::model::{
+    Attachment, Direction, DownloadedBlob, IngestBatch, IngestOutcome, Message, MessageLocation,
+};
 use crate::ports::MessageRepo;
 use crate::rules::conversation_title;
 use crate::{
@@ -141,16 +143,36 @@ impl MessageRepo for InMemoryStore {
     async fn set_attachment_blob(
         &self,
         id: AttachmentId,
-        blob: Option<BlobId>,
+        blob: Option<DownloadedBlob>,
+        now: Timestamp,
     ) -> CoreResult<Option<BlobId>> {
         let mut state = self.lock();
         let attachment = state
-            .messages
-            .iter_mut()
-            .flat_map(|message| &mut message.attachments)
-            .find(|attachment| attachment.id == id)
+            .attachment_mut(id)
             .ok_or_else(|| CoreError::NotFound("attachment".into()))?;
-        Ok(std::mem::replace(&mut attachment.blob, blob))
+        let previous = std::mem::replace(&mut attachment.blob, blob.map(|blob| blob.blob));
+        match blob {
+            Some(blob) => {
+                state.cached.insert(id, (blob.bytes, now));
+            }
+            None => {
+                state.cached.remove(&id);
+            }
+        }
+        Ok(previous)
+    }
+
+    async fn touch_attachment(&self, id: AttachmentId, now: Timestamp) -> CoreResult<()> {
+        let mut state = self.lock();
+        let attachment = state
+            .attachment_mut(id)
+            .ok_or_else(|| CoreError::NotFound("attachment".into()))?;
+        if attachment.blob.is_some()
+            && let Some((_, used_at)) = state.cached.get_mut(&id)
+        {
+            *used_at = now;
+        }
+        Ok(())
     }
 }
 

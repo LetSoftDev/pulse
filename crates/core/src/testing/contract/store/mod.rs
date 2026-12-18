@@ -6,6 +6,7 @@ use crate::ports::Store;
 use crate::testing::fixtures::account;
 
 mod accounts;
+mod blob_refs;
 mod conversations;
 mod drafts;
 mod ingest;
@@ -15,6 +16,7 @@ mod settings;
 mod sync;
 
 pub use accounts::*;
+pub use blob_refs::*;
 pub use conversations::*;
 pub use drafts::*;
 pub use ingest::*;

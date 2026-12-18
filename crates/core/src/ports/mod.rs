@@ -33,8 +33,8 @@ pub use search::{SearchHit, SearchIndex, SearchQuery};
 pub use secrets::SecretStore;
 pub use sessions::{MailSessions, SessionFuture, SessionTask, on_session};
 pub use store::{
-    AccountRepo, ContactRepo, ConversationRepo, DraftRepo, MessageRepo, SettingsRepo, Store,
-    SyncStateRepo,
+    AccountRepo, BlobRefRepo, ContactRepo, ConversationRepo, DraftRepo, MessageRepo, SettingsRepo,
+    Store, SyncStateRepo,
 };
 pub use transport::{MAX_IDLE_WAIT, MailSession, MailTransport};
 pub use workers::WorkerControl;

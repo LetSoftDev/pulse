@@ -5,8 +5,9 @@
 use async_trait::async_trait;
 
 use crate::model::{
-    Account, Attachment, Category, Contact, Conversation, Draft, Folder, FolderCursor, IngestBatch,
-    IngestOutcome, Message, MessageLocation, Settings, UnreadableMessage,
+    Account, Attachment, Category, Contact, Conversation, DownloadedBlob, Draft, Folder,
+    FolderCursor, IngestBatch, IngestOutcome, Message, MessageLocation, Settings,
+    UnreadableMessage,
 };
 use crate::ports::OutboxRepo;
 use crate::views::{ChatListItem, ChatListQuery};
@@ -137,15 +138,31 @@ pub trait MessageRepo: Send + Sync {
         uidvalidity: u32,
         uids: &[u32],
     ) -> CoreResult<Vec<ConversationId>>;
-    /// Records where the attachment's downloaded content is stored
-    /// (`Some`), or that it was evicted from the cache (`None`). Returns the
-    /// blob it replaces, which the caller deletes from the
+    /// Records the attachment's downloaded content (`Some`), used at
+    /// `now`, or that it is gone (`None`). Returns the blob it replaces,
+    /// which the caller deletes from the
     /// [`BlobStore`](crate::ports::BlobStore). `NotFound` if missing.
     async fn set_attachment_blob(
         &self,
         id: AttachmentId,
-        blob: Option<BlobId>,
+        blob: Option<DownloadedBlob>,
+        now: Timestamp,
     ) -> CoreResult<Option<BlobId>>;
+    /// Records that the downloaded attachment was used at `now` (the cache
+    /// order). Nothing happens if it is not downloaded. `NotFound` if
+    /// missing.
+    async fn touch_attachment(&self, id: AttachmentId, now: Timestamp) -> CoreResult<()>;
+}
+
+/// Which blobs rows refer to: the attachment cache (spec §6).
+#[async_trait]
+pub trait BlobRefRepo: Send + Sync {
+    /// Forgets downloaded attachments, least recently used first (ties by
+    /// id), until the rest take at most `max_bytes`, in one transaction.
+    /// Returns their blobs for the caller to delete; they show *Download*
+    /// again. Outbox MIME and draft files are not attachments: they never
+    /// count and are never evicted.
+    async fn evict_attachments(&self, max_bytes: u64) -> CoreResult<Vec<BlobId>>;
 }
 
 /// Sync progress.
@@ -227,6 +244,7 @@ pub trait DraftRepo: Send + Sync {
 /// upcasting), so one handle is enough.
 pub trait Store:
     AccountRepo
+    + BlobRefRepo
     + ContactRepo
     + ConversationRepo
     + DraftRepo
@@ -239,6 +257,7 @@ pub trait Store:
 
 impl<T> Store for T where
     T: AccountRepo
+        + BlobRefRepo
         + ContactRepo
         + ConversationRepo
         + DraftRepo

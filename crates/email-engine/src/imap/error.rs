@@ -3,6 +3,7 @@
 use crate::EmailError;
 
 /// The response code of a tagged `NO`.
+#[derive(Clone, Copy)]
 enum Code<'a> {
     /// No code.
     None,
@@ -40,6 +41,14 @@ fn response_code(no: &str) -> Code<'_> {
     }
 }
 
+/// RFC 5530's codes for "try again later".
+fn is_busy(code: Code<'_>) -> bool {
+    matches!(
+        code,
+        Code::Rfc5530("UNAVAILABLE" | "INUSE" | "LIMIT" | "SERVERBUG")
+    )
+}
+
 impl EmailError {
     /// Classifies an async-imap error without keeping any of its text.
     pub(crate) fn from_imap(error: &async_imap::error::Error) -> Self {
@@ -64,8 +73,21 @@ impl EmailError {
         };
         match response_code(text) {
             Code::None | Code::Rfc5530("NONEXISTENT") => Self::NoSuchFolder,
-            Code::Rfc5530("UNAVAILABLE" | "INUSE" | "LIMIT" | "SERVERBUG") => Self::ServerBusy,
+            code if is_busy(code) => Self::ServerBusy,
             Code::Rfc5530(_) | Code::Other => Self::Refused,
+        }
+    }
+
+    /// Classifies a refused `LOGIN` or `AUTHENTICATE`: `AuthFailed` (the
+    /// user must act), unless the RFC 5530 code says the server is busy
+    /// (`[UNAVAILABLE]`, `[INUSE]`, `[LIMIT]`, `[SERVERBUG]`), which is worth
+    /// retrying later, as SMTP's 4xx replies are.
+    pub(crate) fn from_login_refusal(error: &async_imap::error::Error) -> Self {
+        use async_imap::error::Error;
+        match error {
+            Error::No(text) if is_busy(response_code(text)) => Self::ServerBusy,
+            Error::No(_) | Error::Bad(_) => Self::AuthFailed,
+            other => Self::from_imap(other),
         }
     }
 

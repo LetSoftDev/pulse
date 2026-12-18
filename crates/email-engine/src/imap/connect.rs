@@ -84,7 +84,7 @@ impl async_imap::Authenticator for XOAuth2 {
 
 /// Reads the greeting if it is pending, then logs in with a password
 /// (`LOGIN`) or an access token (`AUTHENTICATE XOAUTH2`). A refusal is
-/// `AuthFailed`.
+/// `AuthFailed`, or `ServerBusy` when its code says to try later.
 pub(crate) async fn log_in<S: Stream>(
     stream: S,
     greeting_pending: bool,
@@ -99,11 +99,8 @@ pub(crate) async fn log_in<S: Stream>(
             .map_err(|error| EmailError::from_io(&error))?
             .ok_or(EmailError::ConnectionLost)?;
     }
-    let refused = |(error, _client): (async_imap::error::Error, Client<S>)| match error {
-        async_imap::error::Error::No(_) | async_imap::error::Error::Bad(_) => {
-            EmailError::AuthFailed
-        }
-        other => EmailError::from_imap(&other),
+    let refused = |(error, _client): (async_imap::error::Error, Client<S>)| {
+        EmailError::from_login_refusal(&error)
     };
     match credentials {
         Credentials::Password(password) => {
@@ -154,24 +151,44 @@ mod tests {
         }
     }
 
+    /// A refused sign-in is `AuthFailed` (the user must act) unless its
+    /// RFC 5530 code says the server is busy, as SMTP's 4xx are transient.
     #[tokio::test]
-    async fn a_refused_login_is_auth_failed() {
-        let (port, server) = imap_server(
-            "* OK ready\r\n",
-            vec![(
+    async fn a_refused_login_is_classified_by_its_code() {
+        let password = Credentials::Password(Secret::from("pw".to_owned()));
+        let token = Credentials::OAuth2 {
+            access_token: Secret::from("at".to_owned()),
+        };
+        let cases = [
+            (
+                &password,
                 "LOGIN",
-                "{tag} NO [AUTHENTICATIONFAILED] Invalid credentials\r\n",
-            )],
-            None,
-        )
-        .await;
-        let tcp = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
-        let credentials = Credentials::Password(Secret::from("wrong".to_owned()));
-        let error = log_in(tcp, true, "anna@pulse.example", &credentials)
-            .await
-            .unwrap_err();
-        assert!(matches!(error, EmailError::AuthFailed), "{error:?}");
-        server.await.unwrap();
+                "NO [AUTHENTICATIONFAILED] Invalid",
+                "AuthFailed",
+            ),
+            (&password, "LOGIN", "NO Invalid credentials", "AuthFailed"),
+            (&password, "LOGIN", "BAD [UNAVAILABLE] no", "AuthFailed"),
+            (
+                &password,
+                "LOGIN",
+                "NO [UNAVAILABLE] Try later",
+                "ServerBusy",
+            ),
+            (&password, "LOGIN", "NO [INUSE] Busy", "ServerBusy"),
+            (&token, "AUTHENTICATE", "NO [LIMIT] Too many", "ServerBusy"),
+            (&token, "AUTHENTICATE", "NO [SERVERBUG] Oops", "ServerBusy"),
+            (&token, "AUTHENTICATE", "NO [EXPIRED] Token", "AuthFailed"),
+        ];
+        for (credentials, command, reply, expected) in cases {
+            let reply: &'static str = Box::leak(format!("{{tag}} {reply}\r\n").into_boxed_str());
+            let (port, server) = imap_server("* OK ready\r\n", vec![(command, reply)], None).await;
+            let tcp = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+            let error = log_in(tcp, true, "anna@pulse.example", credentials)
+                .await
+                .unwrap_err();
+            assert_eq!(format!("{error:?}"), expected, "{reply}");
+            server.await.unwrap();
+        }
     }
 
     #[tokio::test]

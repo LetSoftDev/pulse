@@ -19,8 +19,21 @@ use super::rows::{
     MESSAGE_COLUMNS, attachment_from_row, find_conversation, insert_message, load_message,
     load_message_details, message_from_row, save_conversation,
 };
-use super::sync_state::save_cursor;
+use super::sync_state::{forget_unreadable, save_cursor, save_unreadable};
 use crate::StorageError;
+
+/// The unread incoming message stored at a location, with its
+/// conversation.
+const UNSEEN_AT_LOCATION_SQL: &str = "\
+    SELECT m.seq, m.conversation_id FROM message_locations l
+    JOIN messages m ON m.seq = l.message_seq
+    WHERE l.account_id = ?1 AND l.folder = ?2 AND l.uidvalidity = ?3 AND l.uid = ?4
+      AND m.direction = 'in' AND m.seen = 0";
+
+const MARK_SEEN_SQL: &str = "UPDATE messages SET seen = 1 WHERE seq = ?1";
+
+const DECREMENT_UNREAD_SQL: &str = "\
+    UPDATE conversations SET unread_count = max(unread_count - 1, 0) WHERE id = ?1";
 
 /// Conversation order is (date, seq). Two plain queries instead of one with
 /// `?2 IS NULL OR …`, so SQLite can range-search `messages_by_conversation`.
@@ -116,6 +129,45 @@ impl MessageRepo for SqliteStore {
             .await?)
     }
 
+    async fn mark_seen_on_server(
+        &self,
+        account: AccountId,
+        folder: &str,
+        uidvalidity: u32,
+        uids: &[u32],
+    ) -> CoreResult<Vec<ConversationId>> {
+        let (folder, uids) = (folder.to_owned(), uids.to_vec());
+        Ok(self
+            .db
+            .call(move |conn| {
+                let transaction = conn.transaction()?;
+                let mut changed = Vec::new();
+                {
+                    let mut find = transaction.prepare_cached(UNSEEN_AT_LOCATION_SQL)?;
+                    let mut mark = transaction.prepare_cached(MARK_SEEN_SQL)?;
+                    let mut count = transaction.prepare_cached(DECREMENT_UNREAD_SQL)?;
+                    for uid in uids {
+                        let found: Option<(i64, String)> = first_row(
+                            &mut find,
+                            params![account.to_string(), folder, uidvalidity, uid],
+                            |row| Ok((row.get(0)?, row.get(1)?)),
+                        )?;
+                        if let Some((seq, conversation)) = found {
+                            mark.execute([seq])?;
+                            count.execute([&conversation])?;
+                            let id: ConversationId = parse(&conversation, "conversation id")?;
+                            if !changed.contains(&id) {
+                                changed.push(id);
+                            }
+                        }
+                    }
+                }
+                transaction.commit()?;
+                Ok(changed)
+            })
+            .await?)
+    }
+
     async fn set_attachment_blob(
         &self,
         id: AttachmentId,
@@ -185,7 +237,11 @@ fn ingest(conn: &Connection, batch: &IngestBatch) -> Result<IngestOutcome, Stora
         };
         if let Some(location) = &filed.incoming.location {
             save_location(conn, batch.account_id, location, seq)?;
+            forget_unreadable(conn, batch.account_id, location)?;
         }
+    }
+    for unreadable in &batch.unreadable {
+        save_unreadable(conn, batch.account_id, unreadable)?;
     }
     if let Some(cursor) = &batch.cursor {
         save_cursor(conn, cursor)?;

@@ -6,10 +6,12 @@ use async_trait::async_trait;
 
 use super::InMemoryStore;
 use super::state::{State, to_usize};
-use crate::model::{Attachment, IngestBatch, IngestOutcome, Message, MessageLocation};
+use crate::model::{Attachment, Direction, IngestBatch, IngestOutcome, Message, MessageLocation};
 use crate::ports::MessageRepo;
 use crate::rules::conversation_title;
-use crate::{AttachmentId, BlobId, ConversationId, CoreError, CoreResult, MessageId, Timestamp};
+use crate::{
+    AccountId, AttachmentId, BlobId, ConversationId, CoreError, CoreResult, MessageId, Timestamp,
+};
 
 #[async_trait]
 impl MessageRepo for InMemoryStore {
@@ -94,6 +96,44 @@ impl MessageRepo for InMemoryStore {
             .ok_or_else(|| CoreError::NotFound("attachment".into()))
     }
 
+    async fn mark_seen_on_server(
+        &self,
+        account: AccountId,
+        folder: &str,
+        uidvalidity: u32,
+        uids: &[u32],
+    ) -> CoreResult<Vec<ConversationId>> {
+        let mut state = self.lock();
+        let ids: Vec<MessageId> = state
+            .locations
+            .iter()
+            .filter(|(owner, location, _)| {
+                *owner == account
+                    && location.folder == folder
+                    && location.uidvalidity == uidvalidity
+                    && uids.contains(&location.uid)
+            })
+            .map(|(_, _, id)| *id)
+            .collect();
+        let mut changed = Vec::new();
+        for message in &mut state.messages {
+            if ids.contains(&message.id)
+                && message.direction == Direction::Incoming
+                && !message.seen
+            {
+                message.seen = true;
+                changed.push(message.conversation_id);
+            }
+        }
+        for id in &changed {
+            let conversation = state.conversation_mut(*id)?;
+            conversation.unread_count = conversation.unread_count.saturating_sub(1);
+        }
+        changed.sort_unstable_by_key(ToString::to_string);
+        changed.dedup();
+        Ok(changed)
+    }
+
     async fn set_attachment_blob(
         &self,
         id: AttachmentId,
@@ -168,7 +208,18 @@ pub(super) fn ingest(state: &mut State, batch: &IngestBatch) -> CoreResult<Inges
                     .locations
                     .push((batch.account_id, location.clone(), message_id));
             }
+            state.unreadable.retain(|(account, known)| {
+                !(*account == batch.account_id && known.location == *location)
+            });
         }
+    }
+    for unreadable in &batch.unreadable {
+        state.unreadable.retain(|(account, known)| {
+            !(*account == batch.account_id && known.location == unreadable.location)
+        });
+        state
+            .unreadable
+            .push((batch.account_id, unreadable.clone()));
     }
     if let Some(cursor) = &batch.cursor {
         state

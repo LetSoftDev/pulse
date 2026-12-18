@@ -69,6 +69,7 @@ pub fn incoming(message_id: &str, from: &str, to: &[&str], date_millis: i64) -> 
         quoted_text: None,
         body_html: None,
         html_omitted: false,
+        partial: false,
         headers: HeaderFacts::default(),
         seen: false,
         attachments: Vec::new(),
@@ -85,6 +86,7 @@ pub fn batch(
 ) -> IngestBatch {
     IngestBatch {
         account_id: account.id,
+        unreadable: Vec::new(),
         messages: messages
             .into_iter()
             .map(|message| FiledMessage::new(&account.address, message))

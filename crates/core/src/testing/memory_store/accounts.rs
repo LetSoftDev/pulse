@@ -82,6 +82,7 @@ impl AccountRepo for InMemoryStore {
         state.cursors.retain(|cursor| cursor.account_id != id);
         state.folders.retain(|(account, _)| *account != id);
         state.outbox.retain(|job| job.account_id != id);
+        state.unreadable.retain(|(account, _)| *account != id);
         state.prune_contacts();
         Ok(blobs)
     }

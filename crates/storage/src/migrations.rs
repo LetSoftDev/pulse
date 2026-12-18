@@ -18,6 +18,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0001_init.sql"),
     include_str!("../migrations/0002_mail_data.sql"),
     include_str!("../migrations/0003_bcc.sql"),
+    include_str!("../migrations/0004_sync.sql"),
 ];
 
 /// Brings the schema up to date, one transaction per migration.

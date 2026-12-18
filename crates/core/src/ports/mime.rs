@@ -6,7 +6,7 @@
 
 use async_trait::async_trait;
 
-use crate::model::{IncomingMessage, OutgoingMessage};
+use crate::model::{IncomingMessage, OutgoingMessage, PartialMessage};
 use crate::{CoreResult, Timestamp};
 
 /// Parses received mail and builds outgoing mail.
@@ -29,6 +29,13 @@ pub trait MimeCodec: Send + Sync {
     /// 32 MiB). Both are permanent: parsing the same bytes again fails the
     /// same way.
     async fn parse(&self, raw: Vec<u8>, fallback_date: Timestamp) -> CoreResult<IncomingMessage>;
+
+    /// Parses a message the server sent as its header and part list only
+    /// (too large to fetch whole), plus the raw body of its text part when
+    /// the sync engine fetched one. The result has `partial = true`; its
+    /// attachments are the other parts, with the server's part numbers and
+    /// sizes. Errors as in [`Self::parse`].
+    async fn parse_partial(&self, partial: PartialMessage) -> CoreResult<IncomingMessage>;
 
     /// The decoded content of the attachment at `part_path` (an
     /// [`AttachmentMeta::part_path`](crate::model::AttachmentMeta), IMAP

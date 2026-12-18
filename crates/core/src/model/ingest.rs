@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::model::{FolderCursor, IncomingMessage};
+use crate::model::{FolderCursor, IncomingMessage, UnreadableMessage};
 use crate::rules::{Filing, file_message, normalize_message_id, resolve_message_id};
 use crate::{AccountId, ConversationId, EmailAddress, MessageId, Timestamp};
 
@@ -73,6 +73,9 @@ pub struct IngestBatch {
     pub account_id: AccountId,
     /// Messages in the order they should be stored.
     pub messages: Vec<FiledMessage>,
+    /// Messages of the same folder that could not be read: recorded
+    /// with the cursor that moves past them.
+    pub unreadable: Vec<UnreadableMessage>,
     /// The cursor to save with them, if this batch came from a folder sync.
     pub cursor: Option<FolderCursor>,
     /// "Now", used as the creation time of new conversations.

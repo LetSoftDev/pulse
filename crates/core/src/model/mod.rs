@@ -18,6 +18,7 @@ mod outgoing;
 mod presets;
 mod remote;
 mod sync_state;
+mod unreadable;
 
 pub use account::{Account, AuthMethod, Endpoint, ProviderKind, SecretRef, Security};
 pub use activity::AccountActivity;
@@ -37,9 +38,10 @@ pub use outgoing::{Composition, OriginalMessage, OutgoingAttachment, OutgoingMes
 pub use presets::ServerPreset;
 pub use remote::{
     Envelope, FetchedBatch, FetchedContent, FetchedMessage, Flag, FlagBatch, FlagChange,
-    FolderStatus, IdleOutcome, MessageFlags, RemotePart, UidSearch,
+    FolderStatus, IdleOutcome, MessageFlags, PartialMessage, RemotePart, UidSearch,
 };
 pub use sync_state::FolderCursor;
+pub use unreadable::{UNREADABLE_RETRY_GAPS, UnreadableMessage, UnreadableReason};
 
 #[cfg(test)]
 mod tests {
@@ -70,6 +72,12 @@ mod tests {
             FolderRole::Archive => "archive",
             FolderRole::Trash => "trash",
             FolderRole::Junk => "junk",
+        );
+        check!(
+            UnreadableReason,
+            UnreadableReason::RefusedByServer => "refused_by_server",
+            UnreadableReason::NotParseable => "not_parseable",
+            UnreadableReason::Unavailable => "unavailable",
         );
         check!(Direction, Direction::Incoming => "in", Direction::Outgoing => "out");
         check!(MessageKind, MessageKind::Direct => "direct", MessageKind::Multi => "multi", MessageKind::Bulk => "bulk");

@@ -52,6 +52,7 @@ pub fn parse_message(raw: &[u8], fallback_date: Timestamp) -> Result<IncomingMes
         quoted_text,
         body_html,
         html_omitted,
+        partial: false,
         headers: header_facts(&message),
         seen: false,
         attachments: attachments(&message),

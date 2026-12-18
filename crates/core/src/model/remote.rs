@@ -166,6 +166,36 @@ impl fmt::Debug for RemotePart {
     }
 }
 
+/// A message the server sent as [`FetchedContent::HeaderOnly`], ready for
+/// [`MimeCodec::parse_partial`](crate::ports::MimeCodec::parse_partial).
+///
+/// `Debug` shows sizes only.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PartialMessage {
+    /// The header, up to and including the blank line.
+    pub header: Vec<u8>,
+    /// The leaf parts, as the server listed them.
+    pub parts: Vec<RemotePart>,
+    /// The text part the sync engine fetched with `fetch_part`: its path
+    /// in `parts` and its raw, still transfer-encoded body.
+    pub text: Option<(String, Vec<u8>)>,
+    /// The server's arrival time, used when the `Date` header is missing.
+    pub fallback_date: Timestamp,
+}
+
+impl fmt::Debug for PartialMessage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("PartialMessage")
+            .field("header", &self.header.len())
+            .field("parts", &self.parts)
+            .field(
+                "text",
+                &self.text.as_ref().map(|(path, body)| (path, body.len())),
+            )
+            .finish_non_exhaustive()
+    }
+}
+
 /// One message from [`MailSession::fetch_messages`](crate::ports::MailSession::fetch_messages).
 ///
 /// `Debug` omits the content.
@@ -324,5 +354,18 @@ mod tests {
             assert!(!debug.contains("secret"), "{debug}");
         }
         assert!(format!("{part:?}").contains("size: 120"));
+    }
+
+    #[test]
+    fn partial_message_debug_shows_sizes_only() {
+        let partial = PartialMessage {
+            header: b"Subject: secret plans".to_vec(),
+            parts: Vec::new(),
+            text: Some(("1".into(), b"secret body".to_vec())),
+            fallback_date: Timestamp::from_millis(0),
+        };
+        let debug = format!("{partial:?}");
+        assert!(!debug.contains("secret"), "{debug}");
+        assert!(debug.contains("header: 21"), "{debug}");
     }
 }

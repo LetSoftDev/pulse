@@ -129,6 +129,7 @@ mod tests {
             quoted_text: None,
             body_html: None,
             html_omitted: false,
+            partial: false,
             headers: HeaderFacts::default(),
             seen: false,
             attachments: Vec::new(),

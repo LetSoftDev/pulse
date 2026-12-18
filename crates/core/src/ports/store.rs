@@ -6,7 +6,7 @@ use async_trait::async_trait;
 
 use crate::model::{
     Account, Attachment, Category, Contact, Conversation, Folder, FolderCursor, IngestBatch,
-    IngestOutcome, Message, MessageLocation,
+    IngestOutcome, Message, MessageLocation, UnreadableMessage,
 };
 use crate::ports::OutboxRepo;
 use crate::views::{ChatListItem, ChatListQuery};
@@ -92,8 +92,11 @@ pub trait MessageRepo: Send + Sync {
     ///    [`conversation_title`](crate::rules::conversation_title), its title
     ///    is refreshed from the peer, [`Conversation::record_message`] is
     ///    applied, and [`Message::from_filed`] is inserted.
-    /// 4. Locations already known are ignored.
-    /// 5. The cursor, if any, is saved (insert or replace).
+    /// 4. Locations already known are ignored. A stored message's
+    ///    location also ends any unreadable record there: it was read.
+    /// 5. The unreadable messages are recorded, replacing a record at the
+    ///    same location (a retry that failed again).
+    /// 6. The cursor, if any, is saved (insert or replace).
     async fn ingest(&self, batch: &IngestBatch) -> CoreResult<IngestOutcome>;
     /// Up to `limit` messages of `conversation` that come before message
     /// `before` in conversation order (date, then storage order), or the
@@ -116,6 +119,19 @@ pub trait MessageRepo: Send + Sync {
     async fn message_locations(&self, id: MessageId) -> CoreResult<Vec<MessageLocation>>;
     /// The attachment; `NotFound` if missing.
     async fn attachment(&self, id: AttachmentId) -> CoreResult<Attachment>;
+    /// Marks read the incoming messages stored at `uids` of `folder` (with
+    /// `uidvalidity`): the server says they are `\Seen`, so they were read
+    /// elsewhere. Unknown UIDs are ignored. Only ever marks read: until
+    /// Pulse pushes its own read marks to the server (M2.4), an unread
+    /// flag there may just be a mark not pushed yet. Returns the
+    /// conversations whose unread count went down, in no particular order.
+    async fn mark_seen_on_server(
+        &self,
+        account: AccountId,
+        folder: &str,
+        uidvalidity: u32,
+        uids: &[u32],
+    ) -> CoreResult<Vec<ConversationId>>;
     /// Records where the attachment's downloaded content is stored
     /// (`Some`), or that it was evicted from the cache (`None`). Returns the
     /// blob it replaces, which the caller deletes from the
@@ -132,8 +148,8 @@ pub trait MessageRepo: Send + Sync {
 pub trait SyncStateRepo: Send + Sync {
     /// The cursor of `folder`, if it was ever synced.
     async fn cursor(&self, account: AccountId, folder: &str) -> CoreResult<Option<FolderCursor>>;
-    /// Forgets a folder after its UIDVALIDITY changed: deletes its cursor and
-    /// message locations. Messages themselves stay.
+    /// Forgets a folder after its UIDVALIDITY changed: deletes its cursor,
+    /// message locations and unreadable records. Messages themselves stay.
     async fn reset_folder(&self, account: AccountId, folder: &str) -> CoreResult<()>;
     /// Replaces the folder list of `account` with the one just discovered
     /// on the server. Cursors and locations are not touched: a folder that
@@ -143,6 +159,24 @@ pub trait SyncStateRepo: Send + Sync {
     async fn save_folders(&self, account: AccountId, folders: &[Folder]) -> CoreResult<()>;
     /// The folders of `account` by name (byte order); empty if never saved.
     async fn folders(&self, account: AccountId) -> CoreResult<Vec<Folder>>;
+    /// The messages of `account` that sync could not read, by folder, then
+    /// UIDVALIDITY, then UID.
+    async fn unreadable_messages(&self, account: AccountId) -> CoreResult<Vec<UnreadableMessage>>;
+    /// The unreadable records of `folder` to fetch again at `now`
+    /// ([`UnreadableMessage::is_due`]), lowest UID first.
+    async fn unreadable_due(
+        &self,
+        account: AccountId,
+        folder: &str,
+        now: Timestamp,
+    ) -> CoreResult<Vec<UnreadableMessage>>;
+    /// Drops the unreadable record at `location`: the message is gone from
+    /// the server. Nothing happens if there is none.
+    async fn forget_unreadable(
+        &self,
+        account: AccountId,
+        location: &MessageLocation,
+    ) -> CoreResult<()>;
 }
 
 /// Every persistence port as one trait object (`Arc<dyn Store>`). An

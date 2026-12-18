@@ -1,7 +1,7 @@
 //! [`MimeCodec`] for the runtime to hand to the sync engine and the outbox.
 
 use async_trait::async_trait;
-use pulse_core::model::{IncomingMessage, OutgoingMessage};
+use pulse_core::model::{IncomingMessage, OutgoingMessage, PartialMessage};
 use pulse_core::ports::MimeCodec;
 use pulse_core::{CoreError, CoreResult, Timestamp};
 
@@ -17,6 +17,13 @@ pub struct MailCodec;
 impl MimeCodec for MailCodec {
     async fn parse(&self, raw: Vec<u8>, fallback_date: Timestamp) -> CoreResult<IncomingMessage> {
         off_the_runtime(move || parse_message(&raw, fallback_date)).await
+    }
+
+    async fn parse_partial(&self, _partial: PartialMessage) -> CoreResult<IncomingMessage> {
+        // Task 4 of M2.3 replaces this with the real parser.
+        Err(CoreError::Protocol(
+            "partial messages are not supported yet".into(),
+        ))
     }
 
     async fn attachment_content(&self, raw: Vec<u8>, part_path: String) -> CoreResult<Vec<u8>> {

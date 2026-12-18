@@ -14,7 +14,7 @@ use std::fmt::Write as _;
 
 use async_trait::async_trait;
 
-use crate::model::{AttachmentMeta, HeaderFacts, IncomingMessage, OutgoingMessage};
+use crate::model::{AttachmentMeta, HeaderFacts, IncomingMessage, OutgoingMessage, PartialMessage};
 use crate::ports::MimeCodec;
 use crate::rules::normalize_message_id;
 use crate::{CoreError, CoreResult, EmailAddress, Mailbox, Timestamp};
@@ -41,6 +41,27 @@ impl FakeMimeCodec {
 impl MimeCodec for FakeMimeCodec {
     async fn parse(&self, raw: Vec<u8>, fallback_date: Timestamp) -> CoreResult<IncomingMessage> {
         parse(&raw, fallback_date)
+    }
+
+    async fn parse_partial(&self, partial: PartialMessage) -> CoreResult<IncomingMessage> {
+        let mut raw = partial.header.clone();
+        if let Some((_, body)) = &partial.text {
+            raw.extend_from_slice(body);
+        }
+        let mut message = parse(&raw, partial.fallback_date)?;
+        message.attachments = partial
+            .parts
+            .iter()
+            .filter(|part| !part.mime_type.starts_with("text/"))
+            .map(|part| AttachmentMeta {
+                part_path: part.path.clone(),
+                file_name: part.file_name.clone().unwrap_or_else(|| "file".into()),
+                mime_type: part.mime_type.clone(),
+                size: u64::from(part.size),
+            })
+            .collect();
+        message.partial = true;
+        Ok(message)
     }
 
     async fn attachment_content(&self, raw: Vec<u8>, part_path: String) -> CoreResult<Vec<u8>> {
@@ -152,6 +173,7 @@ fn parse(raw: &[u8], fallback_date: Timestamp) -> CoreResult<IncomingMessage> {
         quoted_text: None,
         body_html: None,
         html_omitted: false,
+        partial: false,
         headers: HeaderFacts::default(),
         seen: false,
         attachments,

@@ -3,7 +3,7 @@
 
 use crate::model::{
     Account, Contact, Conversation, ConversationKey, Folder, FolderCursor, Message,
-    MessageLocation, OutboxJob,
+    MessageLocation, OutboxJob, UnreadableMessage,
 };
 use crate::{
     AccountId, ContactId, ConversationId, CoreError, CoreResult, EmailAddress, Mailbox, MessageId,
@@ -23,6 +23,7 @@ pub(super) struct State {
     pub(super) folders: Vec<(AccountId, Folder)>,
     /// In creation order.
     pub(super) outbox: Vec<OutboxJob>,
+    pub(super) unreadable: Vec<(AccountId, UnreadableMessage)>,
 }
 
 impl State {

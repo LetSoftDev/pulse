@@ -92,6 +92,8 @@ macro_rules! store_contract_tests {
             open_direct_refreshes_title_and_ingest_keeps_known_name,
             chat_list_orders_empty_conversations_by_creation_time,
             chat_list_preview_is_latest_message_truncated,
+            unreadable_messages_are_recorded_and_reset_with_the_folder,
+            seen_on_server_marks_read_once,
         );
     };
 }

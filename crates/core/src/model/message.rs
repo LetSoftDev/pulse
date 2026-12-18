@@ -104,6 +104,8 @@ pub struct Message {
     /// [`IncomingMessage::html_omitted`](crate::model::IncomingMessage)),
     /// so `body_html` is `None`.
     pub html_omitted: bool,
+    /// See [`IncomingMessage::partial`](crate::model::IncomingMessage).
+    pub partial: bool,
     /// Read by the user.
     pub seen: bool,
     /// Attachments.
@@ -176,6 +178,7 @@ impl Message {
                 .clone()
                 .filter(|_| !incoming.html_omitted),
             html_omitted: incoming.html_omitted,
+            partial: incoming.partial,
             seen: incoming.seen || outgoing,
             attachments: incoming
                 .attachments
@@ -211,6 +214,7 @@ mod tests {
             quoted_text: None,
             body_html: None,
             html_omitted: false,
+            partial: false,
             headers: HeaderFacts::default(),
             seen,
             attachments: Vec::new(),

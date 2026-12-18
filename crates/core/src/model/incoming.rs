@@ -58,6 +58,10 @@ pub struct IncomingMessage {
     /// The message has HTML too large to keep, so `body_html` is `None`:
     /// the UI offers the original (.eml) instead.
     pub html_omitted: bool,
+    /// The message was too large to fetch whole: the body comes from its
+    /// text part (if one was small enough) and the attachments from the
+    /// server's part list. The original (.eml) is fetched on demand.
+    pub partial: bool,
     /// Bulk-mail header facts.
     pub headers: HeaderFacts,
     /// The server's `\Seen` flag.

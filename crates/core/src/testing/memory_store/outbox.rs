@@ -27,6 +27,7 @@ impl OutboxRepo for InMemoryStore {
         }
         let batch = IngestBatch {
             account_id: send.account_id,
+            unreadable: Vec::new(),
             messages: vec![send.message.clone()],
             cursor: None,
             received_at: send.now,

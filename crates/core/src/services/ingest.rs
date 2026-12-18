@@ -5,6 +5,7 @@ use std::sync::Arc;
 use crate::events::{CoreEvent, EventBus};
 use crate::model::{
     Account, FiledMessage, FolderCursor, IncomingMessage, IngestBatch, IngestOutcome,
+    UnreadableMessage,
 };
 use crate::ports::{Clock, Store};
 use crate::{CoreError, CoreResult};
@@ -41,9 +42,24 @@ impl IngestService {
         messages: Vec<IncomingMessage>,
         cursor: Option<FolderCursor>,
     ) -> CoreResult<IngestOutcome> {
-        check_one_folder(account, &messages, cursor.as_ref())?;
+        self.ingest_folder(account, messages, Vec::new(), cursor)
+            .await
+    }
+
+    /// Like [`Self::ingest`], also recording the messages of the same
+    /// folder that could not be read, in the same transaction as the
+    /// cursor that moves past them (spec §4).
+    pub async fn ingest_folder(
+        &self,
+        account: &Account,
+        messages: Vec<IncomingMessage>,
+        unreadable: Vec<UnreadableMessage>,
+        cursor: Option<FolderCursor>,
+    ) -> CoreResult<IngestOutcome> {
+        check_one_folder(account, &messages, &unreadable, cursor.as_ref())?;
         let batch = IngestBatch {
             account_id: account.id,
+            unreadable,
             messages: messages
                 .into_iter()
                 .map(|message| FiledMessage::new(&account.address, message))
@@ -72,6 +88,7 @@ impl IngestService {
 fn check_one_folder(
     account: &Account,
     messages: &[IncomingMessage],
+    unreadable: &[UnreadableMessage],
     cursor: Option<&FolderCursor>,
 ) -> CoreResult<()> {
     if cursor.is_some_and(|cursor| cursor.account_id != account.id) {
@@ -82,6 +99,7 @@ fn check_one_folder(
     let mut folders = messages
         .iter()
         .filter_map(|message| message.location.as_ref())
+        .chain(unreadable.iter().map(|unreadable| &unreadable.location))
         .map(|location| location.folder.as_str())
         .chain(cursor.map(|cursor| cursor.folder.as_str()));
     if let Some(first) = folders.next()

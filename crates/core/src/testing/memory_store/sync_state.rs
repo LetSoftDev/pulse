@@ -3,9 +3,9 @@
 use async_trait::async_trait;
 
 use super::InMemoryStore;
-use crate::model::{Folder, FolderCursor};
+use crate::model::{Folder, FolderCursor, MessageLocation, UnreadableMessage};
 use crate::ports::SyncStateRepo;
-use crate::{AccountId, CoreResult};
+use crate::{AccountId, CoreResult, Timestamp};
 
 #[async_trait]
 impl SyncStateRepo for InMemoryStore {
@@ -26,6 +26,9 @@ impl SyncStateRepo for InMemoryStore {
         state
             .locations
             .retain(|(a, location, _)| !(*a == account && location.folder == folder));
+        state
+            .unreadable
+            .retain(|(a, unreadable)| !(*a == account && unreadable.location.folder == folder));
         Ok(())
     }
 
@@ -50,5 +53,54 @@ impl SyncStateRepo for InMemoryStore {
             .collect();
         folders.sort_by(|a, b| a.name.cmp(&b.name));
         Ok(folders)
+    }
+
+    async fn unreadable_messages(&self, account: AccountId) -> CoreResult<Vec<UnreadableMessage>> {
+        let mut found: Vec<UnreadableMessage> = self
+            .lock()
+            .unreadable
+            .iter()
+            .filter(|(owner, _)| *owner == account)
+            .map(|(_, unreadable)| unreadable.clone())
+            .collect();
+        found.sort_by(|a, b| {
+            let key = |u: &UnreadableMessage| {
+                (
+                    u.location.folder.clone(),
+                    u.location.uidvalidity,
+                    u.location.uid,
+                )
+            };
+            key(a).cmp(&key(b))
+        });
+        Ok(found)
+    }
+
+    async fn unreadable_due(
+        &self,
+        account: AccountId,
+        folder: &str,
+        now: Timestamp,
+    ) -> CoreResult<Vec<UnreadableMessage>> {
+        let mut due: Vec<UnreadableMessage> = self
+            .lock()
+            .unreadable
+            .iter()
+            .filter(|(owner, u)| *owner == account && u.location.folder == folder && u.is_due(now))
+            .map(|(_, u)| u.clone())
+            .collect();
+        due.sort_by_key(|u| u.location.uid);
+        Ok(due)
+    }
+
+    async fn forget_unreadable(
+        &self,
+        account: AccountId,
+        location: &MessageLocation,
+    ) -> CoreResult<()> {
+        self.lock()
+            .unreadable
+            .retain(|(owner, u)| !(*owner == account && u.location == *location));
+        Ok(())
     }
 }

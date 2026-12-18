@@ -1,9 +1,11 @@
 //! [`SyncStateRepo`] on SQLite.
 
 use async_trait::async_trait;
-use pulse_core::model::{Folder, FolderCursor, FolderRole};
+use pulse_core::model::{
+    Folder, FolderCursor, FolderRole, MessageLocation, UnreadableMessage, UnreadableReason,
+};
 use pulse_core::ports::SyncStateRepo;
-use pulse_core::{AccountId, CoreResult};
+use pulse_core::{AccountId, CoreResult, Timestamp};
 use rusqlite::{Connection, params};
 
 use super::SqliteStore;
@@ -67,6 +69,10 @@ impl SyncStateRepo for SqliteStore {
                     "DELETE FROM message_locations WHERE account_id = ?1 AND folder = ?2",
                     params![account, folder],
                 )?;
+                transaction.execute(
+                    "DELETE FROM unreadable_messages WHERE account_id = ?1 AND folder = ?2",
+                    params![account, folder],
+                )?;
                 transaction.commit()?;
                 Ok(())
             })
@@ -102,6 +108,120 @@ impl SyncStateRepo for SqliteStore {
             })
             .await?)
     }
+
+    async fn unreadable_messages(&self, account: AccountId) -> CoreResult<Vec<UnreadableMessage>> {
+        Ok(self
+            .db
+            .call(move |conn| {
+                let sql = format!(
+                    "SELECT {UNREADABLE_COLUMNS} FROM unreadable_messages
+                     WHERE account_id = ?1 ORDER BY folder, uidvalidity, uid"
+                );
+                conn.prepare_cached(&sql)?
+                    .query_and_then([account.to_string()], unreadable_from_row)?
+                    .collect()
+            })
+            .await?)
+    }
+
+    async fn unreadable_due(
+        &self,
+        account: AccountId,
+        folder: &str,
+        now: Timestamp,
+    ) -> CoreResult<Vec<UnreadableMessage>> {
+        let folder = folder.to_owned();
+        Ok(self
+            .db
+            .call(move |conn| {
+                let sql = format!(
+                    "SELECT {UNREADABLE_COLUMNS} FROM unreadable_messages
+                     WHERE account_id = ?1 AND folder = ?2 AND next_retry_at <= ?3
+                     ORDER BY uid"
+                );
+                conn.prepare_cached(&sql)?
+                    .query_and_then(
+                        params![account.to_string(), folder, now.as_millis()],
+                        unreadable_from_row,
+                    )?
+                    .collect()
+            })
+            .await?)
+    }
+
+    async fn forget_unreadable(
+        &self,
+        account: AccountId,
+        location: &MessageLocation,
+    ) -> CoreResult<()> {
+        let location = location.clone();
+        Ok(self
+            .db
+            .call(move |conn| forget_unreadable(conn, account, &location))
+            .await?)
+    }
+}
+
+const UNREADABLE_COLUMNS: &str =
+    "folder, uidvalidity, uid, reason, found_at, attempts, next_retry_at";
+
+fn unreadable_from_row(row: &rusqlite::Row<'_>) -> Result<UnreadableMessage, StorageError> {
+    Ok(UnreadableMessage {
+        location: MessageLocation {
+            folder: row.get(0)?,
+            uidvalidity: row.get(1)?,
+            uid: row.get(2)?,
+        },
+        reason: enum_value(&text(row, 3)?, UnreadableReason::parse, "reason")?,
+        found_at: Timestamp::from_millis(row.get(4)?),
+        attempts: row.get(5)?,
+        next_retry_at: row.get::<_, Option<i64>>(6)?.map(Timestamp::from_millis),
+    })
+}
+
+/// Drops the unreadable record at `location`, if any: the message was
+/// stored, or is gone from the server.
+pub(super) fn forget_unreadable(
+    conn: &Connection,
+    account: AccountId,
+    location: &MessageLocation,
+) -> Result<(), StorageError> {
+    conn.prepare_cached(
+        "DELETE FROM unreadable_messages
+         WHERE account_id = ?1 AND folder = ?2 AND uidvalidity = ?3 AND uid = ?4",
+    )?
+    .execute(params![
+        account.to_string(),
+        location.folder,
+        location.uidvalidity,
+        location.uid
+    ])?;
+    Ok(())
+}
+
+/// Records one unreadable message, replacing a record at the same place
+/// (a retry that failed again).
+pub(super) fn save_unreadable(
+    conn: &Connection,
+    account: AccountId,
+    unreadable: &UnreadableMessage,
+) -> Result<(), StorageError> {
+    conn.prepare_cached(
+        "INSERT OR REPLACE INTO unreadable_messages
+             (account_id, folder, uidvalidity, uid, reason, found_at, attempts, next_retry_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+    )?
+    .execute(params![
+        account.to_string(),
+        unreadable.location.folder,
+        unreadable.location.uidvalidity,
+        unreadable.location.uid,
+        unreadable.reason.as_str(),
+        unreadable.found_at.as_millis(),
+        unreadable.attempts,
+        unreadable.next_retry_at.map(|at| at.as_millis()),
+    ])?;
+    Ok(())
 }
 
 /// Replaces the list in one transaction, so readers never see half of it.

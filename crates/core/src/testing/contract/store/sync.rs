@@ -247,3 +247,135 @@ pub async fn invalid_folder_lists_are_rejected(store: &dyn Store) {
         Err(crate::CoreError::NotFound(_))
     ));
 }
+
+/// Unreadable messages are recorded with the batch's cursor, listed in
+/// order, replaced by a later failure at the same place, listed for a
+/// retry when due, ended by storing the message or by `forget_unreadable`,
+/// and forgotten with their folder.
+pub async fn unreadable_messages_are_recorded_and_reset_with_the_folder(store: &dyn Store) {
+    use crate::Timestamp;
+    use crate::model::{UnreadableMessage, UnreadableReason};
+    let account = setup(store).await;
+    let location = |folder: &str, uid| MessageLocation {
+        folder: folder.into(),
+        uidvalidity: 3,
+        uid,
+    };
+    let at = |folder: &str, uid| {
+        UnreadableMessage::new(
+            location(folder, uid),
+            UnreadableReason::NotParseable,
+            Timestamp::from_millis(50),
+        )
+    };
+    let mut first = batch(
+        &account,
+        Vec::new(),
+        Some(FolderCursor::new(account.id, "INBOX", 3, 9)),
+    );
+    first.unreadable = vec![at("INBOX", 7), at("INBOX", 4)];
+    store.ingest(&first).await.unwrap();
+    let mut again = first.clone();
+    let retried = at("INBOX", 7).failed_again(
+        UnreadableReason::RefusedByServer,
+        Timestamp::from_millis(90),
+    );
+    again.unreadable = vec![retried.clone()];
+    store.ingest(&again).await.unwrap();
+    let mut sent = batch(&account, Vec::new(), None);
+    sent.unreadable = vec![at("Sent", 1)];
+    store.ingest(&sent).await.unwrap();
+
+    assert_eq!(
+        store.unreadable_messages(account.id).await.unwrap(),
+        vec![at("INBOX", 4), retried.clone(), at("Sent", 1)]
+    );
+    let due_at = at("INBOX", 4).next_retry_at.unwrap();
+    assert_eq!(
+        store
+            .unreadable_due(account.id, "INBOX", due_at)
+            .await
+            .unwrap(),
+        vec![at("INBOX", 4)]
+    );
+    assert!(
+        store
+            .unreadable_due(account.id, "INBOX", Timestamp::from_millis(51))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    // Read at last: storing the message ends its record.
+    let mut found = incoming("found@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+    found.location = Some(location("INBOX", 4));
+    store
+        .ingest(&batch(&account, vec![found], None))
+        .await
+        .unwrap();
+    store
+        .forget_unreadable(account.id, &location("Sent", 1))
+        .await
+        .unwrap();
+    assert_eq!(
+        store.unreadable_messages(account.id).await.unwrap(),
+        vec![retried]
+    );
+    store.reset_folder(account.id, "INBOX").await.unwrap();
+    assert!(
+        store
+            .unreadable_messages(account.id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+/// `\Seen` on the server marks the stored message read, once; unknown
+/// UIDs, other UIDVALIDITYs and outgoing mail are left alone.
+pub async fn seen_on_server_marks_read_once(store: &dyn Store) {
+    let account = setup(store).await;
+    let located = |id: &str, from: &str, to: &str, uid| {
+        let mut message = incoming(id, from, &[to], 1_000);
+        message.location = Some(MessageLocation {
+            folder: "INBOX".into(),
+            uidvalidity: 3,
+            uid,
+        });
+        message
+    };
+    let outcome = store
+        .ingest(&batch(
+            &account,
+            vec![
+                located("s1@pulse.example", "anna@pulse.example", OWNER, 1),
+                located("s2@pulse.example", "anna@pulse.example", OWNER, 2),
+                located("s3@pulse.example", OWNER, "anna@pulse.example", 3),
+            ],
+            None,
+        ))
+        .await
+        .unwrap();
+    let chat = outcome.conversations[0];
+    assert_eq!(store.conversation(chat).await.unwrap().unread_count, 2);
+
+    let changed = store
+        .mark_seen_on_server(account.id, "INBOX", 3, &[1, 3, 99])
+        .await
+        .unwrap();
+    assert_eq!(changed, vec![chat]);
+    assert_eq!(store.conversation(chat).await.unwrap().unread_count, 1);
+    assert!(store.message(outcome.inserted[0]).await.unwrap().seen);
+    assert!(!store.message(outcome.inserted[1]).await.unwrap().seen);
+
+    let stale = store
+        .mark_seen_on_server(account.id, "INBOX", 4, &[2])
+        .await
+        .unwrap();
+    let repeated = store
+        .mark_seen_on_server(account.id, "INBOX", 3, &[1])
+        .await
+        .unwrap();
+    assert!(stale.is_empty() && repeated.is_empty());
+    assert_eq!(store.conversation(chat).await.unwrap().unread_count, 1);
+}

@@ -1,10 +1,27 @@
 //! Pulse for macOS: starts `pulse-runtime` and opens the desktop window
-//! with `pulse-ui` in it (ADR 0012).
+//! with `pulse-ui` in it (ADR 0012). On other systems it says so and
+//! exits: the WebView is linked only on macOS for now.
+
+#[cfg(any(target_os = "macos", test))]
+mod files;
+#[cfg(any(target_os = "macos", test))]
+mod paths;
+#[cfg(any(target_os = "macos", test))]
+mod start;
+#[cfg(target_os = "macos")]
+mod window;
 
 fn main() -> std::process::ExitCode {
-    eprintln!(
-        "Pulse {}: the desktop app is not wired up yet",
-        env!("CARGO_PKG_VERSION")
-    );
-    std::process::ExitCode::FAILURE
+    #[cfg(target_os = "macos")]
+    {
+        window::run()
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        eprintln!(
+            "Pulse {}: the desktop app runs on macOS only for now",
+            env!("CARGO_PKG_VERSION")
+        );
+        std::process::ExitCode::FAILURE
+    }
 }

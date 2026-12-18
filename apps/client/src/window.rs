@@ -1,0 +1,150 @@
+//! The macOS app: Pulse's runtime, the WebView window, and the shutdown
+//! when the window closes (plan decision 2).
+
+use std::process::ExitCode;
+use std::sync::Arc;
+
+use dioxus::prelude::*;
+use dioxus_desktop::tao::event::Event;
+use dioxus_desktop::{Config, LogicalSize, WindowBuilder, WindowEvent, use_wry_event_handler};
+use futures_util::FutureExt as _;
+use jiff::tz::TimeZone;
+use pulse_runtime::{Adapters, LogGuard, NoticeTexts, PulseRuntime, SystemClock};
+use pulse_ui::app::{App, AppEnv, Launch, Platform, SaveDownload};
+use pulse_ui::context::WindowFocus;
+use pulse_ui::screens::StartProblem;
+use pulse_ui::style::STYLESHEET;
+
+use crate::files::save_into;
+use crate::paths;
+use crate::start::problem_of;
+
+/// Starts Pulse and runs the window until it closes (the process exits
+/// from the window's event loop).
+pub fn run() -> ExitCode {
+    let home = std::env::home_dir();
+    let log_guard = start_logging(home.clone());
+    pulse_runtime::install_panic_hook();
+    let system_locale = sys_locale::get_locale();
+    let (runtime, launch) = match start(home.clone()) {
+        Ok(runtime) => {
+            let env = AppEnv {
+                pulse: runtime.pulse(),
+                clock: Arc::new(SystemClock),
+                time_zone: TimeZone::system(),
+                system_locale,
+                platform: Platform {
+                    save_download: save_download(home),
+                },
+            };
+            (Some(runtime), Launch::Running(env))
+        }
+        Err(problem) => {
+            let quit = Arc::new(|| dioxus_desktop::window().close());
+            (
+                None,
+                Launch::Failed {
+                    problem,
+                    system_locale,
+                    quit,
+                },
+            )
+        }
+    };
+    // Dioxus polls its tasks with this handle, so the facade's futures
+    // run on Pulse's runtime; without one Dioxus builds its own.
+    let handle = runtime.as_ref().map(PulseRuntime::handle);
+    let _entered = handle.as_ref().map(tokio::runtime::Handle::enter);
+    let dom = VirtualDom::new(Window).with_root_context(launch);
+    dioxus_desktop::launch::launch_virtual_dom(dom, config(runtime, log_guard))
+}
+
+/// Logs go to `~/Library/Logs/Pulse`; without them Pulse still runs.
+fn start_logging(home: Option<std::path::PathBuf>) -> Option<LogGuard> {
+    let started = paths::log_dir(home)
+        .and_then(|dir| pulse_runtime::init_logging(&dir).map_err(anyhow::Error::from));
+    match started {
+        Ok(guard) => Some(guard),
+        Err(error) => {
+            eprintln!("Pulse: logging is off: {error}");
+            None
+        }
+    }
+}
+
+fn start(home: Option<std::path::PathBuf>) -> Result<PulseRuntime, StartProblem> {
+    let data_dir =
+        paths::data_dir(std::env::var_os(paths::DATA_DIR_VAR), home).map_err(|error| {
+            eprintln!("Pulse could not start: {error}");
+            StartProblem::Other
+        })?;
+    Adapters::system(NoticeTexts::english())
+        .and_then(|adapters| PulseRuntime::start(&data_dir, adapters))
+        .map_err(|error| {
+            eprintln!("Pulse could not start: {error}");
+            problem_of(error.kind())
+        })
+}
+
+/// Writes into `~/Downloads` on the blocking pool.
+fn save_download(home: Option<std::path::PathBuf>) -> SaveDownload {
+    let downloads = paths::downloads_dir(home);
+    Arc::new(move |name, bytes| {
+        let dir = downloads
+            .as_ref()
+            .map(Clone::clone)
+            .map_err(|error| std::io::Error::other(error.to_string()));
+        async move {
+            let dir = dir?;
+            tokio::task::spawn_blocking(move || save_into(&dir, &name, &bytes))
+                .await
+                .map_err(std::io::Error::other)?
+        }
+        .boxed()
+    })
+}
+
+/// The window, and on close: the workers stop (a send in progress gets
+/// its result), then the log is flushed.
+fn config(runtime: Option<PulseRuntime>, log_guard: Option<LogGuard>) -> Config {
+    let mut running = Some((runtime, log_guard));
+    let window = WindowBuilder::new()
+        .with_title("Pulse")
+        .with_inner_size(LogicalSize::new(1200.0, 800.0))
+        .with_min_inner_size(LogicalSize::new(860.0, 600.0));
+    Config::new()
+        .with_window(window)
+        .with_custom_head(format!("<style>{STYLESHEET}</style>"))
+        .with_custom_event_handler(move |event, _| {
+            if !matches!(event, Event::LoopDestroyed) {
+                return;
+            }
+            let Some((runtime, log_guard)) = running.take() else {
+                return;
+            };
+            if let Some(runtime) = runtime {
+                // Not on this thread: it has the runtime entered, where
+                // `shutdown` would skip the grace period.
+                let _ = std::thread::spawn(move || runtime.shutdown()).join();
+            }
+            drop(log_guard);
+        })
+}
+
+/// The app inside the window, told when the window gains or loses focus
+/// (conversations are marked read only while it has focus).
+#[component]
+fn Window() -> Element {
+    let mut focused = use_signal(|| true);
+    use_context_provider(|| WindowFocus(focused));
+    use_wry_event_handler(move |event, _| {
+        if let Event::WindowEvent {
+            event: WindowEvent::Focused(now),
+            ..
+        } = event
+        {
+            focused.set(*now);
+        }
+    });
+    rsx! { App {} }
+}

@@ -15,6 +15,11 @@ ignore = [
     { id = "RUSTSEC-2026-0441", reason = "via async-imap; no vulnerability, revisit on each async-imap release" },
     # chrono: async-imap (INTERNALDATE) and oauth2 (token expiry) parse dates with it.
     { id = "RUSTSEC-2026-0543", reason = "via async-imap and oauth2; no vulnerability, revisit on each release of either" },
+    # proc-macro-error: glib -> gtk, the Linux backend of dioxus-desktop's
+    # wry/tao/muda; pulse-client links dioxus-desktop on macOS only (ADR 0012).
+    { id = "RUSTSEC-2024-0370", reason = "via gtk, never built (dioxus-desktop is macOS-only here); no vulnerability" },
+    # paste: image -> ravif -> rav1e, through dioxus-desktop's image codecs.
+    { id = "RUSTSEC-2024-0436", reason = "via dioxus-desktop's image codecs; a macro crate, no vulnerability, revisit on each Dioxus release" },
 ]
 
 [licenses]

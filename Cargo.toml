@@ -23,7 +23,10 @@ pulse-runtime = { path = "crates/runtime" }
 pulse-search = { path = "crates/search" }
 pulse-storage = { path = "crates/storage" }
 pulse-sync = { path = "crates/sync-engine" }
+pulse-ui = { path = "apps/ui" }
 
+# Errors in apps/ and xtask/ only (ENGINEERING §4).
+anyhow = "1"
 # The macOS login keychain for keyring-core (macOS targets only).
 apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
 
@@ -37,6 +40,9 @@ chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
 # The desktop UI (ADR 0012): no renderer, no devtools, no logger; the
 # three Dioxus crates move in lockstep.
 dioxus = { version = "=0.7.10", default-features = false, features = ["macro", "html", "signals", "hooks"] }
+# The WKWebView window, pulse-client on macOS only (ADR 0012). It does not
+# compile without `tokio_runtime`; it reuses Pulse's runtime.
+dioxus-desktop = { version = "=0.7.10", default-features = false, features = ["tokio_runtime"] }
 # Renders components to HTML for pulse-ui's tests and `cargo xtask preview`.
 dioxus-ssr = "=0.7.10"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
@@ -70,6 +76,8 @@ rusqlite = { version = "0.44", default-features = false, features = ["bundled-sq
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 rustls-platform-verifier = "0.7"
 sha2 = { version = "0.11", features = ["zeroize"] }
+# The system language, for the `System` language setting.
+sys-locale = "0.3.2"
 tempfile = "3.27"
 thiserror = "2.0"
 # Local logs only (ENGINEERING §2); the runtime installs the subscriber.

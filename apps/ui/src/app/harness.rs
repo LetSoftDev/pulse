@@ -47,7 +47,6 @@ impl Harness {
                         .push((name.clone(), bytes));
                     async move { Ok(name) }.boxed()
                 }),
-                quit: Arc::new(|| {}),
             },
         };
         let platform = env.platform.clone();

@@ -25,8 +25,6 @@ pub type Quit = Arc<dyn Fn() + Send + Sync>;
 pub struct Platform {
     /// Saving a file to Downloads (plan decision 10).
     pub save_download: SaveDownload,
-    /// Quitting.
-    pub quit: Quit,
 }
 
 /// Everything a running UI needs.

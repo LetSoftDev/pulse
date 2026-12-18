@@ -28,7 +28,8 @@ implement, and the services the UI calls.
   commands, queries returning `views` models, and the event stream.
   `AccountService` adds accounts (sign-in checked before anything is
   saved) and removes them (workers stopped, rows, files and keychain
-  secret deleted).
+  secret deleted). `PulseCore` implements `Pulse` over the services from
+  `CorePorts`, which the runtime fills.
 - **Notices:** `NoticeService` decides which events become desktop
   notifications (mail that arrived, sends that failed or may have) and
   narrows each `Notice` to the user's content setting before any

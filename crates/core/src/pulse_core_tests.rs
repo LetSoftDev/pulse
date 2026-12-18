@@ -1,0 +1,229 @@
+//! Tests of [`PulseCore`](super::PulseCore), against the fakes.
+
+use super::*;
+use crate::events::CoreEvent;
+use crate::model::{Category, OutboxState, ProviderKind, Settings};
+use crate::ports::{AccountRepo, MessageRepo, OutboxRepo};
+use crate::testing::fixtures::{OWNER, account, batch, incoming};
+use crate::testing::{
+    FakeAuthenticator, FakeMimeCodec, FixedClock, InMemoryBlobStore, InMemoryMailServer,
+    InMemorySecretStore, InMemoryStore, RecordingWorkers,
+};
+use crate::views::ChatListQuery;
+use crate::{CoreError, Timestamp};
+
+struct Fixture {
+    store: Arc<InMemoryStore>,
+    core: PulseCore,
+    account: crate::model::Account,
+}
+
+async fn fixture() -> Fixture {
+    let store = Arc::new(InMemoryStore::new());
+    let account = account();
+    store.insert_account(&account).await.unwrap();
+    let clock = Arc::new(FixedClock::new(Timestamp::from_millis(5_000)));
+    let credentials = Arc::new(CredentialService::new(
+        Arc::new(InMemorySecretStore::new()),
+        Arc::new(FakeAuthenticator::new()),
+        clock.clone(),
+    ));
+    let core = PulseCore::new(CorePorts {
+        store: store.clone(),
+        blobs: Arc::new(InMemoryBlobStore::new()),
+        search: store.clone(),
+        transport: Arc::new(InMemoryMailServer::new()),
+        codec: Arc::new(FakeMimeCodec),
+        credentials,
+        workers: Arc::new(RecordingWorkers::new()),
+        clock,
+        events: EventBus::default(),
+    });
+    Fixture {
+        store,
+        core,
+        account,
+    }
+}
+
+fn request(conversation: ConversationId, text: &str) -> SendRequest {
+    SendRequest {
+        conversation,
+        body_text: text.into(),
+        bcc: Vec::new(),
+        attachments: Vec::new(),
+        reply_to: None,
+        forward_of: None,
+        draft_revision: None,
+    }
+}
+
+#[tokio::test]
+async fn a_page_names_the_job_of_a_message_not_sent() {
+    let f = fixture().await;
+    let chat = f
+        .core
+        .start_chat(
+            f.account.id,
+            "anna@pulse.example".into(),
+            Some("Anna".into()),
+        )
+        .await
+        .unwrap();
+    let job = f.core.send_message(request(chat, "Hi Anna")).await.unwrap();
+    let page = f.core.conversation_page(chat, None, 50).await.unwrap();
+    assert_eq!(page.len(), 1);
+    assert_eq!(page[0].outbox.as_ref().map(|j| j.id), Some(job));
+    assert_eq!(
+        page[0].outbox.as_ref().map(|j| j.state),
+        Some(OutboxState::Queued)
+    );
+
+    f.core.cancel_outbox(job).await.unwrap();
+    assert!(
+        f.core
+            .conversation_page(chat, None, 50)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let draft = f
+        .core
+        .draft(chat)
+        .await
+        .unwrap()
+        .expect("text back in the draft");
+    assert_eq!(draft.body_text, "Hi Anna");
+}
+
+#[tokio::test]
+async fn received_mail_has_no_job() {
+    let f = fixture().await;
+    f.store
+        .ingest(&batch(
+            &f.account,
+            vec![incoming(
+                "m1@pulse.example",
+                "anna@pulse.example",
+                &[OWNER],
+                1_000,
+            )],
+            None,
+        ))
+        .await
+        .unwrap();
+    let chats = f
+        .core
+        .chat_list(ChatListQuery::new(Category::Chat))
+        .await
+        .unwrap();
+    let page = f
+        .core
+        .conversation_page(chats[0].conversation_id, None, 50)
+        .await
+        .unwrap();
+    assert_eq!(page.len(), 1);
+    assert!(page[0].outbox.is_none());
+}
+
+#[tokio::test]
+async fn settings_are_validated_before_they_are_saved() {
+    let f = fixture().await;
+    let mut settings = Settings {
+        attachment_cache_bytes: Settings::MIN_ATTACHMENT_CACHE_BYTES - 1,
+        ..Settings::default()
+    };
+    assert!(matches!(
+        f.core.update_settings(settings).await,
+        Err(CoreError::Validation(_))
+    ));
+    assert_eq!(f.core.settings().await.unwrap(), Settings::default());
+    settings.attachment_cache_bytes = Settings::MIN_ATTACHMENT_CACHE_BYTES;
+    settings.notifications.chats = false;
+    f.core.update_settings(settings).await.unwrap();
+    assert_eq!(f.core.settings().await.unwrap(), settings);
+}
+
+#[tokio::test]
+async fn queries_and_local_commands_reach_the_store() {
+    let f = fixture().await;
+    f.store
+        .ingest(&batch(
+            &f.account,
+            vec![incoming(
+                "m1@pulse.example",
+                "anna@pulse.example",
+                &[OWNER],
+                1_000,
+            )],
+            None,
+        ))
+        .await
+        .unwrap();
+    let main = ChatListQuery::new(Category::Chat);
+    let chat = f.core.chat_list(main.clone()).await.unwrap()[0].conversation_id;
+    assert_eq!(f.core.contacts("anna".into()).await.unwrap().len(), 1);
+    let hits = f.core.search(SearchQuery::new("Body")).await.unwrap();
+    assert_eq!(hits.len(), 1);
+
+    f.core.mark_read(chat).await.unwrap();
+    assert_eq!(
+        f.core.chat_list(main.clone()).await.unwrap()[0].unread_count,
+        0
+    );
+    f.core.archive(chat).await.unwrap();
+    assert!(f.core.chat_list(main.clone()).await.unwrap().is_empty());
+    let archived = ChatListQuery {
+        archived: true,
+        ..main.clone()
+    };
+    assert_eq!(f.core.chat_list(archived).await.unwrap().len(), 1);
+    f.core.unarchive(chat).await.unwrap();
+    f.core
+        .classify(chat, Some(Category::Newsletter))
+        .await
+        .unwrap();
+    assert!(f.core.chat_list(main).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn subscribers_get_events_of_commands() {
+    let f = fixture().await;
+    let chat = f
+        .core
+        .start_chat(f.account.id, "anna@pulse.example".into(), None)
+        .await
+        .unwrap();
+    let mut events = f.core.subscribe();
+    f.core.archive(chat).await.unwrap();
+    assert!(matches!(
+        events.try_recv(),
+        Some(CoreEvent::ConversationsChanged { .. })
+    ));
+}
+
+#[tokio::test]
+async fn uncertain_sends_counts_the_accounts_uncertain_jobs() {
+    let f = fixture().await;
+    let chat = f
+        .core
+        .start_chat(f.account.id, "anna@pulse.example".into(), None)
+        .await
+        .unwrap();
+    let job = f.core.send_message(request(chat, "Hi")).await.unwrap();
+    assert_eq!(f.core.uncertain_sends(f.account.id).await.unwrap(), 0);
+    let mut stored = f.store.outbox_job(job).await.unwrap();
+    stored.start_sending().unwrap();
+    f.store
+        .save_job(&stored, OutboxState::Queued)
+        .await
+        .unwrap();
+    stored
+        .recover_interrupted(Timestamp::from_millis(6_000), ProviderKind::Generic)
+        .unwrap();
+    f.store
+        .save_job(&stored, OutboxState::Sending)
+        .await
+        .unwrap();
+    assert_eq!(f.core.uncertain_sends(f.account.id).await.unwrap(), 1);
+}

@@ -1,0 +1,254 @@
+//! [`PulseCore`]: the [`Pulse`] facade over the core's services.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+
+use crate::events::{EventBus, EventStream};
+use crate::facade::{NewAccount, Pulse};
+use crate::model::{
+    Category, Contact, Direction, Draft, DraftAttachment, OutboxState, Settings, UnreadableMessage,
+};
+use crate::ports::{
+    BlobStore, Clock, MailTransport, MimeCodec, SearchHit, SearchIndex, SearchQuery, Store,
+    WorkerControl,
+};
+use crate::services::{
+    AccountPorts, AccountService, ConversationService, CredentialService, DraftService,
+    SendRequest, SendService,
+};
+use crate::views::{AccountView, ChatListItem, ChatListQuery, MessageView};
+use crate::{AccountId, ConversationId, CoreResult, MessageId, OutboxJobId, Secret};
+
+/// Everything [`PulseCore`] is built from: the runtime fills it once.
+pub struct CorePorts {
+    /// Every store port.
+    pub store: Arc<dyn Store>,
+    /// Attachment and outbox files.
+    pub blobs: Arc<dyn BlobStore>,
+    /// Full-text search.
+    pub search: Arc<dyn SearchIndex>,
+    /// For the sign-in check of a new account.
+    pub transport: Arc<dyn MailTransport>,
+    /// Builds outgoing MIME.
+    pub codec: Arc<dyn MimeCodec>,
+    /// Shared with the sync workers: one refresh lock per account.
+    pub credentials: Arc<CredentialService>,
+    /// The workers (the runtime's `Supervisor`).
+    pub workers: Arc<dyn WorkerControl>,
+    /// "Now".
+    pub clock: Arc<dyn Clock>,
+    /// Where changes are announced; shared with the workers.
+    pub events: EventBus,
+}
+
+/// The [`Pulse`] facade over the core's services.
+///
+/// It holds no state of its own: each call goes to one service or port.
+pub struct PulseCore {
+    store: Arc<dyn Store>,
+    search: Arc<dyn SearchIndex>,
+    workers: Arc<dyn WorkerControl>,
+    events: EventBus,
+    accounts: AccountService,
+    conversations: ConversationService,
+    drafts: DraftService,
+    send: SendService,
+}
+
+impl PulseCore {
+    /// The facade over `ports`.
+    #[must_use]
+    pub fn new(ports: CorePorts) -> Self {
+        let CorePorts {
+            store,
+            blobs,
+            search,
+            transport,
+            codec,
+            credentials,
+            workers,
+            clock,
+            events,
+        } = ports;
+        Self {
+            conversations: ConversationService::new(store.clone(), clock.clone(), events.clone()),
+            drafts: DraftService::new(store.clone(), blobs.clone()),
+            send: SendService::new(
+                store.clone(),
+                blobs.clone(),
+                codec,
+                workers.clone(),
+                clock.clone(),
+                events.clone(),
+            ),
+            accounts: AccountService::new(AccountPorts {
+                store: store.clone(),
+                blobs,
+                transport,
+                credentials,
+                workers: workers.clone(),
+                clock,
+                events: events.clone(),
+            }),
+            store,
+            search,
+            workers,
+            events,
+        }
+    }
+}
+
+#[async_trait]
+impl Pulse for PulseCore {
+    async fn add_account(&self, account: NewAccount) -> CoreResult<AccountId> {
+        self.accounts.add(account).await
+    }
+
+    async fn remove_account(&self, account: AccountId) -> CoreResult<()> {
+        self.accounts.remove(account).await
+    }
+
+    async fn set_password(&self, account: AccountId, password: Secret) -> CoreResult<()> {
+        self.accounts.set_password(account, password).await
+    }
+
+    async fn start_oauth(&self, account: AccountId) -> CoreResult<()> {
+        self.accounts.sign_in_again(account).await
+    }
+
+    fn sync_now(&self, account: Option<AccountId>) {
+        self.workers.sync_now(account);
+    }
+
+    async fn accounts(&self) -> CoreResult<Vec<AccountView>> {
+        self.accounts.views().await
+    }
+
+    async fn unreadable_messages(&self, account: AccountId) -> CoreResult<Vec<UnreadableMessage>> {
+        self.store.unreadable_messages(account).await
+    }
+
+    async fn uncertain_sends(&self, account: AccountId) -> CoreResult<u32> {
+        self.store.count_jobs(account, OutboxState::Uncertain).await
+    }
+
+    async fn start_chat(
+        &self,
+        account: AccountId,
+        address: String,
+        name: Option<String>,
+    ) -> CoreResult<ConversationId> {
+        self.conversations.start_chat(account, &address, name).await
+    }
+
+    async fn chat_list(&self, query: ChatListQuery) -> CoreResult<Vec<ChatListItem>> {
+        self.conversations.chat_list(&query).await
+    }
+
+    async fn conversation_page(
+        &self,
+        conversation: ConversationId,
+        before: Option<MessageId>,
+        limit: u32,
+    ) -> CoreResult<Vec<MessageView>> {
+        let messages = self
+            .conversations
+            .messages_page(conversation, before, limit)
+            .await?;
+        let mut page = Vec::with_capacity(messages.len());
+        for message in messages {
+            // Only a message Pulse sent can have a job; received mail
+            // needs no lookup.
+            let outbox = if message.direction == Direction::Outgoing {
+                self.store.job_for_message(message.id).await?
+            } else {
+                None
+            };
+            page.push(MessageView { message, outbox });
+        }
+        Ok(page)
+    }
+
+    async fn mark_read(&self, conversation: ConversationId) -> CoreResult<()> {
+        // The ids are for pushing \Seen to the server, which comes in M2.5.
+        self.conversations.mark_read(conversation).await.map(drop)
+    }
+
+    async fn archive(&self, conversation: ConversationId) -> CoreResult<()> {
+        self.conversations.archive(conversation).await
+    }
+
+    async fn unarchive(&self, conversation: ConversationId) -> CoreResult<()> {
+        self.conversations.unarchive(conversation).await
+    }
+
+    async fn classify(
+        &self,
+        conversation: ConversationId,
+        category: Option<Category>,
+    ) -> CoreResult<()> {
+        self.conversations.classify(conversation, category).await
+    }
+
+    async fn contacts(&self, query: String) -> CoreResult<Vec<Contact>> {
+        self.store.contacts(&query, CONTACTS_LIMIT).await
+    }
+
+    async fn search(&self, query: SearchQuery) -> CoreResult<Vec<SearchHit>> {
+        self.search.search(&query).await
+    }
+
+    async fn draft(&self, conversation: ConversationId) -> CoreResult<Option<Draft>> {
+        self.drafts.draft(conversation).await
+    }
+
+    async fn attach_file(
+        &self,
+        file_name: String,
+        mime_type: String,
+        content: Vec<u8>,
+    ) -> CoreResult<DraftAttachment> {
+        self.drafts.attach(file_name, mime_type, &content).await
+    }
+
+    async fn save_draft(&self, draft: Draft) -> CoreResult<()> {
+        self.drafts.save(&draft).await
+    }
+
+    async fn discard_draft(&self, conversation: ConversationId) -> CoreResult<()> {
+        self.drafts.discard(conversation).await
+    }
+
+    async fn send_message(&self, request: SendRequest) -> CoreResult<OutboxJobId> {
+        self.send.send(request).await
+    }
+
+    async fn resend_outbox(&self, job: OutboxJobId) -> CoreResult<()> {
+        self.send.retry(job).await
+    }
+
+    async fn cancel_outbox(&self, job: OutboxJobId) -> CoreResult<()> {
+        self.send.cancel(job).await
+    }
+
+    async fn settings(&self) -> CoreResult<Settings> {
+        self.store.settings().await
+    }
+
+    async fn update_settings(&self, settings: Settings) -> CoreResult<()> {
+        settings.validate()?;
+        self.store.save_settings(&settings).await
+    }
+
+    fn subscribe(&self) -> EventStream {
+        self.events.subscribe()
+    }
+}
+
+/// The most contacts one query returns (the composer's suggestions).
+const CONTACTS_LIMIT: u32 = 50;
+
+#[cfg(test)]
+#[path = "pulse_core_tests.rs"]
+mod tests;

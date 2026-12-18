@@ -18,12 +18,18 @@
 //! `search_contract_tests!` takes an expression returning a `(store,
 //! search)` pair: the store the index reads from, and the index. Each must
 //! dereference (`&*`) to its implementation.
+//!
+//! `secret_store_contract_tests!` and `mail_transport_contract_tests!` also
+//! take `ignore = "reason",` before the expression, for adapters that need
+//! a real keychain or mail server: the cases are then `#[ignore]`d and run
+//! with `cargo xtask test-integration`.
 
 // Contract cases are test code: a panic *is* the failure report.
 #![allow(clippy::unwrap_used)]
 
 pub mod blobs;
 pub mod search;
+pub mod secrets;
 pub mod store;
 
 /// Generates one `#[tokio::test]` per [`store`] contract case.
@@ -132,6 +138,38 @@ macro_rules! search_contract_tests {
     };
 }
 
+/// Generates one `#[tokio::test]` per [`secrets`] contract case.
+#[macro_export]
+macro_rules! secret_store_contract_tests {
+    (@one [$($attr:meta)?] $make:expr; $case:ident) => {
+        #[tokio::test]
+        $(#[$attr])?
+        async fn $case() {
+            let fixture = $make;
+            $crate::testing::contract::secrets::$case(&*fixture).await;
+        }
+    };
+    // One `@one` per case: the optional attribute cannot repeat inside the
+    // case repetition directly.
+    (@cases $attr:tt $make:expr; $($case:ident),+ $(,)?) => {
+        $( $crate::secret_store_contract_tests!(@one $attr $make; $case); )+
+    };
+    (@all [$($attr:meta)?] $make:expr) => {
+        $crate::secret_store_contract_tests!(@cases [$($attr)?] $make;
+            missing_secret_is_none,
+            put_get_and_replace,
+            delete_is_idempotent,
+            names_are_independent,
+        );
+    };
+    (ignore = $reason:literal, $make:expr) => {
+        $crate::secret_store_contract_tests!(@all [ignore = $reason] $make);
+    };
+    ($make:expr) => {
+        $crate::secret_store_contract_tests!(@all [] $make);
+    };
+}
+
 /// Guards against a case being written but never run: every `pub async fn`
 /// in the suites must be listed in its macro, and the other way round.
 #[cfg(test)]
@@ -150,11 +188,13 @@ mod tests {
             .collect()
     }
 
-    /// The case names listed after `$crate::<macro_name>!(@cases $make;`.
+    /// The case names listed after `$crate::<macro_name>!(@cases`, up to
+    /// the closing `);` (the list starts after the first `;`).
     fn listed_cases(macro_name: &str) -> BTreeSet<String> {
-        let start = format!("$crate::{macro_name}!(@cases $make;");
+        let start = format!("$crate::{macro_name}!(@cases");
         let after = MACROS.split(&start).nth(1).expect("macro call not found");
         let list = after.split(");").next().unwrap();
+        let list = list.split_once(';').unwrap().1;
         list.split(',')
             .map(str::trim)
             .filter(|name| !name.is_empty())
@@ -181,6 +221,12 @@ mod tests {
     fn every_blob_case_is_listed_in_the_macro() {
         let functions = case_functions(&[include_str!("blobs.rs")]);
         assert_eq!(functions, listed_cases("blob_store_contract_tests"));
+    }
+
+    #[test]
+    fn every_secret_case_is_listed_in_the_macro() {
+        let functions = case_functions(&[include_str!("secrets.rs")]);
+        assert_eq!(functions, listed_cases("secret_store_contract_tests"));
     }
 
     #[test]

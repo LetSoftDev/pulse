@@ -1,0 +1,89 @@
+//! An in-memory [`SecretStore`].
+
+use std::collections::HashMap;
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+use async_trait::async_trait;
+
+use crate::model::SecretRef;
+use crate::ports::SecretStore;
+use crate::{CoreError, CoreResult, Secret};
+
+/// Keeps secrets in a map. `Debug` shows nothing of them.
+#[derive(Default)]
+pub struct InMemorySecretStore {
+    state: Mutex<State>,
+}
+
+#[derive(Default)]
+struct State {
+    secrets: HashMap<SecretRef, Secret>,
+    denied: bool,
+}
+
+impl InMemorySecretStore {
+    /// An empty store.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// While `denied`, every call fails with `Storage`, like a keychain
+    /// whose access the user refused (spec §6).
+    pub fn set_denied(&self, denied: bool) {
+        self.state().denied = denied;
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn allowed(&self) -> CoreResult<MutexGuard<'_, State>> {
+        let state = self.state();
+        if state.denied {
+            return Err(CoreError::Storage("keychain access was denied".into()));
+        }
+        Ok(state)
+    }
+}
+
+impl std::fmt::Debug for InMemorySecretStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InMemorySecretStore")
+            .finish_non_exhaustive()
+    }
+}
+
+#[async_trait]
+impl SecretStore for InMemorySecretStore {
+    async fn get(&self, name: &SecretRef) -> CoreResult<Option<Secret>> {
+        Ok(self.allowed()?.secrets.get(name).cloned())
+    }
+
+    async fn put(&self, name: &SecretRef, secret: &Secret) -> CoreResult<()> {
+        self.allowed()?.secrets.insert(name.clone(), secret.clone());
+        Ok(())
+    }
+
+    async fn delete(&self, name: &SecretRef) -> CoreResult<()> {
+        self.allowed()?.secrets.remove(name);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    crate::secret_store_contract_tests!(std::sync::Arc::new(InMemorySecretStore::new()));
+
+    #[tokio::test]
+    async fn denied_access_fails_every_call() {
+        let store = InMemorySecretStore::new();
+        store.set_denied(true);
+        let name = SecretRef::master_key();
+        assert!(matches!(store.get(&name).await, Err(CoreError::Storage(_))));
+        store.set_denied(false);
+        assert!(store.get(&name).await.unwrap().is_none());
+    }
+}

@@ -6,8 +6,10 @@ mod clock;
 pub mod contract;
 pub mod fixtures;
 mod memory_blobs;
+mod memory_secrets;
 mod memory_store;
 
 pub use clock::FixedClock;
 pub use memory_blobs::InMemoryBlobStore;
+pub use memory_secrets::InMemorySecretStore;
 pub use memory_store::InMemoryStore;

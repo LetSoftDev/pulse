@@ -1,0 +1,26 @@
+# pulse-notifications
+
+Desktop notifications: the `Notifier` port of `pulse-core` (spec §2.2,
+ADR 0010).
+
+- **What it does:** `render` words a `Notice` (`NoticeTexts`, English by
+  default; the app passes the localized table) and cuts it to one short
+  line each, with control and bidirectional characters replaced.
+  `DesktopNotifier` hands it to the system and returns without waiting.
+  On macOS that is the UserNotifications framework, only inside an app
+  bundle (outside one the framework would abort the process); permission
+  is asked once when the notifier is created. Elsewhere notices are
+  dropped (no desktop build yet).
+- **What it does not decide:** whether a notice is shown and what it may
+  say. `NoticeService` in the core applies the user's settings and leaves
+  hidden fields out, so this crate cannot show more than the user chose.
+- **May depend on:** `pulse-core`, `async-trait`, `tracing`; on macOS the
+  `objc2` bindings (`objc2`, `objc2-foundation`,
+  `objc2-user-notifications`, `block2`).
+- **Must not:** use `unsafe` (the bindings it calls are safe), log notice
+  text, or wait for the system.
+- **Privacy:** macOS keeps delivered notices in its own database, outside
+  Pulse's encryption; the content setting (sender and text / sender only
+  / nothing) is how the user limits that (threat model).
+- **Tests:** `cargo test -p pulse-notifications`. Real delivery needs the
+  app bundle (M3) and is checked by hand.

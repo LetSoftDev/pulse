@@ -12,14 +12,16 @@ use crate::model::{
     RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{
-    BlobStore, Clock, MailSessions, MailTransport, MimeCodec, SearchHit, SearchIndex, SearchQuery,
-    Store, WorkerControl,
+    ArchiveCodec, BlobStore, Clock, MailSessions, MailTransport, MimeCodec, SearchHit, SearchIndex,
+    SearchQuery, Store, WorkerControl,
 };
 use crate::services::{
     AccountPorts, AccountService, AttachmentService, ConversationService, CredentialService,
-    DeleteService, DraftService, OriginalService, SendRequest, SendService,
+    DeleteService, DraftService, ExportService, OriginalService, SendRequest, SendService,
 };
-use crate::views::{AccountView, ChatListItem, ChatListQuery, MessageView, OriginalView};
+use crate::views::{
+    AccountView, ChatListItem, ChatListQuery, ImportReport, MessageView, OriginalView,
+};
 use crate::{AccountId, AttachmentId, ConversationId, CoreResult, MessageId, OutboxJobId, Secret};
 
 /// Everything [`PulseCore`] is built from: the runtime fills it once.
@@ -34,6 +36,8 @@ pub struct CorePorts {
     pub transport: Arc<dyn MailTransport>,
     /// Builds outgoing MIME.
     pub codec: Arc<dyn MimeCodec>,
+    /// Seals and opens export files.
+    pub archive: Arc<dyn ArchiveCodec>,
     /// Shared with the sync workers: one refresh lock per account.
     pub credentials: Arc<CredentialService>,
     /// The workers (the runtime's `Supervisor`).
@@ -60,6 +64,7 @@ pub struct PulseCore {
     deletes: DeleteService,
     conversations: ConversationService,
     drafts: DraftService,
+    exports: ExportService,
     send: SendService,
 }
 
@@ -85,6 +90,7 @@ impl PulseCore {
             search,
             transport,
             codec,
+            archive,
             credentials,
             workers,
             sessions,
@@ -92,6 +98,14 @@ impl PulseCore {
             events,
         } = ports;
         Self {
+            exports: ExportService::new(
+                store.clone(),
+                blobs.clone(),
+                archive,
+                workers.clone(),
+                clock.clone(),
+                events.clone(),
+            ),
             attachments: AttachmentService::new(
                 store.clone(),
                 blobs.clone(),
@@ -297,6 +311,14 @@ impl Pulse for PulseCore {
         self.store.save_settings(&settings).await?;
         // A lower limit applies at once, not at the next download.
         self.attachments.fit_cache().await
+    }
+
+    async fn export(&self, passphrase: Secret) -> CoreResult<Vec<u8>> {
+        self.exports.export(passphrase).await
+    }
+
+    async fn import(&self, file: Vec<u8>, passphrase: Secret) -> CoreResult<ImportReport> {
+        self.exports.import(file, passphrase).await
     }
 
     async fn download_attachment(&self, attachment: AttachmentId) -> CoreResult<Attachment> {

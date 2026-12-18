@@ -8,7 +8,8 @@
 //! first core service that uses it. [`SecretStore`] and [`MailTransport`]
 //! have a fake and a contract suite; [`Authenticator`] has a scripted fake
 //! (its only real implementation needs a browser). [`MailSessions`] has
-//! `DirectSessions`, which connects per task.
+//! `DirectSessions`, which connects per task. [`ArchiveCodec`] has
+//! `FakeArchiveCodec`, which keeps archives in memory.
 
 mod archive;
 mod archive_codec;

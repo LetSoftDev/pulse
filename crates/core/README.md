@@ -16,7 +16,8 @@ implement, and the services the UI calls.
   `archive_contract_tests!`, `blob_store_contract_tests!`, `search_contract_tests!`,
   `secret_store_contract_tests!`, `mail_transport_contract_tests!`) that
   every adapter runs, plus `InMemorySecretStore`, `FakeAuthenticator`,
-  `InMemoryMailServer`, `DirectSessions` and `RecordingNotifier`.
+  `InMemoryMailServer`, `DirectSessions`, `RecordingNotifier` and
+  `FakeArchiveCodec` (export files kept in memory, no key derivation).
   `InMemoryStore` is also the in-memory `SearchIndex`, since search reads
   the store's own messages. `MimeCodec`
   has no fake yet: its only implementation, `pulse-mime`, is tested with
@@ -27,6 +28,12 @@ implement, and the services the UI calls.
   saved) and removes them (workers stopped, rows, files and keychain
   secret deleted). `PulseCore` implements `Pulse` over the services from
   `CorePorts`, which the runtime fills.
+- **Export and import (ADR 0013):** `ExportService` turns the store's
+  `ArchiveRepo` rows and the draft files into an `Archive` (no mail, no
+  secrets) that the `ArchiveCodec` port seals with a passphrase; an
+  import (only while Pulse has no account) opens one, gives the accounts
+  new ids and no secret (they ask to sign in again) and restores it in
+  one store transaction.
 - **On-demand IMAP:** `ports::MailSessions` runs IMAP work the user asked
   for (downloads, "Save original", moves to Trash) on a session outside
   the sync loop (ADR 0011). The work itself is a closure over `&mut dyn

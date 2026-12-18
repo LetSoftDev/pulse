@@ -11,6 +11,7 @@ use pulse_core::services::{CredentialService, collect_orphan_blobs};
 use pulse_core::{CorePorts, PulseCore};
 use pulse_mime::MailCodec;
 use pulse_search::FtsSearch;
+use pulse_storage::PassphraseArchiveCodec;
 use pulse_sync::{Supervisor, SyncContext, SyncSettings};
 use tokio::runtime::{Handle, Runtime};
 
@@ -175,6 +176,7 @@ async fn compose(
         search,
         transport,
         codec,
+        archive: Arc::new(PassphraseArchiveCodec::default()),
         credentials,
         workers,
         sessions,

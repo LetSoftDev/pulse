@@ -12,7 +12,9 @@
 
 use std::fmt;
 
-use crate::model::{Category, ConversationKey, Endpoint, ProviderKind, Settings};
+use crate::model::{
+    AuthMethod, Category, ConversationKey, Endpoint, ProviderKind, SecretRef, Settings,
+};
 use crate::{AccountId, EmailAddress, Mailbox};
 
 string_enum! {
@@ -23,6 +25,26 @@ string_enum! {
         Password => "password",
         /// OAuth 2.0 sign-in with the provider.
         OAuth => "oauth2",
+    }
+}
+
+impl SignInKind {
+    /// How `auth` signs in.
+    #[must_use]
+    pub const fn of(auth: &AuthMethod) -> Self {
+        match auth {
+            AuthMethod::Password(_) => Self::Password,
+            AuthMethod::OAuth2(_) => Self::OAuth,
+        }
+    }
+
+    /// The sign-in method of this kind whose secret is `secret`.
+    #[must_use]
+    pub fn with_secret(self, secret: SecretRef) -> AuthMethod {
+        match self {
+            Self::Password => AuthMethod::Password(secret),
+            Self::OAuth => AuthMethod::OAuth2(secret),
+        }
     }
 }
 
@@ -256,6 +278,17 @@ mod tests {
                     content: b"secret".to_vec(),
                 }],
             }],
+        }
+    }
+
+    #[test]
+    fn sign_in_kinds_match_auth_methods() {
+        let secret = SecretRef::new("pulse-1");
+        for kind in [SignInKind::Password, SignInKind::OAuth] {
+            let auth = kind.with_secret(secret.clone());
+            assert_eq!(SignInKind::of(&auth), kind);
+            assert_eq!(auth.kind(), kind.as_str());
+            assert_eq!(auth.secret(), &secret);
         }
     }
 

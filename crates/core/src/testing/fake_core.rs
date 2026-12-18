@@ -12,7 +12,7 @@ use crate::ports::{MessageRepo, MimeCodec};
 use crate::services::IngestService;
 use crate::testing::fixtures::{OWNER, incoming};
 use crate::testing::server_fixture::{ServerFixture, with_file};
-use crate::testing::{FakeMimeCodec, RecordingWorkers};
+use crate::testing::{FakeArchiveCodec, FakeMimeCodec, RecordingWorkers};
 use crate::{AttachmentId, ConversationId, CorePorts, PulseCore, Timestamp};
 
 /// A [`PulseCore`] over a [`ServerFixture`], with helpers that make mail
@@ -24,6 +24,9 @@ pub struct FakeCore {
     pub world: ServerFixture,
     /// What the facade asked the background workers to do.
     pub workers: Arc<RecordingWorkers>,
+    /// The export files the facade sealed; seal an archive here to have
+    /// a file to import.
+    pub archives: Arc<FakeArchiveCodec>,
     ingest: IngestService,
 }
 
@@ -41,7 +44,18 @@ impl FakeCore {
         Self::over(ServerFixture::empty())
     }
 
+    /// Like [`empty`](Self::empty), opening the export files of
+    /// `archives` (another core's), to import what that core exported.
+    #[must_use]
+    pub fn empty_with_archives(archives: Arc<FakeArchiveCodec>) -> Self {
+        Self::with_archives(ServerFixture::empty(), archives)
+    }
+
     fn over(world: ServerFixture) -> Self {
+        Self::with_archives(world, Arc::new(FakeArchiveCodec::new()))
+    }
+
+    fn with_archives(world: ServerFixture, archives: Arc<FakeArchiveCodec>) -> Self {
         let workers = Arc::new(RecordingWorkers::new());
         let core = Arc::new(PulseCore::new(CorePorts {
             store: world.store.clone(),
@@ -49,6 +63,7 @@ impl FakeCore {
             search: world.store.clone(),
             transport: world.server.clone(),
             codec: Arc::new(FakeMimeCodec),
+            archive: archives.clone(),
             credentials: world.credentials.clone(),
             workers: workers.clone(),
             sessions: world.sessions.clone(),
@@ -64,6 +79,7 @@ impl FakeCore {
             core,
             world,
             workers,
+            archives,
             ingest,
         }
     }

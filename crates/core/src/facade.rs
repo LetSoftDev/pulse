@@ -11,7 +11,9 @@ use crate::model::{
 };
 use crate::ports::{SearchHit, SearchQuery};
 use crate::services::SendRequest;
-use crate::views::{AccountView, ChatListItem, ChatListQuery, MessageView, OriginalView};
+use crate::views::{
+    AccountView, ChatListItem, ChatListQuery, ImportReport, MessageView, OriginalView,
+};
 use crate::{AccountId, AttachmentId, ConversationId, CoreResult, MessageId, OutboxJobId, Secret};
 
 /// How a new account signs in.
@@ -71,8 +73,6 @@ impl fmt::Debug for NewAccount {
 /// short work there (storage on that runtime's blocking pool, and one
 /// IMAP login when an account is added). Background mail work runs on the
 /// runtime that owns the workers.
-///
-/// Export and import come with the M3.2 client.
 #[async_trait]
 pub trait Pulse: Send + Sync {
     /// Adds an account: checks the address, signs in (the browser for
@@ -172,6 +172,20 @@ pub trait Pulse: Send + Sync {
     /// range; nothing is stored then. A lower attachment cache limit
     /// forgets the least recently used downloads at once.
     async fn update_settings(&self, settings: Settings) -> CoreResult<()>;
+
+    /// The user's settings, accounts (without passwords or tokens),
+    /// contacts, conversation choices and drafts with their files, as an
+    /// export file encrypted under `passphrase` (ADR 0013). Mail is not
+    /// in it: it syncs again. The UI writes the file. `Validation` for a
+    /// passphrase under 8 characters or an export over 256 MB.
+    async fn export(&self, passphrase: Secret) -> CoreResult<Vec<u8>>;
+    /// Restores an export file into a Pulse without accounts, in one go.
+    /// Imported accounts need their password or OAuth sign-in again
+    /// (they show *needs sign-in*); their mail syncs after that.
+    /// `Validation`, restoring nothing, if Pulse has an account, or the
+    /// file is not an export, is too large, is damaged, or the
+    /// passphrase is wrong.
+    async fn import(&self, file: Vec<u8>, passphrase: Secret) -> CoreResult<ImportReport>;
 
     /// Downloads the attachment if it is not here yet (or just marks it
     /// used), and returns it with its blob. Older downloads beyond the

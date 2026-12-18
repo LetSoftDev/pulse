@@ -207,3 +207,19 @@ fn settings_shows_notification_and_storage_choices() {
         "{html}"
     );
 }
+
+#[test]
+fn settings_shows_removal_progress_and_the_question() {
+    let html = gallery("settings-remove");
+    assert!(html.contains("Removing… 120 of 500"), "{html}");
+    assert!(
+        html.contains(r#"aria-label="Remove me@pulse.example""#),
+        "{html}"
+    );
+    assert!(html.contains(r#"role="alertdialog""#), "{html}");
+    assert!(html.contains("Remove work@company.example?"), "{html}");
+    assert!(
+        html.contains("2 messages may or may not have gone out"),
+        "{html}"
+    );
+}

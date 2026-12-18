@@ -61,12 +61,17 @@ pub fn TextButton(
     /// The id of what it shows and hides (`aria-controls`).
     #[props(default)]
     controls: Option<&'static str>,
+    /// A fuller accessible name when the label alone is ambiguous (one
+    /// *Remove* per account); it must start with the label.
+    #[props(into, default)]
+    aria_label: Option<String>,
 ) -> Element {
     rsx! {
         button {
             r#type: "button",
             class: if danger { "btn-text danger" } else { "btn-text" },
             disabled,
+            "aria-label": aria_label,
             "aria-expanded": expanded.map(|shown| if shown { "true" } else { "false" }),
             "aria-controls": controls,
             onclick: move |_| onclick.call(()),

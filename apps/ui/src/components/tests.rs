@@ -11,7 +11,7 @@ use crate::preview::dom;
 use crate::view::chat_rows::{AvatarTone, ChatRowView, PreviewTone, UnreadBadge};
 use crate::view::timeline::{BubbleView, FileView, QuoteView, SendProblem};
 
-fn render(body: fn() -> Element) -> String {
+pub(super) fn render(body: fn() -> Element) -> String {
     dioxus_ssr::render(&dom(Language::English, Theme::Light, body))
 }
 
@@ -323,63 +323,5 @@ fn the_logo_is_an_image_only_with_a_label() {
     assert!(
         decorative.contains(r#"aria-hidden="true""#) && !decorative.contains("role="),
         "{decorative}"
-    );
-}
-
-#[test]
-fn switch_is_a_labelled_checkbox_with_role_switch() {
-    let html = render(|| {
-        rsx! {
-            Switch { label: "Newsletters", checked: true, onchange: |_| {} }
-            Switch { label: "Chats", checked: false, onchange: |_| {} }
-        }
-    });
-    let inputs: Vec<_> = html.split("<input").skip(1).collect();
-    assert_eq!(inputs.len(), 2, "{html}");
-    for input in &inputs {
-        assert!(input.contains(r#"type="checkbox""#), "{input}");
-        assert!(input.contains(r#"role="switch""#), "{input}");
-    }
-    assert!(inputs[0].contains("checked"), "{html}");
-    assert!(
-        !inputs[1]
-            .split('>')
-            .next()
-            .unwrap_or_default()
-            .contains("checked"),
-        "{html}"
-    );
-    // The input sits inside its label, which names it.
-    let label = html.split("<label").nth(1).unwrap_or_default();
-    assert!(
-        label.contains("<input") && label.contains("Newsletters"),
-        "{html}"
-    );
-}
-
-#[test]
-fn select_marks_the_selected_option() {
-    let html = render(|| {
-        rsx! {
-            Select {
-                label: "Space for downloaded files",
-                options: vec!["500 MB".into(), "1 GB".into(), "2 GB".into()],
-                selected: 2,
-                onselect: |_| {},
-            }
-        }
-    });
-    let label = html.split("<label").nth(1).unwrap_or_default();
-    assert!(
-        label.contains("Space for downloaded files") && label.contains("<select"),
-        "{html}"
-    );
-    let options: Vec<_> = html.split("<option").skip(1).collect();
-    assert_eq!(options.len(), 3, "{html}");
-    let selected: Vec<_> = options.iter().filter(|o| o.contains("selected")).collect();
-    assert_eq!(selected.len(), 1, "{html}");
-    assert!(
-        selected[0].contains("2 GB") && selected[0].contains(r#"value="2""#),
-        "{html}"
     );
 }

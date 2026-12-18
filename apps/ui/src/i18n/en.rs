@@ -101,6 +101,11 @@ pub const EN: Strings = Strings {
 
     accounts: "Accounts",
     add_account: "Add account",
+    remove: "Remove",
+    removing: "Removing…",
+    remove_account_text: "Its mail, files and drafts will be deleted from this Mac. The mail stays on the server.",
+    remove_while_sending: "A message from this account is being sent. Try again in a moment.",
+    remove_finishes_later: "The account could not be removed completely. Pulse will finish removing it at the next start.",
     appearance: "Appearance",
     theme: "Theme",
     theme_system: "System",
@@ -163,4 +168,16 @@ pub const EN: Strings = Strings {
     account_offline: |address| format!("{address}: offline, showing saved mail"),
     account_needs_sign_in: |address| format!("{address}: sign in again"),
     account_failed: |address| format!("{address}: can’t sync"),
+    remove_account_named: |address| format!("Remove {address}"),
+    remove_account_title: |address| format!("Remove {address}?"),
+    uncertain_sends_warning: |n| {
+        if n == 1 {
+            "1 message may or may not have gone out. Once the account is removed, Pulse can’t check it or send it again.".to_owned()
+        } else {
+            format!(
+                "{n} messages may or may not have gone out. Once the account is removed, Pulse can’t check them or send them again."
+            )
+        }
+    },
+    removing_progress: |deleted, total| format!("Removing… {deleted} of {total}"),
 };

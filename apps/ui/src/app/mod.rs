@@ -8,6 +8,7 @@ pub mod conversation;
 pub mod drafts;
 pub mod env;
 pub mod events;
+pub mod removal;
 pub mod root;
 pub mod settings;
 pub mod state;
@@ -21,6 +22,8 @@ pub use state::{AppState, Pane};
 mod harness;
 #[cfg(test)]
 mod pending_tests;
+#[cfg(test)]
+mod removal_tests;
 #[cfg(test)]
 mod settings_tests;
 #[cfg(test)]

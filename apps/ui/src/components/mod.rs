@@ -8,6 +8,7 @@ pub mod buttons;
 pub mod chat_row;
 pub mod composer;
 pub mod day_separator;
+pub mod dialog;
 pub mod fields;
 pub mod file_card;
 pub mod icon;
@@ -23,6 +24,7 @@ pub use buttons::{IconButton, PrimaryButton, TextButton};
 pub use chat_row::ChatRow;
 pub use composer::{Composer, ComposerFile};
 pub use day_separator::{DaySeparator, NewMarker};
+pub use dialog::ConfirmDialog;
 pub use fields::{FieldKind, SearchField, TextField};
 pub use file_card::{FileAction, FileCard, FileState};
 pub use icon::{Icon, IconName};
@@ -31,5 +33,7 @@ pub use segmented::Segmented;
 pub use select::Select;
 pub use switch::Switch;
 
+#[cfg(test)]
+mod control_tests;
 #[cfg(test)]
 mod tests;

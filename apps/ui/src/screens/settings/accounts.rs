@@ -1,14 +1,22 @@
-//! The *Accounts* group: each account with its state, and *Add account*.
+//! The *Accounts* group: each account with its state and *Remove*, the
+//! accounts being removed with their progress, and *Add account*.
 
 use dioxus::prelude::*;
+use pulse_core::AccountId;
 
 use crate::components::TextButton;
 use crate::context::use_strings;
 use crate::view::accounts::AccountRowView;
+use crate::view::removal::{Removal, removal_progress};
 
 /// The accounts and the button that adds one.
 #[component]
-pub(super) fn AccountsGroup(accounts: Vec<AccountRowView>, onadd: EventHandler<()>) -> Element {
+pub(super) fn AccountsGroup(
+    accounts: Vec<AccountRowView>,
+    removals: Vec<Removal>,
+    onadd: EventHandler<()>,
+    onremove: EventHandler<AccountId>,
+) -> Element {
     let s = use_strings();
     rsx! {
         section { class: "settings-group", "aria-labelledby": "settings-accounts",
@@ -16,11 +24,22 @@ pub(super) fn AccountsGroup(accounts: Vec<AccountRowView>, onadd: EventHandler<(
             ul { class: "account-list",
                 for account in accounts {
                     li { key: "{account.id}", class: "account-row",
-                        span { class: "account-address", {account.address} }
+                        span { class: "account-address", {account.address.clone()} }
                         span {
                             class: if account.needs_attention { "account-state danger" } else { "account-state" },
                             {account.state}
                         }
+                        TextButton {
+                            label: s.remove,
+                            aria_label: (s.remove_account_named)(&account.address),
+                            onclick: move |()| onremove.call(account.id),
+                        }
+                    }
+                }
+                for removal in removals {
+                    li { key: "{removal.account}", class: "account-row removing",
+                        span { class: "account-address", {removal.address.clone()} }
+                        span { class: "account-state", {removal_progress(&removal, s)} }
                     }
                 }
             }

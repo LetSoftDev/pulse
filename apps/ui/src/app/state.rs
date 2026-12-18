@@ -10,6 +10,7 @@ use pulse_core::{AttachmentId, ConversationId};
 use crate::components::FileState;
 use crate::view::composer::Composer;
 use crate::view::refresh::Refresh;
+use crate::view::removal::{Removal, RemovalQuestion};
 
 /// What the right pane shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,10 +50,15 @@ pub struct AppState {
     pub composer: Signal<Composer>,
     /// Bumped to reload the draft from the core (after *Edit*).
     pub draft: Signal<u64>,
-    /// The notice line under the timeline.
+    /// The notice line of the open pane (under the timeline, or at the
+    /// top of Settings).
     pub notice: Signal<Option<String>>,
     /// Downloads of the open conversation's files.
     pub files: Signal<HashMap<AttachmentId, FileState>>,
+    /// Accounts being removed from Settings, with their progress.
+    pub removals: Signal<Vec<Removal>>,
+    /// The open question before removing an account.
+    pub removal_question: Signal<Option<RemovalQuestion>>,
 }
 
 impl AppState {
@@ -72,6 +78,8 @@ impl AppState {
             draft: Signal::new(0),
             notice: Signal::new(None),
             files: Signal::new(HashMap::new()),
+            removals: Signal::new(Vec::new()),
+            removal_question: Signal::new(None),
         }
     }
 

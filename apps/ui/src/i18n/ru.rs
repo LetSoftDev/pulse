@@ -102,6 +102,11 @@ pub const RU: Strings = Strings {
 
     accounts: "Аккаунты",
     add_account: "Добавить аккаунт",
+    remove: "Удалить",
+    removing: "Удаление…",
+    remove_account_text: "Почта, файлы и черновики этого аккаунта будут удалены с этого Mac. На сервере почта останется.",
+    remove_while_sending: "Сейчас отправляется сообщение с этого аккаунта. Попробуйте чуть позже.",
+    remove_finishes_later: "Аккаунт не удалось удалить полностью. Pulse закончит удаление при следующем запуске.",
     appearance: "Оформление",
     theme: "Тема",
     theme_system: "Как в системе",
@@ -178,4 +183,18 @@ pub const RU: Strings = Strings {
     account_offline: |address| format!("{address}: нет связи, показана сохранённая почта"),
     account_needs_sign_in: |address| format!("{address}: войдите снова"),
     account_failed: |address| format!("{address}: не удаётся синхронизировать"),
+    remove_account_named: |address| format!("Удалить {address}"),
+    remove_account_title: |address| format!("Удалить {address}?"),
+    uncertain_sends_warning: |n| match russian_plural(n) {
+        RussianPlural::One => format!(
+            "Неизвестно, ушло ли {n} сообщение. После удаления аккаунта Pulse не сможет его проверить или отправить снова."
+        ),
+        RussianPlural::Few => format!(
+            "Неизвестно, ушли ли {n} сообщения. После удаления аккаунта Pulse не сможет их проверить или отправить снова."
+        ),
+        RussianPlural::Many => format!(
+            "Неизвестно, ушли ли {n} сообщений. После удаления аккаунта Pulse не сможет их проверить или отправить снова."
+        ),
+    },
+    removing_progress: |deleted, total| format!("Удаление… {deleted} из {total}"),
 };

@@ -10,6 +10,7 @@ pub mod format;
 pub mod keys;
 pub mod pages;
 pub mod refresh;
+pub mod removal;
 pub mod settings;
 pub mod timeline;
 

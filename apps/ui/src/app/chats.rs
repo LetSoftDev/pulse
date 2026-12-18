@@ -78,11 +78,16 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
     }
 }
 
-/// A bottom tab: *Chats* leaves an open conversation open.
+/// A bottom tab: *Chats* leaves an open conversation open; *Settings*
+/// opens with a fresh notice line.
 fn switch_tab(state: AppState, tab: Tab) {
-    let mut pane = state.pane;
+    let (mut pane, mut notice) = (state.pane, state.notice);
     match tab {
-        Tab::Settings => pane.set(Pane::Settings),
+        Tab::Settings if *pane.peek() != Pane::Settings => {
+            notice.set(None);
+            pane.set(Pane::Settings);
+        }
+        Tab::Settings => {}
         Tab::Chats if *pane.peek() == Pane::Settings => pane.set(Pane::Empty),
         Tab::Chats => {}
     }

@@ -8,7 +8,9 @@ use pulse_core::model::Settings;
 use pulse_core::views::AccountView;
 
 use super::env::AppEnv;
+use super::removal;
 use super::state::{AppState, Pane};
+use crate::components::ConfirmDialog;
 use crate::context::use_strings;
 use crate::screens::SettingsPane;
 use crate::view::accounts::account_row;
@@ -32,15 +34,48 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
         .and_then(|loaded| loaded.as_ref().ok())
         .copied()
         .unwrap_or_default();
+    let (remove_pulse, change_pulse) = (env.pulse.clone(), env.pulse.clone());
     rsx! {
         SettingsPane {
             accounts: accounts.iter().map(|account| account_row(account, s)).collect::<Vec<_>>(),
+            removals: (state.removals)(),
             settings: current,
+            notice: (state.notice)(),
             onadd: move |()| {
                 let mut pane = state.pane;
                 pane.set(Pane::AddAccount);
             },
-            onchange: move |change: SettingChange| save(env.pulse.clone(), state, change),
+            onremove: move |id| {
+                let address = accounts.iter().find(|view| view.account.id == id);
+                if let Some(address) = address.map(|view| view.account.address.as_str().to_owned()) {
+                    removal::ask(remove_pulse.clone(), state, id, address, s);
+                }
+            },
+            onchange: move |change: SettingChange| save(change_pulse.clone(), state, change),
+        }
+        RemovalDialog {}
+    }
+}
+
+/// The question before removing an account, while one is open.
+#[component]
+fn RemovalDialog() -> Element {
+    let env = use_context::<AppEnv>();
+    let state = use_context::<AppState>();
+    let s = use_strings();
+    let mut question = state.removal_question;
+    let Some(asked) = question() else {
+        return rsx! {};
+    };
+    rsx! {
+        ConfirmDialog {
+            title: (s.remove_account_title)(&asked.address),
+            text: s.remove_account_text,
+            warning: (asked.uncertain > 0).then(|| (s.uncertain_sends_warning)(asked.uncertain)),
+            confirm: s.remove,
+            danger: true,
+            onconfirm: move |()| removal::confirm(env.pulse.clone(), state, s),
+            oncancel: move |()| question.set(None),
         }
     }
 }

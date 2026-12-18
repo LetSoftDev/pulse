@@ -223,6 +223,16 @@ strings! {
         accounts,
         /// Button: add an account.
         add_account,
+        /// Button: remove an account.
+        remove,
+        /// An account's removal, before its first batch.
+        removing,
+        /// What removing an account deletes.
+        remove_account_text,
+        /// A removal refused while a send runs.
+        remove_while_sending,
+        /// A removal that failed after the account was hidden.
+        remove_finishes_later,
         /// Section: appearance.
         appearance,
         /// Setting: theme.
@@ -327,5 +337,13 @@ strings! {
         account_needs_sign_in: fn(&str) -> String,
         /// Banner: the account cannot sync.
         account_failed: fn(&str) -> String,
+        /// "Remove me@example.com": the remove button's accessible name.
+        remove_account_named: fn(&str) -> String,
+        /// "Remove me@example.com?": the question's title.
+        remove_account_title: fn(&str) -> String,
+        /// The warning about sends that may or may not have gone out.
+        uncertain_sends_warning: fn(u32) -> String,
+        /// "Removing… 120 of 500".
+        removing_progress: fn(u32, u32) -> String,
     }
 }

@@ -1197,6 +1197,20 @@ button:disabled {
   color: var(--danger);
 }
 
+.settings-group .account-row .btn-text {
+  align-self: center;
+  color: var(--danger);
+}
+
+.account-row.removing {
+  box-shadow: none;
+  background: var(--surface-2);
+}
+
+.settings-notice {
+  margin: var(--gap-s) 0 0;
+}
+
 .settings-group .btn-text {
   align-self: flex-start;
   color: var(--accent);
@@ -1267,6 +1281,68 @@ button:disabled {
 
 .switch input:disabled {
   opacity: 0.5;
+}
+
+/* The confirmation dialog: modal, over the whole window. */
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--gap-xl);
+  background: var(--scrim);
+}
+
+.dialog {
+  width: 100%;
+  max-width: var(--form-max);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-m);
+  padding: var(--gap-xl);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--ink);
+}
+
+.dialog-title {
+  margin: 0;
+  font: var(--text-header);
+  letter-spacing: var(--tracking-header);
+  overflow-wrap: anywhere;
+}
+
+.dialog-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-s);
+  font: var(--text-body);
+}
+
+.dialog-text p {
+  margin: 0;
+}
+
+.dialog-warning {
+  color: var(--danger);
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--gap-m);
+  margin-top: var(--gap-s);
+}
+
+.btn-primary.danger {
+  background: var(--danger);
+  box-shadow: none;
+  color: var(--on-danger);
 }
 
 /* Narrow windows show one column (as the reference's 860 px rule). */

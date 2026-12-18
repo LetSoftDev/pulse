@@ -2,10 +2,11 @@
 //! Russian-screens test.
 
 use dioxus::prelude::*;
+use pulse_core::AccountId;
 use pulse_core::model::{AccountActivity, Category, ProviderKind, Settings};
 
 use super::fixtures::{account, anna_timeline, chat_rows};
-use crate::components::{Banner, BannerTone, Composer, ComposerFile, TextButton};
+use crate::components::{Banner, BannerTone, Composer, ComposerFile, ConfirmDialog, TextButton};
 use crate::context::use_strings;
 use crate::i18n::error_text;
 use crate::screens::{
@@ -14,6 +15,7 @@ use crate::screens::{
 };
 use crate::view::account_form::{AccountForm, Field, FieldError, FieldErrors};
 use crate::view::accounts::{account_banner, account_row};
+use crate::view::removal::Removal;
 use crate::view::timeline::{QuoteView, TimelineItem};
 
 /// A screen of the gallery: its file name and its body.
@@ -30,6 +32,7 @@ pub const SCREENS: &[Screen] = &[
     ("chats", chats),
     ("conversation", conversation),
     ("settings", settings),
+    ("settings-remove", settings_remove),
 ];
 
 fn start_error() -> Element {
@@ -185,11 +188,27 @@ fn conversation() -> Element {
 }
 
 fn settings() -> Element {
+    settings_screen(false)
+}
+
+fn settings_remove() -> Element {
+    settings_screen(true)
+}
+
+/// Settings; with `removing`, an account being removed and the question
+/// before removing another.
+fn settings_screen(removing: bool) -> Element {
     let s = use_strings();
     let accounts = [
         account("me@pulse.example", AccountActivity::Idle),
         account("work@company.example", AccountActivity::NeedsSignIn),
     ];
+    let mut removals = Vec::new();
+    if removing {
+        let mut removal = Removal::new(AccountId::new(), "old@mail.pulse.example".into());
+        (removal.deleted, removal.total) = (120, 500);
+        removals.push(removal);
+    }
     rsx! {
         DesktopLayout {
             pane_open: true,
@@ -197,11 +216,25 @@ fn settings() -> Element {
             pane: rsx! {
                 SettingsPane {
                     accounts: accounts.iter().map(|a| account_row(a, s)).collect::<Vec<_>>(),
+                    removals,
                     settings: Settings::default(),
+                    notice: None,
                     onadd: |()| {},
+                    onremove: |_| {},
                     onchange: |_| {},
                 }
             },
+        }
+        if removing {
+            ConfirmDialog {
+                title: (s.remove_account_title)("work@company.example"),
+                text: s.remove_account_text,
+                warning: (s.uncertain_sends_warning)(2),
+                confirm: s.remove,
+                danger: true,
+                onconfirm: |()| {},
+                oncancel: |()| {},
+            }
         }
     }
 }

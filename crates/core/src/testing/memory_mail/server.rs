@@ -38,8 +38,8 @@ pub(super) struct Shared {
 #[derive(Default)]
 pub(super) struct State {
     pub(super) users: HashMap<String, User>,
-    send_outcomes: VecDeque<SendOutcome>,
-    connect_errors: VecDeque<CoreError>,
+    pub(super) send_outcomes: VecDeque<SendOutcome>,
+    pub(super) connect_errors: VecDeque<CoreError>,
     sent: Vec<SentMail>,
     /// Successful `connect` calls so far.
     connections: u32,
@@ -47,7 +47,7 @@ pub(super) struct State {
     send_attempts: u32,
     /// While set, `send` waits before connecting, like a server that
     /// does not answer.
-    sends_held: bool,
+    pub(super) sends_held: bool,
 }
 
 pub(super) struct User {
@@ -133,25 +133,6 @@ impl InMemoryMailServer {
         self.state().users.insert(login.to_owned(), user);
     }
 
-    /// The next `connect` (or `send`, which connects too) fails with
-    /// `error`; queued errors are used in order.
-    pub fn fail_next_connection(&self, error: CoreError) {
-        self.state().connect_errors.push_back(error);
-    }
-
-    /// The next `send` returns `outcome` without delivering anything
-    /// (unless it is `Accepted`); queued outcomes are used in order.
-    pub fn push_send_outcome(&self, outcome: SendOutcome) {
-        self.state().send_outcomes.push_back(outcome);
-    }
-
-    /// While `held`, every `send` waits before it connects, as when the
-    /// server does not answer; releasing lets the waiting sends go on.
-    pub fn hold_sends(&self, held: bool) {
-        self.state().sends_held = held;
-        self.shared.changed.notify_waiters();
-    }
-
     /// Every message accepted so far, oldest first.
     #[must_use]
     pub fn sent(&self) -> Vec<SentMail> {
@@ -210,71 +191,6 @@ impl InMemoryMailServer {
             folder.changes += 1;
         }
         self.shared.changed.notify_waiters();
-    }
-
-    /// From now on, every fetch of a range that holds `uid` fails with
-    /// `Protocol` and ends the session, as when a message is nested
-    /// deeper than `pulse-email`'s guard allows. A header-only fetch fails
-    /// too: the nesting is in its `BODYSTRUCTURE`.
-    pub fn refuse_fetch(&self, login: &str, folder: &str, uid: u32) {
-        if let Some(folder) = self
-            .state()
-            .users
-            .get_mut(login)
-            .and_then(|user| user.folders.get_mut(folder))
-        {
-            folder.refused.push(uid);
-        }
-    }
-
-    /// From now on, every fetch of a range that holds `uid` (whole or
-    /// header only) fails with `Protocol`, as a `NO` without a code would;
-    /// the session stays usable.
-    pub fn deny_fetch(&self, login: &str, folder: &str, uid: u32) {
-        self.with_folder_mut(login, folder, |folder| folder.denied.push(uid));
-    }
-
-    /// Starts or ends an outage: while it lasts, every fetch of messages
-    /// or flags in `folder` fails with `Protocol`, as a server answering
-    /// `NO` without a code to every `UID FETCH` would.
-    pub fn set_fetch_outage(&self, login: &str, folder: &str, on: bool) {
-        self.with_folder_mut(login, folder, |folder| folder.outage = on);
-    }
-
-    /// Starts or ends a refusal of message data: while it lasts, every
-    /// fetch of messages in `folder` (whole or header only) fails with
-    /// `Protocol`, as a throttled or over-quota server answering `NO` to
-    /// `UID FETCH` would, while flags are still served.
-    pub fn set_body_refusal(&self, login: &str, folder: &str, on: bool) {
-        self.with_folder_mut(login, folder, |folder| folder.bodies_refused = on);
-    }
-
-    /// Lists `uid` in fetches but leaves its body out (`on`), or sends it
-    /// again (`!on`).
-    pub fn set_body_omitted(&self, login: &str, folder: &str, uid: u32, on: bool) {
-        self.with_folder_mut(login, folder, |folder| {
-            folder.omitted.retain(|omitted| *omitted != uid);
-            if on {
-                folder.omitted.push(uid);
-            }
-        });
-    }
-
-    /// From now on, fetching a single part of `uid` fails with `Protocol`
-    /// and ends the session.
-    pub fn refuse_fetch_part(&self, login: &str, folder: &str, uid: u32) {
-        self.with_folder_mut(login, folder, |folder| folder.parts_refused.push(uid));
-    }
-
-    fn with_folder_mut(&self, login: &str, folder: &str, change: impl FnOnce(&mut MemoryFolder)) {
-        if let Some(folder) = self
-            .state()
-            .users
-            .get_mut(login)
-            .and_then(|user| user.folders.get_mut(folder))
-        {
-            change(folder);
-        }
     }
 
     /// The bytes of every message in `folder`, lowest UID first; empty if
@@ -442,137 +358,5 @@ impl MailTransport for InMemoryMailServer {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::model::{AuthMethod, SecretRef};
-    use crate::testing::contract::transport::{TransportFixture, test_message};
-    use crate::testing::fixtures::account_at;
-
-    fn fixture() -> TransportFixture {
-        let server = InMemoryMailServer::new();
-        let password = |text: &str| Secret::from(text.to_owned());
-        server.add_user("anna@pulse.example", &password("anna-pw"));
-        server.add_user("ben@pulse.example", &password("ben-pw"));
-        let mut sender = account_at("anna@pulse.example");
-        sender.auth = AuthMethod::Password(SecretRef::for_account(sender.id));
-        TransportFixture {
-            transport: Arc::new(server),
-            sender,
-            sender_credentials: Credentials::Password(password("anna-pw")),
-            recipient: account_at("ben@pulse.example"),
-            recipient_credentials: Credentials::OAuth2 {
-                access_token: password("ben-pw"),
-            },
-            wrong_credentials: Credentials::Password(password("nope")),
-        }
-    }
-
-    crate::mail_transport_contract_tests!(fixture());
-
-    /// A failing test prints what it compares: sent mail shows its size,
-    /// never its addresses or bytes, even with synthetic data.
-    #[test]
-    fn sent_mail_debug_hides_the_message() {
-        let sent = SentMail {
-            envelope: Envelope::new(
-                crate::testing::fixtures::addr("anna@pulse.example"),
-                [crate::testing::fixtures::addr("ben@pulse.example")],
-            )
-            .unwrap(),
-            mime: b"Subject: secret plans".to_vec(),
-        };
-        let shown = format!("{sent:?}");
-        assert!(
-            !shown.contains("secret") && !shown.contains("pulse.example"),
-            "{shown}"
-        );
-        assert!(shown.contains("21"), "the size is shown: {shown}");
-    }
-
-    #[tokio::test]
-    async fn idle_reports_mail_from_another_session() {
-        let fixture = fixture();
-        let mut idler = fixture
-            .transport
-            .connect(&fixture.recipient, &fixture.recipient_credentials)
-            .await
-            .unwrap();
-        let envelope = Envelope::new(
-            fixture.sender.address.clone(),
-            [fixture.recipient.address.clone()],
-        )
-        .unwrap();
-        let (_, mime) = test_message(0);
-        let wake = Notify::new();
-        let status = idler.folder_status("INBOX").await.unwrap();
-        let synced = crate::model::IdleBaseline {
-            uidvalidity: status.uidvalidity,
-            uid_next: status.uid_next,
-        };
-        let (outcome, sent) = tokio::join!(
-            idler.idle("INBOX", synced, std::time::Duration::from_secs(60), &wake),
-            fixture.transport.send(
-                &fixture.sender,
-                &fixture.sender_credentials,
-                &envelope,
-                &mime
-            ),
-        );
-        assert_eq!(sent.unwrap(), SendOutcome::Accepted);
-        assert_eq!(outcome.unwrap(), crate::model::IdleOutcome::Changed);
-    }
-
-    #[tokio::test]
-    async fn idle_times_out_after_max_wait() {
-        let fixture = fixture();
-        let mut session = fixture
-            .transport
-            .connect(&fixture.recipient, &fixture.recipient_credentials)
-            .await
-            .unwrap();
-        let status = session.folder_status("INBOX").await.unwrap();
-        let synced = crate::model::IdleBaseline {
-            uidvalidity: status.uidvalidity,
-            uid_next: status.uid_next,
-        };
-        let outcome = session
-            .idle(
-                "INBOX",
-                synced,
-                std::time::Duration::from_millis(20),
-                &Notify::new(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(outcome, crate::model::IdleOutcome::TimedOut);
-    }
-
-    #[tokio::test]
-    async fn scripted_failures_come_first() {
-        let fixture = fixture();
-        let server = InMemoryMailServer::new();
-        server.add_user("anna@pulse.example", &Secret::from("anna-pw".to_owned()));
-        server.fail_next_connection(CoreError::Network("down".into()));
-        server.push_send_outcome(SendOutcome::Unknown("eof".into()));
-        let first = server
-            .connect(&fixture.sender, &fixture.sender_credentials)
-            .await;
-        assert!(matches!(first, Err(CoreError::Network(_))));
-        let envelope = Envelope::new(
-            fixture.sender.address.clone(),
-            [fixture.recipient.address.clone()],
-        )
-        .unwrap();
-        let outcome = server
-            .send(
-                &fixture.sender,
-                &fixture.sender_credentials,
-                &envelope,
-                b"x",
-            )
-            .await
-            .unwrap();
-        assert_eq!(outcome, SendOutcome::Unknown("eof".into()));
-        assert!(server.sent().is_empty());
-    }
-}
+#[path = "server_tests.rs"]
+mod tests;

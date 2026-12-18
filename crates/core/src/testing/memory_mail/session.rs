@@ -6,14 +6,18 @@ use std::time::Duration;
 use async_trait::async_trait;
 use tokio::sync::Notify;
 
+use self::fetch::{header_of, nonempty};
 use super::server::{InMemoryMailServer, MemoryFolder, MemoryMessage, State};
 use super::structure;
 use crate::model::{
-    FetchLimits, FetchedBatch, FetchedContent, FetchedMessage, Flag, FlagBatch, FlagChange, Folder,
-    FolderStatus, IdleBaseline, IdleOutcome, MessageFlags, UidSearch,
+    FetchLimits, FetchedBatch, Flag, FlagBatch, FlagChange, Folder, FolderStatus, IdleBaseline,
+    IdleOutcome, MessageFlags, UidSearch,
 };
 use crate::ports::{MAX_IDLE_WAIT, MailSession};
 use crate::{CoreError, CoreResult, Timestamp};
+
+#[path = "session_fetch.rs"]
+mod fetch;
 
 pub(super) struct MemorySession {
     server: InMemoryMailServer,
@@ -24,17 +28,6 @@ pub(super) struct MemorySession {
     /// The server's outage count when this session opened: a later
     /// outage closes it ([`InMemoryMailServer::set_offline`]).
     opened_after: u32,
-}
-
-/// `uids`, or an empty range when its start is past its end: the port
-/// answers that with an empty batch, and `BTreeMap::range` would panic.
-fn nonempty(uids: RangeInclusive<u32>) -> RangeInclusive<u32> {
-    if uids.start() > uids.end() {
-        // Never matches: UIDs start at 1.
-        0..=0
-    } else {
-        uids
-    }
 }
 
 impl MemorySession {
@@ -115,16 +108,6 @@ fn set(flags: &mut MessageFlags, flag: Flag, value: bool) {
     }
 }
 
-/// The header of a raw message: everything up to and including the first
-/// blank line.
-fn header_of(raw: &[u8]) -> Vec<u8> {
-    let end = raw
-        .windows(4)
-        .position(|window| window == b"\r\n\r\n")
-        .map_or(raw.len(), |at| at + 4);
-    raw[..end].to_vec()
-}
-
 #[async_trait]
 impl MailSession for MemorySession {
     async fn list_folders(&mut self) -> CoreResult<Vec<Folder>> {
@@ -161,68 +144,7 @@ impl MailSession for MemorySession {
         uids: RangeInclusive<u32>,
         limits: FetchLimits,
     ) -> CoreResult<FetchedBatch> {
-        let range = nonempty(uids.clone());
-        let refused = self.with_folder(folder, None, |folder| {
-            Ok(folder.refused.iter().any(|uid| range.contains(uid)))
-        })?;
-        if refused {
-            self.closed = true;
-            return Err(CoreError::Protocol(
-                "the server's answer could not be read".into(),
-            ));
-        }
-        if self.with_folder(folder, None, |folder| {
-            let denied = folder.denied.iter().any(|uid| range.contains(uid));
-            Ok(folder.outage || folder.bodies_refused || denied)
-        })? {
-            return Err(CoreError::Protocol(
-                "the mail server refused a command".into(),
-            ));
-        }
-        self.with_folder(folder, None, |folder| {
-            let mut batch = FetchedBatch {
-                uidvalidity: folder.uidvalidity,
-                messages: Vec::new(),
-                unavailable: Vec::new(),
-                through: *uids.end(),
-            };
-            let mut bytes: u64 = 0;
-            for (uid, message) in folder.messages.range(nonempty(uids)) {
-                let size = u32::try_from(message.raw.len()).unwrap_or(u32::MAX);
-                let whole = size <= limits.message_bytes;
-                if whole {
-                    let taken = !batch.messages.is_empty() || !batch.unavailable.is_empty();
-                    if taken && bytes + u64::from(size) > limits.batch_bytes {
-                        batch.through = uid - 1;
-                        break;
-                    }
-                    bytes += u64::from(size);
-                }
-                if folder.omitted.contains(uid) {
-                    batch.unavailable.push(*uid);
-                    continue;
-                }
-                let content = if whole {
-                    FetchedContent::Full(message.raw.clone())
-                } else {
-                    FetchedContent::HeaderOnly {
-                        header: header_of(&message.raw),
-                        parts: structure::parts(&message.raw)
-                            .into_iter()
-                            .map(|part| part.meta)
-                            .collect(),
-                    }
-                };
-                batch.messages.push(FetchedMessage {
-                    uid: *uid,
-                    flags: message.flags,
-                    internal_date: message.internal_date,
-                    size,
-                    content,
-                });
-            }
-            Ok(batch)
-        })
+        self.fetch_batch(folder, uids, limits)
     }
 
     async fn fetch_flags(

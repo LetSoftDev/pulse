@@ -86,7 +86,12 @@ pub async fn cursor_is_replaced_per_account_and_folder(store: &dyn Store) {
     );
 }
 
-fn located(id: &str, folder: &str, uidvalidity: u32, uid: u32) -> crate::model::IncomingMessage {
+pub(super) fn located(
+    id: &str,
+    folder: &str,
+    uidvalidity: u32,
+    uid: u32,
+) -> crate::model::IncomingMessage {
     let mut message = incoming(id, "anna@pulse.example", &[OWNER], 1_000);
     message.location = Some(MessageLocation {
         folder: folder.into(),

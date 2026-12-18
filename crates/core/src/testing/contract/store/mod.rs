@@ -14,6 +14,7 @@ mod drafts;
 mod ingest;
 mod messages;
 mod outbox;
+mod read_marks;
 mod settings;
 mod sync;
 
@@ -26,6 +27,7 @@ pub use drafts::*;
 pub use ingest::*;
 pub use messages::*;
 pub use outbox::*;
+pub use read_marks::*;
 pub use settings::*;
 pub use sync::*;
 

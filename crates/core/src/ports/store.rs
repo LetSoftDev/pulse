@@ -110,7 +110,11 @@ pub trait MessageRepo: Send + Sync {
     ///    is refreshed from the peer, [`Conversation::record_message`] is
     ///    applied, and [`Message::from_filed`] is inserted.
     /// 4. Locations already known are ignored. A stored message's
-    ///    location also ends any unreadable record there: it was read.
+    ///    location also ends any unreadable record there: it was read. A
+    ///    new location of a duplicate that is an incoming message read
+    ///    here but unread on the server there gets its read mark queued
+    ///    ([`SyncStateRepo::seen_to_push`]): a mark a folder reset
+    ///    dropped is pushed after all.
     /// 5. The unreadable messages are recorded, replacing a record at the
     ///    same location (a retry that failed again) unless the stored one
     ///    has more tries. The record keeps the earliest `found_at` and

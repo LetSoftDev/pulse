@@ -86,9 +86,37 @@ async fn a_read_mark_survives_a_restart() {
 }
 
 /// A mark queued for a UIDVALIDITY the folder no longer has is dropped
-/// without an error, and never applied to whatever the old UID now names.
+/// without an error, and never applied to whatever the old UID now names
+/// (here another message: the read one was expunged before the reset).
 #[tokio::test(start_paused = true)]
 async fn a_stale_read_mark_is_dropped() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let old = h.deliver("INBOX", "m1@pulse.example", DAY);
+    let first = h.start().await;
+    eventually("stored", || async { h.messages().len() == 1 }).await;
+    first.shutdown().await;
+    mark_read(&h).await;
+    h.server.expunge(OWNER, "INBOX", old);
+    h.deliver("INBOX", "m2@pulse.example", DAY);
+    h.server.reset_uidvalidity(OWNER, "INBOX");
+    let uid = old;
+
+    let second = h.start().await;
+
+    eventually("queue cleared", || async { nothing_queued(&h).await }).await;
+    eventually("idle", || async {
+        second.activity(h.account.id) == AccountActivity::Idle
+    })
+    .await;
+    assert!(!seen_on_server(&h, uid), "the old UID is not marked");
+    second.shutdown().await;
+}
+
+/// A folder rebuilt on the server (new UIDVALIDITY) drops the queued
+/// mark of its old UID; the message, read here, is found again unread
+/// at its new UID and marked there.
+#[tokio::test(start_paused = true)]
+async fn a_read_mark_survives_a_uidvalidity_reset() {
     let h = Harness::new(ProviderKind::Generic).await;
     let uid = h.deliver("INBOX", "m1@pulse.example", DAY);
     let first = h.start().await;
@@ -99,11 +127,7 @@ async fn a_stale_read_mark_is_dropped() {
 
     let second = h.start().await;
 
+    eventually("seen at its new UID", || async { seen_on_server(&h, uid) }).await;
     eventually("queue cleared", || async { nothing_queued(&h).await }).await;
-    eventually("idle", || async {
-        second.activity(h.account.id) == AccountActivity::Idle
-    })
-    .await;
-    assert!(!seen_on_server(&h, uid), "the old UID is not marked");
     second.shutdown().await;
 }

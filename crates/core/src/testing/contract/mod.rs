@@ -84,6 +84,7 @@ macro_rules! store_contract_tests {
             locations_are_listed_once_per_folder,
             reset_folder_drops_its_locations,
             mark_read_queues_seen_for_the_server,
+            a_read_message_found_again_unread_queues_its_mark,
             deleting_messages_updates_their_conversation_and_returns_blobs,
             deleting_a_message_whose_send_may_be_out_is_refused,
             an_account_is_deleted_in_batches,
@@ -297,6 +298,7 @@ mod tests {
             include_str!("store/ingest.rs"),
             include_str!("store/messages.rs"),
             include_str!("store/outbox.rs"),
+            include_str!("store/read_marks.rs"),
             include_str!("store/settings.rs"),
             include_str!("store/sync.rs"),
         ]);

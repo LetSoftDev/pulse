@@ -28,7 +28,8 @@ pub(super) fn ingest(
     require_account(conn, batch.account_id)?;
     let mut outcome = IngestOutcome::default();
     for filed in &batch.messages {
-        let seq = match existing_seq(conn, batch.account_id, &filed.message_id_header)? {
+        let existing = existing_seq(conn, batch.account_id, &filed.message_id_header)?;
+        let seq = match existing {
             Some(seq) => {
                 outcome.duplicates += 1;
                 seq
@@ -43,7 +44,8 @@ pub(super) fn ingest(
             }
         };
         if let Some(location) = &filed.incoming.location {
-            save_location(conn, batch.account_id, location, seq)?;
+            let unread_there = existing.is_some() && !filed.incoming.seen;
+            save_location(conn, batch.account_id, location, seq, unread_there)?;
             forget_unreadable(conn, batch.account_id, location)?;
         }
     }
@@ -106,22 +108,31 @@ pub(super) fn insert_new(
     Ok((seq, message.id, conversation.id))
 }
 
+/// A new location of message `?5`. Its read mark is queued when `?6`
+/// (the server copy there is unread) and the message is an incoming one
+/// read here: a mark a folder reset dropped.
 const SAVE_LOCATION_SQL: &str = "\
-    INSERT OR IGNORE INTO message_locations (account_id, folder, uidvalidity, uid, message_seq)
-    VALUES (?1, ?2, ?3, ?4, ?5)";
+    INSERT OR IGNORE INTO message_locations
+        (account_id, folder, uidvalidity, uid, message_seq, seen_pending)
+    SELECT ?1, ?2, ?3, ?4, seq, (?6 AND direction = 'in' AND seen = 1)
+    FROM messages WHERE seq = ?5";
 
+/// Records `location` of message `seq`; `unread_there`: the message was
+/// stored before and the server copy at `location` is unread.
 fn save_location(
     conn: &Connection,
     account: AccountId,
     location: &MessageLocation,
     seq: i64,
+    unread_there: bool,
 ) -> Result<(), StorageError> {
     conn.prepare_cached(SAVE_LOCATION_SQL)?.execute(params![
         account.to_string(),
         location.folder,
         location.uidvalidity,
         location.uid,
-        seq
+        seq,
+        unread_there
     ])?;
     Ok(())
 }

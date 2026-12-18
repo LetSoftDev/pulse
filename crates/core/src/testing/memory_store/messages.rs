@@ -206,8 +206,16 @@ pub(super) fn ingest(state: &mut State, batch: &IngestBatch) -> CoreResult<Inges
             .find(|m| {
                 m.account_id == batch.account_id && m.message_id_header == filed.message_id_header
             })
-            .map(|message| message.id);
-        let message_id = if let Some(id) = existing {
+            .map(|message| {
+                (
+                    message.id,
+                    message.seen && message.direction == Direction::Incoming,
+                )
+            });
+        // Read here but not on the server at this new location: a read
+        // mark a folder reset dropped. It is queued again.
+        let requeue = existing.is_some_and(|(_, read)| read) && !filed.incoming.seen;
+        let message_id = if let Some((id, _)) = existing {
             outcome.duplicates += 1;
             id
         } else {
@@ -251,6 +259,11 @@ pub(super) fn ingest(state: &mut State, batch: &IngestBatch) -> CoreResult<Inges
                 state
                     .locations
                     .push((batch.account_id, location.clone(), message_id));
+                if requeue {
+                    state
+                        .seen_pending
+                        .push((batch.account_id, location.clone()));
+                }
             }
             state.unreadable.retain(|(account, known)| {
                 !(*account == batch.account_id && known.location == *location)

@@ -6,7 +6,7 @@ use async_trait::async_trait;
 
 use crate::model::{
     Account, Attachment, Category, Contact, Conversation, Draft, Folder, FolderCursor, IngestBatch,
-    IngestOutcome, Message, MessageLocation, UnreadableMessage,
+    IngestOutcome, Message, MessageLocation, Settings, UnreadableMessage,
 };
 use crate::ports::OutboxRepo;
 use crate::views::{ChatListItem, ChatListQuery};
@@ -192,6 +192,17 @@ pub trait SyncStateRepo: Send + Sync {
     ) -> CoreResult<()>;
 }
 
+/// The user's settings.
+#[async_trait]
+pub trait SettingsRepo: Send + Sync {
+    /// The stored settings; [`Settings::default`] for everything never
+    /// saved.
+    async fn settings(&self) -> CoreResult<Settings>;
+    /// Stores every value of `settings`. The caller validates them
+    /// ([`Settings::validate`]).
+    async fn save_settings(&self, settings: &Settings) -> CoreResult<()>;
+}
+
 /// Drafts, one per conversation (ADR 0009).
 #[async_trait]
 pub trait DraftRepo: Send + Sync {
@@ -213,7 +224,14 @@ pub trait DraftRepo: Send + Sync {
 /// `Arc<dyn Store>` coerces to any single repo trait object (trait
 /// upcasting), so one handle is enough.
 pub trait Store:
-    AccountRepo + ContactRepo + ConversationRepo + DraftRepo + MessageRepo + OutboxRepo + SyncStateRepo
+    AccountRepo
+    + ContactRepo
+    + ConversationRepo
+    + DraftRepo
+    + MessageRepo
+    + OutboxRepo
+    + SettingsRepo
+    + SyncStateRepo
 {
 }
 
@@ -224,6 +242,7 @@ impl<T> Store for T where
         + DraftRepo
         + MessageRepo
         + OutboxRepo
+        + SettingsRepo
         + SyncStateRepo
 {
 }

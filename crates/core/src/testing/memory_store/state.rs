@@ -3,7 +3,7 @@
 
 use crate::model::{
     Account, Contact, Conversation, ConversationKey, Draft, Folder, FolderCursor, Message,
-    MessageLocation, OutboxJob, UnreadableMessage,
+    MessageLocation, OutboxJob, Settings, UnreadableMessage,
 };
 use crate::{
     AccountId, ContactId, ConversationId, CoreError, CoreResult, EmailAddress, Mailbox, MessageId,
@@ -25,6 +25,8 @@ pub(super) struct State {
     pub(super) outbox: Vec<OutboxJob>,
     pub(super) unreadable: Vec<(AccountId, UnreadableMessage)>,
     pub(super) drafts: Vec<Draft>,
+    /// `None` until saved.
+    pub(super) settings: Option<Settings>,
     /// Messages whose reads fail (`InMemoryStore::fail_message_reads`).
     pub(super) unreadable_rows: Vec<MessageId>,
 }

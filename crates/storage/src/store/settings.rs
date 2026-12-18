@@ -1,0 +1,124 @@
+//! [`SettingsRepo`] on SQLite: one `settings` row per value, defaults
+//! for rows never saved.
+
+use async_trait::async_trait;
+use pulse_core::CoreResult;
+use pulse_core::model::{NotificationContent, Settings};
+use pulse_core::ports::SettingsRepo;
+use rusqlite::{Connection, params};
+
+use super::SqliteStore;
+use super::codec::{enum_value, parse};
+use crate::StorageError;
+
+const CONTENT: &str = "notifications.content";
+const CHATS: &str = "notifications.chats";
+const OTHER_MAIL: &str = "notifications.other_mail";
+const NEWSLETTERS: &str = "notifications.newsletters";
+const CACHE_BYTES: &str = "attachments.cache_bytes";
+
+#[async_trait]
+impl SettingsRepo for SqliteStore {
+    async fn settings(&self) -> CoreResult<Settings> {
+        Ok(self.db.read(load_settings).await?)
+    }
+
+    async fn save_settings(&self, settings: &Settings) -> CoreResult<()> {
+        let settings = *settings;
+        Ok(self
+            .db
+            .call(move |conn| {
+                let transaction = conn.transaction()?;
+                for (key, value) in rows(&settings) {
+                    transaction
+                        .prepare_cached(
+                            "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                        )?
+                        .execute(params![key, value])?;
+                }
+                transaction.commit()?;
+                Ok(())
+            })
+            .await?)
+    }
+}
+
+/// Every stored row over the defaults. An unknown key (written by a newer
+/// Pulse) is ignored; a value that does not parse is `CorruptRow`.
+fn load_settings(conn: &Connection) -> Result<Settings, StorageError> {
+    let mut settings = Settings::default();
+    let mut statement = conn.prepare_cached("SELECT key, value FROM settings")?;
+    let mut rows = statement.query([])?;
+    while let Some(row) = rows.next()? {
+        let key: String = row.get(0)?;
+        let value: String = row.get(1)?;
+        let notifications = &mut settings.notifications;
+        match key.as_str() {
+            CONTENT => {
+                notifications.content =
+                    enum_value(&value, NotificationContent::parse, "notifications.content")?;
+            }
+            CHATS => notifications.chats = flag(&value, CHATS)?,
+            OTHER_MAIL => notifications.other_mail = flag(&value, OTHER_MAIL)?,
+            NEWSLETTERS => notifications.newsletters = flag(&value, NEWSLETTERS)?,
+            CACHE_BYTES => settings.attachment_cache_bytes = parse(&value, CACHE_BYTES)?,
+            _ => {}
+        }
+    }
+    Ok(settings)
+}
+
+fn rows(settings: &Settings) -> [(&'static str, String); 5] {
+    let n = &settings.notifications;
+    let flag = |on: bool| if on { "1" } else { "0" }.to_owned();
+    [
+        (CONTENT, n.content.as_str().to_owned()),
+        (CHATS, flag(n.chats)),
+        (OTHER_MAIL, flag(n.other_mail)),
+        (NEWSLETTERS, flag(n.newsletters)),
+        (CACHE_BYTES, settings.attachment_cache_bytes.to_string()),
+    ]
+}
+
+fn flag(value: &str, what: &'static str) -> Result<bool, StorageError> {
+    match value {
+        "1" => Ok(true),
+        "0" => Ok(false),
+        _ => Err(StorageError::CorruptRow(what)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn an_unknown_key_is_ignored_and_a_bad_value_is_corrupt() {
+        let store = SqliteStore::open_in_memory().unwrap();
+        store
+            .db
+            .call(|conn| {
+                conn.execute_batch(
+                    "INSERT INTO settings VALUES ('from.a.newer.pulse', 'x');
+                     INSERT INTO settings VALUES ('notifications.chats', '0');",
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        let settings = store.settings().await.unwrap();
+        assert!(!settings.notifications.chats);
+        store
+            .db
+            .call(|conn| {
+                conn.execute_batch(
+                    "UPDATE settings SET value = 'yes' WHERE key = 'notifications.chats'",
+                )?;
+                Ok(())
+            })
+            .await
+            .unwrap();
+        assert!(store.settings().await.is_err());
+    }
+}

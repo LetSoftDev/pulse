@@ -1,0 +1,137 @@
+//! The user's settings (spec §2.3 `settings` / `update_settings`).
+
+use crate::model::Category;
+use crate::{CoreError, CoreResult};
+
+string_enum! {
+    /// How much a desktop notification may show. macOS keeps notification
+    /// text in its own database, outside Pulse's encryption (threat
+    /// model), so the user can narrow it.
+    pub enum NotificationContent {
+        /// The sender's name and the start of the text (the default).
+        SenderAndText => "sender_and_text",
+        /// The sender's name only.
+        SenderOnly => "sender_only",
+        /// Neither: "New message".
+        Nothing => "nothing",
+    }
+}
+
+/// Desktop notification settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotificationSettings {
+    /// What a notification may show.
+    pub content: NotificationContent,
+    /// Notify for new mail in Chats.
+    pub chats: bool,
+    /// Notify for new mail in Other mail.
+    pub other_mail: bool,
+    /// Notify for new mail in Newsletters.
+    pub newsletters: bool,
+}
+
+impl NotificationSettings {
+    /// Whether new mail in `category` notifies.
+    #[must_use]
+    pub const fn notifies(&self, category: Category) -> bool {
+        match category {
+            Category::Chat => self.chats,
+            Category::OtherMail => self.other_mail,
+            Category::Newsletter => self.newsletters,
+        }
+    }
+}
+
+impl Default for NotificationSettings {
+    /// Every category notifies, with the sender and the start of the text
+    /// (the user's choice for M2.4).
+    fn default() -> Self {
+        Self {
+            content: NotificationContent::SenderAndText,
+            chats: true,
+            other_mail: true,
+            newsletters: true,
+        }
+    }
+}
+
+/// Every setting. [`Default`] is what a new install uses.
+///
+/// Holds no mail data, so the derived `Debug` is safe to log.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Settings {
+    /// Desktop notifications.
+    pub notifications: NotificationSettings,
+    /// The most bytes downloaded attachments may take on disk; the least
+    /// recently used are evicted beyond it (spec §6). Outbox and draft
+    /// files never count and are never evicted.
+    pub attachment_cache_bytes: u64,
+}
+
+impl Settings {
+    /// The default attachment cache: 2 GiB.
+    pub const DEFAULT_ATTACHMENT_CACHE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+    /// The smallest attachment cache allowed: 100 MiB. Smaller would
+    /// evict an attachment the user just opened.
+    pub const MIN_ATTACHMENT_CACHE_BYTES: u64 = 100 * 1024 * 1024;
+
+    /// `Validation` if a value is out of range.
+    pub fn validate(&self) -> CoreResult<()> {
+        if self.attachment_cache_bytes < Self::MIN_ATTACHMENT_CACHE_BYTES {
+            return Err(CoreError::Validation(
+                "the attachment cache must be at least 100 MB".into(),
+            ));
+        }
+        Ok(())
+    }
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            notifications: NotificationSettings::default(),
+            attachment_cache_bytes: Self::DEFAULT_ATTACHMENT_CACHE_BYTES,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_new_install_notifies_every_category_with_sender_and_text() {
+        let settings = Settings::default();
+        assert_eq!(
+            settings.notifications.content,
+            NotificationContent::SenderAndText
+        );
+        for category in [Category::Chat, Category::OtherMail, Category::Newsletter] {
+            assert!(settings.notifications.notifies(category), "{category:?}");
+        }
+        assert_eq!(settings.attachment_cache_bytes, 2 * 1024 * 1024 * 1024);
+    }
+
+    #[test]
+    fn each_category_has_its_own_switch() {
+        let notifications = NotificationSettings {
+            newsletters: false,
+            ..NotificationSettings::default()
+        };
+        assert!(notifications.notifies(Category::Chat));
+        assert!(notifications.notifies(Category::OtherMail));
+        assert!(!notifications.notifies(Category::Newsletter));
+    }
+
+    #[test]
+    fn a_cache_below_100_mb_is_refused() {
+        let mut settings = Settings {
+            attachment_cache_bytes: Settings::MIN_ATTACHMENT_CACHE_BYTES - 1,
+            ..Settings::default()
+        };
+        assert!(matches!(settings.validate(), Err(CoreError::Validation(_))));
+        settings.attachment_cache_bytes = Settings::MIN_ATTACHMENT_CACHE_BYTES;
+        settings.validate().unwrap();
+    }
+}

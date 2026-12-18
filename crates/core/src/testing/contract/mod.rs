@@ -105,6 +105,7 @@ macro_rules! store_contract_tests {
             unavailable_records_count_no_tries_and_remember_arrival,
             next_unreadable_retry_is_the_earliest_of_the_folder_after,
             seen_on_server_marks_read_once,
+            settings_default_then_roundtrip,
         );
     };
 }
@@ -276,6 +277,7 @@ mod tests {
             include_str!("store/ingest.rs"),
             include_str!("store/messages.rs"),
             include_str!("store/outbox.rs"),
+            include_str!("store/settings.rs"),
             include_str!("store/sync.rs"),
         ]);
         assert_eq!(functions, listed_cases("store_contract_tests"));

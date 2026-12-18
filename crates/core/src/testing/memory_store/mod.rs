@@ -12,6 +12,7 @@ mod latin_fold;
 mod messages;
 mod outbox;
 mod search;
+mod settings;
 mod state;
 mod sync_state;
 

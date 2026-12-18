@@ -21,6 +21,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0004_sync.sql"),
     include_str!("../migrations/0005_drafts.sql"),
     include_str!("../migrations/0006_unreadable_retry.sql"),
+    include_str!("../migrations/0007_settings.sql"),
 ];
 
 /// Brings the schema up to date, one transaction per migration.

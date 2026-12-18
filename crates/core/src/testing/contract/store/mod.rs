@@ -11,6 +11,7 @@ mod drafts;
 mod ingest;
 mod messages;
 mod outbox;
+mod settings;
 mod sync;
 
 pub use accounts::*;
@@ -19,6 +20,7 @@ pub use drafts::*;
 pub use ingest::*;
 pub use messages::*;
 pub use outbox::*;
+pub use settings::*;
 pub use sync::*;
 
 /// Connects a fresh account: the starting point of most cases.

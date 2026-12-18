@@ -9,6 +9,7 @@ mod drafts;
 mod messages;
 mod outbox;
 mod rows;
+mod settings;
 mod sync_state;
 
 use std::path::Path;

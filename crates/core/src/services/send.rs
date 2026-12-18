@@ -1,0 +1,197 @@
+//! Sending (spec §5, FR-04): the composer's text becomes MIME, an outbox
+//! job and a local message in one transaction; retry and cancel.
+
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use crate::events::{CoreEvent, EventBus};
+use crate::model::{Draft, DraftAttachment, FiledMessage, OutboxJob};
+use crate::ports::{BlobStore, Clock, MimeCodec, QueuedSend, Store, WorkerControl};
+use crate::services::SendRequest;
+use crate::services::compose::outgoing;
+use crate::{BlobId, ConversationId, CoreError, CoreResult, OutboxJobId};
+
+/// `send_message`, `resend_outbox` and `cancel_outbox` of the facade.
+pub struct SendService {
+    store: Arc<dyn Store>,
+    blobs: Arc<dyn BlobStore>,
+    codec: Arc<dyn MimeCodec>,
+    workers: Arc<dyn WorkerControl>,
+    clock: Arc<dyn Clock>,
+    events: EventBus,
+}
+
+impl SendService {
+    /// Creates the service.
+    #[must_use]
+    pub fn new(
+        store: Arc<dyn Store>,
+        blobs: Arc<dyn BlobStore>,
+        codec: Arc<dyn MimeCodec>,
+        workers: Arc<dyn WorkerControl>,
+        clock: Arc<dyn Clock>,
+        events: EventBus,
+    ) -> Self {
+        Self {
+            store,
+            blobs,
+            codec,
+            workers,
+            clock,
+            events,
+        }
+    }
+
+    /// Builds the message, stores its MIME, queues it and files the local
+    /// copy (`Sending`) in one transaction that also deletes the draft it
+    /// was made from (unless the user saved a newer one meanwhile), then
+    /// wakes the outbox worker.
+    ///
+    /// The local copy is the built MIME parsed back, so the chat shows
+    /// what recipients get, plus the Bcc list, which the MIME never holds.
+    ///
+    /// `Validation` if there is nothing to send, both `reply_to` and
+    /// `forward_of` are set, or they name a message the conversation (the
+    /// account) does not hold; `NotFound` if the conversation is missing.
+    pub async fn send(&self, request: SendRequest) -> CoreResult<OutboxJobId> {
+        if !request.has_content() {
+            return Err(CoreError::Validation("there is nothing to send".into()));
+        }
+        let conversation = self.store.conversation(request.conversation).await?;
+        let account = self.store.account(conversation.account_id).await?;
+        let draft = self.store.draft(conversation.id).await?;
+        let now = self.clock.now();
+        let message = outgoing(
+            self.store.as_ref(),
+            self.blobs.as_ref(),
+            &request,
+            &conversation,
+            &account,
+            now,
+        )
+        .await?;
+        let bcc = message.bcc.clone();
+        let mime = self.codec.build(message).await?;
+        let mut local = self.codec.parse(mime.clone(), now).await?;
+        local.bcc = bcc;
+        let mime_blob = self.blobs.put(&mime).await?;
+        let send = QueuedSend {
+            account_id: account.id,
+            message: FiledMessage::new(&account.address, local),
+            mime_blob,
+            now,
+            clears_draft: draft.as_ref().map(|draft| draft.updated_at),
+        };
+        let job = match self.store.enqueue(&send).await {
+            Ok(job) => job,
+            Err(error) => {
+                let _ = self.blobs.delete(mime_blob).await;
+                return Err(error);
+            }
+        };
+        let used = request.attachments.iter().map(|a| a.blob);
+        let drafted = draft
+            .iter()
+            .flat_map(|d| d.attachments.iter().map(|a| a.blob));
+        self.delete_unreferenced(conversation.id, used.chain(drafted).collect())
+            .await;
+        self.publish(&job);
+        self.workers.wake_outbox();
+        Ok(job.id)
+    }
+
+    /// The user's "Try again" (`Failed`) or "Send again" (`Uncertain`,
+    /// after the UI warned that the message may arrive twice): queues the
+    /// job afresh and wakes the worker. `Validation` in any other state.
+    pub async fn retry(&self, id: OutboxJobId) -> CoreResult<()> {
+        let mut job = self.store.outbox_job(id).await?;
+        let expected = job.state;
+        job.retry_by_user(self.clock.now())?;
+        self.store.save_job(&job, expected).await?;
+        self.publish(&job);
+        self.workers.wake_outbox();
+        Ok(())
+    }
+
+    /// Cancels a `Queued` or `Failed` job: its message leaves the chat
+    /// and comes back into the conversation's draft (after any text
+    /// already there), with its Bcc and its files. `Validation` while the
+    /// mail may already be out (`Sending`, `Uncertain`).
+    pub async fn cancel(&self, id: OutboxJobId) -> CoreResult<()> {
+        let job = self.store.outbox_job(id).await?;
+        if !job.can_cancel() {
+            return Err(CoreError::Validation(
+                "the message may already be on its way".into(),
+            ));
+        }
+        let message = self.store.message(job.message_id).await?;
+        let mime = self.blobs.get(job.mime_blob).await?;
+        let mut attachments = Vec::new();
+        for meta in &message.attachments {
+            let content = self
+                .codec
+                .attachment_content(mime.clone(), meta.meta.part_path.clone())
+                .await?;
+            attachments.push(DraftAttachment {
+                file_name: meta.meta.file_name.clone(),
+                mime_type: meta.meta.mime_type.clone(),
+                size: content.len() as u64,
+                blob: self.blobs.put(&content).await?,
+            });
+        }
+        let returned = Draft {
+            conversation_id: job.conversation_id,
+            account_id: job.account_id,
+            body_text: message.body_text.clone(),
+            reply_to: None,
+            bcc: message.bcc.clone(),
+            attachments,
+            updated_at: self.clock.now(),
+        };
+        match self.store.cancel_job(job.id, &returned).await {
+            Ok(mime_blob) => {
+                let _ = self.blobs.delete(mime_blob).await;
+            }
+            Err(error) => {
+                for attachment in returned.attachments {
+                    let _ = self.blobs.delete(attachment.blob).await;
+                }
+                return Err(error);
+            }
+        }
+        self.publish(&job);
+        Ok(())
+    }
+
+    /// Deletes those of `candidates` that the conversation's draft does
+    /// not hold now: the MIME holds their content. A draft saved while the
+    /// message was built keeps its files. A failed delete leaves an orphan
+    /// for the GC, never a missing file.
+    async fn delete_unreferenced(&self, conversation: ConversationId, candidates: Vec<BlobId>) {
+        let kept: HashSet<BlobId> = match self.store.draft(conversation).await {
+            Ok(Some(draft)) => draft.attachments.iter().map(|a| a.blob).collect(),
+            Ok(None) => HashSet::new(),
+            // Unknown: keep everything, the GC collects it later.
+            Err(_) => return,
+        };
+        let unique: HashSet<BlobId> = candidates.into_iter().collect();
+        for blob in unique.difference(&kept) {
+            let _ = self.blobs.delete(*blob).await;
+        }
+    }
+
+    fn publish(&self, job: &OutboxJob) {
+        self.events.publish(CoreEvent::ConversationsChanged {
+            account: job.account_id,
+        });
+        self.events.publish(CoreEvent::MessagesChanged {
+            conversation: job.conversation_id,
+        });
+        self.events
+            .publish(CoreEvent::OutboxStatusChanged { job: job.id });
+    }
+}
+
+#[cfg(test)]
+#[path = "send_tests.rs"]
+mod tests;

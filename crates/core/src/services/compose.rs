@@ -1,0 +1,105 @@
+//! Turning a [`SendRequest`] into the [`OutgoingMessage`] the codec
+//! builds: reply or forward, subject, recipients and files.
+
+use crate::model::{
+    Account, Composition, Conversation, ConversationKey, Message, OutgoingAttachment,
+    OutgoingMessage,
+};
+use crate::ports::{BlobStore, Store};
+use crate::rules::{forward_subject, new_message_id, recipients, reply_subject};
+use crate::services::SendRequest;
+use crate::{ConversationId, CoreError, CoreResult, Mailbox, Timestamp};
+
+/// The message `request` becomes, dated `now`. In a thread, a message
+/// without `reply_to` replies to the newest message, so it stays in the
+/// thread for every mail client.
+///
+/// `Validation` if both `reply_to` and `forward_of` are set, or they name
+/// a message the conversation (the account) does not hold.
+pub(super) async fn outgoing(
+    store: &dyn Store,
+    blobs: &dyn BlobStore,
+    request: &SendRequest,
+    conversation: &Conversation,
+    account: &Account,
+    now: Timestamp,
+) -> CoreResult<OutgoingMessage> {
+    let (composition, subject, latest) = composition(store, request, conversation).await?;
+    let to = recipients(
+        &conversation.key,
+        conversation.title.as_deref(),
+        latest.as_ref(),
+        &account.address,
+        &request.bcc,
+    )
+    .ok_or_else(|| CoreError::Validation("the thread has no messages".into()))?;
+    let mut attachments = Vec::with_capacity(request.attachments.len());
+    for attachment in &request.attachments {
+        attachments.push(OutgoingAttachment {
+            file_name: attachment.file_name.clone(),
+            mime_type: attachment.mime_type.clone(),
+            content: blobs.get(attachment.blob).await?,
+        });
+    }
+    Ok(OutgoingMessage {
+        message_id: new_message_id(&account.address),
+        from: Mailbox::new(account.address.clone(), account.display_name.clone()),
+        to: to.to,
+        cc: to.cc,
+        bcc: to.bcc,
+        date: now,
+        subject,
+        body_text: request.body_text.clone(),
+        composition,
+        attachments,
+    })
+}
+
+/// The composition, subject and the message recipients are taken from.
+async fn composition(
+    store: &dyn Store,
+    request: &SendRequest,
+    conversation: &Conversation,
+) -> CoreResult<(Composition, Option<String>, Option<Message>)> {
+    match (request.reply_to, request.forward_of) {
+        (Some(_), Some(_)) => Err(CoreError::Validation(
+            "a message replies or forwards, not both".into(),
+        )),
+        (Some(id), None) => {
+            let original = store.message(id).await?;
+            if original.conversation_id != conversation.id {
+                return Err(CoreError::Validation(
+                    "the reply is in another conversation".into(),
+                ));
+            }
+            let subject = Some(reply_subject(original.subject.as_deref()));
+            Ok((Composition::reply_to(&original), subject, Some(original)))
+        }
+        (None, Some(id)) => {
+            let original = store.message(id).await?;
+            if original.account_id != conversation.account_id {
+                return Err(CoreError::Validation(
+                    "the forwarded message is in another account".into(),
+                ));
+            }
+            let subject = Some(forward_subject(original.subject.as_deref()));
+            let latest = latest(store, conversation.id).await?;
+            Ok((Composition::forward(&original), subject, latest))
+        }
+        (None, None) => {
+            let latest = latest(store, conversation.id).await?;
+            match (&conversation.key, &latest) {
+                (ConversationKey::Thread { .. }, Some(newest)) => Ok((
+                    Composition::reply_to(newest),
+                    Some(reply_subject(newest.subject.as_deref())),
+                    latest,
+                )),
+                _ => Ok((Composition::New, None, latest)),
+            }
+        }
+    }
+}
+
+async fn latest(store: &dyn Store, conversation: ConversationId) -> CoreResult<Option<Message>> {
+    Ok(store.messages_page(conversation, None, 1).await?.pop())
+}

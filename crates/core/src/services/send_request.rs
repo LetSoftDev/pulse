@@ -1,0 +1,77 @@
+//! What the composer of one conversation sends (`send_message`, spec §2.3).
+
+use std::fmt;
+
+use crate::model::DraftAttachment;
+use crate::{ConversationId, Mailbox, MessageId};
+
+/// What the composer of one conversation sends. `To` and `Cc` come from
+/// the conversation ([`recipients`](crate::rules::recipients)); the user
+/// adds only `bcc`.
+///
+/// `Debug` shows the shape only.
+#[derive(Clone)]
+pub struct SendRequest {
+    /// The conversation it is written in; decides `To` and `Cc`.
+    pub conversation: ConversationId,
+    /// What the user typed.
+    pub body_text: String,
+    /// Blind copy recipients: in the SMTP envelope only, never in the
+    /// message, and never in a later reply-all.
+    pub bcc: Vec<Mailbox>,
+    /// Attached files; their content is in the blob store (attached
+    /// through the draft). The blobs are deleted once the MIME holds them.
+    pub attachments: Vec<DraftAttachment>,
+    /// The message replied to (quote bar); must be in `conversation`.
+    pub reply_to: Option<MessageId>,
+    /// The message forwarded; any message of the same account.
+    pub forward_of: Option<MessageId>,
+}
+
+impl SendRequest {
+    /// Whether there is something to send: text or a file.
+    #[must_use]
+    pub fn has_content(&self) -> bool {
+        !self.body_text.trim().is_empty() || !self.attachments.is_empty()
+    }
+}
+
+impl fmt::Debug for SendRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SendRequest")
+            .field("conversation", &self.conversation)
+            .field("bcc", &self.bcc.len())
+            .field("attachments", &self.attachments.len())
+            .field("reply_to", &self.reply_to)
+            .field("forward_of", &self.forward_of)
+            .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::fixtures::mailbox;
+
+    #[test]
+    fn debug_hides_text_bcc_and_files() {
+        let request = SendRequest {
+            conversation: ConversationId::new(),
+            body_text: "secret plans".into(),
+            bcc: vec![mailbox("secret@pulse.example", Some("Secret"))],
+            attachments: vec![DraftAttachment {
+                file_name: "secret.pdf".into(),
+                mime_type: "application/pdf".into(),
+                size: 1,
+                blob: crate::BlobId::new(),
+            }],
+            reply_to: None,
+            forward_of: None,
+        };
+        let debug = format!("{request:?}");
+        assert!(
+            !debug.contains("secret") && !debug.contains("Secret"),
+            "{debug}"
+        );
+    }
+}

@@ -1,0 +1,204 @@
+//! Adding and removing accounts (spec §2.3; M2.4 plan, decisions 3, 4).
+
+use std::sync::Arc;
+
+use crate::events::{CoreEvent, EventBus};
+use crate::facade::{NewAccount, SignIn};
+use crate::model::{Account, AuthMethod, SecretRef};
+use crate::ports::{BlobStore, Clock, MailTransport, Store, WorkerControl};
+use crate::services::CredentialService;
+use crate::views::AccountView;
+use crate::{AccountId, CoreError, CoreResult, EmailAddress, Secret};
+
+/// What [`AccountService`] is built from.
+pub struct AccountPorts {
+    /// Every store port.
+    pub store: Arc<dyn Store>,
+    /// Files to delete with an account.
+    pub blobs: Arc<dyn BlobStore>,
+    /// For the sign-in check.
+    pub transport: Arc<dyn MailTransport>,
+    /// The keychain secrets; shared with the sync workers.
+    pub credentials: Arc<CredentialService>,
+    /// Starts and stops the account's workers.
+    pub workers: Arc<dyn WorkerControl>,
+    /// "Now", for `created_at`.
+    pub clock: Arc<dyn Clock>,
+    /// Where changes are announced.
+    pub events: EventBus,
+}
+
+/// Account use cases: add, remove, sign in again, list.
+pub struct AccountService {
+    ports: AccountPorts,
+}
+
+impl AccountService {
+    /// A service over `ports`.
+    #[must_use]
+    pub fn new(ports: AccountPorts) -> Self {
+        Self { ports }
+    }
+
+    /// See [`Pulse::add_account`](crate::facade::Pulse::add_account).
+    pub async fn add(&self, new: NewAccount) -> CoreResult<AccountId> {
+        let account = self.build(&new).await?;
+        let ports = &self.ports;
+        // The secret is stored first: the sign-in check connects with it.
+        match &new.sign_in {
+            SignIn::Password(password) => {
+                ports.credentials.save_password(&account, password).await?;
+            }
+            SignIn::OAuth => ports.credentials.authorize(&account).await?,
+        }
+        if let Err(error) = self.check_sign_in(&account).await {
+            self.forget_secret(&account).await;
+            return Err(error);
+        }
+        if let Err(error) = ports.store.insert_account(&account).await {
+            self.forget_secret(&account).await;
+            return Err(error);
+        }
+        ports.workers.start_account(account.id).await?;
+        self.announce(account.id);
+        Ok(account.id)
+    }
+
+    /// See [`Pulse::remove_account`](crate::facade::Pulse::remove_account).
+    pub async fn remove(&self, id: AccountId) -> CoreResult<()> {
+        let ports = &self.ports;
+        let account = ports.store.account(id).await?;
+        ports.workers.stop_account(id).await?;
+        let blobs = match ports.store.delete_account(id).await {
+            Ok(blobs) => blobs,
+            Err(error) => {
+                // A send still running (or a storage error): the account
+                // stays, so it must keep syncing. If even that fails (Pulse
+                // is shutting down), the next start starts it.
+                let _ = ports.workers.start_account(id).await;
+                return Err(error);
+            }
+        };
+        for blob in blobs {
+            // A file left behind is encrypted and unreferenced; the orphan
+            // GC (M2.5) collects it.
+            let _ = ports.blobs.delete(blob).await;
+        }
+        self.announce(id);
+        ports.credentials.forget(&account).await.map_err(|_| {
+            CoreError::Storage(
+                "the account was removed, but its password could not be deleted \
+                 from the keychain"
+                    .into(),
+            )
+        })
+    }
+
+    /// See [`Pulse::set_password`](crate::facade::Pulse::set_password).
+    pub async fn set_password(&self, id: AccountId, password: Secret) -> CoreResult<()> {
+        let account = self.ports.store.account(id).await?;
+        self.ports
+            .credentials
+            .save_password(&account, &password)
+            .await?;
+        self.wake(id);
+        Ok(())
+    }
+
+    /// See [`Pulse::start_oauth`](crate::facade::Pulse::start_oauth).
+    pub async fn sign_in_again(&self, id: AccountId) -> CoreResult<()> {
+        let account = self.ports.store.account(id).await?;
+        self.ports.credentials.authorize(&account).await?;
+        self.wake(id);
+        Ok(())
+    }
+
+    /// See [`Pulse::accounts`](crate::facade::Pulse::accounts).
+    pub async fn views(&self) -> CoreResult<Vec<AccountView>> {
+        let accounts = self.ports.store.accounts().await?;
+        Ok(accounts
+            .into_iter()
+            .map(|account| AccountView {
+                activity: self.ports.workers.activity(account.id),
+                account,
+            })
+            .collect())
+    }
+
+    /// The account `new` describes, with the provider's servers where it
+    /// gives none. `Validation` for a bad or known address, or missing
+    /// servers: checked before any sign-in, so the browser never opens
+    /// for an account that cannot be added.
+    async fn build(&self, new: &NewAccount) -> CoreResult<Account> {
+        let address = EmailAddress::parse(new.address.trim())?;
+        let known = self.ports.store.accounts().await?;
+        if known.iter().any(|account| account.address == address) {
+            return Err(CoreError::Validation(
+                "this account is already added".into(),
+            ));
+        }
+        let preset = new.provider.preset();
+        let imap = new
+            .imap
+            .clone()
+            .or_else(|| preset.as_ref().map(|p| p.imap.clone()));
+        let smtp = new.smtp.clone().or_else(|| preset.map(|p| p.smtp));
+        let (Some(imap), Some(smtp)) = (imap, smtp) else {
+            return Err(CoreError::Validation(
+                "enter the IMAP and SMTP servers".into(),
+            ));
+        };
+        let id = AccountId::new();
+        let secret = SecretRef::for_account(id);
+        Ok(Account {
+            id,
+            address,
+            display_name: new.display_name.clone(),
+            provider: new.provider,
+            imap,
+            smtp,
+            auth: match new.sign_in {
+                SignIn::Password(_) => AuthMethod::Password(secret),
+                SignIn::OAuth => AuthMethod::OAuth2(secret),
+            },
+            history_days: new.history_days,
+            created_at: self.ports.clock.now(),
+            login: new.login.clone(),
+        })
+    }
+
+    /// One IMAP login with the stored secret: wrong credentials or
+    /// servers are found before anything is saved.
+    async fn check_sign_in(&self, account: &Account) -> CoreResult<()> {
+        let credentials = self.ports.credentials.credentials(account).await?;
+        let mut session = self.ports.transport.connect(account, &credentials).await?;
+        // The login worked; a failing goodbye changes nothing.
+        let _ = session.logout().await;
+        Ok(())
+    }
+
+    /// Rolls back the secret of an account that was not added. If the
+    /// keychain refuses even that, the entry is named after an account id
+    /// nothing refers to, and the sign-in error is the one to report.
+    async fn forget_secret(&self, account: &Account) {
+        let _ = self.ports.credentials.forget(account).await;
+    }
+
+    fn wake(&self, id: AccountId) {
+        self.ports.workers.sync_now(Some(id));
+        self.ports.workers.wake_outbox();
+    }
+
+    fn announce(&self, account: AccountId) {
+        self.ports
+            .events
+            .publish(CoreEvent::AccountStateChanged { account });
+        self.ports
+            .events
+            .publish(CoreEvent::ConversationsChanged { account });
+    }
+}
+
+#[cfg(test)]
+#[path = "accounts_tests.rs"]
+mod tests;

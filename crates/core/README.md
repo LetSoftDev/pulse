@@ -24,6 +24,11 @@ implement, and the services the UI calls.
   `SearchIndex`, since search reads the store's own messages. `MimeCodec`
   has no fake yet: its only implementation, `pulse-mime`, is tested with
   `.eml` fixtures.
+- **Facade:** `facade::Pulse` is the core as the UI sees it (spec §2.3):
+  commands, queries returning `views` models, and the event stream.
+  `AccountService` adds accounts (sign-in checked before anything is
+  saved) and removes them (workers stopped, rows, files and keychain
+  secret deleted).
 - **Notices:** `NoticeService` decides which events become desktop
   notifications (mail that arrived, sends that failed or may have) and
   narrows each `Notice` to the user's content setting before any

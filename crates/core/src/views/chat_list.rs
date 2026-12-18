@@ -1,4 +1,4 @@
-//! Read models shaped for screens. Stores fill them; the UI renders them.
+//! The chat list: its query and rows, and message previews.
 
 use std::fmt;
 

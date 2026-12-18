@@ -44,6 +44,12 @@ impl InMemorySecretStore {
         self.released.notify_waiters();
     }
 
+    /// Whether no secret is stored: a failed sign-in left nothing behind.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.state().secrets.is_empty()
+    }
+
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }

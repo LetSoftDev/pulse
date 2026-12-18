@@ -1,0 +1,306 @@
+//! Tests of [`AccountService`](super::AccountService).
+
+use super::*;
+use crate::events::CoreEvent;
+use crate::facade::{NewAccount, SignIn};
+use crate::model::{AuthMethod, Endpoint, OutboxState, ProviderKind, Security};
+use crate::ports::{
+    AccountRepo, BlobStore, ConversationRepo, OutboxRepo, SecretStore, WorkerControl,
+};
+use crate::services::{SendRequest, SendService};
+use crate::testing::fixtures::mailbox;
+use crate::testing::{
+    FakeAuthenticator, FakeMimeCodec, FixedClock, InMemoryBlobStore, InMemoryMailServer,
+    InMemorySecretStore, InMemoryStore, RecordingWorkers, WorkerCall,
+};
+use crate::{CoreError, Timestamp};
+
+const ANNA: &str = "anna@pulse.example";
+
+struct Fixture {
+    store: Arc<InMemoryStore>,
+    blobs: Arc<InMemoryBlobStore>,
+    secrets: Arc<InMemorySecretStore>,
+    auth: Arc<FakeAuthenticator>,
+    workers: Arc<RecordingWorkers>,
+    events: EventBus,
+    service: AccountService,
+}
+
+fn fixture() -> Fixture {
+    let store = Arc::new(InMemoryStore::new());
+    let blobs = Arc::new(InMemoryBlobStore::new());
+    let server = InMemoryMailServer::new();
+    server.add_user(ANNA, &Secret::from("anna-pw".to_owned()));
+    let secrets = Arc::new(InMemorySecretStore::new());
+    let auth = Arc::new(FakeAuthenticator::new());
+    let clock = Arc::new(FixedClock::new(Timestamp::from_millis(1_000)));
+    let credentials = Arc::new(CredentialService::new(
+        secrets.clone(),
+        auth.clone(),
+        clock.clone(),
+    ));
+    let workers = Arc::new(RecordingWorkers::new());
+    let events = EventBus::default();
+    let service = AccountService::new(AccountPorts {
+        store: store.clone(),
+        blobs: blobs.clone(),
+        transport: Arc::new(server),
+        credentials,
+        workers: workers.clone(),
+        clock,
+        events: events.clone(),
+    });
+    Fixture {
+        store,
+        blobs,
+        secrets,
+        auth,
+        workers,
+        events,
+        service,
+    }
+}
+
+fn endpoint(host: &str) -> Option<Endpoint> {
+    Some(Endpoint {
+        host: host.into(),
+        port: 993,
+        security: Security::Tls,
+    })
+}
+
+fn generic(password: &str) -> NewAccount {
+    NewAccount {
+        address: ANNA.into(),
+        display_name: Some("Anna".into()),
+        provider: ProviderKind::Generic,
+        imap: endpoint("imap.pulse.example"),
+        smtp: endpoint("smtp.pulse.example"),
+        login: None,
+        history_days: Some(30),
+        sign_in: SignIn::Password(Secret::from(password.to_owned())),
+    }
+}
+
+fn gmail() -> NewAccount {
+    NewAccount {
+        provider: ProviderKind::Gmail,
+        imap: None,
+        smtp: None,
+        sign_in: SignIn::OAuth,
+        ..generic("unused")
+    }
+}
+
+impl Fixture {
+    async fn secret_of(&self, account: &Account) -> Option<Secret> {
+        self.secrets.get(account.auth.secret()).await.unwrap()
+    }
+}
+
+#[tokio::test]
+async fn adding_a_password_account_checks_the_sign_in_then_saves_and_starts_it() {
+    let f = fixture();
+    let mut events = f.events.subscribe();
+    let id = f.service.add(generic("anna-pw")).await.unwrap();
+    let account = f.store.account(id).await.unwrap();
+    assert_eq!(account.address.as_str(), ANNA);
+    assert_eq!(account.history_days, Some(30));
+    assert!(matches!(account.auth, AuthMethod::Password(_)));
+    assert_eq!(
+        f.secret_of(&account).await.map(|s| s.expose().to_vec()),
+        Some(b"anna-pw".to_vec())
+    );
+    assert_eq!(f.workers.calls(), [WorkerCall::Start(id)]);
+    let mut seen = Vec::new();
+    while let Some(event) = events.try_recv() {
+        seen.push(event);
+    }
+    assert!(seen.contains(&CoreEvent::AccountStateChanged { account: id }));
+    assert!(seen.contains(&CoreEvent::ConversationsChanged { account: id }));
+}
+
+#[tokio::test]
+async fn a_wrong_password_saves_nothing() {
+    let f = fixture();
+    let result = f.service.add(generic("wrong")).await;
+    assert!(matches!(result, Err(CoreError::Auth(_))), "{result:?}");
+    assert!(f.store.accounts().await.unwrap().is_empty());
+    assert!(f.secrets.is_empty());
+    assert!(f.workers.calls().is_empty());
+}
+
+#[tokio::test]
+async fn a_generic_account_needs_both_servers() {
+    let f = fixture();
+    let mut account = generic("anna-pw");
+    account.smtp = None;
+    let result = f.service.add(account).await;
+    assert!(
+        matches!(result, Err(CoreError::Validation(_))),
+        "{result:?}"
+    );
+    assert!(f.store.accounts().await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_known_address_is_refused_before_signing_in() {
+    let f = fixture();
+    f.service.add(generic("anna-pw")).await.unwrap();
+    let result = f.service.add(gmail()).await;
+    assert!(
+        matches!(result, Err(CoreError::Validation(_))),
+        "{result:?}"
+    );
+    assert_eq!(f.auth.authorizations(), 0, "the browser never opened");
+    assert_eq!(f.store.accounts().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn an_oauth_account_signs_in_in_the_browser() {
+    let f = fixture();
+    f.auth.push(Ok(FakeAuthenticator::tokens(
+        "anna-pw",
+        Some("refresh"),
+        3_600,
+    )));
+    let id = f.service.add(gmail()).await.unwrap();
+    let account = f.store.account(id).await.unwrap();
+    assert!(matches!(account.auth, AuthMethod::OAuth2(_)));
+    assert_eq!(account.imap.host, "imap.gmail.com", "the preset");
+    assert!(f.secret_of(&account).await.is_some(), "the grant is stored");
+    assert_eq!(f.workers.calls(), [WorkerCall::Start(id)]);
+}
+
+#[tokio::test]
+async fn a_failed_oauth_sign_in_saves_nothing() {
+    let f = fixture();
+    f.auth
+        .push(Ok(FakeAuthenticator::tokens("not-accepted", None, 3_600)));
+    let result = f.service.add(gmail()).await;
+    assert!(matches!(result, Err(CoreError::Auth(_))), "{result:?}");
+    assert!(f.store.accounts().await.unwrap().is_empty());
+    assert!(f.secrets.is_empty(), "the grant was rolled back");
+}
+
+#[tokio::test]
+async fn removing_an_account_stops_it_and_deletes_rows_blobs_and_secrets() {
+    let f = fixture();
+    let id = f.service.add(generic("anna-pw")).await.unwrap();
+    let account = f.store.account(id).await.unwrap();
+    let job = queue_send(&f, id).await;
+    let mime = f.store.outbox_job(job).await.unwrap().mime_blob;
+    assert!(f.blobs.get(mime).await.is_ok());
+
+    f.service.remove(id).await.unwrap();
+
+    assert!(matches!(
+        f.store.account(id).await,
+        Err(CoreError::NotFound(_))
+    ));
+    assert!(f.blobs.get(mime).await.is_err(), "the outbox file is gone");
+    assert!(
+        f.secret_of(&account).await.is_none(),
+        "the password is gone"
+    );
+    assert_eq!(
+        f.workers.calls(),
+        [WorkerCall::Start(id), WorkerCall::Stop(id)]
+    );
+}
+
+#[tokio::test]
+async fn removing_an_account_with_a_send_in_flight_restarts_it() {
+    let f = fixture();
+    let id = f.service.add(generic("anna-pw")).await.unwrap();
+    let job = queue_send(&f, id).await;
+    let mut sending = f.store.outbox_job(job).await.unwrap();
+    sending.start_sending().unwrap();
+    f.store
+        .save_job(&sending, OutboxState::Queued)
+        .await
+        .unwrap();
+
+    let result = f.service.remove(id).await;
+    assert!(
+        matches!(result, Err(CoreError::Validation(_))),
+        "{result:?}"
+    );
+    assert!(f.store.account(id).await.is_ok());
+    assert_eq!(
+        f.workers.calls(),
+        [
+            WorkerCall::Start(id),
+            WorkerCall::Stop(id),
+            WorkerCall::Start(id)
+        ]
+    );
+}
+
+#[tokio::test]
+async fn set_password_and_sign_in_again_wake_the_workers() {
+    let f = fixture();
+    let id = f.service.add(generic("anna-pw")).await.unwrap();
+    f.service
+        .set_password(id, Secret::from("new-pw".to_owned()))
+        .await
+        .unwrap();
+    let account = f.store.account(id).await.unwrap();
+    assert_eq!(
+        f.secret_of(&account).await.map(|s| s.expose().to_vec()),
+        Some(b"new-pw".to_vec())
+    );
+    assert_eq!(
+        f.workers.calls()[1..],
+        [WorkerCall::SyncNow(Some(id)), WorkerCall::WakeOutbox]
+    );
+    assert!(
+        matches!(
+            f.service.sign_in_again(id).await,
+            Err(CoreError::Validation(_))
+        ),
+        "a password account has no browser sign-in"
+    );
+}
+
+#[tokio::test]
+async fn views_join_accounts_with_their_activity() {
+    let f = fixture();
+    let id = f.service.add(generic("anna-pw")).await.unwrap();
+    let views = f.service.views().await.unwrap();
+    assert_eq!(views.len(), 1);
+    assert_eq!(views[0].account.id, id);
+    assert_eq!(views[0].activity, f.workers.activity(id));
+}
+
+async fn queue_send(f: &Fixture, account: AccountId) -> crate::OutboxJobId {
+    let chat = f
+        .store
+        .open_direct(
+            account,
+            &mailbox("ben@pulse.example", None),
+            Timestamp::from_millis(1),
+        )
+        .await
+        .unwrap();
+    let send = SendService::new(
+        f.store.clone(),
+        f.blobs.clone(),
+        Arc::new(FakeMimeCodec),
+        Arc::new(RecordingWorkers::new()),
+        Arc::new(FixedClock::new(Timestamp::from_millis(2_000))),
+        EventBus::default(),
+    );
+    send.send(SendRequest {
+        conversation: chat.id,
+        body_text: "Hi Ben".into(),
+        bcc: Vec::new(),
+        attachments: Vec::new(),
+        reply_to: None,
+        forward_of: None,
+        draft_revision: None,
+    })
+    .await
+    .unwrap()
+}

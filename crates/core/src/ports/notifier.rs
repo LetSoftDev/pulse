@@ -6,7 +6,7 @@ use crate::CoreResult;
 use crate::model::Notice;
 
 /// Shows notices to the user. Implemented by `pulse-notifications` and by
-/// [`RecordingNotifier`](crate::testing::RecordingNotifier) in tests.
+/// `testing::RecordingNotifier` in tests.
 #[async_trait]
 pub trait Notifier: Send + Sync {
     /// Hands `notice` to the system and returns without waiting for it to

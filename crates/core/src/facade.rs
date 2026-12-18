@@ -1,0 +1,195 @@
+//! The [`Pulse`] facade: the core as the UI sees it (spec §2.3).
+
+use std::fmt;
+
+use async_trait::async_trait;
+
+use crate::events::EventStream;
+use crate::model::{
+    Category, Contact, Draft, DraftAttachment, Endpoint, ProviderKind, Settings, UnreadableMessage,
+};
+use crate::ports::{SearchHit, SearchQuery};
+use crate::services::SendRequest;
+use crate::views::{AccountView, ChatListItem, ChatListQuery, MessageView};
+use crate::{AccountId, ConversationId, CoreResult, MessageId, OutboxJobId, Secret};
+
+/// How a new account signs in.
+pub enum SignIn {
+    /// A password or app password.
+    Password(Secret),
+    /// OAuth in the system browser (Gmail, Outlook).
+    OAuth,
+}
+
+/// What the "Add account" screen sends.
+///
+/// `Debug` hides the address, the hosts and the password.
+pub struct NewAccount {
+    /// The mailbox address, as typed.
+    pub address: String,
+    /// The name shown on sent mail.
+    pub display_name: Option<String>,
+    /// The provider; `Generic` for any other IMAP server.
+    pub provider: ProviderKind,
+    /// The IMAP server; `None` takes the provider's preset. Required for
+    /// `Generic`.
+    pub imap: Option<Endpoint>,
+    /// The SMTP server; `None` takes the provider's preset. Required for
+    /// `Generic`.
+    pub smtp: Option<Endpoint>,
+    /// The login, when it is not the address.
+    pub login: Option<String>,
+    /// Days of history to download; `None` for all of it.
+    pub history_days: Option<u32>,
+    /// How it signs in.
+    pub sign_in: SignIn,
+}
+
+impl fmt::Debug for NewAccount {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let method = match self.sign_in {
+            SignIn::Password(_) => "password",
+            SignIn::OAuth => "oauth",
+        };
+        f.debug_struct("NewAccount")
+            .field("provider", &self.provider)
+            .field("imap", &self.imap)
+            .field("smtp", &self.smtp)
+            .field("history_days", &self.history_days)
+            .field("sign_in", &method)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The core as the UI sees it (spec §2.3): commands, queries returning
+/// view models, and the [`CoreEvent`](crate::events::CoreEvent) stream.
+///
+/// Share it as `Arc<dyn Pulse>`. Errors are [`CoreError`](crate::CoreError)
+/// categories, so the UI can show a message and an action. The futures
+/// need a tokio runtime (the UI's, or `PulseRuntime::handle()`); they do
+/// short work there (storage on that runtime's blocking pool, and one
+/// IMAP login when an account is added). Background mail work runs on the
+/// runtime that owns the workers.
+///
+/// Attachment downloads, "Save original", pushing `\Seen` and deleting on
+/// the server come in M2.5; the sanitized original, export and import
+/// with the M3 client.
+#[async_trait]
+pub trait Pulse: Send + Sync {
+    /// Adds an account: checks the address, signs in (the browser for
+    /// OAuth), checks one IMAP login, then stores it and starts its sync.
+    /// A failed sign-in stores nothing. `Validation` for a known address
+    /// or missing servers; `Auth` for refused credentials; `Network` if
+    /// the server cannot be reached.
+    async fn add_account(&self, account: NewAccount) -> CoreResult<AccountId>;
+    /// Stops the account and deletes its mail, files and keychain
+    /// secret. `Validation` while a message of it is being sent (try
+    /// again in a moment); `Uncertain` sends do not block it (warn first
+    /// with [`uncertain_sends`](Self::uncertain_sends)).
+    async fn remove_account(&self, account: AccountId) -> CoreResult<()>;
+    /// Stores a new password for a password account and syncs it now.
+    async fn set_password(&self, account: AccountId, password: Secret) -> CoreResult<()>;
+    /// Signs an OAuth account in again (the browser) and syncs it now.
+    async fn start_oauth(&self, account: AccountId) -> CoreResult<()>;
+    /// Syncs one account, or every account, now.
+    fn sync_now(&self, account: Option<AccountId>);
+    /// Every account with what its sync is doing.
+    async fn accounts(&self) -> CoreResult<Vec<AccountView>>;
+    /// The account's messages sync could not read, for "open elsewhere".
+    async fn unreadable_messages(&self, account: AccountId) -> CoreResult<Vec<UnreadableMessage>>;
+    /// How many of the account's sends may or may not have gone out: the
+    /// warning before [`remove_account`](Self::remove_account).
+    async fn uncertain_sends(&self, account: AccountId) -> CoreResult<u32>;
+
+    /// Opens (or creates) the chat with `address`.
+    async fn start_chat(
+        &self,
+        account: AccountId,
+        address: String,
+        name: Option<String>,
+    ) -> CoreResult<ConversationId>;
+    /// Rows of a chat list.
+    async fn chat_list(&self, query: ChatListQuery) -> CoreResult<Vec<ChatListItem>>;
+    /// Up to `limit` messages before `before` (newest page when `None`),
+    /// oldest first, each with its outbox job while it has one.
+    async fn conversation_page(
+        &self,
+        conversation: ConversationId,
+        before: Option<MessageId>,
+        limit: u32,
+    ) -> CoreResult<Vec<MessageView>>;
+    /// Marks the conversation read (here; on the server from M2.5).
+    async fn mark_read(&self, conversation: ConversationId) -> CoreResult<()>;
+    /// Moves the conversation to the archive.
+    async fn archive(&self, conversation: ConversationId) -> CoreResult<()>;
+    /// Brings the conversation back from the archive.
+    async fn unarchive(&self, conversation: ConversationId) -> CoreResult<()>;
+    /// Moves the conversation to `category`, or back to the automatic one
+    /// with `None`.
+    async fn classify(
+        &self,
+        conversation: ConversationId,
+        category: Option<Category>,
+    ) -> CoreResult<()>;
+    /// Contacts whose name or address contains `query`.
+    async fn contacts(&self, query: String) -> CoreResult<Vec<Contact>>;
+    /// Full-text search.
+    async fn search(&self, query: SearchQuery) -> CoreResult<Vec<SearchHit>>;
+
+    /// The conversation's draft, if any.
+    async fn draft(&self, conversation: ConversationId) -> CoreResult<Option<Draft>>;
+    /// Stores a file for a draft; the draft refers to it once saved.
+    async fn attach_file(
+        &self,
+        file_name: String,
+        mime_type: String,
+        content: Vec<u8>,
+    ) -> CoreResult<DraftAttachment>;
+    /// Saves the draft (an empty one is deleted).
+    async fn save_draft(&self, draft: Draft) -> CoreResult<()>;
+    /// Deletes the conversation's draft and its files.
+    async fn discard_draft(&self, conversation: ConversationId) -> CoreResult<()>;
+    /// Queues a message; the outbox sends it.
+    async fn send_message(&self, request: SendRequest) -> CoreResult<OutboxJobId>;
+    /// "Try again" (`Failed`) or "Send again" (`Uncertain`).
+    async fn resend_outbox(&self, job: OutboxJobId) -> CoreResult<()>;
+    /// Takes a queued message back into the draft.
+    async fn cancel_outbox(&self, job: OutboxJobId) -> CoreResult<()>;
+
+    /// The user's settings.
+    async fn settings(&self) -> CoreResult<Settings>;
+    /// Checks and stores the settings. `Validation` if a value is out of
+    /// range; nothing is stored then.
+    async fn update_settings(&self, settings: Settings) -> CoreResult<()>;
+
+    /// Changes to show: a new stream that gets every event from now on.
+    fn subscribe(&self) -> EventStream;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_debug_new_account_hides_address_hosts_and_password() {
+        let account = NewAccount {
+            address: "anna@pulse.example".into(),
+            display_name: Some("Anna Secret".into()),
+            provider: ProviderKind::Generic,
+            imap: Some(Endpoint {
+                host: "imap.pulse.example".into(),
+                port: 993,
+                security: crate::model::Security::Tls,
+            }),
+            smtp: None,
+            login: Some("anna-login".into()),
+            history_days: Some(30),
+            sign_in: SignIn::Password(Secret::from("hunter2".to_owned())),
+        };
+        let shown = format!("{account:?}");
+        for hidden in ["anna", "pulse.example", "Secret", "hunter2"] {
+            assert!(!shown.contains(hidden), "{hidden} in {shown}");
+        }
+        assert!(shown.contains("password"), "{shown}");
+    }
+}

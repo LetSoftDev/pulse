@@ -11,6 +11,7 @@ mod macros;
 pub mod address;
 pub mod error;
 pub mod events;
+pub mod facade;
 pub mod ids;
 pub mod model;
 pub mod ports;

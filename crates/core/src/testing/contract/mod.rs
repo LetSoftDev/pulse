@@ -79,6 +79,7 @@ macro_rules! store_contract_tests {
             cursor_is_replaced_per_account_and_folder,
             locations_are_listed_once_per_folder,
             reset_folder_drops_its_locations,
+            mark_read_queues_seen_for_the_server,
             folders_are_replaced_as_a_list,
             invalid_folder_lists_are_rejected,
             enqueue_files_the_message_as_sending,

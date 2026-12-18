@@ -119,7 +119,9 @@ pub trait Pulse: Send + Sync {
         before: Option<MessageId>,
         limit: u32,
     ) -> CoreResult<Vec<MessageView>>;
-    /// Marks the conversation read (here; on the server from M2.5).
+    /// Marks the conversation read here and, through the account's next
+    /// sync pass, on the server (`\Seen`), also if that pass comes after
+    /// a restart.
     async fn mark_read(&self, conversation: ConversationId) -> CoreResult<()>;
     /// Moves the conversation to the archive.
     async fn archive(&self, conversation: ConversationId) -> CoreResult<()>;

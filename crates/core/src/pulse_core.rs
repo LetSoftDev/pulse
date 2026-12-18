@@ -186,8 +186,13 @@ impl Pulse for PulseCore {
     }
 
     async fn mark_read(&self, conversation: ConversationId) -> CoreResult<()> {
-        // The ids are for pushing \Seen to the server, which comes in M2.5.
-        self.conversations.mark_read(conversation).await.map(drop)
+        let marked = self.conversations.mark_read(conversation).await?;
+        if !marked.is_empty() {
+            // The store queued \Seen; the account's next pass pushes it.
+            let account = self.store.conversation(conversation).await?.account_id;
+            self.workers.sync_now(Some(account));
+        }
+        Ok(())
     }
 
     async fn archive(&self, conversation: ConversationId) -> CoreResult<()> {

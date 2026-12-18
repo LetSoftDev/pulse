@@ -32,6 +32,14 @@ const SELECT_UNREAD_SQL: &str = "\
     WHERE conversation_id = ?1 AND direction = ?2 AND seen = 0
     ORDER BY date, seq";
 
+/// Queues `\Seen` for the server on the locations of the messages
+/// `MARK_SEEN_SQL` is about to mark; runs first, while they are unread.
+const QUEUE_SEEN_SQL: &str = "\
+    UPDATE message_locations SET seen_pending = 1
+    WHERE message_seq IN (
+        SELECT seq FROM messages
+        WHERE conversation_id = ?1 AND direction = ?2 AND seen = 0)";
+
 const MARK_SEEN_SQL: &str = "\
     UPDATE messages SET seen = 1
     WHERE conversation_id = ?1 AND direction = ?2 AND seen = 0";
@@ -141,6 +149,7 @@ impl ConversationRepo for SqliteStore {
                         parse(&text(row, 0)?, "message id")
                     })?
                     .collect::<Result<_, StorageError>>()?;
+                transaction.execute(QUEUE_SEEN_SQL, params![id_text, incoming])?;
                 transaction.execute(MARK_SEEN_SQL, params![id_text, incoming])?;
                 transaction.execute(RESET_UNREAD_SQL, [&id_text])?;
                 transaction.commit()?;

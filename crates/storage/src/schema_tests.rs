@@ -53,7 +53,7 @@ async fn deleting_an_account_removes_everything_it_owns() {
     run(
         &db,
         "INSERT INTO message_recipients VALUES (1,'to',0,'c@pulse.example',NULL);
-         INSERT INTO message_locations VALUES ('a','INBOX',1,7,1);
+         INSERT INTO message_locations VALUES ('a','INBOX',1,7,1,0);
          INSERT INTO attachments VALUES ('att',1,0,'1.2','f.txt','text/plain',3,NULL,0,NULL);
          INSERT INTO folder_cursors VALUES ('a','INBOX',1,7,NULL,0,NULL);",
     )

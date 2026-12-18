@@ -21,6 +21,9 @@ pub(super) struct MemorySession {
     /// Set by a refused fetch: every later call fails with `Network`, as
     /// on a real connection after an answer that could not be parsed.
     closed: bool,
+    /// The server's outage count when this session opened: a later
+    /// outage closes it ([`InMemoryMailServer::set_offline`]).
+    opened_after: u32,
 }
 
 /// `uids`, or an empty range when its start is past its end: the port
@@ -35,12 +38,25 @@ fn nonempty(uids: RangeInclusive<u32>) -> RangeInclusive<u32> {
 }
 
 impl MemorySession {
-    pub(super) fn new(server: InMemoryMailServer, login: String) -> Self {
+    pub(super) fn new(server: InMemoryMailServer, login: String, opened_after: u32) -> Self {
         Self {
             server,
             login,
             closed: false,
+            opened_after,
         }
+    }
+
+    /// Whether an earlier refusal or an outage ended the connection.
+    fn dropped(&self) -> bool {
+        self.closed || self.server.state().outages != self.opened_after
+    }
+
+    fn check_open(&self) -> CoreResult<()> {
+        if self.dropped() {
+            return Err(CoreError::Network("the connection is closed".into()));
+        }
+        Ok(())
     }
 
     /// Runs `action` on the folder; `NotFound` if it does not exist or, when
@@ -51,9 +67,7 @@ impl MemorySession {
         uidvalidity: Option<u32>,
         action: impl FnOnce(&mut MemoryFolder) -> CoreResult<T>,
     ) -> CoreResult<T> {
-        if self.closed {
-            return Err(CoreError::Network("the connection is closed".into()));
-        }
+        self.check_open()?;
         let mut state = self.server.state();
         let folder = Self::folder(&mut state, &self.login, name)?;
         if uidvalidity.is_some_and(|expected| expected != folder.uidvalidity) {
@@ -114,6 +128,7 @@ fn header_of(raw: &[u8]) -> Vec<u8> {
 #[async_trait]
 impl MailSession for MemorySession {
     async fn list_folders(&mut self) -> CoreResult<Vec<Folder>> {
+        self.check_open()?;
         let state = self.server.state();
         let user = state
             .users
@@ -415,6 +430,6 @@ impl MailSession for MemorySession {
     }
 
     fn is_closed(&self) -> bool {
-        self.closed
+        self.dropped()
     }
 }

@@ -181,6 +181,58 @@ pub async fn reset_folder_drops_its_locations(store: &dyn Store) {
     assert_eq!(locations[0].folder, "Archive");
 }
 
+/// `mark_read` queues `\Seen` for every location of the messages it marks;
+/// pushed marks are cleared, and a folder reset drops its queued marks.
+pub async fn mark_read_queues_seen_for_the_server(store: &dyn Store) {
+    let account = setup(store).await;
+    let first = store
+        .ingest(&batch(
+            &account,
+            vec![
+                located("s1@pulse.example", "INBOX", 7, 10),
+                located("s2@pulse.example", "INBOX", 7, 11),
+            ],
+            None,
+        ))
+        .await
+        .unwrap();
+    store
+        .ingest(&batch(
+            &account,
+            vec![located("s1@pulse.example", "Archive", 2, 5)],
+            None,
+        ))
+        .await
+        .unwrap();
+    assert!(store.seen_to_push(account.id).await.unwrap().is_empty());
+
+    let chat = first.conversations[0];
+    assert_eq!(store.mark_read(chat).await.unwrap().len(), 2);
+
+    let at = |folder: &str, uidvalidity, uid| MessageLocation {
+        folder: folder.into(),
+        uidvalidity,
+        uid,
+    };
+    assert_eq!(
+        store.seen_to_push(account.id).await.unwrap(),
+        vec![at("Archive", 2, 5), at("INBOX", 7, 10), at("INBOX", 7, 11)]
+    );
+    store
+        .seen_pushed(account.id, &[at("Archive", 2, 5), at("INBOX", 7, 99)])
+        .await
+        .unwrap();
+    assert_eq!(
+        store.seen_to_push(account.id).await.unwrap(),
+        vec![at("INBOX", 7, 10), at("INBOX", 7, 11)]
+    );
+    assert!(store.mark_read(chat).await.unwrap().is_empty());
+    assert_eq!(store.seen_to_push(account.id).await.unwrap().len(), 2);
+
+    store.reset_folder(account.id, "INBOX").await.unwrap();
+    assert!(store.seen_to_push(account.id).await.unwrap().is_empty());
+}
+
 fn folder(name: &str, role: Option<FolderRole>) -> Folder {
     Folder {
         name: name.into(),

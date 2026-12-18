@@ -76,9 +76,11 @@ pub trait ConversationRepo: Send + Sync {
     async fn set_archived(&self, id: ConversationId, archived: bool) -> CoreResult<()>;
     /// Applies [`Conversation::set_manual_category`]. `NotFound` if missing.
     async fn set_category(&self, id: ConversationId, category: Option<Category>) -> CoreResult<()>;
-    /// Marks every incoming message read and resets the unread count.
-    /// Returns the messages that were unread, oldest first, so the caller can
-    /// set `\Seen` on the server. `NotFound` if missing.
+    /// Marks every incoming message read and resets the unread count. In
+    /// the same transaction, queues `\Seen` for the server on every
+    /// location of those messages ([`SyncStateRepo::seen_to_push`]), so a
+    /// mark made offline or before a quit still reaches it. Returns the
+    /// messages that were unread, oldest first. `NotFound` if missing.
     async fn mark_read(&self, id: ConversationId) -> CoreResult<Vec<MessageId>>;
 }
 
@@ -127,10 +129,10 @@ pub trait MessageRepo: Send + Sync {
     async fn attachment(&self, id: AttachmentId) -> CoreResult<Attachment>;
     /// Marks read the incoming messages stored at `uids` of `folder` (with
     /// `uidvalidity`): the server says they are `\Seen`, so they were read
-    /// elsewhere. Unknown UIDs are ignored. Only ever marks read: until
-    /// Pulse pushes its own read marks to the server (M2.4), an unread
-    /// flag there may just be a mark not pushed yet. Returns the
-    /// conversations whose unread count went down, in no particular order.
+    /// elsewhere. Unknown UIDs are ignored. Only ever marks read: an unread
+    /// flag there may be a mark Pulse has not pushed yet, and two-way flags
+    /// need conflict rules (M2.5 plan, U4). Returns the conversations whose
+    /// unread count went down, in no particular order.
     async fn mark_seen_on_server(
         &self,
         account: AccountId,
@@ -208,6 +210,17 @@ pub trait SyncStateRepo: Send + Sync {
         &self,
         account: AccountId,
         location: &MessageLocation,
+    ) -> CoreResult<()>;
+    /// Locations of `account` whose `\Seen` mark Pulse has not pushed yet
+    /// (queued by [`ConversationRepo::mark_read`]), by folder, then
+    /// UIDVALIDITY, then UID.
+    async fn seen_to_push(&self, account: AccountId) -> CoreResult<Vec<MessageLocation>>;
+    /// Clears the queued marks at `locations` (pushed, or impossible to
+    /// push). Locations not queued are ignored.
+    async fn seen_pushed(
+        &self,
+        account: AccountId,
+        locations: &[MessageLocation],
     ) -> CoreResult<()>;
 }
 

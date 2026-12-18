@@ -51,6 +51,10 @@ pub(super) struct State {
     /// Armed by `panic_next_connection` / `panic_next_send`.
     pub(super) panic_on_connect: bool,
     pub(super) panic_on_send: bool,
+    /// While set, the server cannot be reached ([`Self::set_offline`]).
+    pub(super) offline: bool,
+    /// Outages so far: a session opened before the last one is closed.
+    pub(super) outages: u32,
 }
 
 pub(super) struct User {
@@ -208,6 +212,19 @@ impl InMemoryMailServer {
             .unwrap_or_default()
     }
 
+    /// The flags of the message at `uid`; `None` if it is not there.
+    #[must_use]
+    pub fn flags_of(&self, login: &str, folder: &str, uid: u32) -> Option<MessageFlags> {
+        self.state()
+            .users
+            .get(login)?
+            .folders
+            .get(folder)?
+            .messages
+            .get(&uid)
+            .map(|message| message.flags)
+    }
+
     /// Successful `connect` calls so far.
     #[must_use]
     pub fn connections(&self) -> u32 {
@@ -255,7 +272,7 @@ impl InMemoryMailServer {
         account: &Account,
         credentials: &Credentials,
     ) -> CoreResult<String> {
-        if host.ends_with(".invalid") {
+        if host.ends_with(".invalid") || self.state().offline {
             return Err(CoreError::Network(
                 "the mail server could not be reached".into(),
             ));
@@ -313,8 +330,12 @@ impl MailTransport for InMemoryMailServer {
             panic!("the in-memory server was told to panic on connect");
         }
         let login = self.log_in(&account.imap.host, account, credentials)?;
-        self.state().connections += 1;
-        Ok(Box::new(MemorySession::new(self.clone(), login)))
+        let outages = {
+            let mut state = self.state();
+            state.connections += 1;
+            state.outages
+        };
+        Ok(Box::new(MemorySession::new(self.clone(), login, outages)))
     }
 
     async fn send(

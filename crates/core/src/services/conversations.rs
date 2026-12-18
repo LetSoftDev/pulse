@@ -72,8 +72,8 @@ impl ConversationService {
             .await
     }
 
-    /// Marks the conversation read; returns the messages to flag `\Seen` on
-    /// the server.
+    /// Marks the conversation read (the store queues `\Seen` for the
+    /// server); returns the messages it marked.
     pub async fn mark_read(&self, id: ConversationId) -> CoreResult<Vec<MessageId>> {
         let account = self.account_of(id).await?;
         let marked = self.store.mark_read(id).await?;

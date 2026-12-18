@@ -38,6 +38,20 @@ impl InMemoryMailServer {
         self.shared.changed.notify_waiters();
     }
 
+    /// Starts or ends an outage of the whole server: while it lasts,
+    /// `connect` and `send` fail with `Network`, and so does every call of
+    /// a session opened before it (an idling one returns at once). Those
+    /// sessions stay closed after the outage, as dropped connections do.
+    pub fn set_offline(&self, offline: bool) {
+        let mut state = self.state();
+        if offline && !state.offline {
+            state.outages += 1;
+        }
+        state.offline = offline;
+        drop(state);
+        self.shared.changed.notify_waiters();
+    }
+
     /// From now on, every fetch of a range that holds `uid` fails with
     /// `Protocol` and ends the session, as when a message is nested
     /// deeper than `pulse-email`'s guard allows. A header-only fetch fails

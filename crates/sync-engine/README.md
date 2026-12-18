@@ -18,6 +18,9 @@ them and implements `pulse_core::ports::WorkerControl` and `MailSessions`. The c
   The worker leaves IDLE when a record is due. Nothing is recorded while the server fails every fetch of a
   folder: that is an outage, retried with backoff. Mail over the fetch
   limit is stored from its header, its text part and its part list.
+  Each pass first pushes the read marks made in Pulse (`\Seen`, queued in
+  the store by `mark_read`, so a mark made offline or before a quit is
+  not lost); a mark whose folder or UIDVALIDITY changed is dropped.
 - **Outbox worker:** recovers jobs a crash left in `Sending` as
   `Uncertain`, sends due jobs of started accounts, never re-sends an
   `Uncertain` one, checks Sent for uncertain jobs where the provider saves

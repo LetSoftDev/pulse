@@ -17,6 +17,7 @@ use crate::activity::ActivityBoard;
 use crate::backoff::Backoff;
 use crate::connection::Connection;
 use crate::folder_sync::{FolderMemory, sync_folder};
+use crate::seen_push::push_seen;
 use crate::{SyncContext, SyncSettings};
 
 /// Runs until `cancel` fires. Errors never end the worker: they set the
@@ -106,6 +107,9 @@ impl AccountWorker {
         loop {
             self.activity.set(self.account, AccountActivity::Syncing);
             let pass_started = self.ctx.clock.now();
+            if let Err(error) = push_seen(conn, &self.ctx, self.account).await {
+                return error;
+            }
             let mut backfill_pending = false;
             let mut synced = None;
             for (folder, memory) in plan.folders.iter().zip(memory.iter_mut()) {

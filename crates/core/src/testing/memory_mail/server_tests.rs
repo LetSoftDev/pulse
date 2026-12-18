@@ -162,3 +162,57 @@ async fn armed_panics_fire_once() {
     assert!(send.await.unwrap_err().is_panic());
     assert_eq!(server.sent().len(), 0);
 }
+
+/// An outage refuses new connections and ends the open sessions for
+/// good; afterwards, new connections work.
+#[tokio::test]
+async fn an_outage_closes_sessions_and_refuses_connections() {
+    let f = fixture();
+    let server = InMemoryMailServer::new();
+    server.add_user("anna@pulse.example", &Secret::from("anna-pw".to_owned()));
+    let mut open = server
+        .connect(&f.sender, &f.sender_credentials)
+        .await
+        .unwrap();
+
+    server.set_offline(true);
+
+    assert!(matches!(
+        server.connect(&f.sender, &f.sender_credentials).await,
+        Err(CoreError::Network(_))
+    ));
+    assert!(matches!(
+        open.folder_status("INBOX").await,
+        Err(CoreError::Network(_))
+    ));
+    assert!(matches!(
+        open.list_folders().await,
+        Err(CoreError::Network(_))
+    ));
+    assert!(open.is_closed());
+    server.set_offline(false);
+    assert!(open.is_closed(), "a dropped connection stays dropped");
+    let mut fresh = server
+        .connect(&f.sender, &f.sender_credentials)
+        .await
+        .unwrap();
+    assert!(fresh.folder_status("INBOX").await.is_ok());
+}
+
+#[test]
+fn flags_of_reads_a_message_flags() {
+    let server = InMemoryMailServer::new();
+    server.add_user("anna@pulse.example", &Secret::from("anna-pw".to_owned()));
+    let uid = server
+        .deliver("anna@pulse.example", "INBOX", b"Subject: x\r\n\r\nx", None)
+        .unwrap();
+
+    assert_eq!(
+        server.flags_of("anna@pulse.example", "INBOX", uid),
+        Some(MessageFlags::default())
+    );
+    assert_eq!(
+        server.flags_of("anna@pulse.example", "INBOX", uid + 1),
+        None
+    );
+}

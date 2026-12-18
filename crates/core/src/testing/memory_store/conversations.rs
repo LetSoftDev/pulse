@@ -6,7 +6,7 @@ use async_trait::async_trait;
 
 use super::InMemoryStore;
 use super::state::to_usize;
-use crate::model::{Category, Conversation, ConversationKey, Direction, Message};
+use crate::model::{Category, Conversation, ConversationKey, Direction, Message, MessageLocation};
 use crate::ports::ConversationRepo;
 use crate::views::{ChatListItem, ChatListQuery, preview_of};
 use crate::{AccountId, ConversationId, CoreResult, Mailbox, MessageId, Timestamp};
@@ -88,12 +88,24 @@ impl ConversationRepo for InMemoryStore {
             .filter(|m| m.conversation_id == id && m.direction == Direction::Incoming && !m.seen)
             .collect();
         unread.sort_by_key(|message| message.date);
-        Ok(unread
+        let marked: Vec<MessageId> = unread
             .into_iter()
             .map(|message| {
                 message.seen = true;
                 message.id
             })
-            .collect())
+            .collect();
+        let queued: Vec<(AccountId, MessageLocation)> = state
+            .locations
+            .iter()
+            .filter(|(_, _, message)| marked.contains(message))
+            .map(|(account, location, _)| (*account, location.clone()))
+            .collect();
+        for entry in queued {
+            if !state.seen_pending.contains(&entry) {
+                state.seen_pending.push(entry);
+            }
+        }
+        Ok(marked)
     }
 }

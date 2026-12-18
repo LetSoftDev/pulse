@@ -34,6 +34,10 @@ pub(super) struct State {
     /// Downloaded attachments: decoded size and when last used (the
     /// SQLite store's `blob_bytes` and `blob_used_at`).
     pub(super) cached: HashMap<AttachmentId, (u64, Timestamp)>,
+    /// Locations whose `\Seen` mark is not pushed yet (the SQLite store's
+    /// `message_locations.seen_pending`). Only those still in `locations`
+    /// count.
+    pub(super) seen_pending: Vec<(AccountId, MessageLocation)>,
 }
 
 impl State {

@@ -7,7 +7,7 @@ use crate::ports::{AccountRepo, MessageRepo, OutboxRepo};
 use crate::testing::fixtures::{OWNER, account, batch, incoming};
 use crate::testing::{
     DirectSessions, FakeAuthenticator, FakeMimeCodec, FixedClock, InMemoryBlobStore,
-    InMemoryMailServer, InMemorySecretStore, InMemoryStore, RecordingWorkers,
+    InMemoryMailServer, InMemorySecretStore, InMemoryStore, RecordingWorkers, WorkerCall,
 };
 use crate::views::ChatListQuery;
 use crate::{CoreError, Timestamp};
@@ -15,6 +15,7 @@ use crate::{CoreError, Timestamp};
 struct Fixture {
     store: Arc<InMemoryStore>,
     blobs: Arc<InMemoryBlobStore>,
+    workers: Arc<RecordingWorkers>,
     core: PulseCore,
     account: crate::model::Account,
 }
@@ -31,6 +32,7 @@ async fn fixture() -> Fixture {
     ));
     let blobs = Arc::new(InMemoryBlobStore::new());
     let transport = Arc::new(InMemoryMailServer::new());
+    let workers = Arc::new(RecordingWorkers::new());
     let sessions = Arc::new(DirectSessions::new(
         store.clone(),
         transport.clone(),
@@ -43,7 +45,7 @@ async fn fixture() -> Fixture {
         transport,
         codec: Arc::new(FakeMimeCodec),
         credentials,
-        workers: Arc::new(RecordingWorkers::new()),
+        workers: workers.clone(),
         sessions,
         clock,
         events: EventBus::default(),
@@ -51,6 +53,7 @@ async fn fixture() -> Fixture {
     Fixture {
         store,
         blobs,
+        workers,
         core,
         account,
     }
@@ -289,4 +292,29 @@ async fn lowering_the_cache_limit_evicts_at_once() {
         Err(CoreError::NotFound(_))
     ));
     assert_eq!(f.blobs.get(blobs[1]).await.unwrap(), b"x");
+}
+
+/// Marking read wakes the account's sync worker, which pushes `\Seen`;
+/// nothing to mark wakes nothing.
+#[tokio::test]
+async fn mark_read_wakes_the_account() {
+    let f = fixture().await;
+    let message = incoming("r1@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+    let chat = f
+        .store
+        .ingest(&batch(&f.account, vec![message], None))
+        .await
+        .unwrap()
+        .conversations[0];
+
+    f.core.mark_read(chat).await.unwrap();
+    f.core.mark_read(chat).await.unwrap();
+
+    let wakes: Vec<WorkerCall> = f
+        .workers
+        .calls()
+        .into_iter()
+        .filter(|call| matches!(call, WorkerCall::SyncNow(_)))
+        .collect();
+    assert_eq!(wakes, vec![WorkerCall::SyncNow(Some(f.account.id))]);
 }

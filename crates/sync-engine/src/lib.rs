@@ -22,6 +22,7 @@ mod outbox_shared;
 mod outbox_worker;
 mod proof;
 mod retry;
+mod seen_push;
 mod supervisor;
 
 pub use context::{SyncContext, SyncSettings};

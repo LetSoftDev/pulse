@@ -1641,7 +1641,6 @@ dependencies = [
  "log",
  "pulse-auth",
  "pulse-core",
- "pulse-crypto",
  "pulse-email",
  "pulse-mime",
  "pulse-notifications",

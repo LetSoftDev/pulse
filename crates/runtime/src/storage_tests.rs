@@ -7,7 +7,7 @@ use pulse_core::model::SecretRef;
 use pulse_core::ports::{AccountRepo, SecretStore};
 use pulse_core::testing::InMemorySecretStore;
 use pulse_core::testing::fixtures::account;
-use pulse_crypto::MasterKey;
+use pulse_storage::MasterKey;
 
 use super::*;
 

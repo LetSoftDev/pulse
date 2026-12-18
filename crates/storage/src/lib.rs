@@ -27,6 +27,7 @@ pub use error::StorageError;
 pub use lock::{DataDirLock, has_database, lock_data_dir};
 pub use store::SqliteStore;
 
-/// The key [`open_data_dir`] takes, re-exported so callers that only open
+/// The key [`open_data_dir`] takes, and the error of making one (also
+/// inside [`StorageError::Crypto`]), re-exported so callers that only open
 /// the data directory need no direct `pulse-crypto` dependency.
-pub use pulse_crypto::MasterKey;
+pub use pulse_crypto::{CryptoError, MasterKey};

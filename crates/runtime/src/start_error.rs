@@ -27,7 +27,7 @@ pub enum StartError {
     WrongKey,
     /// Generating a key failed (the OS random generator).
     #[error("encryption failed: {0}")]
-    Crypto(#[from] pulse_crypto::CryptoError),
+    Crypto(#[from] pulse_storage::CryptoError),
     /// The data directory or database could not be opened.
     #[error("storage error: {0}")]
     Storage(StorageError),

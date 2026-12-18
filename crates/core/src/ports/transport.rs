@@ -53,7 +53,9 @@ pub trait MailTransport: Send + Sync {
 
     /// Submits `mime` over a new SMTP connection to `account.smtp`.
     ///
-    /// `mime` uses CRLF line ends; a bare CR or LF is sent as CRLF, and
+    /// `mime` must already use CRLF line ends only (`MimeCodec::build`
+    /// output does): it is also the copy appended to Sent, and the two
+    /// must match. A bare CR or LF is still sent as CRLF, as a defence, and
     /// lines starting with `.` are escaped on the wire.
     ///
     /// An error means the transaction never started, so nothing was sent.
@@ -154,7 +156,8 @@ pub trait MailSession: Send {
     async fn find_by_message_id(&mut self, folder: &str, message_id: &str) -> CoreResult<Vec<u32>>;
 
     /// Appends `mime` to `folder` (generic IMAP's copy in Sent, spec §5)
-    /// with the `\Seen` flag.
+    /// with the `\Seen` flag. `mime` uses CRLF line ends only, as for
+    /// [`MailTransport::send`]: the bytes are stored as given.
     async fn append(&mut self, folder: &str, mime: &[u8]) -> CoreResult<()>;
 
     /// Waits in `folder` until the server reports a change, `max_wait`

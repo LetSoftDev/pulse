@@ -64,13 +64,17 @@ fn addresses(mailboxes: &[Mailbox]) -> Address<'_> {
 }
 
 /// The text part: what the user typed, then the quote or forwarded block.
+/// Every line end becomes `\n`, which mail-builder writes as CRLF: a bare
+/// CR would reach the stored MIME, and SMTP would send it differently from
+/// the copy appended to Sent.
 fn body(message: &OutgoingMessage) -> String {
     let typed = message.body_text.trim_end();
-    match &message.composition {
+    let text = match &message.composition {
         Composition::New => typed.to_owned(),
         Composition::Reply { original, .. } => format!("{typed}\n\n{}", reply_quote(original)),
         Composition::Forward { original } => format!("{typed}\n\n{}", forward_block(original)),
-    }
+    };
+    text.replace("\r\n", "\n").replace('\r', "\n")
 }
 
 /// "On <date>, Anna <anna@…> wrote:" and the original's lines with `> `.

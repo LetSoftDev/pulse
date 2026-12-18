@@ -35,6 +35,8 @@ pub trait MimeCodec: Send + Sync {
 
     /// Builds the MIME bytes to send. The local copy is these bytes parsed
     /// back with [`Self::parse`], so the chat shows what recipients get.
-    /// `Validation` if the message cannot be sent as is (no recipients).
+    /// Line ends are CRLF only: the same bytes are sent and appended to
+    /// Sent. `Validation` if the message cannot be sent as is (no
+    /// recipients).
     fn build(&self, message: &OutgoingMessage) -> CoreResult<Vec<u8>>;
 }

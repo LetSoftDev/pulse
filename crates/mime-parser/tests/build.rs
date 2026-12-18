@@ -227,3 +227,31 @@ fn an_original_without_text_still_quotes() {
     let (_, parsed) = round_trip(&reply);
     assert_eq!(parsed.body_text, "Got it.");
 }
+
+/// The stored MIME is sent and appended to Sent byte for byte, so it must
+/// already use CRLF line ends: SMTP would otherwise rewrite bare CRs and
+/// LFs, and the copy in Sent would differ from what recipients got
+/// (`MailTransport::send`, `MailSession::append`).
+#[test]
+fn built_mail_uses_crlf_line_ends_only() {
+    let body = "line one\nline two\r\nline three\rline four\n.dot\n";
+    let mut message = outgoing(body, Composition::reply_to(&original()));
+    message.subject = Some("Bare\nline\rends".into());
+    message.attachments = vec![OutgoingAttachment {
+        file_name: "notes.txt".into(),
+        mime_type: "text/plain".into(),
+        content: b"a\nb\rc\r\n".to_vec(),
+    }];
+    let raw = build_message(&message).unwrap();
+    for (index, byte) in raw.iter().enumerate() {
+        match byte {
+            b'\r' => assert_eq!(raw.get(index + 1), Some(&b'\n'), "bare CR at {index}"),
+            b'\n' => assert_eq!(
+                raw.get(index.wrapping_sub(1)),
+                Some(&b'\r'),
+                "bare LF at {index}"
+            ),
+            _ => {}
+        }
+    }
+}

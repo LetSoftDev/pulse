@@ -1,0 +1,105 @@
+//! Attachments: type badges, MIME types of picked files, the size limit.
+
+use crate::i18n::Strings;
+
+/// The largest file the composer accepts (plan U7): 25 MiB, the common
+/// provider limit. Larger files are refused before they are read.
+pub const MAX_ATTACHMENT_BYTES: u64 = 25 * 1024 * 1024;
+
+/// A file over [`MAX_ATTACHMENT_BYTES`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TooLarge;
+
+/// The short type on a file's tile: the extension upper-cased (`PDF`,
+/// `DOCX`), or the "file" word when there is none or it is longer than
+/// four characters.
+#[must_use]
+pub fn type_badge(file_name: &str, s: &Strings) -> String {
+    match extension(file_name) {
+        Some(ext) if ext.chars().count() <= 4 && ext.chars().all(char::is_alphanumeric) => {
+            ext.to_uppercase()
+        }
+        _ => s.file_badge_fallback.to_owned(),
+    }
+}
+
+/// The MIME type of a file the user attaches, from its extension; the
+/// generic binary type for anything not in the short list.
+#[must_use]
+pub fn mime_for(file_name: &str) -> &'static str {
+    let ext = extension(file_name).map(str::to_ascii_lowercase);
+    match ext.as_deref() {
+        Some("pdf") => "application/pdf",
+        Some("png") => "image/png",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("gif") => "image/gif",
+        Some("heic") => "image/heic",
+        Some("webp") => "image/webp",
+        Some("txt") => "text/plain",
+        Some("csv") => "text/csv",
+        Some("html" | "htm") => "text/html",
+        Some("doc") => "application/msword",
+        Some("docx") => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        Some("xls") => "application/vnd.ms-excel",
+        Some("xlsx") => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        Some("ppt") => "application/vnd.ms-powerpoint",
+        Some("pptx") => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        Some("zip") => "application/zip",
+        Some("eml") => "message/rfc822",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Refuses a file over the limit.
+///
+/// # Errors
+///
+/// [`TooLarge`] when `bytes` is over [`MAX_ATTACHMENT_BYTES`].
+pub const fn check_attach_size(bytes: u64) -> Result<(), TooLarge> {
+    if bytes > MAX_ATTACHMENT_BYTES {
+        Err(TooLarge)
+    } else {
+        Ok(())
+    }
+}
+
+/// The extension after the last dot, if the name has one that is not the
+/// whole name (`.profile` has none).
+fn extension(file_name: &str) -> Option<&str> {
+    let (stem, ext) = file_name.rsplit_once('.')?;
+    (!stem.is_empty() && !ext.is_empty()).then_some(ext)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::i18n::{EN, RU};
+
+    #[test]
+    fn badges() {
+        assert_eq!(type_badge("Contract.pdf", &EN), "PDF");
+        assert_eq!(type_badge("plan.v2.docx", &EN), "DOCX");
+        assert_eq!(type_badge("photo.jpg", &EN), "JPG");
+        assert_eq!(type_badge("README", &EN), "FILE");
+        assert_eq!(type_badge(".profile", &EN), "FILE");
+        assert_eq!(type_badge("archive.tar.gz", &EN), "GZ");
+        assert_eq!(type_badge("data.sqlite3", &RU), "ФАЙЛ");
+        assert_eq!(type_badge("odd.p f", &EN), "FILE");
+    }
+
+    #[test]
+    fn mime_types() {
+        assert_eq!(mime_for("a.PDF"), "application/pdf");
+        assert_eq!(mime_for("a.jpeg"), "image/jpeg");
+        assert_eq!(mime_for("note.eml"), "message/rfc822");
+        assert_eq!(mime_for("noext"), "application/octet-stream");
+        assert_eq!(mime_for("a.exe"), "application/octet-stream");
+    }
+
+    #[test]
+    fn files_over_25_mib_are_refused() {
+        assert_eq!(check_attach_size(MAX_ATTACHMENT_BYTES), Ok(()));
+        assert_eq!(check_attach_size(MAX_ATTACHMENT_BYTES + 1), Err(TooLarge));
+        assert_eq!(check_attach_size(0), Ok(()));
+    }
+}

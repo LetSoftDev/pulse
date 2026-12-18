@@ -285,8 +285,10 @@ strings! {
         decimal_separator,
     }
     formats {
-        /// Short weekday names, Monday first.
+        /// Short weekday names, Monday first (chat list times).
         weekdays: [&'static str; 7],
+        /// Full weekday names, Monday first (day separators).
+        weekdays_long: [&'static str; 7],
         /// Short month names, January first.
         months: [&'static str; 12],
         /// "2 new": the unread badge's label.

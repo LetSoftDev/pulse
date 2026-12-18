@@ -1,0 +1,246 @@
+//! A chat-list row as the list shows it.
+
+use jiff::tz::TimeZone;
+use pulse_core::model::{Direction, MessageStatus};
+use pulse_core::views::ChatListItem;
+use pulse_core::{ConversationId, Timestamp};
+
+use crate::i18n::Strings;
+use crate::view::format::list_time;
+
+/// The color of an avatar; stable per conversation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AvatarTone {
+    /// The accent color.
+    Accent,
+    /// Ink (black in light, white in dark).
+    Ink,
+    /// The soft surface with an ink letter.
+    Soft,
+}
+
+impl AvatarTone {
+    /// The CSS class suffix.
+    #[must_use]
+    pub const fn class(self) -> &'static str {
+        match self {
+            Self::Accent => "accent",
+            Self::Ink => "ink",
+            Self::Soft => "soft",
+        }
+    }
+}
+
+/// How the preview line reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PreviewTone {
+    /// Ink: a row with unread messages.
+    Normal,
+    /// Muted: read rows, the user's own messages, empty chats.
+    Muted,
+    /// Danger: a send that failed or whose result is unknown.
+    Danger,
+}
+
+/// The unread badge: the count and its spoken label ("2 new").
+#[derive(Clone, PartialEq, Eq)]
+pub struct UnreadBadge {
+    /// The number shown.
+    pub count: String,
+    /// The `aria-label`.
+    pub label: String,
+}
+
+/// One row of the chat list. No `Debug`: it holds the title and preview.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ChatRowView {
+    /// The conversation.
+    pub id: ConversationId,
+    /// The title (the subject, or the "no subject" word).
+    pub title: String,
+    /// The avatar letter.
+    pub initial: String,
+    /// The avatar color.
+    pub tone: AvatarTone,
+    /// The time of the last message; empty for an empty chat.
+    pub time: String,
+    /// The preview line.
+    pub preview: String,
+    /// How the preview reads.
+    pub preview_tone: PreviewTone,
+    /// The unread badge, if any.
+    pub unread: Option<UnreadBadge>,
+}
+
+/// The row of `item`.
+#[must_use]
+pub fn row(item: &ChatListItem, now: Timestamp, tz: &TimeZone, s: &Strings) -> ChatRowView {
+    let title = item
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .unwrap_or(s.no_subject)
+        .to_owned();
+    let unread = (item.unread_count > 0).then(|| UnreadBadge {
+        count: item.unread_count.to_string(),
+        label: (s.unread)(item.unread_count),
+    });
+    let (preview, preview_tone) = preview(item, s);
+    ChatRowView {
+        id: item.conversation_id,
+        initial: initial(&title),
+        tone: tone_of(item.conversation_id),
+        time: item
+            .last_message_at
+            .map(|at| list_time(at, now, tz, s))
+            .unwrap_or_default(),
+        preview,
+        preview_tone,
+        title,
+        unread,
+    }
+}
+
+fn preview(item: &ChatListItem, s: &Strings) -> (String, PreviewTone) {
+    match item.last_status {
+        Some(MessageStatus::Failed) => return (s.not_sent.to_owned(), PreviewTone::Danger),
+        Some(MessageStatus::Uncertain) => {
+            return (s.status_unknown.to_owned(), PreviewTone::Danger);
+        }
+        _ => {}
+    }
+    let Some(text) = item.preview.as_deref() else {
+        return (s.no_messages.to_owned(), PreviewTone::Muted);
+    };
+    if item.last_direction == Some(Direction::Outgoing) {
+        (format!("{}{text}", s.you_prefix), PreviewTone::Muted)
+    } else if item.unread_count > 0 {
+        (text.to_owned(), PreviewTone::Normal)
+    } else {
+        (text.to_owned(), PreviewTone::Muted)
+    }
+}
+
+/// The first letter or digit of `title`, upper-cased; `?` if it has none.
+#[must_use]
+pub fn initial(title: &str) -> String {
+    title
+        .chars()
+        .find(|c| c.is_alphanumeric())
+        .map_or_else(|| "?".to_owned(), |c| c.to_uppercase().collect())
+}
+
+/// A tone that stays the same for a conversation across runs (FNV-1a over
+/// its id's text form).
+#[must_use]
+pub fn tone_of(id: ConversationId) -> AvatarTone {
+    let hash = id
+        .to_string()
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+        });
+    match hash % 3 {
+        0 => AvatarTone::Accent,
+        1 => AvatarTone::Ink,
+        _ => AvatarTone::Soft,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pulse_core::AccountId;
+    use pulse_core::model::Category;
+
+    use super::*;
+    use crate::i18n::{EN, RU};
+
+    fn item() -> ChatListItem {
+        ChatListItem {
+            conversation_id: ConversationId::new(),
+            account_id: AccountId::new(),
+            title: Some("Lunch".into()),
+            category: Category::Chat,
+            last_message_at: Some(Timestamp::from_millis(0)),
+            unread_count: 0,
+            preview: Some("See you".into()),
+            last_direction: Some(Direction::Incoming),
+            last_status: Some(MessageStatus::Received),
+        }
+    }
+
+    fn render(item: &ChatListItem) -> ChatRowView {
+        row(item, Timestamp::from_millis(60_000), &TimeZone::UTC, &EN)
+    }
+
+    #[test]
+    fn outgoing_previews_say_you() {
+        let mut item = item();
+        item.last_direction = Some(Direction::Outgoing);
+        item.last_status = Some(MessageStatus::Sent);
+        let row = render(&item);
+        assert_eq!(row.preview, "You: See you");
+        assert_eq!(row.preview_tone, PreviewTone::Muted);
+        assert_eq!(row.time, "00:00");
+    }
+
+    #[test]
+    fn failed_and_uncertain_rows_say_so() {
+        let mut item = item();
+        item.last_direction = Some(Direction::Outgoing);
+        item.last_status = Some(MessageStatus::Failed);
+        assert_eq!(render(&item).preview, "Not sent");
+        assert_eq!(render(&item).preview_tone, PreviewTone::Danger);
+        item.last_status = Some(MessageStatus::Uncertain);
+        assert_eq!(render(&item).preview, "Status unknown");
+        assert_eq!(render(&item).preview_tone, PreviewTone::Danger);
+    }
+
+    #[test]
+    fn unread_rows_carry_a_badge_and_ink_preview() {
+        let mut item = item();
+        assert!(render(&item).unread.is_none());
+        assert_eq!(render(&item).preview_tone, PreviewTone::Muted);
+        item.unread_count = 2;
+        let row = render(&item);
+        let badge = row.unread.unwrap_or_else(|| panic!("a badge"));
+        assert_eq!((badge.count.as_str(), badge.label.as_str()), ("2", "2 new"));
+        assert_eq!(row.preview_tone, PreviewTone::Normal);
+    }
+
+    #[test]
+    fn empty_conversations() {
+        let mut item = item();
+        item.preview = None;
+        item.last_direction = None;
+        item.last_status = None;
+        item.last_message_at = None;
+        item.title = Some("  ".into());
+        let row = row(&item, Timestamp::from_millis(0), &TimeZone::UTC, &RU);
+        assert_eq!(row.preview, "Сообщений пока нет");
+        assert_eq!(row.title, "Без темы");
+        assert_eq!(row.time, "");
+    }
+
+    #[test]
+    fn initials_skip_punctuation_and_handle_cyrillic() {
+        assert_eq!(initial("«Ёлка»"), "Ё");
+        assert_eq!(initial("lunch"), "L");
+        assert_eq!(initial("2026 plan"), "2");
+        assert_eq!(initial("…"), "?");
+        assert_eq!(initial("ßtraße"), "SS");
+    }
+
+    #[test]
+    fn tones_are_stable_per_conversation() {
+        let id = ConversationId::new();
+        assert_eq!(tone_of(id), tone_of(id));
+        let parsed: ConversationId = id.to_string().parse().unwrap_or_else(|_| panic!());
+        assert_eq!(tone_of(parsed), tone_of(id));
+        let tones: std::collections::HashSet<_> = (0..60)
+            .map(|_| tone_of(ConversationId::new()).class())
+            .collect();
+        assert_eq!(tones.len(), 3, "all three tones occur");
+    }
+}

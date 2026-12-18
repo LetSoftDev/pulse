@@ -9,3 +9,4 @@
 
 pub mod i18n;
 pub mod style;
+pub mod view;

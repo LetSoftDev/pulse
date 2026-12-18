@@ -3,11 +3,13 @@
 //! is a compile error, not a runtime fallback.
 
 mod en;
+mod errors;
 mod plural;
 mod ru;
 mod strings;
 
 pub use en::EN;
+pub use errors::{ErrorText, error_text};
 pub use plural::{RussianPlural, russian_plural};
 pub use ru::RU;
 pub use strings::Strings;

@@ -23,12 +23,17 @@ CREATE TABLE unreadable_messages_new (
 ) STRICT;
 
 -- Records of unavailable mail counted their failures as tries before;
--- they start again with none.
+-- they start again with none, and are due a minute after they were found
+-- (`UNAVAILABLE_RETRY_FIRST`), not on the old schedule of up to a day.
 INSERT INTO unreadable_messages_new
     (account_id, folder, uidvalidity, uid, reason, found_at, attempts, next_retry_at)
 SELECT account_id, folder, uidvalidity, uid, reason, found_at,
        CASE reason WHEN 'unavailable' THEN 0 ELSE attempts END,
-       next_retry_at
+       CASE reason
+           WHEN 'unavailable' THEN min(coalesce(next_retry_at, found_at + 60000),
+                                       found_at + 60000)
+           ELSE next_retry_at
+       END
 FROM unreadable_messages;
 
 DROP TABLE unreadable_messages;

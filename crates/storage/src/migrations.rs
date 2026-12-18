@@ -188,6 +188,7 @@ mod tests {
             .execute_batch(&format!(
                 "{ACCOUNT};
                  INSERT INTO unreadable_messages VALUES
+                     ('a', 'INBOX', 3, 6, 'unavailable', 10, 4, 86400010),
                      ('a', 'INBOX', 3, 7, 'unavailable', 10, 4, 90),
                      ('a', 'INBOX', 3, 8, 'not_parseable', 10, 2, NULL);"
             ))
@@ -207,7 +208,16 @@ mod tests {
             .unwrap()
             .collect::<Result<_, _>>()
             .unwrap();
-        assert_eq!(rows, [(7, 0, Some(90), 0), (8, 2, None, 0)]);
+        // Unavailable mail is due within a minute of being found (or
+        // earlier, as before), not a day later on the old schedule.
+        assert_eq!(
+            rows,
+            [
+                (6, 0, Some(60_010), 0),
+                (7, 0, Some(90), 0),
+                (8, 2, None, 0)
+            ]
+        );
         connection
             .execute_batch("DELETE FROM accounts WHERE id = 'a'")
             .unwrap();

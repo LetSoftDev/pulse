@@ -385,3 +385,97 @@ async fn a_failing_sent_copy_does_not_block_the_outbox() {
     eventually("copy given up", || async { job(&h, first).await.is_err() }).await;
     workers.shutdown().await;
 }
+
+/// A started account whose server refuses the sign-in holds several
+/// batches of due jobs, all older than the owner's: the owner's job
+/// must go out in the first pass, not wait for the other account's
+/// pauses (review C-1).
+#[tokio::test(start_paused = true)]
+async fn an_account_that_cannot_send_does_not_hold_up_others() {
+    use pulse_core::ports::ConversationRepo;
+    use pulse_core::testing::fixtures::{account_at, mailbox};
+    let h = Harness::new(ProviderKind::Generic).await;
+    // The server has no user "ben": every sign-in is refused.
+    let other = account_at("ben@pulse.example");
+    h.store.insert_account(&other).await.unwrap();
+    h.ctx
+        .credentials
+        .save_password(&other, &pulse_core::Secret::from("ben-pw".to_owned()))
+        .await
+        .unwrap();
+    let ben_chat = h
+        .store
+        .open_direct(other.id, &mailbox(PEER, None), START)
+        .await
+        .unwrap();
+    let quiet = h.send_service(Arc::new(RecordingWorkers::new()));
+    for n in 0..3 * h.ctx.settings.outbox_batch {
+        quiet
+            .send(Harness::request(ben_chat.id, &format!("from ben {n}")))
+            .await
+            .unwrap();
+    }
+    let workers = Supervisor::start(h.ctx.clone());
+    workers.start_account(other.id).await.unwrap();
+    workers.start_account(h.account.id).await.unwrap();
+    // Ben's first attempt fails and pauses his account.
+    run_for(Duration::from_secs(1)).await;
+    // Queued without a wake-up: it must go out in the next pass, which
+    // also tries Ben's account again.
+    let queued_at = h.clock_elapsed();
+    let mine = quiet
+        .send(Harness::request(h.chat().await, "Hi Anna"))
+        .await
+        .unwrap();
+    eventually("owner's job sent", || async {
+        job(&h, mine).await.is_err()
+    })
+    .await;
+    let waited = h.clock_elapsed() - queued_at;
+    assert!(
+        waited <= h.ctx.settings.retry_first,
+        "sent after {waited:?}"
+    );
+    workers.shutdown().await;
+}
+
+/// `outbox_batch` jobs whose messages cannot be read are skipped without
+/// using up an attempt, and moved later, so the job queued after them
+/// still goes out (review C-1).
+#[tokio::test(start_paused = true)]
+async fn jobs_that_cannot_be_read_do_not_hold_up_the_rest() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let quiet = h.send_service(Arc::new(RecordingWorkers::new()));
+    let chat = h.chat().await;
+    let mut stuck = Vec::new();
+    for n in 0..h.ctx.settings.outbox_batch {
+        let id = quiet
+            .send(Harness::request(chat, &format!("damaged {n}")))
+            .await
+            .unwrap();
+        h.store
+            .fail_message_reads(job(&h, id).await.unwrap().message_id);
+        stuck.push(id);
+    }
+    // The damaged jobs are the oldest.
+    run_for(Duration::from_secs(1)).await;
+    let mine = quiet.send(Harness::request(chat, "Hi Anna")).await.unwrap();
+    let workers = h.start().await;
+    eventually("the readable job sent", || async {
+        job(&h, mine).await.is_err()
+    })
+    .await;
+    assert!(
+        h.clock_elapsed() < Duration::from_secs(60),
+        "sent after {:?}",
+        h.clock_elapsed()
+    );
+    let now = h.clock.now_for_tests();
+    for id in stuck {
+        let job = job(&h, id).await.unwrap();
+        assert_eq!(job.state, OutboxState::Queued);
+        assert_eq!(job.attempts, 0);
+        assert!(job.next_attempt_at.is_some_and(|at| at > now), "{job:?}");
+    }
+    workers.shutdown().await;
+}

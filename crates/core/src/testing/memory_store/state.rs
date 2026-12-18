@@ -25,6 +25,8 @@ pub(super) struct State {
     pub(super) outbox: Vec<OutboxJob>,
     pub(super) unreadable: Vec<(AccountId, UnreadableMessage)>,
     pub(super) drafts: Vec<Draft>,
+    /// Messages whose reads fail (`InMemoryStore::fail_message_reads`).
+    pub(super) unreadable_rows: Vec<MessageId>,
 }
 
 impl State {

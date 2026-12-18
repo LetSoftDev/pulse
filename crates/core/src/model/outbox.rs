@@ -3,7 +3,8 @@
 use std::time::Duration;
 
 use super::outbox_state::{
-    Operation, OutboxState, RECONCILE, RECORD_OUTCOME, RECOVER, RELEASE, RETRY, START_SENDING,
+    Operation, OutboxState, POSTPONE_QUEUED, POSTPONE_UNCERTAIN, RECONCILE, RECORD_OUTCOME,
+    RECOVER, RELEASE, RETRY, START_SENDING,
 };
 use crate::model::{MessageStatus, ProviderKind};
 use crate::{AccountId, BlobId, ConversationId, MessageId, OutboxJobId, Timestamp};
@@ -227,6 +228,20 @@ impl OutboxJob {
         Ok(())
     }
 
+    /// The worker could not look at a due job (a store read failed): it is
+    /// due again at `at`, so it does not hold up the jobs behind it. Its
+    /// state, attempts and Sent checks stay as they are: nothing was tried.
+    pub fn postpone(&mut self, at: Timestamp) -> Result<(), InvalidTransition> {
+        let operation = if self.state == OutboxState::Uncertain {
+            &POSTPONE_UNCERTAIN
+        } else {
+            &POSTPONE_QUEUED
+        };
+        self.require(operation)?;
+        self.next_attempt_at = Some(at);
+        Ok(())
+    }
+
     /// The user's "Try again" / "Send again": queues the job afresh.
     pub fn retry_by_user(&mut self, now: Timestamp) -> Result<(), InvalidTransition> {
         self.require(&RETRY)?;
@@ -329,6 +344,19 @@ mod tests {
         assert_eq!(job.state, OutboxState::Queued);
         assert!(job.is_due(at(0)));
         assert_eq!(job.message_status(), MessageStatus::Sending);
+    }
+
+    #[test]
+    fn postpone_moves_the_due_time_only() {
+        let mut queued = job();
+        queued.postpone(at(60)).unwrap();
+        assert_eq!(queued.state, OutboxState::Queued);
+        assert_eq!(queued.attempts, 0);
+        assert!(!queued.is_due(at(59)));
+        assert!(queued.is_due(at(60)));
+        let mut sending = job();
+        sending.start_sending().unwrap();
+        assert!(sending.postpone(at(60)).is_err());
     }
 
     #[test]

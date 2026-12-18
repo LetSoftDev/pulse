@@ -4,7 +4,10 @@
 //!
 //! One job's failure never stops the others: a job's own problem moves
 //! that job on (or leaves it for later); only an account that cannot be
-//! reached pauses, and only that account.
+//! reached pauses, and only that account. Each account gets its own batch
+//! per pass, so an account with many jobs it cannot send never holds up
+//! another account's job, and a job that cannot be read is moved later
+//! instead of staying at the head of its account's queue.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -24,9 +27,13 @@ use crate::outbox_shared::OutboxShared;
 pub(crate) enum Step {
     /// The job moved on: sent, failed, rescheduled or finished.
     Progress,
-    /// Nothing changed: cancelled or retried meanwhile, or a read failed.
-    /// The job is looked at again in a later pass.
+    /// Nothing changed: cancelled or retried meanwhile. The job is looked
+    /// at again in a later pass.
     Skipped,
+    /// The job could not be looked at: reading its account or message
+    /// failed. It is postponed with backoff (no attempt counted), so a
+    /// row that stays unreadable does not hold up the jobs behind it.
+    Stuck,
 }
 
 /// The account's server cannot be reached or refused the sign-in: its
@@ -62,6 +69,8 @@ pub(crate) struct OutboxWorker {
     /// Job states the store refused to save (a storage error), retried
     /// each pass so a job never stays `Sending` for the session.
     pub(crate) unsaved: Vec<(OutboxJob, OutboxState)>,
+    /// How often each stuck job was postponed in a row, for its backoff.
+    pub(crate) stuck: HashMap<OutboxJobId, u32>,
 }
 
 impl OutboxWorker {
@@ -77,15 +86,17 @@ impl OutboxWorker {
             paused: HashMap::new(),
             copy_failures: HashMap::new(),
             unsaved: Vec::new(),
+            stuck: HashMap::new(),
         }
     }
 
     pub(crate) async fn run(mut self) {
         self.recover().await;
         while !self.cancel.is_cancelled() {
-            let delay = match self.pass().await {
+            let started = self.ctx.clock.now();
+            let delay = match self.pass(started).await {
                 Ok(true) => Duration::ZERO,
-                Ok(false) => self.next_wake().await,
+                Ok(false) => self.next_wake(started).await,
                 Err(error) => {
                     tracing::warn!(?error, "outbox pass failed");
                     self.ctx.settings.retry_first
@@ -128,36 +139,45 @@ impl OutboxWorker {
         }
     }
 
-    /// Works on what is due once. `Ok(true)` only when the batch was full
-    /// and some job moved on: then more may be due at once. Without
-    /// progress the worker sleeps, so it can never spin.
-    async fn pass(&mut self) -> Result<bool, CoreError> {
+    /// Works on what is due at `now` once, one batch per account.
+    /// `Ok(true)` only when an account's batch was full and some job of it
+    /// moved on: then more may be due at once. Without progress the worker
+    /// sleeps, so it can never spin.
+    async fn pass(&mut self, now: Timestamp) -> Result<bool, CoreError> {
         self.retry_unsaved().await;
+        self.forget_removed_jobs().await;
         let accounts = self.workable_accounts();
         if accounts.is_empty() {
             return Ok(false);
         }
-        let now = self.ctx.clock.now();
-        let mut progress = false;
         for job in self.ctx.store.jobs_in_state(OutboxState::Accepted).await? {
             let waiting = self
                 .copy_failures
                 .get(&job.id)
                 .is_some_and(|(_, at)| *at > now);
             if accounts.contains(&job.account_id) && !waiting {
-                progress |= self.attempt(job).await == Step::Progress;
+                self.attempt(job).await;
             }
         }
         let limit = self.ctx.settings.outbox_batch;
-        let due = self.ctx.store.due_jobs(now, limit, &accounts).await?;
-        let full = due.len() >= limit as usize;
-        for job in due {
-            if self.cancel.is_cancelled() {
-                break;
+        let mut more = false;
+        for account in accounts {
+            // Paused by its own Sent copy above: its batch can wait.
+            if self.cancel.is_cancelled() || self.is_paused(account) {
+                continue;
             }
-            progress |= self.attempt(job).await == Step::Progress;
+            let due = self.ctx.store.due_jobs(now, limit, &[account]).await?;
+            let full = due.len() >= limit as usize;
+            let mut progress = false;
+            for job in due {
+                if self.cancel.is_cancelled() {
+                    break;
+                }
+                progress |= self.attempt(job).await == Step::Progress;
+            }
+            more |= full && progress;
         }
-        Ok(full && progress)
+        Ok(more)
     }
 
     /// Works on one job, unless its account was stopped or paused meanwhile.
@@ -170,15 +190,20 @@ impl OutboxWorker {
         // Re-checked after marking busy: `stop_account` may have run in
         // between, and then waits for `busy` to clear.
         let result = if self.shared.is_enabled(account_id) {
-            self.work(job).await
+            self.work(job.clone()).await
         } else {
             Ok(Step::Skipped)
         };
         self.shared.busy.send_replace(None);
         match result {
+            Ok(Step::Stuck) => {
+                self.postpone(job).await;
+                Step::Stuck
+            }
             Ok(step) => {
                 if step == Step::Progress {
                     self.paused.remove(&account_id);
+                    self.stuck.remove(&job.id);
                 }
                 step
             }
@@ -194,8 +219,8 @@ impl OutboxWorker {
         let account = match self.ctx.store.account(job.account_id).await {
             Ok(account) => account,
             Err(error) => {
-                tracing::debug!(job = ?job.id, ?error, "outbox job skipped");
-                return Ok(Step::Skipped);
+                tracing::debug!(job = ?job.id, ?error, "outbox job's account unreadable");
+                return Ok(Step::Stuck);
             }
         };
         match job.state {
@@ -239,6 +264,39 @@ impl OutboxWorker {
         });
     }
 
+    /// Moves a stuck job later with backoff, without counting an attempt.
+    async fn postpone(&mut self, mut job: OutboxJob) {
+        let settings = &self.ctx.settings;
+        let times = self.stuck.entry(job.id).or_insert(0);
+        *times += 1;
+        let mut backoff = Backoff::new(settings.retry_first, settings.retry_max, job.id);
+        for _ in 1..*times {
+            backoff.next_delay();
+        }
+        let expected = job.state;
+        if job
+            .postpone(self.ctx.clock.now().plus(backoff.next_delay()))
+            .is_ok()
+        {
+            tracing::debug!(job = ?job.id, "outbox job postponed");
+            self.save(&job, expected).await;
+        }
+    }
+
+    /// Drops what the worker remembers about jobs that are gone (sent,
+    /// cancelled, or deleted with their account).
+    async fn forget_removed_jobs(&mut self) {
+        let remembered: Vec<OutboxJobId> = self.stuck.keys().copied().collect();
+        for id in remembered {
+            if matches!(
+                self.ctx.store.outbox_job(id).await,
+                Err(CoreError::NotFound(_))
+            ) {
+                self.stuck.remove(&id);
+            }
+        }
+    }
+
     /// Started accounts whose pause (if any) has ended.
     fn workable_accounts(&self) -> Vec<AccountId> {
         let mut accounts = self.shared.enabled();
@@ -264,14 +322,16 @@ impl OutboxWorker {
         *until = now.plus(backoff.next_delay());
     }
 
-    /// How long to sleep: until the next scheduled job of a workable
-    /// account, the end of a pause, a Sent-copy retry or a save retry; at
-    /// most `retry_max`. Only times in the future count: a time already
-    /// past belongs to a job that was skipped, and must not make the
-    /// worker spin. `start_account` and `wake_outbox` wake it early.
-    async fn next_wake(&self) -> Duration {
+    /// How long to sleep after the pass that started at `pass_start`:
+    /// until the next scheduled job of a workable account, the end of a
+    /// pause, a Sent-copy retry or a save retry; at most `retry_max`. A
+    /// time after `pass_start` counts even if it has passed since (the job
+    /// became due during the pass: no wait). A time at or before it was
+    /// seen by the pass, which left the job alone (paused, stopped or
+    /// changed meanwhile): it must not make the worker spin.
+    /// `start_account` and `wake_outbox` wake it early.
+    async fn next_wake(&self, pass_start: Timestamp) -> Duration {
         let clock = self.ctx.clock.as_ref();
-        let now = clock.now();
         let mut times: Vec<Timestamp> = Vec::new();
         if let Ok(Some(at)) = self
             .ctx
@@ -293,7 +353,7 @@ impl OutboxWorker {
         if !self.unsaved.is_empty() {
             delay = delay.min(self.ctx.settings.retry_first);
         }
-        for at in times.into_iter().filter(|at| *at > now) {
+        for at in times.into_iter().filter(|at| *at > pass_start) {
             delay = delay.min(until(clock, at));
         }
         delay

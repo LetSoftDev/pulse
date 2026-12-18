@@ -41,6 +41,13 @@ impl InMemoryStore {
         all
     }
 
+    /// From now on, reading message `id` fails with `Storage`, as a
+    /// damaged row would: lets tests check that one bad row holds up
+    /// nothing else.
+    pub fn fail_message_reads(&self, id: crate::MessageId) {
+        self.lock().unreadable_rows.push(id);
+    }
+
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state
             .lock()

@@ -22,9 +22,10 @@ impl OutboxWorker {
     pub(crate) async fn send(&mut self, account: &Account, mut job: OutboxJob) -> JobResult {
         let prepared = match self.ctx.store.message(job.message_id).await {
             Ok(message) => self.prepare(&message, &job).await,
-            // Cancelled meanwhile (the message went with the job), or a
-            // read error: look again later.
-            Err(_) => return Ok(Step::Skipped),
+            // Cancelled meanwhile: the message went with the job.
+            Err(CoreError::NotFound(_)) => return Ok(Step::Skipped),
+            // A read error: postponed, so it does not hold up the rest.
+            Err(_) => return Ok(Step::Stuck),
         };
         if job.start_sending().is_err() {
             return Ok(Step::Skipped);

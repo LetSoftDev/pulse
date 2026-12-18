@@ -85,6 +85,21 @@ pub(super) const RELEASE: Operation = Operation {
     to: &[OutboxState::Queued],
 };
 
+/// [`OutboxJob::postpone`](super::OutboxJob::postpone) of a queued job.
+pub(super) const POSTPONE_QUEUED: Operation = Operation {
+    action: "postpone",
+    from: &[OutboxState::Queued],
+    to: &[OutboxState::Queued],
+};
+
+/// [`OutboxJob::postpone`](super::OutboxJob::postpone) of an uncertain
+/// job (its next Sent check).
+pub(super) const POSTPONE_UNCERTAIN: Operation = Operation {
+    action: "postpone",
+    from: &[OutboxState::Uncertain],
+    to: &[OutboxState::Uncertain],
+};
+
 /// [`OutboxJob::retry_by_user`](super::OutboxJob::retry_by_user).
 pub(super) const RETRY: Operation = Operation {
     action: "retry",
@@ -93,12 +108,14 @@ pub(super) const RETRY: Operation = Operation {
 };
 
 /// Every operation, for [`OutboxState::may_become`].
-const OPERATIONS: [&Operation; 6] = [
+const OPERATIONS: [&Operation; 8] = [
     &START_SENDING,
     &RECORD_OUTCOME,
     &RELEASE,
     &RECOVER,
     &RECONCILE,
+    &POSTPONE_QUEUED,
+    &POSTPONE_UNCERTAIN,
     &RETRY,
 ];
 
@@ -178,6 +195,11 @@ mod tests {
         for state in [Failed, Uncertain] {
             let mut job = job_in(state);
             job.retry_by_user(at(1)).unwrap();
+            moves.push((state, job.state));
+        }
+        for state in [Queued, Uncertain] {
+            let mut job = job_in(state);
+            job.postpone(at(60)).unwrap();
             moves.push((state, job.state));
         }
         moves

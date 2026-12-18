@@ -61,7 +61,11 @@ impl MessageRepo for InMemoryStore {
     }
 
     async fn message(&self, id: MessageId) -> CoreResult<Message> {
-        self.lock()
+        let state = self.lock();
+        if state.unreadable_rows.contains(&id) {
+            return Err(CoreError::Storage("the message row is damaged".into()));
+        }
+        state
             .messages
             .iter()
             .find(|message| message.id == id)

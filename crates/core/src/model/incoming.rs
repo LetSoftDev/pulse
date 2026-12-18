@@ -42,8 +42,10 @@ pub struct IncomingMessage {
     /// `Cc` recipients.
     pub cc: Vec<Mailbox>,
     /// `Bcc` recipients: only in the sender's own copy (a local outgoing
-    /// message, or a Sent copy another client kept them in). They never
-    /// take part in grouping or replies.
+    /// message, or a Sent copy another client kept them in).
+    /// [`FiledMessage::new`](crate::model::FiledMessage::new) drops them
+    /// from mail the owner did not send. They never take part in grouping
+    /// or replies.
     pub bcc: Vec<Mailbox>,
     /// The `Date` header.
     pub date: Timestamp,

@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::model::{FolderCursor, IncomingMessage, UnreadableMessage};
+use crate::model::{Direction, FolderCursor, IncomingMessage, UnreadableMessage};
 use crate::rules::{Filing, file_message, normalize_message_id, resolve_message_id};
 use crate::{AccountId, ConversationId, EmailAddress, MessageId, Timestamp};
 
@@ -34,6 +34,11 @@ impl FiledMessage {
         incoming.references = valid_references(&incoming.references);
         let message_id_header = resolve_message_id(&incoming);
         let filing = file_message(&incoming, &message_id_header, owner);
+        // Only the owner's own copy may name its blind recipients; on mail
+        // someone else sent the header is a client's leak or a forgery.
+        if filing.direction != Direction::Outgoing {
+            incoming.bcc.clear();
+        }
         Self {
             message_id_header,
             filing,
@@ -107,6 +112,25 @@ mod tests {
         assert!(!debug.contains("anna.example"), "{debug}");
         assert!(!debug.contains("m1@"), "{debug}");
         assert!(debug.contains("Direct"), "{debug}");
+    }
+
+    /// A `Bcc` header on mail someone else sent is not the owner's to
+    /// know (a misbehaving client, or a forged header): only the owner's
+    /// own copy keeps it (review M-5).
+    #[test]
+    fn only_the_owners_own_mail_keeps_its_bcc() {
+        let bcc = vec![crate::testing::fixtures::mailbox(
+            "dana@pulse.example",
+            None,
+        )];
+        let mut received = incoming("m3@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+        received.bcc.clone_from(&bcc);
+        let filed = FiledMessage::new(&addr(OWNER), received);
+        assert!(filed.incoming.bcc.is_empty());
+        let mut own = incoming("m4@pulse.example", OWNER, &["anna@pulse.example"], 1_000);
+        own.bcc.clone_from(&bcc);
+        let filed = FiledMessage::new(&addr(OWNER), own);
+        assert_eq!(filed.incoming.bcc, bcc);
     }
 
     #[test]

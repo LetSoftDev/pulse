@@ -44,7 +44,8 @@ pub fn parse_message(raw: &[u8], fallback_date: Timestamp) -> Result<IncomingMes
         from,
         to: mailboxes(message.to()),
         cc: mailboxes(message.cc()),
-        // Only the sender's own copy has one (another client's Sent copy).
+        // Only the sender's own copy has one (another client's Sent
+        // copy); filing drops it from anyone else's mail.
         bcc: mailboxes(message.bcc()),
         date: date(&message, fallback_date),
         subject,

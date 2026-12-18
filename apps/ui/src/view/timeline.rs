@@ -1,0 +1,184 @@
+//! The conversation as a list of day separators, the *New* marker and
+//! bubbles (P10).
+
+use jiff::tz::TimeZone;
+use pulse_core::model::{Direction, MessageStatus};
+use pulse_core::views::{MessageView, preview_of};
+use pulse_core::{AttachmentId, MessageId, OutboxJobId, Timestamp};
+
+use crate::i18n::Strings;
+use crate::view::files::type_badge;
+use crate::view::format::{bubble_time, day_label, file_size, local};
+
+/// One line of the timeline.
+#[derive(Clone, PartialEq, Eq)]
+pub enum TimelineItem {
+    /// A day separator.
+    Day(String),
+    /// The *New* marker, before the first unread message.
+    New,
+    /// A message.
+    Message(BubbleView),
+}
+
+/// A message as a bubble. No `Debug`: it holds mail text.
+#[derive(Clone, PartialEq, Eq)]
+pub struct BubbleView {
+    /// The message.
+    pub id: MessageId,
+    /// Sent by the user (accent bubble on the right).
+    pub outgoing: bool,
+    /// The new text of the message.
+    pub text: String,
+    /// The line under the bubble: `14:31`, or `14:31, sent` for the user's
+    /// messages.
+    pub time_line: String,
+    /// The message this one replies to, when it is on the page.
+    pub quote: Option<QuoteView>,
+    /// The attachments.
+    pub files: Vec<FileView>,
+    /// A send that needs the user.
+    pub problem: Option<SendProblem>,
+    /// Whether *Reply* is offered (not while the message is unsent).
+    pub can_reply: bool,
+}
+
+/// The quoted message above a reply (P12).
+#[derive(Clone, PartialEq, Eq)]
+pub struct QuoteView {
+    /// Who wrote it: *You*, or the sender's name or address.
+    pub author: String,
+    /// Its first line.
+    pub text: String,
+}
+
+/// An attachment on a bubble.
+#[derive(Clone, PartialEq, Eq)]
+pub struct FileView {
+    /// The attachment.
+    pub id: AttachmentId,
+    /// Its (sanitized) file name.
+    pub name: String,
+    /// Its size, formatted.
+    pub size: String,
+    /// The type badge.
+    pub badge: String,
+}
+
+/// A send that did not go through (spec §5 wording).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SendProblem {
+    /// *Not sent · Try again · Edit*.
+    Failed(OutboxJobId),
+    /// *Status unknown · Send again*: the mail may have arrived.
+    Uncertain(OutboxJobId),
+}
+
+/// The timeline of `messages` (oldest first), with the *New* marker before
+/// `new_from`.
+#[must_use]
+pub fn build(
+    messages: &[MessageView],
+    new_from: Option<MessageId>,
+    now: Timestamp,
+    tz: &TimeZone,
+    s: &Strings,
+) -> Vec<TimelineItem> {
+    let today = local(now, tz).date();
+    let mut items = Vec::with_capacity(messages.len() + 4);
+    let mut last_day = None;
+    for view in messages {
+        let day = local(view.message.date, tz).date();
+        if last_day != Some(day) {
+            items.push(TimelineItem::Day(day_label(day, today, s)));
+            last_day = Some(day);
+        }
+        if new_from == Some(view.message.id) {
+            items.push(TimelineItem::New);
+        }
+        items.push(TimelineItem::Message(bubble(view, messages, tz, s)));
+    }
+    items
+}
+
+/// The first incoming message not yet read: where *New* goes when the
+/// conversation is opened.
+#[must_use]
+pub fn first_unread(messages: &[MessageView]) -> Option<MessageId> {
+    messages
+        .iter()
+        .find(|view| view.message.direction == Direction::Incoming && !view.message.seen)
+        .map(|view| view.message.id)
+}
+
+/// The status the user sees: the outbox job's while there is one.
+#[must_use]
+pub fn status_of(view: &MessageView) -> MessageStatus {
+    view.outbox.as_ref().map_or(
+        view.message.status,
+        pulse_core::model::OutboxJob::message_status,
+    )
+}
+
+fn bubble(view: &MessageView, page: &[MessageView], tz: &TimeZone, s: &Strings) -> BubbleView {
+    let message = &view.message;
+    let outgoing = message.direction == Direction::Outgoing;
+    let status = status_of(view);
+    let time = bubble_time(message.date, tz);
+    let time_line = match (outgoing, status) {
+        (true, MessageStatus::Sending) => format!("{time}, {}", s.status_sending),
+        (true, MessageStatus::Sent) => format!("{time}, {}", s.status_sent),
+        _ => time,
+    };
+    let problem = view.outbox.as_ref().and_then(|job| match status {
+        MessageStatus::Failed => Some(SendProblem::Failed(job.id)),
+        MessageStatus::Uncertain => Some(SendProblem::Uncertain(job.id)),
+        _ => None,
+    });
+    BubbleView {
+        id: message.id,
+        outgoing,
+        text: message.body_text.trim_end().to_owned(),
+        time_line,
+        quote: quote_of(view, page, s),
+        files: message
+            .attachments
+            .iter()
+            .map(|file| FileView {
+                id: file.id,
+                name: file.meta.file_name.clone(),
+                size: file_size(file.meta.size, s),
+                badge: type_badge(&file.meta.file_name, s),
+            })
+            .collect(),
+        problem,
+        can_reply: matches!(status, MessageStatus::Received | MessageStatus::Sent),
+    }
+}
+
+/// The message on `page` that `view` replies to, as a quote.
+fn quote_of(view: &MessageView, page: &[MessageView], s: &Strings) -> Option<QuoteView> {
+    let parent_header = view.message.in_reply_to.as_deref()?;
+    let parent = page
+        .iter()
+        .map(|candidate| &candidate.message)
+        .find(|candidate| candidate.message_id_header == parent_header)?;
+    Some(quote(parent, s))
+}
+
+/// `message` as a quote: its author and first line.
+#[must_use]
+pub fn quote(message: &pulse_core::model::Message, s: &Strings) -> QuoteView {
+    QuoteView {
+        author: if message.direction == Direction::Outgoing {
+            s.you.to_owned()
+        } else {
+            message.from.display_name().to_owned()
+        },
+        text: preview_of(&message.body_text),
+    }
+}
+
+#[cfg(test)]
+#[path = "timeline_tests.rs"]
+mod tests;

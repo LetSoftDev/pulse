@@ -6,12 +6,12 @@ use async_trait::async_trait;
 
 use crate::events::EventStream;
 use crate::model::{
-    Attachment, Category, Contact, Draft, DraftAttachment, Endpoint, ProviderKind, Settings,
-    UnreadableMessage,
+    Attachment, Category, Contact, Draft, DraftAttachment, Endpoint, ProviderKind, RemoteImages,
+    Settings, UnreadableMessage,
 };
 use crate::ports::{SearchHit, SearchQuery};
 use crate::services::SendRequest;
-use crate::views::{AccountView, ChatListItem, ChatListQuery, MessageView};
+use crate::views::{AccountView, ChatListItem, ChatListQuery, MessageView, OriginalView};
 use crate::{AccountId, AttachmentId, ConversationId, CoreResult, MessageId, OutboxJobId, Secret};
 
 /// How a new account signs in.
@@ -72,9 +72,7 @@ impl fmt::Debug for NewAccount {
 /// IMAP login when an account is added). Background mail work runs on the
 /// runtime that owns the workers.
 ///
-/// Attachment downloads, "Save original", pushing `\Seen` and deleting on
-/// the server come in M2.5; the sanitized original, export and import
-/// with the M3 client.
+/// Export and import come with the M3.2 client.
 #[async_trait]
 pub trait Pulse: Send + Sync {
     /// Adds an account: checks the address, signs in (the browser for
@@ -193,6 +191,18 @@ pub trait Pulse: Send + Sync {
     /// send. The UI writes the file. Errors as for
     /// [`download_attachment`](Self::download_attachment).
     async fn message_source(&self, message: MessageId) -> CoreResult<Vec<u8>>;
+    /// The message as its sender wrote it, for "Show original" (spec
+    /// §3.2): its stored HTML cleaned by the codec, its text when it has
+    /// no HTML, or [`OriginalView::Omitted`] when the HTML was too large
+    /// to keep. Nothing is fetched from the server. Remote images stay
+    /// only with [`RemoteImages::Allowed`]. `NotFound` if the message is
+    /// missing; `Validation` if the HTML is too complex to clean (offer
+    /// *Save original*).
+    async fn original_message(
+        &self,
+        message: MessageId,
+        images: RemoteImages,
+    ) -> CoreResult<OriginalView>;
     /// Moves the messages to the provider's Trash and deletes them here.
     /// Call it only after the user confirmed (spec §2.3). `Validation`,
     /// changing nothing, if one is being sent or may have been (`Sending`,

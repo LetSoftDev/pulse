@@ -11,7 +11,9 @@
 //! refused with `Protocol`, like mail `pulse-mime` cannot read.
 //! `decode_part` has no decoder: it refuses `base64` and
 //! `quoted-printable` with `Protocol` (tests use `7bit`) and passes every
-//! other encoding through.
+//! other encoding through. `clean_html` escapes the HTML (so a test sees
+//! it was cleaned) and, with [`RemoteImages::Blocked`], counts every
+//! `<img` as a removed remote image.
 
 use std::fmt::Write as _;
 
@@ -137,8 +139,13 @@ impl MimeCodec for FakeMimeCodec {
         Ok(out.into_bytes())
     }
 
-    async fn clean_html(&self, html: String, _images: RemoteImages) -> CoreResult<CleanHtml> {
-        Ok(CleanHtml::new(escape_html(&html), 0))
+    async fn clean_html(&self, html: String, images: RemoteImages) -> CoreResult<CleanHtml> {
+        let removed = match images {
+            RemoteImages::Blocked => html.matches("<img").count(),
+            RemoteImages::Allowed => 0,
+        };
+        let removed = u32::try_from(removed).unwrap_or(u32::MAX);
+        Ok(CleanHtml::new(escape_html(&html), removed))
     }
 }
 
@@ -308,6 +315,22 @@ mod tests {
             );
             assert_eq!(clean.remote_images_removed(), 0);
         }
+    }
+
+    #[tokio::test]
+    async fn clean_html_counts_images_only_when_blocked() {
+        let html = "<img src='https://a.example/1.png'><img src='x'>";
+        let blocked = FakeMimeCodec
+            .clean_html(html.into(), RemoteImages::Blocked)
+            .await
+            .unwrap();
+        let allowed = FakeMimeCodec
+            .clean_html(html.into(), RemoteImages::Allowed)
+            .await
+            .unwrap();
+        assert_eq!(blocked.remote_images_removed(), 2);
+        assert_eq!(allowed.remote_images_removed(), 0);
+        assert_eq!(blocked.html(), allowed.html());
     }
 
     #[tokio::test]

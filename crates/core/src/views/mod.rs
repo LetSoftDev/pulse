@@ -4,7 +4,9 @@
 mod account;
 mod chat_list;
 mod message;
+mod original;
 
 pub use account::AccountView;
 pub use chat_list::{ChatListItem, ChatListQuery, PREVIEW_CHARS, preview_of};
 pub use message::MessageView;
+pub use original::OriginalView;

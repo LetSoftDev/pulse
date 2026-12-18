@@ -342,3 +342,29 @@ async fn a_page_reads_its_jobs_at_once() {
     assert!(page.iter().all(|view| view.outbox.is_some()));
     assert_eq!(f.store.job_reads(), 0);
 }
+
+#[tokio::test]
+async fn the_original_is_cleaned_by_the_codec() {
+    let f = fixture().await;
+    let mut message = incoming("h1@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+    message.body_html = Some("<p>Hi</p>".into());
+    let stored = f
+        .store
+        .ingest(&batch(&f.account, vec![message], None))
+        .await
+        .unwrap();
+
+    let view = f
+        .core
+        .original_message(stored.inserted[0], RemoteImages::Blocked)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        view,
+        OriginalView::Html(crate::model::CleanHtml::new(
+            "&lt;p&gt;Hi&lt;/p&gt;".into(),
+            0
+        ))
+    );
+}

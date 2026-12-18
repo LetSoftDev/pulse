@@ -1,16 +1,22 @@
-//! "Save original (.eml)": a message's bytes as the server holds them.
+//! A message as its sender wrote it: "Save original (.eml)" gives the
+//! bytes the server holds, "Show original" the stored HTML cleaned for
+//! showing.
 
 use std::sync::Arc;
 
-use crate::ports::{BlobStore, MailSessions, Store, on_session};
+use crate::model::RemoteImages;
+use crate::ports::{BlobStore, MailSessions, MimeCodec, Store, on_session};
 use crate::services::server_fetch::{MAX_FETCH_BYTES, fetch_whole};
+use crate::views::OriginalView;
 use crate::{CoreError, CoreResult, MessageId};
 
-/// Fetches originals for saving. Stores nothing.
+/// Fetches originals for saving and cleans them for showing. Stores
+/// nothing.
 pub struct OriginalService {
     store: Arc<dyn Store>,
     blobs: Arc<dyn BlobStore>,
     sessions: Arc<dyn MailSessions>,
+    codec: Arc<dyn MimeCodec>,
 }
 
 impl OriginalService {
@@ -20,11 +26,34 @@ impl OriginalService {
         store: Arc<dyn Store>,
         blobs: Arc<dyn BlobStore>,
         sessions: Arc<dyn MailSessions>,
+        codec: Arc<dyn MimeCodec>,
     ) -> Self {
         Self {
             store,
             blobs,
             sessions,
+            codec,
+        }
+    }
+
+    /// See [`Pulse::original_message`](crate::facade::Pulse::original_message).
+    ///
+    /// # Errors
+    ///
+    /// As the facade method says.
+    pub async fn view(&self, id: MessageId, images: RemoteImages) -> CoreResult<OriginalView> {
+        let message = self.store.message(id).await?;
+        if message.html_omitted {
+            return Ok(OriginalView::Omitted);
+        }
+        match message.body_html {
+            Some(html) => Ok(OriginalView::Html(
+                self.codec.clean_html(html, images).await?,
+            )),
+            None => Ok(OriginalView::Text(whole_text(
+                message.body_text,
+                message.quoted_text,
+            ))),
         }
     }
 
@@ -50,20 +79,142 @@ impl OriginalService {
     }
 }
 
+/// A plain-text message as it was written: the new text, then the quote
+/// that was split off for the bubble.
+fn whole_text(body: String, quote: Option<String>) -> String {
+    match quote.filter(|quote| !quote.trim().is_empty()) {
+        Some(quote) if body.trim().is_empty() => quote,
+        Some(quote) => format!("{body}\n\n{quote}"),
+        None => body,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::Timestamp;
-    use crate::model::MessageLocation;
+    use crate::model::{CleanHtml, IncomingMessage, MessageLocation};
     use crate::ports::{ConversationRepo, MessageRepo, OutboxRepo};
     use crate::services::server_fetch::fetch_part_of;
     use crate::services::{SendRequest, SendService};
-    use crate::testing::fixtures::mailbox;
+    use crate::testing::fixtures::{OWNER, batch, incoming, mailbox};
     use crate::testing::server_fixture::{ServerFixture, mime_with_file, with_file};
     use crate::testing::{FakeMimeCodec, RecordingWorkers};
 
     fn service(f: &ServerFixture) -> OriginalService {
-        OriginalService::new(f.store.clone(), f.blobs.clone(), f.sessions.clone())
+        OriginalService::new(
+            f.store.clone(),
+            f.blobs.clone(),
+            f.sessions.clone(),
+            Arc::new(FakeMimeCodec),
+        )
+    }
+
+    /// Stores `message` for the fixture's account, as sync does.
+    async fn stored(f: &ServerFixture, message: IncomingMessage) -> MessageId {
+        f.store
+            .ingest(&batch(&f.account, vec![message], None))
+            .await
+            .unwrap()
+            .inserted[0]
+    }
+
+    fn html_mail(html: Option<&str>) -> IncomingMessage {
+        let mut message = incoming("h1@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+        message.body_html = html.map(str::to_owned);
+        message
+    }
+
+    #[tokio::test]
+    async fn an_html_message_is_cleaned_by_the_codec() {
+        let f = ServerFixture::new().await;
+        let message = stored(&f, html_mail(Some("<p>Hi & bye</p>"))).await;
+
+        let view = service(&f)
+            .view(message, RemoteImages::Blocked)
+            .await
+            .unwrap();
+
+        // The fake codec escapes what it is given.
+        assert_eq!(
+            view,
+            OriginalView::Html(CleanHtml::new("&lt;p&gt;Hi &amp; bye&lt;/p&gt;".into(), 0))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_text_message_shows_text_and_quote() {
+        let f = ServerFixture::new().await;
+        let mut mail = html_mail(None);
+        mail.body_text = "Sounds good".into();
+        mail.quoted_text = Some("> Lunch on Friday?".into());
+        let with_quote = stored(&f, mail).await;
+        let mut mail = incoming("t2@pulse.example", "anna@pulse.example", &[OWNER], 2_000);
+        mail.body_text = "Just text".into();
+        let without_quote = stored(&f, mail).await;
+
+        let service = service(&f);
+
+        assert_eq!(
+            service
+                .view(with_quote, RemoteImages::Blocked)
+                .await
+                .unwrap(),
+            OriginalView::Text("Sounds good\n\n> Lunch on Friday?".into())
+        );
+        assert_eq!(
+            service
+                .view(without_quote, RemoteImages::Blocked)
+                .await
+                .unwrap(),
+            OriginalView::Text("Just text".into())
+        );
+    }
+
+    #[tokio::test]
+    async fn omitted_html_says_so() {
+        let f = ServerFixture::new().await;
+        let mut mail = html_mail(Some("<p>too large</p>"));
+        mail.html_omitted = true;
+        let message = stored(&f, mail).await;
+
+        let view = service(&f)
+            .view(message, RemoteImages::Blocked)
+            .await
+            .unwrap();
+
+        assert_eq!(view, OriginalView::Omitted);
+    }
+
+    #[tokio::test]
+    async fn a_missing_message_is_not_found() {
+        let f = ServerFixture::new().await;
+
+        let result = service(&f)
+            .view(MessageId::new(), RemoteImages::Blocked)
+            .await;
+
+        assert!(matches!(result, Err(CoreError::NotFound(_))), "{result:?}");
+    }
+
+    #[tokio::test]
+    async fn remote_images_choice_reaches_the_codec() {
+        let f = ServerFixture::new().await;
+        let html = r#"<p>News<img src="https://img.example/a.png"></p>"#;
+        let message = stored(&f, html_mail(Some(html))).await;
+        let service = service(&f);
+
+        let removed = |view: OriginalView| match view {
+            OriginalView::Html(clean) => clean.remote_images_removed(),
+            other => panic!("not HTML: {other:?}"),
+        };
+
+        // The fake codec counts every `<img` as removed when images are
+        // blocked, and none when they are allowed.
+        let blocked = service.view(message, RemoteImages::Blocked).await.unwrap();
+        let allowed = service.view(message, RemoteImages::Allowed).await.unwrap();
+        assert_eq!(removed(blocked), 1);
+        assert_eq!(removed(allowed), 0);
     }
 
     #[tokio::test]

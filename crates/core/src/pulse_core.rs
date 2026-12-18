@@ -9,7 +9,7 @@ use crate::events::{EventBus, EventStream};
 use crate::facade::{NewAccount, Pulse};
 use crate::model::{
     Attachment, Category, Contact, Direction, Draft, DraftAttachment, OutboxJob, OutboxState,
-    Settings, UnreadableMessage,
+    RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{
     BlobStore, Clock, MailSessions, MailTransport, MimeCodec, SearchHit, SearchIndex, SearchQuery,
@@ -19,7 +19,7 @@ use crate::services::{
     AccountPorts, AccountService, AttachmentService, ConversationService, CredentialService,
     DeleteService, DraftService, OriginalService, SendRequest, SendService,
 };
-use crate::views::{AccountView, ChatListItem, ChatListQuery, MessageView};
+use crate::views::{AccountView, ChatListItem, ChatListQuery, MessageView, OriginalView};
 use crate::{AccountId, AttachmentId, ConversationId, CoreResult, MessageId, OutboxJobId, Secret};
 
 /// Everything [`PulseCore`] is built from: the runtime fills it once.
@@ -100,7 +100,12 @@ impl PulseCore {
                 clock.clone(),
                 events.clone(),
             ),
-            originals: OriginalService::new(store.clone(), blobs.clone(), sessions.clone()),
+            originals: OriginalService::new(
+                store.clone(),
+                blobs.clone(),
+                sessions.clone(),
+                codec.clone(),
+            ),
             deletes: DeleteService::new(store.clone(), blobs.clone(), sessions, events.clone()),
             conversations: ConversationService::new(store.clone(), clock.clone(), events.clone()),
             drafts: DraftService::new(store.clone(), blobs.clone()),
@@ -304,6 +309,14 @@ impl Pulse for PulseCore {
 
     async fn message_source(&self, message: MessageId) -> CoreResult<Vec<u8>> {
         self.originals.source(message).await
+    }
+
+    async fn original_message(
+        &self,
+        message: MessageId,
+        images: RemoteImages,
+    ) -> CoreResult<OriginalView> {
+        self.originals.view(message, images).await
     }
 
     async fn delete_on_provider(&self, messages: Vec<MessageId>) -> CoreResult<()> {

@@ -113,3 +113,46 @@ fn a_debug_rendered_hides_its_words() {
     );
     assert!(shown.contains("title_chars: 4"), "{shown}");
 }
+
+/// Line and paragraph separators (Zl, Zp) and invisible format
+/// characters (Cf) would break the one line or reorder the words around
+/// them, in the title and in the body alike.
+#[test]
+fn separators_and_invisible_format_characters_become_spaces() {
+    let hidden = [
+        '\u{2028}',  // line separator (Zl)
+        '\u{2029}',  // paragraph separator (Zp)
+        '\u{00ad}',  // soft hyphen
+        '\u{061c}',  // Arabic letter mark
+        '\u{180e}',  // Mongolian vowel separator
+        '\u{200b}',  // zero width space
+        '\u{200d}',  // zero width joiner
+        '\u{200f}',  // right-to-left mark
+        '\u{202e}',  // right-to-left override
+        '\u{2060}',  // word joiner
+        '\u{2064}',  // invisible plus
+        '\u{2067}',  // right-to-left isolate
+        '\u{206f}',  // nominal digit shapes
+        '\u{feff}',  // zero width no-break space
+        '\u{fff9}',  // interlinear annotation anchor
+        '\u{e0041}', // tag letter A
+    ];
+    for c in hidden {
+        let notice = Notice::NewMessage {
+            conversation: ConversationId::new(),
+            sender: Some(format!("Bank{c}Support")),
+            text: Some(format!("Your{c}password expired")),
+        };
+        let shown = english(&notice);
+        assert_eq!(
+            shown.title, "Bank Support",
+            "U+{:04X} in the title",
+            c as u32
+        );
+        assert_eq!(
+            shown.body, "Your password expired",
+            "U+{:04X} in the body",
+            c as u32
+        );
+    }
+}

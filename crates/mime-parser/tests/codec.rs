@@ -1,5 +1,5 @@
 //! `MailCodec` through the core port, as the sync engine and the outbox
-//! will use it.
+//! use it.
 
 // Test code: a panic *is* the failure report.
 #![allow(clippy::unwrap_used)]
@@ -18,8 +18,8 @@ fn fixture(name: &str) -> Vec<u8> {
     .unwrap()
 }
 
-#[test]
-fn the_port_parses_builds_and_maps_errors() {
+#[tokio::test]
+async fn the_port_parses_builds_and_maps_errors() {
     let codec: &dyn MimeCodec = &MailCodec;
     let message = OutgoingMessage {
         message_id: "port-1@pulse.example".into(),
@@ -32,16 +32,21 @@ fn the_port_parses_builds_and_maps_errors() {
         composition: Composition::New,
         attachments: Vec::new(),
     };
-    let raw = codec.build(&message).unwrap();
-    let parsed = codec.parse(&raw, Timestamp::from_millis(0)).unwrap();
+    let raw = codec.build(message).await.unwrap();
+    let parsed = codec
+        .parse(raw.clone(), Timestamp::from_millis(0))
+        .await
+        .unwrap();
     assert_eq!(parsed.body_text, "Hi");
 
     assert!(matches!(
-        codec.parse(&fixture("no_sender.eml"), Timestamp::from_millis(0)),
+        codec
+            .parse(fixture("no_sender.eml"), Timestamp::from_millis(0))
+            .await,
         Err(CoreError::Protocol(_))
     ));
     assert!(matches!(
-        codec.attachment_content(&raw, "5"),
+        codec.attachment_content(raw, "5".into()).await,
         Err(CoreError::NotFound(_))
     ));
 }

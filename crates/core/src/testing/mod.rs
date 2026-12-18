@@ -5,6 +5,7 @@
 mod clock;
 pub mod contract;
 mod fake_auth;
+mod fake_mime;
 pub mod fixtures;
 mod memory_blobs;
 mod memory_mail;
@@ -14,6 +15,7 @@ mod workers;
 
 pub use clock::FixedClock;
 pub use fake_auth::FakeAuthenticator;
+pub use fake_mime::FakeMimeCodec;
 pub use memory_blobs::InMemoryBlobStore;
 pub use memory_mail::{InMemoryMailServer, SentMail};
 pub use memory_secrets::InMemorySecretStore;

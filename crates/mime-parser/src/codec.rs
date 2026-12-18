@@ -1,25 +1,76 @@
 //! [`MimeCodec`] for the runtime to hand to the sync engine and the outbox.
 
+use async_trait::async_trait;
 use pulse_core::model::{IncomingMessage, OutgoingMessage};
 use pulse_core::ports::MimeCodec;
-use pulse_core::{CoreResult, Timestamp};
+use pulse_core::{CoreError, CoreResult, Timestamp};
 
-use crate::{attachment_content, build_message, parse_message};
+use crate::{MimeError, attachment_content, build_message, parse_message};
 
 /// The `mail-parser`/`mail-builder` codec. Stateless: share one instance.
+/// Every method runs on tokio's blocking pool, so it needs a tokio
+/// runtime.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MailCodec;
 
+#[async_trait]
 impl MimeCodec for MailCodec {
-    fn parse(&self, raw: &[u8], fallback_date: Timestamp) -> CoreResult<IncomingMessage> {
-        Ok(parse_message(raw, fallback_date)?)
+    async fn parse(&self, raw: Vec<u8>, fallback_date: Timestamp) -> CoreResult<IncomingMessage> {
+        off_the_runtime(move || parse_message(&raw, fallback_date)).await
     }
 
-    fn attachment_content(&self, raw: &[u8], part_path: &str) -> CoreResult<Vec<u8>> {
-        Ok(attachment_content(raw, part_path)?)
+    async fn attachment_content(&self, raw: Vec<u8>, part_path: String) -> CoreResult<Vec<u8>> {
+        off_the_runtime(move || attachment_content(&raw, &part_path)).await
     }
 
-    fn build(&self, message: &OutgoingMessage) -> CoreResult<Vec<u8>> {
-        Ok(build_message(message)?)
+    async fn build(&self, message: OutgoingMessage) -> CoreResult<Vec<u8>> {
+        off_the_runtime(move || build_message(&message)).await
+    }
+}
+
+/// Runs `work` on tokio's blocking pool. A panic in it becomes `Protocol`
+/// (the same input would panic again, so the caller must not retry); a
+/// task cancelled because the runtime is shutting down becomes `Network`,
+/// which callers retry later.
+async fn off_the_runtime<T, F>(work: F) -> CoreResult<T>
+where
+    F: FnOnce() -> Result<T, MimeError> + Send + 'static,
+    T: Send + 'static,
+{
+    match tokio::task::spawn_blocking(work).await {
+        Ok(result) => Ok(result?),
+        Err(error) if error.is_panic() => {
+            Err(CoreError::Protocol("the message could not be read".into()))
+        }
+        Err(_) => Err(CoreError::Network("Pulse is shutting down".into())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The work runs off the runtime: on a current-thread runtime it
+    /// waits for a value only another task of that runtime sends. Run
+    /// inline, it would block the one thread, the value would never come,
+    /// and the wait would give up.
+    #[tokio::test(flavor = "current_thread")]
+    async fn work_does_not_block_the_runtime() {
+        let (send, receive) = std::sync::mpsc::channel();
+        tokio::spawn(async move { send.send(7).unwrap() });
+        let got = off_the_runtime(move || {
+            receive
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .map_err(|_| MimeError::NoSender)
+        })
+        .await
+        .unwrap();
+        assert_eq!(got, 7);
+    }
+
+    #[tokio::test]
+    async fn a_panic_is_a_permanent_protocol_error() {
+        let result: CoreResult<()> = off_the_runtime(|| panic!("hostile input")).await;
+        assert!(matches!(result, Err(CoreError::Protocol(_))), "{result:?}");
     }
 }

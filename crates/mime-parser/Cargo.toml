@@ -8,13 +8,17 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+async-trait.workspace = true
 mail-builder.workspace = true
 mail-parser.workspace = true
 pulse-core.workspace = true
 thiserror.workspace = true
+# `rt`: the codec runs on tokio's blocking pool.
+tokio = { workspace = true, features = ["rt"] }
 
 [dev-dependencies]
 pulse-core = { workspace = true, features = ["testing"] }
+tokio = { workspace = true, features = ["rt", "macros"] }
 
 [lints]
 workspace = true

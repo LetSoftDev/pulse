@@ -1,0 +1,161 @@
+/*
+ * Pulse design tokens (spec §8.1, concept F). Every color, shadow and the
+ * font stack live here; components.css uses only var(--…), and
+ * tests/no_raw_colors.rs keeps it that way.
+ *
+ * Themes: the app's root element carries data-theme="light|dark|system".
+ * "system" follows the macOS appearance live (prefers-color-scheme). The
+ * dark values appear twice, for "dark" and for "system" in dark mode; a
+ * test checks the two blocks are identical. :root:has(...) themes the
+ * page behind the app (WebKit on macOS 12.3 and later).
+ */
+
+:root,
+[data-theme] {
+  color-scheme: light;
+  --bg: #F4F5F7;
+  --surface: #FFFFFF;
+  --surface-2: #EEF0F3;
+  --line: #DFE2E8;
+  --ink: #0B0B0C;
+  --muted: #606168;
+  --accent: #1F45F5;
+  --on-accent: #FFFFFF;
+  --success: #34D67F;
+  --danger: #C4162E;
+  --on-ink: #FFFFFF;
+  --on-success: #0B0B0C;
+  --tile: #FFFFFF;
+  --logo-a: #0B0B0C;
+  --logo-b: #1F45F5;
+  --logo-dot: #34D67F;
+  --shadow-raised: 0 1px 2px rgba(11, 11, 12, 0.06), 0 6px 18px rgba(11, 11, 12, 0.07);
+  --shadow-accent: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(31, 69, 245, 0.25), 0 6px 16px rgba(31, 69, 245, 0.24);
+  --shadow-inset: inset 0 1px 2px rgba(11, 11, 12, 0.09);
+  --shadow-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --shadow-tile: 0 1px 3px rgba(11, 11, 12, 0.14);
+  --shadow-logo: drop-shadow(0 10px 18px rgba(11, 11, 12, 0.16));
+  --quote-on-accent: rgba(5, 12, 60, 0.28);
+  --shadow-quote-on-accent: inset 0 1px 2px rgba(0, 0, 0, 0.22);
+
+  /* Type: Inter when installed, the system font otherwise (plan U4). */
+  --font: Inter, system-ui, -apple-system, sans-serif;
+  --text-hero: 700 44px/1.06 var(--font);
+  --text-list-title: 700 28px/44px var(--font);
+  --text-header: 600 20px/28px var(--font);
+  --text-lead: 400 20px/1.4 var(--font);
+  --text-bubble: 400 17px/1.4 var(--font);
+  --text-row-title: 600 17px/24px var(--font);
+  --text-button: 600 17px/24px var(--font);
+  --text-body: 400 16px/22px var(--font);
+  --text-body-strong: 600 16px/21px var(--font);
+  --text-quote: 400 15px/20px var(--font);
+  --text-meta: 400 13px/18px var(--font);
+  --text-meta-strong: 600 13px/18px var(--font);
+  --text-tile: 700 12px/1 var(--font);
+  --tracking-hero: -0.04em;
+  --tracking-title: -0.035em;
+  --tracking-header: -0.015em;
+
+  /* Radii. */
+  --radius-panel: 28px;
+  --radius-nav: 26px;
+  --radius-bubble: 22px;
+  --radius-field: 22px;
+  --radius-nav-item: 20px;
+  --radius-row: 18px;
+  --radius-chip: 14px;
+  --radius-tile: 12px;
+  --radius-badge: 11px;
+  --radius-round: 50%;
+
+  /* Sizes and spacing (the desktop reference). */
+  --control: 44px;
+  --button-tall: 54px;
+  --nav-item: 52px;
+  --avatar-row: 50px;
+  --avatar-header: 44px;
+  --badge: 22px;
+  --dot: 8px;
+  --list-width: 372px;
+  --timeline-max: 760px;
+  --composer-max: 720px;
+  --bubble-max: 400px;
+  --form-max: 440px;
+  --gap-2xs: 2px;
+  --gap-xs: 5px;
+  --gap-s: 8px;
+  --gap-m: 12px;
+  --gap-row: 14px;
+  --gap-timeline: 13px;
+  --gap-l: 18px;
+  --gap-xl: 28px;
+  --pad-row: 9px 12px;
+  --pad-bubble: 10px;
+  --pad-bubble-text: 1px 6px;
+  --pad-chip: 9px 12px;
+  --pad-file: 8px 12px 8px 8px;
+  --pad-panel: 12px 8px 6px;
+  --pad-list-header: 0 8px 14px 12px;
+  --pad-conversation: 20px 28px 22px;
+  --pad-timeline: 8px 20px 18px;
+  --pad-field: 0 16px;
+  --margin-panel: 14px;
+  --focus-ring: 3px solid var(--accent);
+}
+
+:root:has([data-theme="dark"]),
+[data-theme="dark"] {
+  /* dark:begin */
+  color-scheme: dark;
+  --bg: #0B0B0C;
+  --surface: #1E1F22;
+  --surface-2: #131416;
+  --line: #3A3C42;
+  --ink: #FFFFFF;
+  --muted: #A6A7AE;
+  --accent: #3D63FF;
+  --on-accent: #FFFFFF;
+  --success: #34D67F;
+  --danger: #FF8F9C;
+  --on-ink: #0B0B0C;
+  --on-success: #0B0B0C;
+  --tile: #1E1F22;
+  --logo-a: #FFFFFF;
+  --logo-b: #3D63FF;
+  --logo-dot: #34D67F;
+  --shadow-raised: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 6px 18px rgba(0, 0, 0, 0.45);
+  --shadow-accent: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 18px rgba(0, 0, 0, 0.45);
+  --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.55);
+  --shadow-logo: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
+  /* dark:end */
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:has([data-theme="system"]),
+  [data-theme="system"] {
+    /* dark:begin */
+    color-scheme: dark;
+    --bg: #0B0B0C;
+    --surface: #1E1F22;
+    --surface-2: #131416;
+    --line: #3A3C42;
+    --ink: #FFFFFF;
+    --muted: #A6A7AE;
+    --accent: #3D63FF;
+    --on-accent: #FFFFFF;
+    --success: #34D67F;
+    --danger: #FF8F9C;
+    --on-ink: #0B0B0C;
+    --on-success: #0B0B0C;
+    --tile: #1E1F22;
+    --logo-a: #FFFFFF;
+    --logo-b: #3D63FF;
+    --logo-dot: #34D67F;
+    --shadow-raised: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 6px 18px rgba(0, 0, 0, 0.45);
+    --shadow-accent: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 18px rgba(0, 0, 0, 0.45);
+    --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.55);
+    --shadow-logo: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
+    /* dark:end */
+  }
+}

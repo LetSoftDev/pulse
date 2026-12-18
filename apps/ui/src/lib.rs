@@ -6,3 +6,5 @@
 //! only through the [`Pulse`](pulse_core::facade::Pulse) facade and the
 //! core's `Clock` port. It never imports `pulse-runtime`, a renderer, or
 //! protocol, SQL or crypto crates (`docs/ENGINEERING.md` §1).
+
+pub mod style;

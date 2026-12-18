@@ -7,11 +7,11 @@ mod support;
 
 use std::time::Duration;
 
-use pulse_core::Secret;
 use pulse_core::model::Credentials;
 use pulse_core::model::{AccountActivity, Flag, FlagChange, ProviderKind, UnreadableReason};
 use pulse_core::ports::{MailTransport, MessageRepo, SyncStateRepo, WorkerControl};
 use pulse_core::testing::fixtures::OWNER;
+use pulse_core::{CoreError, Secret};
 use support::{DAY, Harness, PEER, START, eventually, run_for};
 
 #[tokio::test(start_paused = true)]
@@ -206,6 +206,110 @@ async fn mail_read_elsewhere_becomes_read() {
         .await
         .unwrap();
     eventually("read", || async { h.messages()[0].seen }).await;
+    workers.shutdown().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn offline_retries_with_backoff_and_bad_credentials_wait_for_the_user() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    for _ in 0..3 {
+        h.server
+            .fail_next_connection(CoreError::Network("down".into()));
+    }
+    let workers = h.start().await;
+    eventually("offline", || async {
+        workers.activity(h.account.id) == AccountActivity::Offline
+    })
+    .await;
+    // 5 s, 10 s, 20 s at most, with jitter.
+    eventually("back online", || async {
+        workers.activity(h.account.id) == AccountActivity::Idle
+    })
+    .await;
+    assert!(h.clock_elapsed() <= Duration::from_secs(40));
+
+    h.server
+        .fail_next_connection(CoreError::Auth("refused".into()));
+    h.server
+        .fail_next_connection(CoreError::Auth("refused".into()));
+    // Ends the session so the worker reconnects.
+    h.server.refuse_fetch(OWNER, "INBOX", 1);
+    h.deliver("INBOX", "m1@pulse.example", Duration::ZERO);
+    eventually("needs sign-in", || async {
+        workers.activity(h.account.id) == AccountActivity::NeedsSignIn
+    })
+    .await;
+    run_for(Duration::from_secs(300)).await;
+    assert_eq!(workers.activity(h.account.id), AccountActivity::NeedsSignIn);
+    workers.sync_now(Some(h.account.id));
+    eventually("idle again", || async {
+        workers.activity(h.account.id) == AccountActivity::Idle
+    })
+    .await;
+    workers.shutdown().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn stop_account_ends_its_worker() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let workers = h.start().await;
+    eventually("idle", || async {
+        workers.activity(h.account.id) == AccountActivity::Idle
+    })
+    .await;
+    workers.stop_account(h.account.id).await.unwrap();
+    assert_eq!(workers.activity(h.account.id), AccountActivity::Stopped);
+    let connections = h.server.connections();
+    h.deliver("INBOX", "m1@pulse.example", Duration::ZERO);
+    run_for(Duration::from_secs(600)).await;
+    assert_eq!(h.server.connections(), connections);
+    assert!(h.messages().is_empty());
+    workers.shutdown().await;
+}
+
+/// `shutdown` stops every worker, and none starts afterwards: a late
+/// `start_account` must not leave a worker the runtime no longer stops.
+#[tokio::test(start_paused = true)]
+async fn shutdown_stops_the_workers_for_good() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let workers = h.start().await;
+    eventually("idle", || async {
+        workers.activity(h.account.id) == AccountActivity::Idle
+    })
+    .await;
+    workers.shutdown().await;
+    assert_eq!(workers.activity(h.account.id), AccountActivity::Stopped);
+    assert!(matches!(
+        workers.start_account(h.account.id).await,
+        Err(CoreError::Validation(_))
+    ));
+    let connections = h.server.connections();
+    h.deliver("INBOX", "m1@pulse.example", Duration::ZERO);
+    run_for(Duration::from_secs(600)).await;
+    assert_eq!(h.server.connections(), connections);
+    assert!(h.messages().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_deleted_sent_folder_is_dropped_from_the_plan() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let workers = h.start().await;
+    eventually("idle", || async {
+        workers.activity(h.account.id) == AccountActivity::Idle
+    })
+    .await;
+    h.server.remove_folder(OWNER, "Sent");
+    let removed_at = h.clock_elapsed();
+    h.deliver("INBOX", "m1@pulse.example", Duration::ZERO);
+    eventually("stored", || async { h.messages().len() == 1 }).await;
+    assert!(
+        h.clock_elapsed() - removed_at < Duration::from_secs(5),
+        "no error pause"
+    );
+    eventually("idle again", || async {
+        workers.activity(h.account.id) == AccountActivity::Idle
+    })
+    .await;
     workers.shutdown().await;
 }
 

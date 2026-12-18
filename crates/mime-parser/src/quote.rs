@@ -2,7 +2,7 @@
 //! chat bubble shows only what the sender wrote. Only a trailing quote is
 //! split off: text interleaved with quotes stays as written.
 
-use pulse_core::rules::is_forward_subject;
+use pulse_core::rules::{FORWARD_MARKERS, is_forward_subject};
 
 /// Lines that start Outlook's quoted original, after which everything is
 /// history (Outlook does not prefix it with `>`).
@@ -11,19 +11,6 @@ const OUTLOOK_SEPARATORS: &[&str] = &[
     "----- original message -----",
     "-----исходное сообщение-----",
     "----- исходное сообщение -----",
-];
-
-/// The line that starts an inline forward, lowercase and without the
-/// dashes around it: Gmail, Thunderbird and Apple Mail, in English,
-/// Russian, German and French, and Yandex.
-const FORWARD_MARKERS: &[&str] = &[
-    "forwarded message",
-    "begin forwarded message:",
-    "пересланное сообщение",
-    "пересылаемое сообщение",
-    "начало переадресованного сообщения:",
-    "weitergeleitete nachricht",
-    "message transféré",
 ];
 
 /// Header names of Outlook's quoted block ("From: … Sent: … To: …

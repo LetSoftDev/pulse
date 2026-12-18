@@ -2,16 +2,21 @@
 //! the core and owns the background tasks (`docs/ENGINEERING.md` §1).
 //!
 //! An app calls, in this order: [`init_logging`], [`install_panic_hook`],
-//! then starts Pulse.
+//! [`PulseRuntime::start`] with [`Adapters::system`], then uses
+//! [`PulseRuntime::pulse`] until it calls [`PulseRuntime::shutdown`].
 
+mod adapters;
 mod clock;
 mod logging;
 mod panic;
+mod runtime;
 mod start_error;
 mod storage;
 mod threads;
 
+pub use adapters::Adapters;
 pub use clock::SystemClock;
 pub use logging::{LogGuard, init_logging};
 pub use panic::install_panic_hook;
+pub use runtime::PulseRuntime;
 pub use start_error::StartError;

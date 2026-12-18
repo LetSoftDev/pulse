@@ -31,6 +31,10 @@ pub enum StartError {
     /// The data directory or database could not be opened.
     #[error("storage error: {0}")]
     Storage(StorageError),
+    /// Another part of Pulse failed while starting (the OAuth client's
+    /// TLS setup, reading the accounts to start).
+    #[error("Pulse could not start: {0}")]
+    Core(CoreError),
     /// The log file could not be set up.
     #[error("logging could not start: {0}")]
     Logging(String),

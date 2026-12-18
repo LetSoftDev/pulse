@@ -16,10 +16,6 @@ pub(crate) const WORKER_STACK_BYTES: usize = 8 * 1024 * 1024;
 pub(crate) const MAX_BLOCKING_THREADS: usize = 16;
 
 /// The runtime for the workers and the facade's blocking work.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "PulseRuntime::start uses it (next commit)")
-)]
 pub(crate) fn tokio_runtime() -> io::Result<Runtime> {
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()

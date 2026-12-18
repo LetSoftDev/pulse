@@ -8,9 +8,15 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+pulse-auth.workspace = true
 pulse-core.workspace = true
 pulse-crypto.workspace = true
+pulse-email.workspace = true
+pulse-mime.workspace = true
+pulse-notifications.workspace = true
+pulse-search.workspace = true
 pulse-storage.workspace = true
+pulse-sync.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time"] }
 tracing.workspace = true

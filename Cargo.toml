@@ -13,11 +13,14 @@ publish = false
 # (docs/ENGINEERING.md §7). A workspace crate is listed once another crate
 # depends on it: cargo warns about unused entries.
 [workspace.dependencies]
+pulse-auth = { path = "crates/authentication" }
 pulse-core = { path = "crates/core" }
 pulse-crypto = { path = "crates/crypto" }
 pulse-email = { path = "crates/email-engine" }
 pulse-mime = { path = "crates/mime-parser" }
+pulse-notifications = { path = "crates/notifications" }
 pulse-runtime = { path = "crates/runtime" }
+pulse-search = { path = "crates/search" }
 pulse-storage = { path = "crates/storage" }
 pulse-sync = { path = "crates/sync-engine" }
 

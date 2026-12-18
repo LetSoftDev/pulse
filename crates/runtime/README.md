@@ -22,7 +22,20 @@ and the background tasks. It holds no rules of its own.
   `tracing-subscriber`, `tracing-appender`.
 - **Must not:** hold business rules (they belong in `pulse-core`), send
   logs anywhere but the local file, or log a panic's payload.
-- **Use from an app:** `init_logging` once, `install_panic_hook`, then
-  start Pulse; keep the `LogGuard` until the app exits.
+- **Starting and stopping:** `PulseRuntime::start(data_dir, adapters)`
+  opens the data, wires the adapters (`Adapters::system` gives the real
+  ones: login keychain, IMAP/SMTP with the OS trust store, OAuth in the
+  browser, desktop notifications), starts the outbox and every stored
+  account, and hands out the facade (`pulse()`, an `Arc<dyn Pulse>`).
+  `shutdown` stops the workers within their grace period, then the
+  runtime. The data directory stays locked while any facade handle
+  lives, so a second Pulse can never open it meanwhile. `start` and
+  `shutdown` block: call them from the app's main thread.
+- **Use from an app:** `init_logging` once, `install_panic_hook`,
+  `PulseRuntime::start(dir, Adapters::system(texts)?)`, use `pulse()`
+  (its futures run on any tokio runtime, or on `handle()`), `shutdown`;
+  keep the `LogGuard` until the app exits.
 - **Tests:** `cargo test -p pulse-runtime`. `tests/logging.rs` reads the
-  log file back (one test: the subscriber and the hook are per process).
+  log file back (one test: the subscriber and the hook are per process);
+  `tests/runtime.rs` starts and stops Pulse over the core's fakes, with
+  the real storage, search and MIME codec.

@@ -1,0 +1,58 @@
+//! The adapters the runtime wires into the core.
+
+use std::sync::Arc;
+
+use pulse_auth::OAuthAuthenticator;
+use pulse_core::ports::{Authenticator, MailTransport, Notifier, SecretStore};
+use pulse_email::{EmailTransport, TransportConfig};
+use pulse_notifications::{DesktopNotifier, NoticeTexts};
+
+use crate::StartError;
+
+/// The adapters the runtime wires in. [`Adapters::system`] gives the real
+/// ones; tests replace any of them with the core's fakes.
+pub struct Adapters {
+    /// Where the master key and account secrets live.
+    pub secrets: Arc<dyn SecretStore>,
+    /// IMAP and SMTP.
+    pub transport: Arc<dyn MailTransport>,
+    /// OAuth sign-in in the browser.
+    pub authenticator: Arc<dyn Authenticator>,
+    /// Desktop notifications.
+    pub notifier: Arc<dyn Notifier>,
+}
+
+impl Adapters {
+    /// The real adapters: the macOS login keychain, IMAP and SMTP with the
+    /// OS trust store, OAuth in the system browser, and desktop
+    /// notifications worded with `texts` (the app passes its localized
+    /// table). Creating the notifier asks the user for permission inside
+    /// an app bundle.
+    ///
+    /// `KeychainUnavailable` where Pulse has no keychain adapter yet (not
+    /// macOS); `Core` if the OAuth client cannot be set up.
+    pub fn system(texts: NoticeTexts) -> Result<Self, StartError> {
+        let authenticator = OAuthAuthenticator::new().map_err(StartError::Core)?;
+        Ok(Self {
+            secrets: system_keychain()?,
+            transport: Arc::new(EmailTransport::new(TransportConfig::default())),
+            authenticator: Arc::new(authenticator),
+            notifier: Arc::new(DesktopNotifier::new(texts)),
+        })
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn system_keychain() -> Result<Arc<dyn SecretStore>, StartError> {
+    use pulse_auth::KeyringSecretStore;
+    let store = KeyringSecretStore::login_keychain(KeyringSecretStore::SERVICE)
+        .map_err(StartError::KeychainUnavailable)?;
+    Ok(Arc::new(store))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn system_keychain() -> Result<Arc<dyn SecretStore>, StartError> {
+    Err(StartError::KeychainUnavailable(
+        pulse_core::CoreError::Storage("this platform has no keychain adapter yet".into()),
+    ))
+}

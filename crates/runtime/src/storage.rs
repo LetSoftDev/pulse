@@ -23,10 +23,6 @@ use crate::StartError;
 ///
 /// The returned [`DataDir`] holds the lock until its last handle is
 /// dropped.
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "PulseRuntime::start uses it (next commit)")
-)]
 pub(crate) async fn open_storage(
     dir: &Path,
     secrets: &dyn SecretStore,

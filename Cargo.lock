@@ -1638,9 +1638,15 @@ name = "pulse-runtime"
 version = "0.1.0"
 dependencies = [
  "log",
+ "pulse-auth",
  "pulse-core",
  "pulse-crypto",
+ "pulse-email",
+ "pulse-mime",
+ "pulse-notifications",
+ "pulse-search",
  "pulse-storage",
+ "pulse-sync",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

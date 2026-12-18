@@ -52,3 +52,97 @@ impl From<StorageError> for StartError {
         }
     }
 }
+
+/// The group a [`StartError`] belongs to: one screen each in the UI,
+/// which needs no storage or crypto types to tell them apart.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartErrorKind {
+    /// Another Pulse uses this data directory.
+    AlreadyRunning,
+    /// The keychain refused access or failed.
+    KeychainUnavailable,
+    /// The data's key is gone from the keychain.
+    MasterKeyMissing,
+    /// The keychain holds something that is not a master key.
+    MasterKeyDamaged,
+    /// The key does not open the data.
+    WrongKey,
+    /// Anything else (storage, crypto, logging, the runtime).
+    Other,
+}
+
+impl StartError {
+    /// Which screen explains this error.
+    #[must_use]
+    pub fn kind(&self) -> StartErrorKind {
+        match self {
+            Self::AlreadyRunning => StartErrorKind::AlreadyRunning,
+            Self::KeychainUnavailable(_) => StartErrorKind::KeychainUnavailable,
+            Self::MasterKeyMissing => StartErrorKind::MasterKeyMissing,
+            Self::MasterKeyDamaged => StartErrorKind::MasterKeyDamaged,
+            Self::WrongKey => StartErrorKind::WrongKey,
+            Self::Crypto(_)
+            | Self::Storage(_)
+            | Self::Core(_)
+            | Self::Logging(_)
+            | Self::Runtime(_) => StartErrorKind::Other,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_start_error_has_a_kind() {
+        let cases = [
+            (StartError::AlreadyRunning, StartErrorKind::AlreadyRunning),
+            (
+                StartError::KeychainUnavailable(CoreError::Auth("locked".into())),
+                StartErrorKind::KeychainUnavailable,
+            ),
+            (
+                StartError::MasterKeyMissing,
+                StartErrorKind::MasterKeyMissing,
+            ),
+            (
+                StartError::MasterKeyDamaged,
+                StartErrorKind::MasterKeyDamaged,
+            ),
+            (StartError::WrongKey, StartErrorKind::WrongKey),
+            (
+                StartError::Crypto(pulse_storage::CryptoError::Random),
+                StartErrorKind::Other,
+            ),
+            (
+                StartError::Storage(StorageError::CorruptFile("db")),
+                StartErrorKind::Other,
+            ),
+            (
+                StartError::Core(CoreError::Network("down".into())),
+                StartErrorKind::Other,
+            ),
+            (StartError::Logging("full".into()), StartErrorKind::Other),
+            (
+                StartError::Runtime(std::io::Error::other("no threads")),
+                StartErrorKind::Other,
+            ),
+        ];
+        for (error, kind) in cases {
+            assert_eq!(error.kind(), kind, "{error}");
+        }
+    }
+
+    #[test]
+    fn storage_errors_that_have_a_screen_keep_it() {
+        assert_eq!(
+            StartError::from(StorageError::Locked).kind(),
+            StartErrorKind::AlreadyRunning
+        );
+        assert_eq!(
+            StartError::from(StorageError::WrongKey).kind(),
+            StartErrorKind::WrongKey
+        );
+    }
+}

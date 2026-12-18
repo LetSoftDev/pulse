@@ -7,8 +7,8 @@ use std::path::Path;
 
 /// The log file gets Pulse's `info` records and everyone's warnings,
 /// never other crates' lower levels (the IMAP and SMTP crates log
-/// commands, credentials included), and a panic logs where it happened,
-/// never its payload.
+/// commands, credentials included) nor anything from the window crates,
+/// and a panic logs where it happened, never its payload.
 #[test]
 fn the_log_file_keeps_what_is_safe() {
     let dir = tempfile::tempdir().unwrap();
@@ -21,6 +21,13 @@ fn the_log_file_keeps_what_is_safe() {
     tracing::info!(target: "mail_send", "AUTH SECRET-SMTP");
     tracing::info!(target: "hyper", "SECRET-THIRD-PARTY");
     tracing::info!(target: "pulse_runtime", "pulse info kept");
+    // dioxus-desktop logs a whole IPC event (a typed password, the
+    // composer's text) at `error` when it cannot parse it.
+    tracing::error!(target: "dioxus_desktop::ipc", "SECRET-WINDOW");
+    tracing::error!(target: "dioxus_core", "SECRET-WINDOW");
+    tracing::error!(target: "dioxus_html", "SECRET-WINDOW");
+    tracing::error!(target: "wry::webview", "SECRET-WINDOW");
+    tracing::error!(target: "tao", "SECRET-WINDOW");
     std::panic::catch_unwind(|| panic!("SECRET-PAYLOAD")).unwrap_err();
     drop(guard);
 

@@ -1,0 +1,21 @@
+//! Screens: components composed into the screens of the spec (§8),
+//! presentational only (props in, events out); `app/` feeds them.
+
+pub mod add_account;
+pub mod chat_list;
+pub mod conversation;
+pub mod layout;
+pub mod settings;
+pub mod start_error;
+pub mod welcome;
+
+pub use add_account::{AddAccountScreen, AddStep};
+pub use chat_list::{CATEGORIES, ChatListPanel, Tab};
+pub use conversation::{ConversationPane, EmptyPane};
+pub use layout::DesktopLayout;
+pub use settings::SettingsPane;
+pub use start_error::{StartErrorScreen, StartProblem};
+pub use welcome::WelcomeScreen;
+
+#[cfg(test)]
+mod tests;

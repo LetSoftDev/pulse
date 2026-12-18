@@ -143,3 +143,20 @@ fn form_debug_hides_address_and_password() {
     assert!(!text.contains("pulse.example"), "{text}");
     assert!(text.contains("Generic"), "{text}");
 }
+
+#[test]
+fn typed_values_land_in_their_fields() {
+    let mut form = AccountForm::for_provider(ProviderKind::Generic);
+    form.set(Input::SmtpPort, "587".into());
+    form.set(Input::SmtpSecurity, "starttls".into());
+    form.set(Input::ImapSecurity, "nonsense".into());
+    form.set(Input::Login, "anna".into());
+    assert_eq!(form.smtp_port, "587");
+    assert_eq!(form.smtp_security, Security::StartTls);
+    assert_eq!(
+        form.imap_security,
+        Security::Tls,
+        "unknown values are ignored"
+    );
+    assert_eq!(form.login, "anna");
+}

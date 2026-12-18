@@ -1,5 +1,10 @@
 //! Rendering without a window: the tests and `cargo xtask preview` build
-//! a `VirtualDom` here and render it to HTML with `dioxus-ssr`.
+//! a `VirtualDom` here and render it to HTML with `dioxus-ssr`. The
+//! fixtures are synthetic (ENGINEERING §5): made-up names and
+//! `*.example` addresses.
+
+pub mod fixtures;
+pub mod gallery;
 
 use dioxus::prelude::*;
 use pulse_core::model::Theme;

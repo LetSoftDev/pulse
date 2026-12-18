@@ -1,0 +1,177 @@
+//! The screens rendered to HTML.
+
+use dioxus::prelude::*;
+use pulse_core::model::Theme;
+
+use super::*;
+use crate::i18n::{EN, Language};
+use crate::preview::dom;
+use crate::preview::gallery::SCREENS;
+
+fn render(body: fn() -> Element) -> String {
+    dioxus_ssr::render(&dom(Language::English, Theme::Light, body))
+}
+
+fn gallery(name: &str) -> String {
+    let (_, body) = SCREENS
+        .iter()
+        .find(|(screen, _)| *screen == name)
+        .unwrap_or_else(|| panic!("no screen {name}"));
+    render(*body)
+}
+
+#[test]
+fn start_errors_explain_each_problem() {
+    let screens: [fn() -> Element; 6] = [
+        || rsx! { StartErrorScreen { problem: StartProblem::AlreadyRunning, onquit: |()| {} } },
+        || rsx! { StartErrorScreen { problem: StartProblem::KeychainUnavailable, onquit: |()| {} } },
+        || rsx! { StartErrorScreen { problem: StartProblem::MasterKeyMissing, onquit: |()| {} } },
+        || rsx! { StartErrorScreen { problem: StartProblem::MasterKeyDamaged, onquit: |()| {} } },
+        || rsx! { StartErrorScreen { problem: StartProblem::WrongKey, onquit: |()| {} } },
+        || rsx! { StartErrorScreen { problem: StartProblem::Other, onquit: |()| {} } },
+    ];
+    let titles = [
+        EN.start_already_running_title,
+        EN.start_keychain_title,
+        EN.start_key_missing_title,
+        EN.start_key_damaged_title,
+        EN.start_wrong_key_title,
+        EN.start_other_title,
+    ];
+    for (screen, title) in screens.into_iter().zip(titles) {
+        let html = render(screen);
+        assert!(html.contains(title), "{title}: {html}");
+        assert!(html.contains(">Quit<"), "{html}");
+    }
+}
+
+#[test]
+fn welcome_offers_connect_and_data_info() {
+    let closed = gallery("welcome");
+    assert!(closed.contains("Connect email"), "{closed}");
+    assert!(closed.contains("How your data is stored"), "{closed}");
+    assert!(!closed.contains(EN.data_info_text), "{closed}");
+    assert!(gallery("welcome-data").contains("There is no Pulse server"));
+}
+
+#[test]
+fn add_account_shows_field_errors() {
+    let html = gallery("add-account-form");
+    assert!(html.contains(EN.error_required), "{html}");
+    assert!(html.contains(EN.error_port), "{html}");
+    assert!(html.contains(r#"id="password-error""#), "{html}");
+    assert!(html.contains("imap.mail.pulse.example"), "{html}");
+    assert!(
+        html.contains(r#"role="alert""#),
+        "the auth error is announced"
+    );
+}
+
+#[test]
+fn the_provider_step_offers_three_providers() {
+    let html = gallery("add-account");
+    for provider in ["Gmail", "Outlook", "Other mail"] {
+        assert!(html.contains(provider), "{provider}: {html}");
+    }
+}
+
+#[test]
+fn oauth_step_offers_a_password_instead() {
+    let html = gallery("add-account-oauth");
+    assert!(html.contains("Continue in browser"), "{html}");
+    assert!(html.contains("Use a password instead"), "{html}");
+}
+
+#[test]
+fn chat_list_shows_rows_banners_and_categories() {
+    let html = gallery("chats");
+    assert!(
+        html.contains(">Anna<") && html.contains(">Irena<"),
+        "{html}"
+    );
+    assert!(html.contains("me@pulse.example: sign in again"), "{html}");
+    assert!(html.contains(r#"role="radiogroup""#), "{html}");
+    assert!(html.contains("Not sent"), "{html}");
+    assert!(html.contains("Choose a chat"), "{html}");
+    assert!(html.contains(r#"aria-current="page""#), "{html}");
+}
+
+#[test]
+fn an_empty_chat_list_says_so() {
+    let html = render(|| {
+        rsx! {
+            ChatListPanel {
+                rows: Vec::new(),
+                selected: None,
+                category: pulse_core::model::Category::Chat,
+                search: "",
+                searching: false,
+                tab: Tab::Chats,
+                banners: rsx! {},
+                oncategory: |_| {},
+                onsearch: |_| {},
+                onopen: |_| {},
+                ontab: |_| {},
+            }
+        }
+    });
+    assert!(html.contains("No chats yet"), "{html}");
+    let searching = render(|| {
+        rsx! {
+            ChatListPanel {
+                rows: Vec::new(),
+                selected: None,
+                category: pulse_core::model::Category::Chat,
+                search: "zzz",
+                searching: true,
+                tab: Tab::Chats,
+                banners: rsx! {},
+                oncategory: |_| {},
+                onsearch: |_| {},
+                onopen: |_| {},
+                ontab: |_| {},
+            }
+        }
+    });
+    assert!(searching.contains("Nothing found"), "{searching}");
+    assert!(
+        !searching.contains("radiogroup"),
+        "no categories while searching"
+    );
+}
+
+#[test]
+fn conversation_renders_days_new_marker_and_problems() {
+    let html = gallery("conversation");
+    for text in [
+        ">Yesterday<",
+        ">Today<",
+        r#"class="new-marker""#,
+        "Not sent",
+        "Try again",
+        "Status unknown",
+        "14:31, sent",
+        "Contract.pdf",
+        "Reply to Anna",
+        "Show earlier messages",
+        "Saved to Downloads as Contract.pdf",
+    ] {
+        assert!(html.contains(text), "{text}: {html}");
+    }
+    let new_at = html.find("new-marker").unwrap_or(0);
+    let owner_at = html.find("The owner is free").unwrap_or(0);
+    assert!(new_at < owner_at, "New precedes the unread message");
+}
+
+#[test]
+fn settings_shows_accounts_and_choices() {
+    let html = gallery("settings");
+    assert!(html.contains("work@company.example"), "{html}");
+    assert!(html.contains("Needs sign-in"), "{html}");
+    assert!(html.contains("Русский"), "{html}");
+    assert_eq!(
+        html.matches(r#"aria-checked="true""#).count(),
+        3,
+        "category, theme and language"
+    );
+}

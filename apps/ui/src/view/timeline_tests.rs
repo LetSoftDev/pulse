@@ -1,8 +1,8 @@
-use pulse_core::BlobId;
-use pulse_core::model::{Attachment, AttachmentMeta, OutboxJob, OutboxState};
+use pulse_core::model::{Attachment, AttachmentMeta, OutboxState};
 
 use super::*;
 use crate::i18n::EN;
+use crate::preview::fixtures::with_job;
 use crate::view::test_support::message;
 
 fn tz() -> TimeZone {
@@ -22,21 +22,6 @@ fn bubbles(items: &[TimelineItem]) -> Vec<&BubbleView> {
             _ => None,
         })
         .collect()
-}
-
-fn with_job(mut view: MessageView, state: OutboxState) -> MessageView {
-    let mut job = OutboxJob::new(
-        view.message.account_id,
-        view.message.conversation_id,
-        view.message.id,
-        view.message.message_id_header.clone(),
-        BlobId::new(),
-        view.message.date,
-    );
-    job.state = state;
-    view.message.status = job.message_status();
-    view.outbox = Some(job);
-    view
 }
 
 #[test]

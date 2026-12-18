@@ -38,6 +38,31 @@ pub enum FieldError {
     BadPort,
 }
 
+/// A field the user types into, for [`AccountForm::set`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Input {
+    /// The address.
+    Address,
+    /// The name on sent mail.
+    Name,
+    /// The password.
+    Password,
+    /// The login.
+    Login,
+    /// The IMAP host.
+    ImapHost,
+    /// The IMAP port.
+    ImapPort,
+    /// The IMAP security (`tls` or `starttls`).
+    ImapSecurity,
+    /// The SMTP host.
+    SmtpHost,
+    /// The SMTP port.
+    SmtpPort,
+    /// The SMTP security (`tls` or `starttls`).
+    SmtpSecurity,
+}
+
 /// The errors of a form, by field.
 pub type FieldErrors = BTreeMap<Field, FieldError>;
 
@@ -96,6 +121,24 @@ impl AccountForm {
             form.smtp_security = preset.smtp.security;
         }
         form
+    }
+
+    /// Stores what the user typed into `input`. A security value that is
+    /// not `tls` or `starttls` (it comes from a fixed select) is ignored.
+    pub fn set(&mut self, input: Input, value: String) {
+        let security = || Security::parse(&value);
+        match input {
+            Input::Address => self.address = value,
+            Input::Name => self.name = value,
+            Input::Password => self.password = value,
+            Input::Login => self.login = value,
+            Input::ImapHost => self.imap_host = value,
+            Input::ImapPort => self.imap_port = value,
+            Input::SmtpHost => self.smtp_host = value,
+            Input::SmtpPort => self.smtp_port = value,
+            Input::ImapSecurity => self.imap_security = security().unwrap_or(self.imap_security),
+            Input::SmtpSecurity => self.smtp_security = security().unwrap_or(self.smtp_security),
+        }
     }
 
     /// Fills empty host fields from the address's domain for another

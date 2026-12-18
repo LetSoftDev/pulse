@@ -6,7 +6,7 @@ use super::Strings;
 pub const EN: Strings = Strings {
     start_already_running_title: "Pulse is already open",
     start_already_running_text: "Another Pulse window uses your mail on this Mac. Switch to it, or quit it and open Pulse again.",
-    start_keychain_title: "Pulse can't use the keychain",
+    start_keychain_title: "Pulse can’t use the keychain",
     start_keychain_text: "Pulse keeps the key to your encrypted mail in the macOS keychain, and access to it was refused. Allow Pulse in Keychain Access, then open Pulse again. Nothing was changed.",
     start_key_missing_title: "The key to your mail is missing",
     start_key_missing_text: "Your mail on this Mac is encrypted, and its key is no longer in the keychain. Pulse will not make a new key: that would make the mail unreadable. If you restored the keychain from a backup, open Pulse again.",
@@ -116,9 +116,9 @@ pub const EN: Strings = Strings {
     activity_idle: "Up to date",
     activity_offline: "Offline",
     activity_needs_sign_in: "Needs sign-in",
-    activity_failed: "Can't sync",
+    activity_failed: "Can’t sync",
 
-    error_network: "Can't reach the mail server. Check your connection and the server name.",
+    error_network: "Can’t reach the mail server. Check your connection and the server name.",
     error_auth: "The server refused to sign in. Check the password: Gmail, Outlook and iCloud need an app password.",
     error_storage: "Pulse could not read or save its data on this Mac.",
     error_protocol: "The mail server answered in an unexpected way.",
@@ -153,5 +153,5 @@ pub const EN: Strings = Strings {
     file_too_large: |name| format!("{name} is larger than 25 MB"),
     account_offline: |address| format!("{address}: offline, showing saved mail"),
     account_needs_sign_in: |address| format!("{address}: sign in again"),
-    account_failed: |address| format!("{address}: can't sync"),
+    account_failed: |address| format!("{address}: can’t sync"),
 };

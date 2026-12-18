@@ -1,0 +1,253 @@
+//! Sample data for the preview and the tests, built through the real view
+//! functions so the preview shows real formatting.
+
+use jiff::tz::{Offset, TimeZone};
+use pulse_core::model::{
+    Account, AccountActivity, Attachment, AttachmentMeta, AuthMethod, Category, Direction,
+    Endpoint, Message, MessageKind, MessageStatus, OutboxJob, OutboxState, ProviderKind, SecretRef,
+    Security,
+};
+use pulse_core::views::{AccountView, ChatListItem, MessageView, preview_of};
+use pulse_core::{AccountId, BlobId, ConversationId, EmailAddress, Mailbox, MessageId, Timestamp};
+
+use crate::i18n::Strings;
+use crate::view::chat_rows::{ChatRowView, row};
+use crate::view::timeline::{TimelineItem, build, first_unread};
+
+/// The preview's "now": Wednesday 2026-12-16, 14:55 in [`zone`].
+pub const NOW: Timestamp = at(0, 14, 55);
+
+/// The preview's time zone: a fixed `+01:00`.
+#[must_use]
+pub fn zone() -> TimeZone {
+    TimeZone::fixed(Offset::constant(1))
+}
+
+/// 2026-12-16 plus `day` days, at `hh:mm` in [`zone`].
+#[must_use]
+pub const fn at(day: i64, hh: i64, mm: i64) -> Timestamp {
+    // 2026-12-16 00:00 UTC, minus the zone's hour.
+    Timestamp::from_millis((1_797_379_200 + day * 86_400 + hh * 3_600 + mm * 60 - 3_600) * 1_000)
+}
+
+fn address(text: &str) -> EmailAddress {
+    // The fixtures' addresses are constants; a typo is a bug in this file.
+    EmailAddress::parse(text).unwrap_or_else(|_| panic!("bad fixture address {text}"))
+}
+
+/// A message in a conversation with Anna: hers, or the user's when
+/// `outgoing`.
+#[must_use]
+pub fn message(header: &str, text: &str, date: Timestamp, outgoing: bool) -> MessageView {
+    let anna = Mailbox::new(address("anna@pulse.example"), Some("Anna".into()));
+    let me = Mailbox::new(address("me@pulse.example"), None);
+    let (from, to) = if outgoing { (me, anna) } else { (anna, me) };
+    MessageView {
+        message: Message {
+            id: MessageId::new(),
+            account_id: AccountId::new(),
+            conversation_id: ConversationId::new(),
+            message_id_header: header.to_owned(),
+            in_reply_to: None,
+            references: Vec::new(),
+            direction: if outgoing {
+                Direction::Outgoing
+            } else {
+                Direction::Incoming
+            },
+            kind: MessageKind::Direct,
+            status: if outgoing {
+                MessageStatus::Sent
+            } else {
+                MessageStatus::Received
+            },
+            from,
+            to: vec![to],
+            cc: Vec::new(),
+            bcc: Vec::new(),
+            date,
+            subject: None,
+            body_text: text.to_owned(),
+            quoted_text: None,
+            body_html: None,
+            html_omitted: false,
+            partial: false,
+            seen: true,
+            attachments: Vec::new(),
+        },
+        outbox: None,
+    }
+}
+
+/// `view` with an outbox job in `state`.
+#[must_use]
+pub fn with_job(mut view: MessageView, state: OutboxState) -> MessageView {
+    let mut job = OutboxJob::new(
+        view.message.account_id,
+        view.message.conversation_id,
+        view.message.id,
+        view.message.message_id_header.clone(),
+        BlobId::new(),
+        view.message.date,
+    );
+    job.state = state;
+    view.message.status = job.message_status();
+    view.outbox = Some(job);
+    view
+}
+
+/// `view` with a file attached.
+#[must_use]
+pub fn with_file(mut view: MessageView, name: &str, size: u64) -> MessageView {
+    view.message.attachments.push(Attachment::from_meta(
+        AttachmentMeta {
+            part_path: "2".into(),
+            file_name: name.to_owned(),
+            mime_type: "application/octet-stream".into(),
+            size,
+        },
+        view.message.id,
+    ));
+    view
+}
+
+/// The conversation with Anna of the reference (F-P09-P10-Desktop), with
+/// a failed and an uncertain send from yesterday.
+#[must_use]
+pub fn anna_messages() -> Vec<MessageView> {
+    let failed = with_job(
+        message(
+            "p1@pulse.example",
+            "Can we move it to Thursday?",
+            at(-1, 18, 10),
+            true,
+        ),
+        OutboxState::Failed,
+    );
+    let uncertain = with_job(
+        message(
+            "p2@pulse.example",
+            "Or Friday morning",
+            at(-1, 18, 12),
+            true,
+        ),
+        OutboxState::Uncertain,
+    );
+    let ask = message(
+        "p3@pulse.example",
+        "Did you see the flat?",
+        at(0, 14, 20),
+        true,
+    );
+    let answer = message(
+        "p4@pulse.example",
+        "Just left. It’s bright and really quiet",
+        at(0, 14, 28),
+        false,
+    );
+    let mut reply = message(
+        "p5@pulse.example",
+        "Quiet is all I need",
+        at(0, 14, 31),
+        true,
+    );
+    reply.message.in_reply_to = Some("p4@pulse.example".into());
+    let mut owner = with_file(
+        message(
+            "p6@pulse.example",
+            "The owner is free on Friday. Shall I say 10?",
+            at(0, 14, 52),
+            false,
+        ),
+        "Contract.pdf",
+        1_100_000,
+    );
+    owner.message.seen = false;
+    vec![failed, uncertain, ask, answer, reply, owner]
+}
+
+/// The timeline of [`anna_messages`].
+#[must_use]
+pub fn anna_timeline(s: &Strings) -> Vec<TimelineItem> {
+    let messages = anna_messages();
+    build(&messages, first_unread(&messages), NOW, &zone(), s)
+}
+
+/// A chat-list item.
+fn item(
+    title: &str,
+    preview: &str,
+    at: Timestamp,
+    unread: u32,
+    last: (Direction, MessageStatus),
+) -> ChatListItem {
+    ChatListItem {
+        conversation_id: ConversationId::new(),
+        account_id: AccountId::new(),
+        title: Some(title.to_owned()),
+        category: Category::Chat,
+        last_message_at: Some(at),
+        unread_count: unread,
+        preview: Some(preview_of(preview)),
+        last_direction: Some(last.0),
+        last_status: Some(last.1),
+    }
+}
+
+/// The chat list of the reference.
+#[must_use]
+pub fn chat_rows(s: &Strings) -> Vec<ChatRowView> {
+    let received = (Direction::Incoming, MessageStatus::Received);
+    let sent = (Direction::Outgoing, MessageStatus::Sent);
+    let items = [
+        item("Anna", "Shall I say 10?", at(0, 14, 52), 2, received),
+        item("Marek", "Friday works for me", at(0, 13, 20), 1, received),
+        item("Elena", "Got it, thanks", at(0, 9, 41), 0, sent),
+        item(
+            "Tom",
+            "About the van",
+            at(-2, 19, 0),
+            0,
+            (Direction::Outgoing, MessageStatus::Failed),
+        ),
+        item("Julia", "You can borrow my van", at(-2, 11, 5), 0, received),
+        item("Daniel", "See you there", at(-3, 17, 30), 0, sent),
+        item(
+            "Irena",
+            "The second one is better",
+            at(-4, 10, 0),
+            0,
+            received,
+        ),
+    ];
+    items
+        .iter()
+        .map(|item| row(item, NOW, &zone(), s))
+        .collect()
+}
+
+/// An account in `activity`.
+#[must_use]
+pub fn account(email: &str, activity: AccountActivity) -> AccountView {
+    let id = AccountId::new();
+    let endpoint = |host: &str, port| Endpoint {
+        host: host.to_owned(),
+        port,
+        security: Security::Tls,
+    };
+    AccountView {
+        account: Account {
+            id,
+            address: address(email),
+            display_name: None,
+            provider: ProviderKind::Generic,
+            imap: endpoint("imap.pulse.example", 993),
+            smtp: endpoint("smtp.pulse.example", 465),
+            auth: AuthMethod::Password(SecretRef::for_account(id)),
+            history_days: Some(Account::DEFAULT_HISTORY_DAYS),
+            created_at: Timestamp::from_millis(0),
+            login: None,
+        },
+        activity,
+    }
+}

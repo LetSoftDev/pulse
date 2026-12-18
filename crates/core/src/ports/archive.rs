@@ -1,0 +1,265 @@
+//! The store port of export and import (ADR 0013): the rows an export
+//! reads and an import writes. Turning them into an
+//! [`Archive`](crate::model::Archive) (reading draft files, new account
+//! ids) is the export service's work.
+
+use std::fmt;
+
+use async_trait::async_trait;
+
+use crate::model::{
+    Account, ArchivedContact, Contact, ConversationKey, Draft, DraftAttachment, PendingChoice,
+    Settings,
+};
+use crate::{AccountId, CoreError, CoreResult, Mailbox, Timestamp};
+
+/// Reads and restores everything an export holds.
+#[async_trait]
+pub trait ArchiveRepo: Send + Sync {
+    /// In one read transaction: the settings; the accounts not being
+    /// deleted, oldest first; every contact, by
+    /// [`Contact::sort_key`]; for those accounts, the manual category of
+    /// each conversation that has one and the pending choices not used
+    /// yet, both as [`PendingChoice`]s; and their drafts with the key and
+    /// title of their conversation. Choices and drafts come in no
+    /// particular order.
+    async fn archive_rows(&self) -> CoreResult<ArchiveRows>;
+
+    /// Writes `rows` in one transaction: the settings are replaced; the
+    /// accounts and contacts inserted (an address listed twice keeps the
+    /// first name given); the choices stored as pending (one per account
+    /// and key, the last wins); and for every non-empty draft its
+    /// conversation is created (title from the draft, created at `now`,
+    /// taking a pending choice for its key) and the draft saved with no
+    /// reply target, updated at `now`. No other conversation is created:
+    /// the rest come back with sync, and take their choice then.
+    ///
+    /// `Validation`, writing nothing, if any account is stored (also one
+    /// being deleted) or [`RestoreRows::check`] refuses the rows.
+    async fn restore(&self, rows: &RestoreRows, now: Timestamp) -> CoreResult<()>;
+}
+
+/// What [`ArchiveRepo::archive_rows`] reads.
+#[derive(Clone, PartialEq, Eq)]
+pub struct ArchiveRows {
+    /// The settings.
+    pub settings: Settings,
+    /// Accounts not being deleted, oldest first.
+    pub accounts: Vec<Account>,
+    /// Every contact.
+    pub contacts: Vec<Contact>,
+    /// Manual categories, of existing conversations and pending.
+    pub choices: Vec<PendingChoice>,
+    /// Drafts with their conversation's key and title.
+    pub drafts: Vec<DraftRow>,
+}
+
+/// A stored draft with what identifies its conversation across an import.
+#[derive(Clone, PartialEq, Eq)]
+pub struct DraftRow {
+    /// The conversation's key.
+    pub key: ConversationKey,
+    /// The conversation's title.
+    pub title: Option<String>,
+    /// The draft.
+    pub draft: Draft,
+}
+
+/// What [`ArchiveRepo::restore`] writes.
+#[derive(Clone, PartialEq, Eq)]
+pub struct RestoreRows {
+    /// The settings, already validated.
+    pub settings: Settings,
+    /// Accounts with new ids; their secrets are not stored yet.
+    pub accounts: Vec<Account>,
+    /// Contacts.
+    pub contacts: Vec<ArchivedContact>,
+    /// Manual categories, stored as pending.
+    pub choices: Vec<PendingChoice>,
+    /// Drafts; their files are already in the blob store.
+    pub drafts: Vec<RestoredDraft>,
+}
+
+impl RestoreRows {
+    /// The checks of [`ArchiveRepo::restore`] that need no stored data:
+    /// `Validation` if two accounts share an id or an address, a choice or
+    /// a draft names an account not in [`Self::accounts`], or two drafts
+    /// share a conversation (account and key).
+    pub fn check(&self) -> CoreResult<()> {
+        for (index, account) in self.accounts.iter().enumerate() {
+            if self.accounts[..index]
+                .iter()
+                .any(|other| other.id == account.id || other.address == account.address)
+            {
+                return Err(CoreError::Validation(
+                    "two accounts in the export share an address".into(),
+                ));
+            }
+        }
+        let named = self.choices.iter().map(|choice| choice.account_id);
+        let mut named = named.chain(self.drafts.iter().map(|draft| draft.account_id));
+        if named.any(|id| !self.accounts.iter().any(|account| account.id == id)) {
+            return Err(CoreError::Validation(
+                "the export names an account it does not hold".into(),
+            ));
+        }
+        for (index, draft) in self.drafts.iter().enumerate() {
+            if self.drafts[..index]
+                .iter()
+                .any(|other| other.account_id == draft.account_id && other.key == draft.key)
+            {
+                return Err(CoreError::Validation(
+                    "two drafts in the export share a conversation".into(),
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A draft to restore with its conversation.
+#[derive(Clone, PartialEq, Eq)]
+pub struct RestoredDraft {
+    /// The conversation's account (one of [`RestoreRows::accounts`]).
+    pub account_id: AccountId,
+    /// The conversation's key.
+    pub key: ConversationKey,
+    /// The conversation's title.
+    pub title: Option<String>,
+    /// What the user typed.
+    pub body_text: String,
+    /// Blind copy recipients.
+    pub bcc: Vec<Mailbox>,
+    /// Attached files, in order.
+    pub attachments: Vec<DraftAttachment>,
+}
+
+impl fmt::Debug for ArchiveRows {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ArchiveRows")
+            .field("accounts", &self.accounts.len())
+            .field("contacts", &self.contacts.len())
+            .field("choices", &self.choices.len())
+            .field("drafts", &self.drafts.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl fmt::Debug for DraftRow {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DraftRow")
+            .field("key", &self.key)
+            .field("draft", &self.draft)
+            .finish_non_exhaustive()
+    }
+}
+
+impl fmt::Debug for RestoreRows {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RestoreRows")
+            .field("accounts", &self.accounts.len())
+            .field("contacts", &self.contacts.len())
+            .field("choices", &self.choices.len())
+            .field("drafts", &self.drafts.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl fmt::Debug for RestoredDraft {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("RestoredDraft")
+            .field("account_id", &self.account_id)
+            .field("key", &self.key)
+            .field("text_len", &self.body_text.len())
+            .field("bcc", &self.bcc.len())
+            .field("attachments", &self.attachments)
+            .finish_non_exhaustive()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Category;
+    use crate::testing::fixtures::{account, addr, mailbox};
+    use crate::{BlobId, ConversationId, Timestamp};
+
+    fn key() -> ConversationKey {
+        ConversationKey::Direct {
+            peer: addr("anna@pulse.example"),
+        }
+    }
+
+    fn attachment() -> DraftAttachment {
+        DraftAttachment {
+            file_name: "salary.pdf".into(),
+            mime_type: "application/pdf".into(),
+            size: 3,
+            blob: BlobId::new(),
+        }
+    }
+
+    fn assert_redacted(debug: &str) {
+        for private in ["anna", "Anna", "secret", "salary", "pulse.example"] {
+            assert!(!debug.contains(private), "{private} in {debug}");
+        }
+    }
+
+    #[test]
+    fn rows_debug_shows_counts_and_ids_only() {
+        let owner = account();
+        let draft = Draft {
+            conversation_id: ConversationId::new(),
+            account_id: owner.id,
+            body_text: "secret plans".into(),
+            reply_to: None,
+            bcc: vec![mailbox("secret@pulse.example", None)],
+            attachments: vec![attachment()],
+            updated_at: Timestamp::from_millis(1),
+        };
+        let choice = PendingChoice {
+            account_id: owner.id,
+            key: key(),
+            category: Category::Chat,
+        };
+        let read = ArchiveRows {
+            settings: Settings::default(),
+            accounts: vec![owner.clone()],
+            contacts: Vec::new(),
+            choices: vec![choice.clone()],
+            drafts: vec![DraftRow {
+                key: key(),
+                title: Some("Anna".into()),
+                draft,
+            }],
+        };
+        let restored = RestoreRows {
+            settings: Settings::default(),
+            accounts: vec![owner.clone()],
+            contacts: vec![ArchivedContact {
+                address: addr("anna@pulse.example"),
+                name: Some("Anna".into()),
+            }],
+            choices: vec![choice],
+            drafts: vec![RestoredDraft {
+                account_id: owner.id,
+                key: key(),
+                title: Some("Anna".into()),
+                body_text: "secret plans".into(),
+                bcc: vec![mailbox("secret@pulse.example", Some("Anna"))],
+                attachments: vec![attachment()],
+            }],
+        };
+        let debugs = [
+            format!("{read:?}"),
+            format!("{:?}", read.drafts[0]),
+            format!("{restored:?}"),
+            format!("{:?}", restored.drafts[0]),
+        ];
+        for debug in &debugs {
+            assert_redacted(debug);
+        }
+        assert!(debugs[0].contains("drafts: 1"), "{}", debugs[0]);
+        assert!(debugs[2].contains("contacts: 1"), "{}", debugs[2]);
+    }
+}

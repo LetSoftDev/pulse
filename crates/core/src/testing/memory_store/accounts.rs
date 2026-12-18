@@ -158,6 +158,9 @@ fn remove_account(state: &mut State, id: AccountId) -> Vec<BlobId> {
     state.drafts.retain(|draft| draft.account_id != id);
     state.unreadable.retain(|(account, _)| *account != id);
     state.seen_pending.retain(|(account, _)| *account != id);
+    state
+        .pending_choices
+        .retain(|choice| choice.account_id != id);
     state.prune_contacts();
     drafts
 }

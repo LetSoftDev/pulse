@@ -4,6 +4,7 @@
 
 mod account;
 mod activity;
+mod archive;
 mod attachment;
 mod clean_html;
 mod contact;
@@ -27,6 +28,10 @@ mod unreadable;
 
 pub use account::{Account, AuthMethod, Endpoint, ProviderKind, SecretRef, Security};
 pub use activity::AccountActivity;
+pub use archive::{
+    Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft, ArchivedFile,
+    PendingChoice, SignInKind,
+};
 pub use attachment::{Attachment, AttachmentMeta, DownloadedBlob};
 pub use clean_html::{CleanHtml, RemoteImages};
 pub use contact::Contact;
@@ -77,6 +82,7 @@ mod tests {
         check!(Security, Security::Tls => "tls", Security::StartTls => "starttls");
         check!(Category, Category::Chat => "chat", Category::OtherMail => "other_mail", Category::Newsletter => "newsletter");
         check!(CategorySource, CategorySource::Auto => "auto", CategorySource::Manual => "manual");
+        check!(SignInKind, SignInKind::Password => "password", SignInKind::OAuth => "oauth2");
         check!(
             FolderRole,
             FolderRole::Inbox => "inbox",

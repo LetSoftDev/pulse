@@ -15,6 +15,10 @@
 //! each macro in its own `mod`: the cases are plain function names. The
 //! calling crate needs `tokio` with `macros` and `rt` in its dev-dependencies.
 //!
+//! `archive_contract_tests!` takes the same kind of expression as
+//! `store_contract_tests!`; the store must also implement
+//! [`ArchiveRepo`](crate::ports::ArchiveRepo).
+//!
 //! `search_contract_tests!` takes an expression returning a `(store,
 //! search)` pair: the store the index reads from, and the index. Each must
 //! dereference (`&*`) to its implementation.
@@ -29,6 +33,7 @@
 // Contract cases are test code: a panic *is* the failure report.
 #![allow(clippy::unwrap_used)]
 
+pub mod archive;
 pub mod blobs;
 pub mod search;
 pub mod secrets;
@@ -120,6 +125,32 @@ macro_rules! store_contract_tests {
             next_unreadable_retry_is_the_earliest_of_the_folder_after,
             seen_on_server_marks_read_once,
             settings_default_then_roundtrip,
+        );
+    };
+}
+
+/// Generates one `#[tokio::test]` per [`archive`] contract case.
+#[macro_export]
+macro_rules! archive_contract_tests {
+    (@cases $make:expr; $($case:ident),+ $(,)?) => {
+        $(
+            #[tokio::test]
+            async fn $case() {
+                let fixture = $make;
+                $crate::testing::contract::archive::$case(&*fixture).await;
+            }
+        )+
+    };
+    ($make:expr) => {
+        $crate::archive_contract_tests!(@cases $make;
+            archive_rows_lists_only_what_the_user_changed,
+            archive_rows_leave_out_accounts_being_deleted,
+            restore_writes_everything_in_one_go,
+            restore_into_a_pulse_with_accounts_is_refused,
+            restore_refuses_inconsistent_rows,
+            restore_creates_conversations_only_for_drafts,
+            a_pending_choice_applies_when_sync_creates_the_conversation,
+            a_pending_choice_applies_when_a_chat_is_opened,
         );
     };
 }
@@ -304,6 +335,16 @@ mod tests {
             include_str!("store/sync.rs"),
         ]);
         assert_eq!(functions, listed_cases("store_contract_tests"));
+    }
+
+    #[test]
+    fn every_archive_case_is_listed_in_the_macro() {
+        let functions = case_functions(&[
+            include_str!("archive/pending.rs"),
+            include_str!("archive/restore.rs"),
+            include_str!("archive/rows.rs"),
+        ]);
+        assert_eq!(functions, listed_cases("archive_contract_tests"));
     }
 
     #[test]

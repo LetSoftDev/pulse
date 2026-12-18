@@ -10,6 +10,7 @@
 //! (its only real implementation needs a browser). [`MailSessions`] has
 //! `DirectSessions`, which connects per task.
 
+mod archive;
 mod auth;
 mod blobs;
 mod clock;
@@ -23,6 +24,7 @@ mod store;
 mod transport;
 mod workers;
 
+pub use archive::{ArchiveRepo, ArchiveRows, DraftRow, RestoreRows, RestoredDraft};
 pub use auth::Authenticator;
 pub use blobs::BlobStore;
 pub use clock::Clock;

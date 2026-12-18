@@ -5,6 +5,7 @@
 //! `pulse-storage`'s `store/`; `state.rs` holds the data they share.
 
 mod accounts;
+mod archive;
 mod blob_refs;
 mod contacts;
 mod conversations;
@@ -106,6 +107,12 @@ mod tests {
     use super::*;
 
     crate::store_contract_tests!(std::sync::Arc::new(InMemoryStore::new()));
+
+    mod archive {
+        use super::*;
+
+        crate::archive_contract_tests!(std::sync::Arc::new(InMemoryStore::new()));
+    }
 
     mod search {
         use super::*;

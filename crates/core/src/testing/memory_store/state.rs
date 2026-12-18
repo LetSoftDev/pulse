@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use crate::model::{
     Account, Attachment, Contact, Conversation, ConversationKey, Draft, Folder, FolderCursor,
-    Message, MessageLocation, OutboxJob, Settings, UnreadableMessage,
+    Message, MessageLocation, OutboxJob, PendingChoice, Settings, UnreadableMessage,
 };
 use crate::{
     AccountId, AttachmentId, ContactId, ConversationId, CoreError, CoreResult, EmailAddress,
@@ -29,6 +29,9 @@ pub(super) struct State {
     pub(super) drafts: Vec<Draft>,
     /// `None` until saved.
     pub(super) settings: Option<Settings>,
+    /// Categories restored for conversations not created yet (the SQLite
+    /// store's `conversation_choices`).
+    pub(super) pending_choices: Vec<PendingChoice>,
     /// Messages whose reads fail (`InMemoryStore::fail_message_reads`).
     pub(super) unreadable_rows: Vec<MessageId>,
     /// Accounts whose reads find nothing
@@ -101,7 +104,9 @@ impl State {
         }
     }
 
-    /// Index of the conversation with `key`, created if missing.
+    /// Index of the conversation with `key`, created if missing. The one
+    /// place conversations are created: a new one takes the pending
+    /// choice for its key, which is used up.
     pub(super) fn conversation_index(
         &mut self,
         account: AccountId,
@@ -116,8 +121,16 @@ impl State {
         {
             return index;
         }
-        self.conversations
-            .push(Conversation::new(account, key.clone(), title, now));
+        let mut conversation = Conversation::new(account, key.clone(), title, now);
+        if let Some(index) = self
+            .pending_choices
+            .iter()
+            .position(|choice| choice.account_id == account && choice.key == *key)
+        {
+            let choice = self.pending_choices.remove(index);
+            conversation.set_manual_category(Some(choice.category));
+        }
+        self.conversations.push(conversation);
         self.conversations.len() - 1
     }
 

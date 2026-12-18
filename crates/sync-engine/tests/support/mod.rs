@@ -166,6 +166,7 @@ impl Harness {
             attachments: Vec::new(),
             reply_to: None,
             forward_of: None,
+            draft_revision: None,
         }
     }
 

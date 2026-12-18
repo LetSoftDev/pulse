@@ -44,8 +44,8 @@ impl SendService {
 
     /// Builds the message, stores its MIME, queues it and files the local
     /// copy (`Sending`) in one transaction that also deletes the draft it
-    /// was made from (unless the user saved a newer one meanwhile), then
-    /// wakes the outbox worker.
+    /// was made from (`request.draft_revision`; a newer one saved
+    /// meanwhile stays), then wakes the outbox worker.
     ///
     /// The local copy is the built MIME parsed back, so the chat shows
     /// what recipients get, plus the Bcc list, which the MIME never holds.
@@ -59,6 +59,8 @@ impl SendService {
         }
         let conversation = self.store.conversation(request.conversation).await?;
         let account = self.store.account(conversation.account_id).await?;
+        // Read for its files only: which draft the send clears is the
+        // one the composer showed (`request.draft_revision`).
         let draft = self.store.draft(conversation.id).await?;
         let now = self.clock.now();
         let message = outgoing(
@@ -80,7 +82,7 @@ impl SendService {
             message: FiledMessage::new(&account.address, local),
             mime_blob,
             now,
-            clears_draft: draft.as_ref().map(|draft| draft.updated_at),
+            clears_draft: request.draft_revision,
         };
         let job = match self.store.enqueue(&send).await {
             Ok(job) => job,

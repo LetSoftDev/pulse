@@ -60,6 +60,7 @@ fn request(chat: ConversationId, text: &str) -> SendRequest {
         attachments: Vec::new(),
         reply_to: None,
         forward_of: None,
+        draft_revision: None,
     }
 }
 
@@ -90,6 +91,7 @@ async fn send_queues_files_and_wakes_the_worker() {
         .unwrap();
     let mut sent = request(f.chat, "Hello Anna");
     sent.attachments = vec![file.clone()];
+    sent.draft_revision = Some(Timestamp::from_millis(4_000));
     let id = f.service.send(sent).await.unwrap();
 
     let job = f.store.outbox_job(id).await.unwrap();
@@ -249,6 +251,7 @@ async fn a_draft_saved_meanwhile_is_kept_with_its_files() {
     );
     let mut sent = request(f.chat, "Hello");
     sent.attachments = first.attachments.clone();
+    sent.draft_revision = Some(first.updated_at);
     service.send(sent).await.unwrap();
 
     assert_eq!(f.store.draft(f.chat).await.unwrap(), Some(newer));
@@ -281,4 +284,28 @@ async fn cancel_adds_the_text_after_a_draft_already_there() {
     let draft = f.store.draft(f.chat).await.unwrap().unwrap();
     assert_eq!(draft.body_text, "Typing\n\nSent text");
     assert_eq!(draft.bcc, vec![mailbox("dana@pulse.example", None)]);
+}
+
+/// An autosave that lands after the composer read the draft (and before
+/// the send reaches the store) is kept: only the draft the user saw is
+/// cleared (review M-4).
+#[tokio::test]
+async fn a_draft_saved_after_the_composer_read_it_is_kept() {
+    let f = fixture().await;
+    let draft = |text: &str, at: i64| Draft {
+        conversation_id: f.chat,
+        account_id: f.account,
+        body_text: text.into(),
+        reply_to: None,
+        bcc: Vec::new(),
+        attachments: Vec::new(),
+        updated_at: Timestamp::from_millis(at),
+    };
+    f.store.save_draft(&draft("Hello", 4_000)).await.unwrap();
+    let mut sent = request(f.chat, "Hello");
+    sent.draft_revision = Some(Timestamp::from_millis(4_000));
+    let newer = draft("Hello, and one more thing", 4_500);
+    f.store.save_draft(&newer).await.unwrap();
+    f.service.send(sent).await.unwrap();
+    assert_eq!(f.store.draft(f.chat).await.unwrap(), Some(newer));
 }

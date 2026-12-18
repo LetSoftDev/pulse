@@ -3,7 +3,7 @@
 use std::fmt;
 
 use crate::model::DraftAttachment;
-use crate::{ConversationId, Mailbox, MessageId};
+use crate::{ConversationId, Mailbox, MessageId, Timestamp};
 
 /// What the composer of one conversation sends. `To` and `Cc` come from
 /// the conversation ([`recipients`](crate::rules::recipients)); the user
@@ -26,6 +26,11 @@ pub struct SendRequest {
     pub reply_to: Option<MessageId>,
     /// The message forwarded; any message of the same account.
     pub forward_of: Option<MessageId>,
+    /// The `updated_at` of the draft the composer showed when the user
+    /// pressed Send; `None` if it showed none. That draft is deleted with
+    /// the enqueue ([`QueuedSend::clears_draft`](crate::ports::QueuedSend));
+    /// a draft saved after it (an autosave that raced the send) stays.
+    pub draft_revision: Option<Timestamp>,
 }
 
 impl SendRequest {
@@ -44,6 +49,7 @@ impl fmt::Debug for SendRequest {
             .field("attachments", &self.attachments.len())
             .field("reply_to", &self.reply_to)
             .field("forward_of", &self.forward_of)
+            .field("draft_revision", &self.draft_revision)
             .finish_non_exhaustive()
     }
 }
@@ -67,6 +73,7 @@ mod tests {
             }],
             reply_to: None,
             forward_of: None,
+            draft_revision: None,
         };
         let debug = format!("{request:?}");
         assert!(

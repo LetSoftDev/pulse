@@ -293,6 +293,7 @@ async fn a_sent_message_is_synced_once_and_a_restart_adds_nothing() {
             attachments: Vec::new(),
             reply_to: None,
             forward_of: None,
+            draft_revision: None,
         })
         .await
         .unwrap();
@@ -343,6 +344,7 @@ async fn a_sent_message_is_synced_once_and_a_restart_adds_nothing() {
             attachments: Vec::new(),
             reply_to: None,
             forward_of: None,
+            draft_revision: None,
         })
         .await
         .unwrap();

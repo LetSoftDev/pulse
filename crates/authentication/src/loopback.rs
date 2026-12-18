@@ -15,6 +15,9 @@ use crate::AuthError;
 const MAX_HEAD_BYTES: usize = 8 * 1024;
 /// How long one browser connection may take to send its request.
 const PER_CONNECTION: Duration = Duration::from_secs(5);
+/// Most connections read at once. A browser opens two or three; more are
+/// another local process's, and are closed unread.
+const MAX_CONNECTIONS: usize = 16;
 
 /// The page the browser shows after the redirect, whatever its outcome.
 /// Plain text, no script, no remote content.
@@ -47,7 +50,8 @@ impl RedirectListener {
     /// so a browser's idle pre-connection cannot hold up the redirect.
     /// Other paths (the browser's `/favicon.ico`) get 404, other methods
     /// 405, a wrong `state` 400 (a forged redirect must not end the user's
-    /// sign-in); oversized or slow requests are dropped. The redirect ends
+    /// sign-in); oversized or slow requests are dropped, and so are
+    /// connections past [`MAX_CONNECTIONS`] being read. The redirect ends
     /// the wait: with the code, `Denied` (`error=`) or `BadRedirect`. The
     /// caller bounds the whole wait with a timeout.
     pub(crate) async fn wait_for_code(&self, expected_state: &str) -> Result<String, AuthError> {
@@ -56,7 +60,10 @@ impl RedirectListener {
             tokio::select! {
                 accepted = self.listener.accept() => {
                     let (tcp, _) = accepted.map_err(AuthError::Listener)?;
-                    reading.push(read_request(tcp));
+                    // Dropping closes it: a flood cannot grow the set.
+                    if reading.len() < MAX_CONNECTIONS {
+                        reading.push(read_request(tcp));
+                    }
                 }
                 Some(request) = reading.next(), if !reading.is_empty() => {
                     let Some((mut tcp, head)) = request else { continue };
@@ -230,6 +237,37 @@ pub(crate) mod tests {
         assert_eq!(code.unwrap(), "ok");
         browser.await.unwrap();
         drop(idle);
+    }
+
+    /// Another local process cannot exhaust memory or file descriptors by
+    /// opening connections: past `MAX_CONNECTIONS` being read, new ones
+    /// are closed at once, and the wait goes on.
+    #[tokio::test]
+    async fn connections_past_the_cap_are_dropped() {
+        let listener = RedirectListener::bind().await.unwrap();
+        let port = listener.port;
+        let flood = async move {
+            let mut idle = Vec::new();
+            for _ in 0..MAX_CONNECTIONS {
+                idle.push(TcpStream::connect(("127.0.0.1", port)).await.unwrap());
+            }
+            let mut extra = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+            let mut byte = [0_u8; 1];
+            let read = tokio::time::timeout(Duration::from_secs(1), extra.read(&mut byte)).await;
+            assert!(
+                matches!(read, Ok(Ok(0))),
+                "the extra connection must be closed: {read:?}"
+            );
+            drop(idle);
+            browser_request(port, &get("/?state=s-1&code=ok")).await
+        };
+        let (code, reply) = tokio::time::timeout(Duration::from_secs(5), async {
+            tokio::join!(listener.wait_for_code("s-1"), flood)
+        })
+        .await
+        .unwrap();
+        assert_eq!(code.unwrap(), "ok");
+        assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
     }
 
     #[tokio::test]

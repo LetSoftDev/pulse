@@ -45,7 +45,7 @@ impl<S: Stream + 'static> ImapSession<S> {
         if was_selected && changed {
             return Ok(IdleOutcome::Changed);
         }
-        if !self.idle_supported {
+        if !self.features.idle {
             return Ok(tokio::select! {
                 () = tokio::time::sleep(max_wait) => IdleOutcome::TimedOut,
                 () = wake.notified() => IdleOutcome::Woken,

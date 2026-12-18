@@ -15,7 +15,8 @@ use pulse_core::ports::MailSession;
 use pulse_core::{CoreResult, Timestamp};
 use tokio::sync::Notify;
 
-use super::move_messages::{MoveSupport, move_to};
+use super::capabilities::Features;
+use super::move_messages::move_to;
 use super::progress::{Progress, Watched, until_idle};
 use super::uids::{imap_date, quote, uid_list, uid_range};
 use super::{Stream, append, fetch, folders};
@@ -29,9 +30,7 @@ use crate::EmailError;
 pub(crate) struct ImapSession<S: Stream> {
     pub(super) session: Option<Session<Watched<S>>>,
     pub(super) progress: Progress,
-    condstore: bool,
-    moves: MoveSupport,
-    pub(super) idle_supported: bool,
+    pub(super) features: Features,
     pub(super) selected: Option<Selected>,
     pub(super) timeout: Duration,
 }
@@ -87,21 +86,14 @@ impl<S: Stream + 'static> ImapSession<S> {
         let mut this = Self {
             session: Some(session),
             progress,
-            condstore: false,
-            moves: MoveSupport::default(),
-            idle_supported: false,
+            features: Features::default(),
             selected: None,
             timeout,
         };
         let capabilities = this
             .call(async |session| session.capabilities().await.map_err(imap))
             .await?;
-        this.condstore = capabilities.has_str("CONDSTORE");
-        this.idle_supported = capabilities.has_str("IDLE");
-        this.moves = MoveSupport {
-            atomic: capabilities.has_str("MOVE"),
-            uidplus: capabilities.has_str("UIDPLUS"),
-        };
+        this.features = Features::of(&capabilities);
         Ok(this)
     }
 
@@ -150,7 +142,7 @@ impl<S: Stream + 'static> ImapSession<S> {
             return Ok(selected.clone());
         }
         self.selected = None;
-        let condstore = self.condstore;
+        let condstore = self.features.condstore;
         let name = folder.clone();
         let mailbox = self
             .call(async move |session| {
@@ -234,7 +226,7 @@ impl<S: Stream + 'static> MailSession for ImapSession<S> {
                 messages: selected.messages,
             });
         }
-        let items = if self.condstore {
+        let items = if self.features.condstore {
             "(MESSAGES UIDNEXT UIDVALIDITY HIGHESTMODSEQ)"
         } else {
             "(MESSAGES UIDNEXT UIDVALIDITY)"
@@ -287,7 +279,7 @@ impl<S: Stream + 'static> MailSession for ImapSession<S> {
         changed_since: Option<u64>,
     ) -> CoreResult<FlagBatch> {
         let selected = self.select(folder, true).await?;
-        let changed_since = changed_since.filter(|_| self.condstore);
+        let changed_since = changed_since.filter(|_| self.features.condstore);
         let flags = match uid_range(&uids) {
             Some(set) => {
                 self.call(async |session| fetch::flags(session, &set, &uids, changed_since).await)
@@ -349,7 +341,7 @@ impl<S: Stream + 'static> MailSession for ImapSession<S> {
             return Err(EmailError::InvalidInput("a message cannot move to its own folder").into());
         }
         self.select_checked(folder, uidvalidity).await?;
-        let support = self.moves;
+        let support = self.features.moves;
         self.call(async |session| move_to(session, uids, &target, support).await)
             .await?;
         Ok(())

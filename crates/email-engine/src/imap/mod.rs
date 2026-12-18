@@ -2,6 +2,7 @@
 //! [`MailSession`](pulse_core::ports::MailSession) operations.
 
 mod append;
+mod capabilities;
 mod connect;
 mod depth;
 mod error;

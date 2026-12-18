@@ -16,7 +16,9 @@ use crate::to_match_expression;
 /// again to build their snippets. Computing it in a single query would build
 /// a snippet for every match before `LIMIT` (seconds for a one-letter query).
 /// Column `-1` lets FTS5 pick the best column, so a subject-only match gets a
-/// subject snippet. `?3` is the account filter (`NULL` for every account).
+/// subject snippet. `?3` is the account filter (`NULL` for every account)
+/// and `?4` the conversation filter (`NULL` for every conversation); both
+/// sit inside `top`, so `LIMIT ?2` counts only the hits they keep.
 /// The snippet is built from folded text, so the original
 /// subject and body come along to restore the user's spelling
 /// ([`restore_snippet`]). The query text only ever reaches SQLite as the
@@ -27,7 +29,9 @@ const SEARCH_SQL: &str = "
         FROM messages_fts
         JOIN messages m ON m.seq = messages_fts.rowid
         JOIN accounts a ON a.id = m.account_id AND a.deleting = 0
-        WHERE messages_fts MATCH ?1 AND (?3 IS NULL OR m.account_id = ?3)
+        WHERE messages_fts MATCH ?1
+            AND (?3 IS NULL OR m.account_id = ?3)
+            AND (?4 IS NULL OR m.conversation_id = ?4)
         ORDER BY m.date DESC, m.seq DESC
         LIMIT ?2
     )
@@ -65,11 +69,15 @@ impl SearchIndex for FtsSearch {
         };
         let limit = query.limit.min(MAX_RESULTS);
         let account = query.account.map(|id| id.to_string());
+        let conversation = query.conversation.map(|id| id.to_string());
         Ok(self
             .db
             .read(move |conn| {
                 conn.prepare_cached(SEARCH_SQL)?
-                    .query_and_then(params![expression, i64::from(limit), account], hit_from_row)?
+                    .query_and_then(
+                        params![expression, i64::from(limit), account, conversation],
+                        hit_from_row,
+                    )?
                     .collect()
             })
             .await?)

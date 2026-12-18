@@ -168,6 +168,7 @@ macro_rules! search_contract_tests {
             a_query_without_words_finds_nothing,
             deleted_accounts_are_not_found,
             an_account_being_deleted_is_not_searched,
+            search_can_be_limited_to_a_conversation,
         );
     };
 }

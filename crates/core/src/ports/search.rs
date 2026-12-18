@@ -16,6 +16,9 @@ pub struct SearchQuery {
     pub text: String,
     /// Only messages of this account; `None` searches every account.
     pub account: Option<AccountId>,
+    /// Only messages of this conversation; `None` searches every
+    /// conversation. `limit` then counts only this conversation's hits.
+    pub conversation: Option<ConversationId>,
     /// Maximum number of hits; adapters may cap it further.
     pub limit: u32,
 }
@@ -30,6 +33,7 @@ impl SearchQuery {
         Self {
             text: text.into(),
             account: None,
+            conversation: None,
             limit: Self::DEFAULT_LIMIT,
         }
     }
@@ -38,6 +42,13 @@ impl SearchQuery {
     #[must_use]
     pub const fn in_account(mut self, account: AccountId) -> Self {
         self.account = Some(account);
+        self
+    }
+
+    /// The same search limited to `conversation` (search inside a chat).
+    #[must_use]
+    pub const fn in_conversation(mut self, conversation: ConversationId) -> Self {
+        self.conversation = Some(conversation);
         self
     }
 
@@ -53,6 +64,7 @@ impl fmt::Debug for SearchQuery {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("SearchQuery")
             .field("account", &self.account)
+            .field("conversation", &self.conversation)
             .field("limit", &self.limit)
             .finish_non_exhaustive()
     }
@@ -92,8 +104,9 @@ pub trait SearchIndex: Send + Sync {
     /// Messages matching every word of `query.text` (prefix match, case
     /// ignored, Latin diacritics ignored, and the letters of
     /// [`SEARCH_FOLDS`](crate::rules::SEARCH_FOLDS) folded, so `отчет`
-    /// finds `Отчёт`), in `query.account` if set, newest first, at most
-    /// `query.limit`. A query without words returns nothing.
+    /// finds `Отчёт`), in `query.account` and `query.conversation` if set,
+    /// newest first, at most `query.limit` of those. A query without words
+    /// returns nothing.
     ///
     /// Queries are bounded: only the first words count and each is cut short
     /// (see `pulse_search::MAX_TERMS` and `pulse_search::MAX_WORD_CHARS`),
@@ -113,6 +126,18 @@ mod tests {
         assert!(!debug.contains("anna"), "{debug}");
         assert!(!debug.contains("contract"), "{debug}");
         assert!(debug.contains('5'), "{debug}");
+    }
+
+    #[test]
+    fn debug_hides_text_and_shows_filters() {
+        let conversation = ConversationId::new();
+        let query = SearchQuery::new("anna@pulse.example")
+            .in_account(AccountId::new())
+            .in_conversation(conversation);
+        let debug = format!("{query:?}");
+        assert!(!debug.contains("anna"), "{debug}");
+        assert!(debug.contains("account: Some"), "{debug}");
+        assert!(debug.contains(&format!("{conversation:?}")), "{debug}");
     }
 
     #[test]

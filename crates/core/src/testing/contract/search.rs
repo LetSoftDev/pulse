@@ -189,3 +189,30 @@ pub async fn an_account_being_deleted_is_not_searched(store: &dyn Store, search:
     store.begin_account_deletion(account.id).await.unwrap();
     assert!(dates(search, SearchQuery::new("квартал")).await.is_empty());
 }
+
+/// A query can be limited to one conversation. The limit counts only that
+/// conversation's hits: newer hits elsewhere, more than `limit` of them, do
+/// not crowd it out.
+pub async fn search_can_be_limited_to_a_conversation(store: &dyn Store, search: &dyn SearchIndex) {
+    let account = seed(store, &[("m1@pulse.example", 1, "Budget", "numbers")]).await;
+    let others: Vec<IncomingMessage> = (2..=4)
+        .map(|date| {
+            let id = format!("b{date}@pulse.example");
+            let mut message = incoming(&id, "boris@pulse.example", &[OWNER], date);
+            message.subject = Some("Budget".into());
+            message
+        })
+        .collect();
+    store.ingest(&batch(&account, others, None)).await.unwrap();
+    let all = search.search(&SearchQuery::new("budget")).await.unwrap();
+    let anna = all.last().unwrap().conversation_id;
+    assert!(all[..3].iter().all(|hit| hit.conversation_id != anna));
+
+    let query = SearchQuery::new("budget")
+        .in_conversation(anna)
+        .with_limit(2);
+    let hits = search.search(&query).await.unwrap();
+    let dates: Vec<_> = hits.iter().map(|hit| hit.date.as_millis()).collect();
+    assert_eq!(dates, [1]);
+    assert_eq!(hits[0].conversation_id, anna);
+}

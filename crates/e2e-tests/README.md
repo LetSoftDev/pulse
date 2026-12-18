@@ -1,8 +1,16 @@
 # pulse-e2e
 
-End-to-end tests: the real adapters (`pulse-email`, `pulse-mime`,
-`pulse-storage`) wired to `pulse-sync` the way the runtime wires them, run
-against a GreenMail container (ADR 0007).
+End-to-end tests against a GreenMail container (ADR 0007):
+
+- `tests/greenmail.rs`: the real adapters (`pulse-email`, `pulse-mime`,
+  `pulse-storage`) wired to `pulse-sync` by hand.
+- `tests/runtime.rs`: Pulse as the app sees it, started by
+  `pulse-runtime` and driven through the `Pulse` facade (add accounts,
+  send, receive, notices, restart), with fakes only for the keychain,
+  the browser and the system notifications.
+- `tests/support/`: the container's address, certificate pin and raw
+  IMAP commands. The GreenMail users are shared, so tests find their own
+  messages (by a token) instead of counting a mailbox.
 
 - **May depend on:** any workspace crate. It is the one non-adapter crate
   allowed to (ENGINEERING §1), so adapters never depend on each other, not

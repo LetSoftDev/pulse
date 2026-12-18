@@ -34,12 +34,7 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
         let pulse = pulse.clone();
         async move { load_rows(pulse, category, text).await }
     });
-    let pulse = env.pulse.clone();
-    let unread_chats = use_resource(move || {
-        let _ = (state.chats)();
-        let pulse = pulse.clone();
-        async move { any_unread_chat(pulse).await }
-    });
+    let unread_chats = use_unread_chats(env.pulse.clone(), state);
     let now = env.clock.now();
     let rows: Vec<_> = items
         .read()
@@ -78,16 +73,18 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
                 search.set(text);
             },
             onopen: move |id| open(state, id),
-            ontab: move |tab| {
-                let mut pane = state.pane;
-                // *Chats* leaves an open conversation open.
-                match tab {
-                    Tab::Settings => pane.set(Pane::Settings),
-                    Tab::Chats if *pane.peek() == Pane::Settings => pane.set(Pane::Empty),
-                    Tab::Chats => {}
-                }
-            },
+            ontab: move |tab| switch_tab(state, tab),
         }
+    }
+}
+
+/// A bottom tab: *Chats* leaves an open conversation open.
+fn switch_tab(state: AppState, tab: Tab) {
+    let mut pane = state.pane;
+    match tab {
+        Tab::Settings => pane.set(Pane::Settings),
+        Tab::Chats if *pane.peek() == Pane::Settings => pane.set(Pane::Empty),
+        Tab::Chats => {}
     }
 }
 
@@ -144,6 +141,15 @@ async fn load_rows(
         }
     }
     Ok(rows)
+}
+
+/// Whether a chat has unread messages, read again when the chats change.
+fn use_unread_chats(pulse: Arc<dyn Pulse>, state: AppState) -> Resource<bool> {
+    use_resource(move || {
+        let _ = (state.chats)();
+        let pulse = pulse.clone();
+        async move { any_unread_chat(pulse).await }
+    })
 }
 
 /// Whether a chat (not other mail) has unread messages: the dot on the

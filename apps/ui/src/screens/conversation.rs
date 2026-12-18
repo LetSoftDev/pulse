@@ -8,7 +8,7 @@ use pulse_core::{AttachmentId, MessageId, OutboxJobId};
 use crate::components::{Avatar, AvatarSize, Bubble, DaySeparator, FileState, Logo, NewMarker};
 use crate::context::use_strings;
 use crate::view::chat_rows::ChatRowView;
-use crate::view::timeline::TimelineItem;
+use crate::view::timeline::{BubbleView, TimelineItem};
 
 /// The conversation pane; `composer` is the composer element (its
 /// container owns the draft).
@@ -28,25 +28,15 @@ pub fn ConversationPane(
     onretry: EventHandler<OutboxJobId>,
     onedit: EventHandler<OutboxJobId>,
 ) -> Element {
-    let s = use_strings();
     rsx! {
         section { class: "conversation", "aria-label": "{header.title}",
-            header { class: "conversation-header",
-                Avatar { initial: header.initial, tone: header.tone, size: AvatarSize::Header }
-                h2 { class: "conversation-title", {header.title.clone()} }
-            }
+            ConversationHeader { header: header.clone() }
             // Reversed, so the newest messages stay in view as the
             // timeline grows and when it first opens.
             div { class: "timeline-scroll",
                 div { class: "timeline", role: "log", "aria-label": "{header.title}",
                     if has_more {
-                        button {
-                            r#type: "button",
-                            class: "btn-text show-earlier",
-                            disabled: loading_more,
-                            onclick: move |_| onmore.call(()),
-                            {s.show_earlier}
-                        }
+                        ShowEarlier { loading_more, onmore }
                     }
                     for item in items {
                         match item {
@@ -54,11 +44,7 @@ pub fn ConversationPane(
                             TimelineItem::New => rsx! { NewMarker {} },
                             TimelineItem::Message(bubble) => {
                                 let id = bubble.id;
-                                let states: HashMap<_, _> = bubble
-                                    .files
-                                    .iter()
-                                    .filter_map(|file| file_states.get(&file.id).map(|state| (file.id, state.clone())))
-                                    .collect();
+                                let states = states_of(&bubble, &file_states);
                                 rsx! {
                                     Bubble {
                                         key: "{id}",
@@ -82,6 +68,48 @@ pub fn ConversationPane(
             div { class: "composer-slot", {composer} }
         }
     }
+}
+
+/// The conversation's avatar and title.
+#[component]
+fn ConversationHeader(header: ChatRowView) -> Element {
+    rsx! {
+        header { class: "conversation-header",
+            Avatar { initial: header.initial, tone: header.tone, size: AvatarSize::Header }
+            h2 { class: "conversation-title", {header.title.clone()} }
+        }
+    }
+}
+
+/// *Show earlier messages*, disabled while a page loads.
+#[component]
+fn ShowEarlier(loading_more: bool, onmore: EventHandler<()>) -> Element {
+    let s = use_strings();
+    rsx! {
+        button {
+            r#type: "button",
+            class: "btn-text show-earlier",
+            disabled: loading_more,
+            onclick: move |_| onmore.call(()),
+            {s.show_earlier}
+        }
+    }
+}
+
+/// The states of this bubble's files.
+fn states_of(
+    bubble: &BubbleView,
+    file_states: &HashMap<AttachmentId, FileState>,
+) -> HashMap<AttachmentId, FileState> {
+    bubble
+        .files
+        .iter()
+        .filter_map(|file| {
+            file_states
+                .get(&file.id)
+                .map(|state| (file.id, state.clone()))
+        })
+        .collect()
 }
 
 /// The right pane with no conversation open.

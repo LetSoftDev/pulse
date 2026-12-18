@@ -22,70 +22,124 @@ pub fn AddAccountContainer(can_cancel: bool) -> Element {
     let env = use_context::<AppEnv>();
     let state = use_context::<AppState>();
     let s = use_strings();
-    let mut step = use_signal(|| AddStep::Provider);
-    let mut form = use_signal(|| AccountForm::for_provider(ProviderKind::Generic));
-    let mut errors = use_signal(FieldErrors::new);
-    let mut show_servers = use_signal(|| false);
-    let busy = use_signal(|| false);
-    let mut error = use_signal(|| None::<ErrorText>);
+    let mut add_form = use_add_form();
     let add = move |account: NewAccount| {
         let pulse = env.pulse.clone();
-        spawn(add_account(pulse, account, state, busy, error, s));
+        spawn(add_account(
+            pulse,
+            account,
+            state,
+            add_form.busy,
+            add_form.error,
+            s,
+        ));
     };
     let add_with_password = add.clone();
     rsx! {
         AddAccountScreen {
-            step: step(),
-            form: form(),
-            errors: errors(),
-            show_servers: show_servers(),
-            busy: busy(),
-            error: error(),
+            step: (add_form.step)(),
+            form: (add_form.form)(),
+            errors: (add_form.errors)(),
+            show_servers: (add_form.show_servers)(),
+            busy: (add_form.busy)(),
+            error: (add_form.error)(),
             can_cancel,
-            onprovider: move |provider| {
-                form.set(AccountForm::for_provider(provider));
-                errors.set(FieldErrors::new());
-                error.set(None);
-                step.set(if provider == ProviderKind::Generic { AddStep::Form } else { AddStep::OAuth });
-            },
-            oninput: move |(input, value): (Input, String)| form.write().set(input, value),
+            onprovider: move |provider| add_form.choose(provider),
+            oninput: move |(input, value): (Input, String)| add_form.form.write().set(input, value),
             ontoggle_servers: move |()| {
-                form.write().suggest_servers();
-                show_servers.toggle();
+                add_form.form.write().suggest_servers();
+                add_form.show_servers.toggle();
             },
             onsubmit: move |()| {
-                form.write().suggest_servers();
-                match form.peek().validate() {
-                    Ok(account) => {
-                        errors.set(FieldErrors::new());
-                        add_with_password(account);
-                    }
-                    Err(found) => errors.set(found),
+                if let Some(account) = add_form.password_account() {
+                    add_with_password(account);
                 }
             },
             onoauth: move |()| {
-                let current = form.peek().clone();
-                match oauth_account(current.provider, &current.address) {
-                    Ok(account) => {
-                        errors.set(FieldErrors::new());
-                        add(account);
-                    }
-                    Err(found) => errors.set(found),
+                if let Some(account) = add_form.oauth_account() {
+                    add(account);
                 }
             },
             onpassword_instead: move |()| {
-                error.set(None);
-                step.set(AddStep::Form);
+                add_form.error.set(None);
+                add_form.step.set(AddStep::Form);
             },
-            onback: move |()| {
-                errors.set(FieldErrors::new());
-                error.set(None);
-                step.set(AddStep::Provider);
-            },
+            onback: move |()| add_form.back(),
             oncancel: move |()| {
                 let mut pane = state.pane;
                 pane.set(Pane::Empty);
             },
+        }
+    }
+}
+
+/// The add-account screen's state.
+#[derive(Clone, Copy)]
+struct AddForm {
+    step: Signal<AddStep>,
+    form: Signal<AccountForm>,
+    errors: Signal<FieldErrors>,
+    show_servers: Signal<bool>,
+    busy: Signal<bool>,
+    error: Signal<Option<ErrorText>>,
+}
+
+/// The add-account state, starting at the providers.
+fn use_add_form() -> AddForm {
+    AddForm {
+        step: use_signal(|| AddStep::Provider),
+        form: use_signal(|| AccountForm::for_provider(ProviderKind::Generic)),
+        errors: use_signal(FieldErrors::new),
+        show_servers: use_signal(|| false),
+        busy: use_signal(|| false),
+        error: use_signal(|| None::<ErrorText>),
+    }
+}
+
+impl AddForm {
+    /// A provider is chosen: its form, with no errors.
+    fn choose(&mut self, provider: ProviderKind) {
+        self.form.set(AccountForm::for_provider(provider));
+        self.errors.set(FieldErrors::new());
+        self.error.set(None);
+        let step = if provider == ProviderKind::Generic {
+            AddStep::Form
+        } else {
+            AddStep::OAuth
+        };
+        self.step.set(step);
+    }
+
+    /// *Back* to the providers.
+    fn back(&mut self) {
+        self.errors.set(FieldErrors::new());
+        self.error.set(None);
+        self.step.set(AddStep::Provider);
+    }
+
+    /// The password form's account, or `None` with its errors shown.
+    fn password_account(&mut self) -> Option<NewAccount> {
+        self.form.write().suggest_servers();
+        let validated = self.form.peek().validate();
+        self.checked(validated)
+    }
+
+    /// The browser sign-in's account, or `None` with its errors shown.
+    fn oauth_account(&mut self) -> Option<NewAccount> {
+        let current = self.form.peek().clone();
+        self.checked(oauth_account(current.provider, &current.address))
+    }
+
+    fn checked(&mut self, validated: Result<NewAccount, FieldErrors>) -> Option<NewAccount> {
+        match validated {
+            Ok(account) => {
+                self.errors.set(FieldErrors::new());
+                Some(account)
+            }
+            Err(found) => {
+                self.errors.set(found);
+                None
+            }
         }
     }
 }

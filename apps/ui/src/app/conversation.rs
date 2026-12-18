@@ -7,7 +7,7 @@ use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
 use pulse_core::ports::Clock;
 use pulse_core::views::{ChatListItem, MessageView};
-use pulse_core::{AttachmentId, ConversationId, CoreResult, MessageId, OutboxJobId};
+use pulse_core::{AttachmentId, ConversationId, CoreResult, MessageId, OutboxJobId, Timestamp};
 
 use super::composer::{Change, ComposerContainer, Owner, apply, autosave, save_now};
 use super::env::{AppEnv, SaveDownload};
@@ -53,16 +53,9 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
     let reply_to = use_memo(move || state.composer.read().reply_to);
     let item = match &*header.read() {
         Some(Ok(item)) => item.clone(),
-        Some(Err(error)) => {
-            // Gone, or its account is being removed: say so; the list
-            // still works.
-            let text = error_text(s, error).headline;
-            return rsx! {
-                section { class: "conversation",
-                    p { class: "notice", role: "status", {text} }
-                }
-            };
-        }
+        // Gone, or its account is being removed: say so; the list still
+        // works.
+        Some(Err(error)) => return unavailable(error_text(s, error).headline),
         None => return rsx! { section { class: "conversation" } },
     };
     let now = env.clock.now();
@@ -81,15 +74,7 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
             .find(|view| view.message.id == reply)
             .map(|view| quote(&view.message, s))
     });
-    let owner = (id, item.account_id);
-    let save = env.platform.save_download.clone();
-    let save_file = save.clone();
-    let (pulse_more, pulse_retry, pulse_edit) =
-        (env.pulse.clone(), env.pulse.clone(), env.pulse.clone());
-    let (pulse_original, pulse_file, pulse_reply) =
-        (env.pulse.clone(), env.pulse.clone(), env.pulse.clone());
-    let (clock_edit, clock_reply) = (env.clock.clone(), env.clock.clone());
-    let time_zone = env.time_zone.clone();
+    let on = PaneHandlers::new(&env, state, (id, item.account_id), pages, now, s);
     rsx! {
         ConversationPane {
             header: row(&item, now, &env.time_zone, s),
@@ -99,29 +84,84 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
             notice: (state.notice)(),
             file_states: (state.files)(),
             composer: rsx! { ComposerContainer { conversation: id, account: item.account_id, reply } },
-            onmore: move |()| {
-                spawn(load_older(pulse_more.clone(), id, pages));
-            },
-            onreply: move |message| {
+            onmore: on.more,
+            onreply: on.reply,
+            onsave_original: on.save_original,
+            onfile: on.file,
+            onretry: on.retry,
+            onedit: on.edit,
+        }
+    }
+}
+
+/// The pane when the conversation cannot be shown: `text` says why.
+fn unavailable(text: &str) -> Element {
+    rsx! {
+        section { class: "conversation",
+            p { class: "notice", role: "status", {text} }
+        }
+    }
+}
+
+/// What the conversation pane's buttons do.
+struct PaneHandlers {
+    more: EventHandler<()>,
+    reply: EventHandler<MessageId>,
+    save_original: EventHandler<MessageId>,
+    file: EventHandler<AttachmentId>,
+    retry: EventHandler<OutboxJobId>,
+    edit: EventHandler<OutboxJobId>,
+}
+
+impl PaneHandlers {
+    /// `now` stands in for a message's date when it is not on the page.
+    fn new(
+        env: &AppEnv,
+        state: AppState,
+        owner: Owner,
+        pages: Pages,
+        now: Timestamp,
+        s: &'static Strings,
+    ) -> Self {
+        let (id, messages) = (owner.0, pages.messages);
+        let (env_more, env_reply, env_original) = (env.clone(), env.clone(), env.clone());
+        let (env_file, env_retry, env_edit) = (env.clone(), env.clone(), env.clone());
+        Self {
+            more: EventHandler::new(move |()| {
+                spawn(load_older(env_more.pulse.clone(), id, pages));
+            }),
+            reply: EventHandler::new(move |message| {
                 if apply(state, id, Change::Reply(message)) {
-                    spawn(autosave(pulse_reply.clone(), clock_reply.clone(), owner, state));
+                    let (pulse, clock) = (env_reply.pulse.clone(), env_reply.clock.clone());
+                    spawn(autosave(pulse, clock, owner, state));
                 }
-            },
-            onsave_original: move |message: MessageId| {
-                let date = messages.peek().iter().find(|v| v.message.id == message).map(|v| v.message.date);
-                let name = eml_name(date.unwrap_or(now), &time_zone);
-                spawn(save_original(pulse_original.clone(), save.clone(), message, name, state, s));
-            },
-            onfile: move |attachment| {
+            }),
+            save_original: EventHandler::new(move |message: MessageId| {
+                let env = &env_original;
+                let found = messages
+                    .peek()
+                    .iter()
+                    .find(|v| v.message.id == message)
+                    .map(|v| v.message.date);
+                let name = eml_name(found.unwrap_or(now), &env.time_zone);
+                let (pulse, save) = (env.pulse.clone(), env.platform.save_download.clone());
+                spawn(save_original(pulse, save, message, name, state, s));
+            }),
+            file: EventHandler::new(move |attachment| {
                 let name = file_name(&messages.peek(), attachment);
-                spawn(save_attachment(pulse_file.clone(), save_file.clone(), attachment, name, state, s));
-            },
-            onretry: move |job| {
-                spawn(retry(pulse_retry.clone(), job, state, s));
-            },
-            onedit: move |job| {
-                spawn(edit(pulse_edit.clone(), clock_edit.clone(), owner, job, state, s));
-            },
+                let (pulse, save) = (
+                    env_file.pulse.clone(),
+                    env_file.platform.save_download.clone(),
+                );
+                spawn(save_attachment(pulse, save, attachment, name, state, s));
+            }),
+            retry: EventHandler::new(move |job| {
+                spawn(retry(env_retry.pulse.clone(), job, state, s));
+            }),
+            edit: EventHandler::new(move |job| {
+                let (pulse, clock) = (env_edit.pulse.clone(), env_edit.clock.clone());
+                spawn(edit(pulse, clock, owner, job, state, s));
+            }),
         }
     }
 }

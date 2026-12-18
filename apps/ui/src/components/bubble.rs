@@ -24,8 +24,6 @@ pub fn Bubble(
     onretry: EventHandler<OutboxJobId>,
     onedit: EventHandler<OutboxJobId>,
 ) -> Element {
-    let s = use_strings();
-    let mut menu_open = use_signal(|| false);
     let side = if bubble.outgoing { "out" } else { "in" };
     let has_files = !bubble.files.is_empty();
     rsx! {
@@ -51,56 +49,71 @@ pub fn Bubble(
                         p { {bubble.text.clone()} }
                     }
                 }
-                // A disclosure, not an ARIA menu: plain buttons in tab
-                // order. Open, it stays visible; Escape or the pointer
-                // leaving the message closes it, so no hidden button can
-                // take a click.
-                div {
-                    class: "message-actions",
-                    class: if menu_open() { "open" },
-                    onkeydown: move |event| {
-                        if event.key().to_string() == "Escape" {
-                            menu_open.set(false);
-                        }
-                    },
-                    onmouseleave: move |_| menu_open.set(false),
-                    button {
-                        r#type: "button",
-                        class: "more",
-                        "aria-label": s.message_actions,
-                        title: s.message_actions,
-                        "aria-expanded": if menu_open() { "true" } else { "false" },
-                        onclick: move |_| menu_open.toggle(),
-                        Icon { name: IconName::More, size: 20 }
-                    }
-                    if menu_open() {
-                        div { class: "menu",
-                            if bubble.can_reply {
-                                button {
-                                    r#type: "button",
-                                    onclick: move |_| {
-                                        menu_open.set(false);
-                                        onreply.call(());
-                                    },
-                                    {s.reply}
-                                }
-                            }
-                            button {
-                                r#type: "button",
-                                onclick: move |_| {
-                                    menu_open.set(false);
-                                    onsave_original.call(());
-                                },
-                                {s.save_original}
-                            }
-                        }
-                    }
-                }
+                MessageActions { can_reply: bubble.can_reply, onreply, onsave_original }
             }
             if let Some(problem) = bubble.problem {
                 Problem { problem, onretry, onedit }
             } else {
                 span { class: "time-line", {bubble.time_line.clone()} }
+            }
+        }
+    }
+}
+
+/// The actions button and its menu: *Reply* (when possible) and *Save
+/// original*.
+#[component]
+fn MessageActions(
+    can_reply: bool,
+    onreply: EventHandler<()>,
+    onsave_original: EventHandler<()>,
+) -> Element {
+    let s = use_strings();
+    let mut menu_open = use_signal(|| false);
+    rsx! {
+        // A disclosure, not an ARIA menu: plain buttons in tab
+        // order. Open, it stays visible; Escape or the pointer
+        // leaving the message closes it, so no hidden button can
+        // take a click.
+        div {
+            class: "message-actions",
+            class: if menu_open() { "open" },
+            onkeydown: move |event| {
+                if event.key().to_string() == "Escape" {
+                    menu_open.set(false);
+                }
+            },
+            onmouseleave: move |_| menu_open.set(false),
+            button {
+                r#type: "button",
+                class: "more",
+                "aria-label": s.message_actions,
+                title: s.message_actions,
+                "aria-expanded": if menu_open() { "true" } else { "false" },
+                onclick: move |_| menu_open.toggle(),
+                Icon { name: IconName::More, size: 20 }
+            }
+            if menu_open() {
+                div { class: "menu",
+                    if can_reply {
+                        button {
+                            r#type: "button",
+                            onclick: move |_| {
+                                menu_open.set(false);
+                                onreply.call(());
+                            },
+                            {s.reply}
+                        }
+                    }
+                    button {
+                        r#type: "button",
+                        onclick: move |_| {
+                            menu_open.set(false);
+                            onsave_original.call(());
+                        },
+                        {s.save_original}
+                    }
+                }
             }
         }
     }

@@ -37,38 +37,13 @@ pub fn Composer(
     onclear_reply: EventHandler<()>,
 ) -> Element {
     let s = use_strings();
-    let rows = text.lines().count().clamp(1, 6).to_string();
     rsx! {
         div { class: "composer",
             if let Some(reply) = reply {
-                div { class: "reply-chip",
-                    div { class: "quote",
-                        span { class: "quote-author", {(s.reply_to)(&reply.author)} }
-                        span { class: "quote-text", {reply.text} }
-                    }
-                    button {
-                        r#type: "button",
-                        class: "btn-icon",
-                        "aria-label": s.remove_reply,
-                        title: s.remove_reply,
-                        onclick: move |_| onclear_reply.call(()),
-                        Icon { name: IconName::Close }
-                    }
-                }
+                ReplyChip { reply, onclear_reply }
             }
             if !files.is_empty() {
-                div { class: "composer-files",
-                    for (index, file) in files.into_iter().enumerate() {
-                        FileCard {
-                            key: "{index}",
-                            name: file.name,
-                            size: file.size,
-                            badge: file.badge,
-                            action: FileAction::Remove,
-                            onaction: move |()| onremove_file.call(index),
-                        }
-                    }
-                }
+                AttachedFiles { files, onremove_file }
             }
             div { class: "composer-row",
                 label { class: "btn-icon attach", title: s.attach,
@@ -82,29 +57,7 @@ pub fn Composer(
                     }
                     Icon { name: IconName::Plus }
                 }
-                textarea {
-                    "aria-label": s.message_placeholder,
-                    placeholder: s.message_placeholder,
-                    rows: "{rows}",
-                    // Read-only while a send is in flight: what is sent
-                    // is what was shown.
-                    readonly: busy,
-                    value: "{text}",
-                    oninput: move |event| oninput.call(event.value()),
-                    onkeydown: move |event| {
-                        let key = event.key().to_string();
-                        match composer_action(&key, event.modifiers().shift(), event.is_composing()) {
-                            ComposerKey::Send => {
-                                event.prevent_default();
-                                if can_send && !busy {
-                                    onsend.call(());
-                                }
-                            }
-                            ComposerKey::ClearReply => onclear_reply.call(()),
-                            ComposerKey::Newline | ComposerKey::None => {}
-                        }
-                    },
-                }
+                MessageText { text, can_send, busy, oninput, onsend, onclear_reply }
                 button {
                     r#type: "button",
                     class: "btn-icon accent",
@@ -115,6 +68,86 @@ pub fn Composer(
                     Icon { name: IconName::Send }
                 }
             }
+        }
+    }
+}
+
+/// The message replied to, above the text, with a button to drop it.
+#[component]
+fn ReplyChip(reply: QuoteView, onclear_reply: EventHandler<()>) -> Element {
+    let s = use_strings();
+    rsx! {
+        div { class: "reply-chip",
+            div { class: "quote",
+                span { class: "quote-author", {(s.reply_to)(&reply.author)} }
+                span { class: "quote-text", {reply.text} }
+            }
+            button {
+                r#type: "button",
+                class: "btn-icon",
+                "aria-label": s.remove_reply,
+                title: s.remove_reply,
+                onclick: move |_| onclear_reply.call(()),
+                Icon { name: IconName::Close }
+            }
+        }
+    }
+}
+
+/// The files attached to the draft, each with a remove button.
+#[component]
+fn AttachedFiles(files: Vec<ComposerFile>, onremove_file: EventHandler<usize>) -> Element {
+    rsx! {
+        div { class: "composer-files",
+            for (index, file) in files.into_iter().enumerate() {
+                FileCard {
+                    key: "{index}",
+                    name: file.name,
+                    size: file.size,
+                    badge: file.badge,
+                    action: FileAction::Remove,
+                    onaction: move |()| onremove_file.call(index),
+                }
+            }
+        }
+    }
+}
+
+/// The text field, growing up to six rows, with the keys of [`Composer`].
+#[component]
+fn MessageText(
+    text: String,
+    can_send: bool,
+    busy: bool,
+    oninput: EventHandler<String>,
+    onsend: EventHandler<()>,
+    onclear_reply: EventHandler<()>,
+) -> Element {
+    let s = use_strings();
+    let rows = text.lines().count().clamp(1, 6).to_string();
+    rsx! {
+        textarea {
+            "aria-label": s.message_placeholder,
+            placeholder: s.message_placeholder,
+            rows: "{rows}",
+            // Read-only while a send is in flight: what is sent
+            // is what was shown.
+            readonly: busy,
+            value: "{text}",
+            oninput: move |event| oninput.call(event.value()),
+            onkeydown: move |event| {
+                let key = event.key().to_string();
+                match composer_action(&key, event.modifiers().shift(), event.is_composing()) {
+                    ComposerKey::Send => {
+                        event.prevent_default();
+                        if can_send && !busy {
+                            onsend.call(());
+                        }
+                    }
+                    ComposerKey::ClearReply => onclear_reply.call(()),
+                    ComposerKey::Newline | ComposerKey::None => {}
+                }
+            },
         }
     }
 }

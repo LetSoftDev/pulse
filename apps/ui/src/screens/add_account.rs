@@ -155,52 +155,70 @@ fn PasswordForm(
                 disabled: busy,
                 oninput: move |value| oninput.call((Input::Password, value)),
             }
-            button {
-                r#type: "button",
-                class: "disclosure",
-                "aria-expanded": if show_servers { "true" } else { "false" },
-                "aria-controls": "servers",
-                onclick: move |_| ontoggle_servers.call(()),
-                {s.server_settings}
-            }
-            if show_servers {
-                div { id: "servers", class: "servers",
-                    Server {
-                        title: s.imap_server,
-                        prefix: "imap",
-                        host: form.imap_host.clone(),
-                        port: form.imap_port.clone(),
-                        security: form.imap_security,
-                        host_error: error(Field::ImapHost),
-                        port_error: error(Field::ImapPort),
-                        inputs: (Input::ImapHost, Input::ImapPort, Input::ImapSecurity),
-                        busy,
-                        oninput,
-                    }
-                    Server {
-                        title: s.smtp_server,
-                        prefix: "smtp",
-                        host: form.smtp_host.clone(),
-                        port: form.smtp_port.clone(),
-                        security: form.smtp_security,
-                        host_error: error(Field::SmtpHost),
-                        port_error: error(Field::SmtpPort),
-                        inputs: (Input::SmtpHost, Input::SmtpPort, Input::SmtpSecurity),
-                        busy,
-                        oninput,
-                    }
-                    TextField {
-                        id: "login",
-                        label: s.field_login,
-                        value: form.login.clone(),
-                        kind: FieldKind::Text,
-                        disabled: busy,
-                        oninput: move |value| oninput.call((Input::Login, value)),
-                    }
-                }
-            }
+            ServerSettings { form, errors, show_servers, busy, oninput, ontoggle_servers }
             button { r#type: "submit", class: "btn-primary", disabled: busy, "aria-busy": if busy { "true" },
                 if busy { {s.connecting} } else { {s.connect} }
+            }
+        }
+    }
+}
+
+/// The *Server settings* disclosure and, open, the IMAP and SMTP servers
+/// and the login.
+#[component]
+fn ServerSettings(
+    form: AccountForm,
+    errors: FieldErrors,
+    show_servers: bool,
+    busy: bool,
+    oninput: EventHandler<(Input, String)>,
+    ontoggle_servers: EventHandler<()>,
+) -> Element {
+    let s = use_strings();
+    let error = |field| errors.get(&field).map(|error| field_error(s, *error));
+    rsx! {
+        button {
+            r#type: "button",
+            class: "disclosure",
+            "aria-expanded": if show_servers { "true" } else { "false" },
+            "aria-controls": "servers",
+            onclick: move |_| ontoggle_servers.call(()),
+            {s.server_settings}
+        }
+        if show_servers {
+            div { id: "servers", class: "servers",
+                Server {
+                    title: s.imap_server,
+                    prefix: "imap",
+                    host: form.imap_host.clone(),
+                    port: form.imap_port.clone(),
+                    security: form.imap_security,
+                    host_error: error(Field::ImapHost),
+                    port_error: error(Field::ImapPort),
+                    inputs: (Input::ImapHost, Input::ImapPort, Input::ImapSecurity),
+                    busy,
+                    oninput,
+                }
+                Server {
+                    title: s.smtp_server,
+                    prefix: "smtp",
+                    host: form.smtp_host.clone(),
+                    port: form.smtp_port.clone(),
+                    security: form.smtp_security,
+                    host_error: error(Field::SmtpHost),
+                    port_error: error(Field::SmtpPort),
+                    inputs: (Input::SmtpHost, Input::SmtpPort, Input::SmtpSecurity),
+                    busy,
+                    oninput,
+                }
+                TextField {
+                    id: "login",
+                    label: s.field_login,
+                    value: form.login.clone(),
+                    kind: FieldKind::Text,
+                    disabled: busy,
+                    oninput: move |value| oninput.call((Input::Login, value)),
+                }
             }
         }
     }

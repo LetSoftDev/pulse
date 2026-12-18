@@ -386,17 +386,18 @@ async fn a_failing_sent_copy_does_not_block_the_outbox() {
     workers.shutdown().await;
 }
 
-/// A started account whose server refuses the sign-in holds several
+/// A started account whose SMTP server cannot be reached holds several
 /// batches of due jobs, all older than the owner's: the owner's job
-/// must go out in the first pass, not wait for the other account's
+/// must go out in the next pass, not wait for the other account's
 /// pauses (review C-1).
 #[tokio::test(start_paused = true)]
 async fn an_account_that_cannot_send_does_not_hold_up_others() {
     use pulse_core::ports::ConversationRepo;
     use pulse_core::testing::fixtures::{account_at, mailbox};
     let h = Harness::new(ProviderKind::Generic).await;
-    // The server has no user "ben": every sign-in is refused.
-    let other = account_at("ben@pulse.example");
+    // Ben's SMTP server is unreachable: every send fails with `Network`.
+    let mut other = account_at("ben@pulse.example");
+    other.smtp.host = "smtp.pulse.invalid".into();
     h.store.insert_account(&other).await.unwrap();
     h.ctx
         .credentials
@@ -518,4 +519,22 @@ async fn an_aborted_send_does_not_leave_its_account_busy() {
     let stopped =
         tokio::time::timeout(Duration::from_secs(1), workers.stop_account(h.account.id)).await;
     assert!(stopped.is_ok(), "the aborted send left the account busy");
+}
+
+/// Refused credentials pause the account's outbox for `retry_max`, as
+/// they pause its sync: retrying a refused sign-in every few seconds can
+/// get the account locked by its provider (review M-3).
+#[tokio::test(start_paused = true)]
+async fn refused_credentials_pause_sending_for_long() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    h.ctx
+        .credentials
+        .save_password(&h.account, &pulse_core::Secret::from("wrong".to_owned()))
+        .await
+        .unwrap();
+    queue(&h).await;
+    let workers = h.start().await;
+    run_for(h.ctx.settings.retry_max / 2).await;
+    assert_eq!(h.server.send_attempts(), 1);
+    workers.shutdown().await;
 }

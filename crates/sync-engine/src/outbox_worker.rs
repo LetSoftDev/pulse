@@ -209,7 +209,7 @@ impl OutboxWorker {
             }
             Err(AccountDown(error)) => {
                 tracing::debug!(account = ?account_id, ?error, "outbox paused for account");
-                self.pause(account_id);
+                self.pause(account_id, &error);
                 Step::Skipped
             }
         }
@@ -310,7 +310,11 @@ impl OutboxWorker {
             .is_some_and(|(until, _)| self.ctx.clock.now() < *until)
     }
 
-    fn pause(&mut self, account: AccountId) {
+    /// Pauses the account's outbox: with backoff while its server cannot
+    /// be reached, for `retry_max` when it refused the sign-in, as the
+    /// sync worker does: retrying refused credentials every few seconds
+    /// can get the account locked by its provider.
+    fn pause(&mut self, account: AccountId, error: &CoreError) {
         let settings = &self.ctx.settings;
         let now = self.ctx.clock.now();
         let (until, backoff) = self.paused.entry(account).or_insert_with(|| {
@@ -319,7 +323,11 @@ impl OutboxWorker {
                 Backoff::new(settings.retry_first, settings.retry_max, account),
             )
         });
-        *until = now.plus(backoff.next_delay());
+        let delay = match error {
+            CoreError::Auth(_) => settings.retry_max,
+            _ => backoff.next_delay(),
+        };
+        *until = now.plus(delay);
     }
 
     /// How long to sleep after the pass that started at `pass_start`:

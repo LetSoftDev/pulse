@@ -43,6 +43,8 @@ pub(super) struct State {
     sent: Vec<SentMail>,
     /// Successful `connect` calls so far.
     connections: u32,
+    /// `send` calls so far, refused or not.
+    send_attempts: u32,
     /// While set, `send` waits before connecting, like a server that
     /// does not answer.
     sends_held: bool,
@@ -293,6 +295,12 @@ impl InMemoryMailServer {
         self.state().connections
     }
 
+    /// `send` calls so far, including refused ones.
+    #[must_use]
+    pub fn send_attempts(&self) -> u32 {
+        self.state().send_attempts
+    }
+
     /// Bumps a folder's UIDVALIDITY and renumbers its messages from 1, as
     /// a server does after rebuilding the folder.
     pub fn reset_uidvalidity(&self, login: &str, folder: &str) {
@@ -402,6 +410,7 @@ impl MailTransport for InMemoryMailServer {
             }
             released.await;
         }
+        self.state().send_attempts += 1;
         self.log_in(&account.smtp.host, account, credentials)?;
         let mut state = self.state();
         if let Some(outcome) = state.send_outcomes.pop_front()

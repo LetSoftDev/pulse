@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 pulse-core.workspace = true
+pulse-crypto.workspace = true
+pulse-storage.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time"] }
 tracing.workspace = true
@@ -17,7 +19,9 @@ tracing-subscriber.workspace = true
 
 [dev-dependencies]
 log.workspace = true
+pulse-core = { workspace = true, features = ["testing"] }
 tempfile.workspace = true
+tokio = { workspace = true, features = ["macros"] }
 
 [lints]
 workspace = true

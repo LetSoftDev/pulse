@@ -10,6 +10,13 @@ and the background tasks. It holds no rules of its own.
   crates at `info`, every other crate at `warn`, so the IMAP and SMTP
   libraries never log their commands; 7 files kept, directory 0700) and
   `install_panic_hook` (logs only `file:line`, never the payload).
+- **Opening the data:** lock the directory (another Pulse →
+  `AlreadyRunning`), read the master key from the keychain (refused →
+  `KeychainUnavailable`, and nothing but the directory and its lock file
+  exists), make and store a key only if there is no database yet (a
+  database without its key → `MasterKeyMissing`, never a new key), then
+  open the database (`WrongKey` if the key does not open it). Each
+  `StartError` is a screen in the UI.
 - **May depend on:** every workspace crate (it is the only crate besides
   `pulse-e2e` that wires adapters together), `tokio`, `tracing`,
   `tracing-subscriber`, `tracing-appender`.

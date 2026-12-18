@@ -8,6 +8,7 @@ mod clock;
 mod logging;
 mod panic;
 mod start_error;
+mod storage;
 mod threads;
 
 pub use clock::SystemClock;

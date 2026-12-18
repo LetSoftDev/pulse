@@ -170,3 +170,27 @@ pub async fn delete_account_returns_its_blobs(store: &dyn Store) {
     assert_eq!(blobs, expected);
     assert_eq!(delete_whole(store, kept.id, 2).await.unwrap(), vec![other]);
 }
+
+/// `messages` returns the stored messages among `ids`, each as `message`
+/// returns it; unknown ids are skipped.
+pub async fn messages_are_read_in_one_call(store: &dyn Store) {
+    let account = setup(store).await;
+    let mut ids = Vec::new();
+    for id in ["r1@pulse.example", "r2@pulse.example", "r3@pulse.example"] {
+        let attachment = with_attachment(store, &account, id).await;
+        ids.push(store.attachment(attachment).await.unwrap().message_id);
+    }
+    let mut wanted = ids.clone();
+    wanted.push(MessageId::new());
+
+    let mut read = store.messages(&wanted).await.unwrap();
+
+    read.sort_by_key(|message| message.message_id_header.clone());
+    let mut expected = Vec::new();
+    for id in &ids {
+        expected.push(store.message(*id).await.unwrap());
+    }
+    expected.sort_by_key(|message| message.message_id_header.clone());
+    assert_eq!(read, expected);
+    assert!(store.messages(&[]).await.unwrap().is_empty());
+}

@@ -257,3 +257,29 @@ async fn nothing_new_notifies_nothing() {
     f.service.new_mail(&[]).await.unwrap();
     assert!(f.notifier.notices().is_empty());
 }
+
+/// A batch's messages are read in one call, not one by one.
+#[tokio::test]
+async fn new_mail_reads_its_messages_at_once() {
+    let f = fixture().await;
+    let mut ids = Vec::new();
+    for index in 0..10 {
+        let from = if index % 2 == 0 {
+            "anna@pulse.example"
+        } else {
+            "ben@pulse.example"
+        };
+        ids.push(
+            f.receive(&format!("n{index}@pulse.example"), from, None, "Hi")
+                .await,
+        );
+    }
+
+    f.service.new_mail(&ids).await.unwrap();
+
+    assert_eq!(f.store.message_reads(), 0);
+    assert_eq!(
+        f.notifier.notices(),
+        vec![Notice::NewMessages { count: 10 }]
+    );
+}

@@ -4,6 +4,7 @@
 //! may have failed. What a notice shows is narrowed here, to the user's
 //! [`NotificationContent`], so no adapter can show more.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::model::{
@@ -11,7 +12,7 @@ use crate::model::{
 };
 use crate::ports::{Notifier, Store};
 use crate::views::preview_of;
-use crate::{CoreResult, Mailbox, MessageId};
+use crate::{ConversationId, CoreResult, Mailbox, MessageId};
 
 /// Decides which events become desktop notices and what they may show.
 pub struct NoticeService {
@@ -37,14 +38,39 @@ impl NoticeService {
             return Ok(());
         }
         let settings = self.store.settings().await?.notifications;
+        let mut stored: HashMap<MessageId, Message> = self
+            .store
+            .messages(messages)
+            .await?
+            .into_iter()
+            .map(|message| (message.id, message))
+            .collect();
+        // Each conversation is read once, however many messages it got.
+        let mut notifies: HashMap<ConversationId, bool> = HashMap::new();
         let mut notable = Vec::new();
+        // In the caller's order: it decides which messages are shown one by
+        // one.
         for id in messages {
-            let message = self.store.message(*id).await?;
+            let Some(message) = stored.remove(id) else {
+                continue;
+            };
             if message.direction != Direction::Incoming || message.seen {
                 continue;
             }
-            let conversation = self.store.conversation(message.conversation_id).await?;
-            if settings.notifies(conversation.category) {
+            let wanted = match notifies.get(&message.conversation_id) {
+                Some(wanted) => *wanted,
+                None => {
+                    let category = self
+                        .store
+                        .conversation(message.conversation_id)
+                        .await?
+                        .category;
+                    let wanted = settings.notifies(category);
+                    notifies.insert(message.conversation_id, wanted);
+                    wanted
+                }
+            };
+            if wanted {
                 notable.push(message);
             }
         }

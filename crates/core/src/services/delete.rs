@@ -48,9 +48,16 @@ impl DeleteService {
     ///
     /// As the facade method says.
     pub async fn delete_on_provider(&self, ids: &[MessageId]) -> CoreResult<()> {
-        let mut messages = Vec::with_capacity(ids.len());
+        let mut unique: Vec<MessageId> = Vec::with_capacity(ids.len());
         for id in ids {
-            messages.push(self.store.message(*id).await?);
+            if !unique.contains(id) {
+                unique.push(*id);
+            }
+        }
+        let ids = unique.as_slice();
+        let messages = self.store.messages(ids).await?;
+        if messages.len() != ids.len() {
+            return Err(CoreError::NotFound("a message is no longer stored".into()));
         }
         let Some(account) = one_account(&messages)? else {
             return Ok(());

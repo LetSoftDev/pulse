@@ -131,6 +131,10 @@ pub trait MessageRepo: Send + Sync {
     ) -> CoreResult<Vec<Message>>;
     /// The message with attachments and recipients; `NotFound` if missing.
     async fn message(&self, id: MessageId) -> CoreResult<Message>;
+    /// The messages with `ids` that exist, with attachments and
+    /// recipients, in no particular order: one call for callers that
+    /// would otherwise read them one by one.
+    async fn messages(&self, ids: &[MessageId]) -> CoreResult<Vec<Message>>;
     /// Where the message lives on the server, ordered by folder, then
     /// UIDVALIDITY, then UID; empty for local mail never seen on the server.
     /// Used to set flags such as `\Seen` there. `NotFound` if the message is

@@ -68,6 +68,9 @@ pub trait OutboxRepo: Send + Sync {
     /// The job of a local message, if it has one (a message whose job was
     /// removed after sending has none).
     async fn job_for_message(&self, message: MessageId) -> CoreResult<Option<OutboxJob>>;
+    /// The jobs of the messages `ids` that have one, in no particular
+    /// order.
+    async fn jobs_for_messages(&self, ids: &[MessageId]) -> CoreResult<Vec<OutboxJob>>;
     /// Jobs of `accounts` the worker should act on at `now`
     /// ([`OutboxJob::is_due`]), earliest `next_attempt_at` first, then
     /// oldest; at most `limit`. Only the accounts the worker may work on

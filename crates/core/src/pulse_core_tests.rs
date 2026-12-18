@@ -318,3 +318,23 @@ async fn mark_read_wakes_the_account() {
         .collect();
     assert_eq!(wakes, vec![WorkerCall::SyncNow(Some(f.account.id))]);
 }
+
+/// A page reads the jobs of its outgoing messages in one call.
+#[tokio::test]
+async fn a_page_reads_its_jobs_at_once() {
+    let f = fixture().await;
+    let chat = f
+        .core
+        .start_chat(f.account.id, "anna@pulse.example".into(), None)
+        .await
+        .unwrap();
+    for text in ["one", "two", "three"] {
+        f.core.send_message(request(chat, text)).await.unwrap();
+    }
+
+    let page = f.core.conversation_page(chat, None, 10).await.unwrap();
+
+    assert_eq!(page.len(), 3);
+    assert!(page.iter().all(|view| view.outbox.is_some()));
+    assert_eq!(f.store.job_reads(), 0);
+}

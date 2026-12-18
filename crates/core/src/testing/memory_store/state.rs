@@ -44,6 +44,10 @@ pub(super) struct State {
     /// Deletion steps left before they fail
     /// (`InMemoryStore::fail_deletion_batches_after`).
     pub(super) deletion_batches_left: Option<u32>,
+    /// `MessageRepo::message` calls so far (`InMemoryStore::message_reads`).
+    pub(super) message_reads: u32,
+    /// `OutboxRepo::job_for_message` calls so far.
+    pub(super) job_reads: u32,
 }
 
 impl State {

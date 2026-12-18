@@ -7,7 +7,7 @@ use crate::model::{
 };
 use crate::ports::{QueuedSend, Store};
 use crate::testing::delete_whole;
-use crate::testing::fixtures::{OWNER, account_at, incoming, mailbox};
+use crate::testing::fixtures::{OWNER, account_at, batch, incoming, mailbox};
 use crate::views::ChatListQuery;
 use crate::{AccountId, BlobId, CoreError, MessageId, OutboxJobId, Timestamp};
 
@@ -359,4 +359,39 @@ pub async fn delete_account_returns_its_outbox_blobs(store: &dyn Store) {
         store.jobs_in_state(OutboxState::Queued).await.unwrap(),
         vec![stays]
     );
+}
+
+/// `jobs_for_messages` finds the jobs of the messages that have one.
+pub async fn jobs_are_found_for_many_messages(store: &dyn Store) {
+    let account = setup(store).await;
+    let first = store
+        .enqueue(&send(&account, "j1@pulse.example", 1_000))
+        .await
+        .unwrap();
+    let second = store
+        .enqueue(&send(&account, "j2@pulse.example", 2_000))
+        .await
+        .unwrap();
+    let received = store
+        .ingest(&batch(
+            &account,
+            vec![incoming(
+                "j3@pulse.example",
+                "anna@pulse.example",
+                &[OWNER],
+                3_000,
+            )],
+            None,
+        ))
+        .await
+        .unwrap()
+        .inserted[0];
+
+    let mut jobs = store
+        .jobs_for_messages(&[first.message_id, received, second.message_id])
+        .await
+        .unwrap();
+
+    jobs.sort_by_key(|job| job.created_at);
+    assert_eq!(jobs, vec![first, second]);
 }

@@ -53,6 +53,8 @@ macro_rules! store_contract_tests {
             the_least_recently_used_attachments_are_evicted_first,
             eviction_never_touches_outbox_or_draft_files,
             blobs_in_use_lists_every_reference,
+            messages_are_read_in_one_call,
+            jobs_are_found_for_many_messages,
             update_account_changes_settings_but_not_identity,
             ingest_creates_direct_conversation_and_contact,
             message_roundtrip_keeps_all_fields,

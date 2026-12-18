@@ -58,6 +58,20 @@ impl InMemoryStore {
         self.lock().deletion_batches_left = batches;
     }
 
+    /// How many single-message reads (`MessageRepo::message`) were made:
+    /// lets tests check that a batch is read at once.
+    #[must_use]
+    pub fn message_reads(&self) -> u32 {
+        self.lock().message_reads
+    }
+
+    /// How many single-job reads (`OutboxRepo::job_for_message`) were
+    /// made.
+    #[must_use]
+    pub fn job_reads(&self) -> u32 {
+        self.lock().job_reads
+    }
+
     fn lock(&self) -> MutexGuard<'_, State> {
         self.state
             .lock()

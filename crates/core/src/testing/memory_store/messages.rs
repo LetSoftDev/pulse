@@ -62,8 +62,22 @@ impl MessageRepo for InMemoryStore {
         Ok(page.into_iter().map(|(_, _, m)| m.clone()).collect())
     }
 
-    async fn message(&self, id: MessageId) -> CoreResult<Message> {
+    async fn messages(&self, ids: &[MessageId]) -> CoreResult<Vec<Message>> {
         let state = self.lock();
+        if ids.iter().any(|id| state.unreadable_rows.contains(id)) {
+            return Err(CoreError::Storage("the message row is damaged".into()));
+        }
+        Ok(state
+            .messages
+            .iter()
+            .filter(|message| ids.contains(&message.id))
+            .cloned()
+            .collect())
+    }
+
+    async fn message(&self, id: MessageId) -> CoreResult<Message> {
+        let mut state = self.lock();
+        state.message_reads += 1;
         if state.unreadable_rows.contains(&id) {
             return Err(CoreError::Storage("the message row is damaged".into()));
         }

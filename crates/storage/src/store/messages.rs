@@ -16,7 +16,7 @@ use rusqlite::{Connection, params};
 
 use super::SqliteStore;
 use super::accounts::require_account;
-use super::codec::{first_row, limit, parse, text, to_i64};
+use super::codec::{first_row, id_list, limit, parse, text, to_i64};
 use super::contacts::upsert_contact;
 use super::rows::{
     MESSAGE_COLUMNS, attachment_from_row, find_conversation, insert_message, load_message,
@@ -92,6 +92,31 @@ impl MessageRepo for SqliteStore {
                     page.push(message);
                 }
                 Ok(page)
+            })
+            .await?)
+    }
+
+    async fn messages(&self, ids: &[MessageId]) -> CoreResult<Vec<Message>> {
+        let ids = id_list(ids);
+        Ok(self
+            .db
+            .read(move |conn| {
+                let sql = format!(
+                    "SELECT {MESSAGE_COLUMNS} FROM messages
+                     WHERE id IN (SELECT value FROM json_each(?1))"
+                );
+                let rows = conn
+                    .prepare_cached(&sql)?
+                    .query_and_then([ids], message_from_row)?
+                    .collect::<Result<Vec<_>, StorageError>>()?;
+                // One read on the database thread; the details come from
+                // cached statements, as for a page.
+                let mut messages = Vec::with_capacity(rows.len());
+                for (seq, mut message) in rows {
+                    load_message_details(conn, seq, &mut message)?;
+                    messages.push(message);
+                }
+                Ok(messages)
             })
             .await?)
     }

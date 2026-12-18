@@ -76,6 +76,22 @@ impl OutboxRepo for SqliteStore {
             .await?)
     }
 
+    async fn jobs_for_messages(&self, ids: &[MessageId]) -> CoreResult<Vec<OutboxJob>> {
+        let ids = id_list(ids);
+        Ok(self
+            .db
+            .read(move |conn| {
+                let sql = format!(
+                    "SELECT {JOB_COLUMNS} FROM outbox_jobs
+                     WHERE message_id IN (SELECT value FROM json_each(?1))"
+                );
+                conn.prepare_cached(&sql)?
+                    .query_and_then([ids], job_from_row)?
+                    .collect()
+            })
+            .await?)
+    }
+
     async fn job_for_message(&self, message: MessageId) -> CoreResult<Option<OutboxJob>> {
         Ok(self
             .db

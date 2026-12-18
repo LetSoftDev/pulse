@@ -1,5 +1,6 @@
 //! [`PulseCore`]: the [`Pulse`] facade over the core's services.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -7,8 +8,8 @@ use async_trait::async_trait;
 use crate::events::{EventBus, EventStream};
 use crate::facade::{NewAccount, Pulse};
 use crate::model::{
-    Attachment, Category, Contact, Direction, Draft, DraftAttachment, OutboxState, Settings,
-    UnreadableMessage,
+    Attachment, Category, Contact, Direction, Draft, DraftAttachment, OutboxJob, OutboxState,
+    Settings, UnreadableMessage,
 };
 use crate::ports::{
     BlobStore, Clock, MailSessions, MailTransport, MimeCodec, SearchHit, SearchIndex, SearchQuery,
@@ -185,18 +186,30 @@ impl Pulse for PulseCore {
             .conversations
             .messages_page(conversation, before, limit)
             .await?;
-        let mut page = Vec::with_capacity(messages.len());
-        for message in messages {
-            // Only a message Pulse sent can have a job; received mail
-            // needs no lookup.
-            let outbox = if message.direction == Direction::Outgoing {
-                self.store.job_for_message(message.id).await?
-            } else {
-                None
-            };
-            page.push(MessageView { message, outbox });
-        }
-        Ok(page)
+        // Only a message Pulse sent can have a job; received mail needs no
+        // lookup.
+        let outgoing: Vec<MessageId> = messages
+            .iter()
+            .filter(|message| message.direction == Direction::Outgoing)
+            .map(|message| message.id)
+            .collect();
+        let mut jobs: HashMap<MessageId, OutboxJob> = if outgoing.is_empty() {
+            HashMap::new()
+        } else {
+            self.store
+                .jobs_for_messages(&outgoing)
+                .await?
+                .into_iter()
+                .map(|job| (job.message_id, job))
+                .collect()
+        };
+        Ok(messages
+            .into_iter()
+            .map(|message| {
+                let outbox = jobs.remove(&message.id);
+                MessageView { message, outbox }
+            })
+            .collect())
     }
 
     async fn mark_read(&self, conversation: ConversationId) -> CoreResult<()> {

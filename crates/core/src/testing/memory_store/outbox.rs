@@ -67,9 +67,20 @@ impl OutboxRepo for InMemoryStore {
             .ok_or_else(|| CoreError::NotFound("outbox job".into()))
     }
 
-    async fn job_for_message(&self, message: MessageId) -> CoreResult<Option<OutboxJob>> {
+    async fn jobs_for_messages(&self, ids: &[MessageId]) -> CoreResult<Vec<OutboxJob>> {
         Ok(self
             .lock()
+            .outbox
+            .iter()
+            .filter(|job| ids.contains(&job.message_id))
+            .cloned()
+            .collect())
+    }
+
+    async fn job_for_message(&self, message: MessageId) -> CoreResult<Option<OutboxJob>> {
+        let mut state = self.lock();
+        state.job_reads += 1;
+        Ok(state
             .outbox
             .iter()
             .find(|job| job.message_id == message)

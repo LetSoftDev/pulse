@@ -11,8 +11,10 @@ yanked = "deny"
 # Unmaintained crates with no known vulnerability, kept until their users
 # move on (ADR 0007). Each entry names the crate that pulls it in.
 ignore = [
-    # chrono: oauth2 parses token expiry with it.
-    { id = "RUSTSEC-2026-0543", reason = "via oauth2; no vulnerability, revisit on each oauth2 release" },
+    # pin-utils: async-imap 0.12 uses its pin_mut!/unsafe_pinned! macros.
+    { id = "RUSTSEC-2026-0441", reason = "via async-imap; no vulnerability, revisit on each async-imap release" },
+    # chrono: async-imap (INTERNALDATE) and oauth2 (token expiry) parse dates with it.
+    { id = "RUSTSEC-2026-0543", reason = "via async-imap and oauth2; no vulnerability, revisit on each release of either" },
 ]
 
 [licenses]

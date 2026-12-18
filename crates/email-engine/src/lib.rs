@@ -9,6 +9,7 @@
 
 mod config;
 mod error;
+mod imap;
 mod smtp;
 #[cfg(test)]
 mod test_servers;

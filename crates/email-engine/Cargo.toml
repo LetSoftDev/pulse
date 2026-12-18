@@ -8,6 +8,11 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+async-imap.workspace = true
+async-trait.workspace = true
+futures-util.workspace = true
+# Not used directly: enables the compile-time level cap (ADR 0007).
+log.workspace = true
 mail-send.workspace = true
 pulse-core.workspace = true
 rustls.workspace = true

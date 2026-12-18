@@ -21,12 +21,17 @@ pulse-storage = { path = "crates/storage" }
 apple-native-keyring-store = { version = "1.0.3", features = ["keychain"] }
 
 argon2 = { version = "0.6", features = ["zeroize"] }
+# IMAP client; tokio runtime only.
+async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
 async-trait = "0.1.92"
 chacha20poly1305 = { version = "0.11", features = ["zeroize"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.4"
 hkdf = "0.13"
 keyring-core = "1.1"
+# Only to cap the level at compile time: async-imap traces every command,
+# passwords included (ADR 0007). Pulse itself logs with `tracing`.
+log = { version = "0.4", features = ["max_level_info", "release_max_level_info"] }
 # Without default features: `gethostname` is only for Message-IDs, which
 # Pulse always sets itself (`pulse_core::rules::new_message_id`).
 mail-builder = { version = "2.0.2", default-features = false }

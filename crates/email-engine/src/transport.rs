@@ -1,13 +1,16 @@
-//! [`EmailTransport`]: SMTP sends now; IMAP sessions and the
-//! `MailTransport` impl arrive in the next task.
+//! [`MailTransport`] over IMAP and SMTP.
 
+use async_trait::async_trait;
 use pulse_core::CoreResult;
 use pulse_core::model::{Account, Credentials, Envelope, SendOutcome};
+use pulse_core::ports::{MailSession, MailTransport};
 
+use crate::imap::{ImapSession, Watched, log_in, open};
 use crate::{TransportConfig, smtp};
 
 /// IMAP sessions and SMTP sends for any account. Holds no connection:
-/// each `send` opens one SMTP connection.
+/// each `connect` opens one IMAP session, each `send` one SMTP
+/// connection.
 #[derive(Clone, Debug, Default)]
 pub struct EmailTransport {
     config: TransportConfig,
@@ -19,16 +22,28 @@ impl EmailTransport {
     pub fn new(config: TransportConfig) -> Self {
         Self { config }
     }
+}
 
-    /// Submits `mime` over a new SMTP connection to `account.smtp` and
-    /// classifies the outcome (spec §5; the contract is
-    /// `MailTransport::send`, which this becomes in the next task).
-    ///
-    /// # Errors
-    ///
-    /// Connecting, securing the connection or signing in failed; nothing
-    /// was sent.
-    pub async fn send(
+#[async_trait]
+impl MailTransport for EmailTransport {
+    async fn connect(
+        &self,
+        account: &Account,
+        credentials: &Credentials,
+    ) -> CoreResult<Box<dyn MailSession>> {
+        let (stream, greeting_pending) = open(&account.imap, &self.config).await?;
+        let (stream, progress) = Watched::new(stream);
+        let login = tokio::time::timeout(
+            self.config.command_timeout,
+            log_in(stream, greeting_pending, account.login_name(), credentials),
+        )
+        .await
+        .map_err(|_| crate::EmailError::Timeout)??;
+        let session = ImapSession::start(login, progress, self.config.command_timeout).await?;
+        Ok(Box::new(session))
+    }
+
+    async fn send(
         &self,
         account: &Account,
         credentials: &Credentials,

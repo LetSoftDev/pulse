@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use tokio_rustls::TlsAcceptor;
@@ -134,6 +134,84 @@ pub(crate) async fn smtp_server(script: SmtpScript) -> (u16, JoinHandle<Vec<u8>>
                 }
             }
         }
+    });
+    (port, task)
+}
+
+/// One step of a scripted IMAP session: the command expected after the
+/// tag (a prefix), and the reply with `{tag}` for the tag.
+pub(crate) type ImapStep = (&'static str, &'static str);
+
+/// Runs a scripted IMAP session over plain TCP: sends `greeting`, then
+/// answers each step in order. `AUTHENTICATE` and `APPEND` get a
+/// continuation and their data is read; `IDLE` gets `+ idling`, then
+/// `idle_push` (if any), and waits for `DONE`. A reply may contain
+/// `{pause}` (150 ms of silence) or be `{stall}` (5 s of silence, then the
+/// end). Returns the lines received.
+pub(crate) async fn imap_server(
+    greeting: &'static str,
+    steps: Vec<ImapStep>,
+    idle_push: Option<&'static str>,
+) -> (u16, JoinHandle<Vec<String>>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let task = tokio::spawn(async move {
+        let (tcp, _) = listener.accept().await.unwrap();
+        let (read, mut write) = tcp.into_split();
+        let mut read = BufReader::new(read);
+        write.write_all(greeting.as_bytes()).await.unwrap();
+        let mut seen = Vec::new();
+        for (expected, reply) in steps {
+            let mut line = String::new();
+            if read.read_line(&mut line).await.unwrap() == 0 {
+                break;
+            }
+            let (tag, command) = line.split_once(' ').unwrap();
+            assert!(
+                command.starts_with(expected),
+                "expected {expected:?}, got {command:?}"
+            );
+            seen.push(command.trim_end().to_owned());
+            if expected.starts_with("AUTHENTICATE") {
+                write.write_all(b"+ \r\n").await.unwrap();
+                let mut response = String::new();
+                read.read_line(&mut response).await.unwrap();
+                seen.push(response.trim_end().to_owned());
+            } else if expected.starts_with("APPEND") {
+                write.write_all(b"+ go\r\n").await.unwrap();
+                let size: usize = command
+                    .rsplit('{')
+                    .next()
+                    .unwrap()
+                    .trim_end()
+                    .trim_end_matches('}')
+                    .parse()
+                    .unwrap();
+                let mut literal = vec![0; size + 2];
+                read.read_exact(&mut literal).await.unwrap();
+            } else if expected.starts_with("IDLE") {
+                write.write_all(b"+ idling\r\n").await.unwrap();
+                if let Some(push) = idle_push {
+                    write.write_all(push.as_bytes()).await.unwrap();
+                }
+                let mut done = String::new();
+                read.read_line(&mut done).await.unwrap();
+                seen.push(done.trim_end().to_owned());
+            }
+            if reply == "{stall}" {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                break;
+            }
+            // `{pause}` in a reply: a slow server, 150 ms between pieces.
+            let reply = reply.replace("{tag}", tag);
+            for (index, piece) in reply.split("{pause}").enumerate() {
+                if index > 0 {
+                    tokio::time::sleep(Duration::from_millis(150)).await;
+                }
+                write.write_all(piece.as_bytes()).await.unwrap();
+            }
+        }
+        seen
     });
     (port, task)
 }

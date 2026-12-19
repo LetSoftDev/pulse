@@ -59,10 +59,12 @@ pub fn mime_for(file_name: &str) -> &'static str {
 /// media only. Pulse's files carry no Gatekeeper check of their own, so
 /// `open` would run a script or a launcher (`.command`, `.terminal`,
 /// `.app`, `.pkg`…); legacy Office formats can carry macros and `.key`
-/// is also a private-key extension, so they are left out too.
-const OPENS_SAFELY: [&str; 25] = [
+/// is also a private-key extension, so they are left out too, as are
+/// the OpenDocument formats (`.odt`, `.ods`, `.odp`): they can carry
+/// macros, and LibreOffice ignores the quarantine tag.
+const OPENS_SAFELY: [&str; 22] = [
     "pdf", "png", "jpg", "jpeg", "gif", "heic", "webp", "tiff", "bmp", "txt", "csv", "rtf", "docx",
-    "xlsx", "pptx", "pages", "numbers", "odt", "ods", "odp", "mp3", "m4a", "wav", "mp4", "mov",
+    "xlsx", "pptx", "pages", "numbers", "mp3", "m4a", "wav", "mp4", "mov",
 ];
 
 /// Whether *Open* is offered for a file: its last extension, in any
@@ -157,6 +159,9 @@ mod tests {
             ("old.xls", false),
             ("old.ppt", false),
             ("slides.key", false),
+            ("letter.odt", false),
+            ("sheet.ods", false),
+            ("talk.odp", false),
             ("README", false),
             (".pdf", false),
             ("x.pdf.command", false),

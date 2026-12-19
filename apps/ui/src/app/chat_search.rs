@@ -58,8 +58,8 @@ pub fn handler(state: AppState) -> EventHandler<ChatSearchEvent> {
 }
 
 /// The hits for the field's text in conversation `id`, once typing pauses
-/// for [`SEARCH_PAUSE`]; `None` while there is no text. A failed search
-/// says why on the notice line and shows no hits.
+/// as long as in the chat list (250 ms); `None` while there is no text. A
+/// failed search says why on the notice line and shows no hits.
 pub fn use_hits(
     pulse: Arc<dyn Pulse>,
     id: ConversationId,

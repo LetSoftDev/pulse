@@ -21,6 +21,24 @@ pub const FORWARD_MARKERS: &[&str] = &[
 const FROM_NAMES: &[&str] = &["from", "от"];
 /// Header names of its date, English and Russian.
 const DATE_NAMES: &[&str] = &["date", "дата"];
+/// Every header name a forward's header block may hold, lowercase,
+/// English and Russian (Outlook writes `Sent`/`Отправлено`). Only these
+/// make a line a header: a forwarded text that starts with
+/// `https://…` or `Note: …` keeps that line.
+const HEADER_NAMES: &[&str] = &[
+    "from",
+    "date",
+    "subject",
+    "to",
+    "cc",
+    "sent",
+    "от",
+    "дата",
+    "тема",
+    "кому",
+    "копия",
+    "отправлено",
+];
 
 /// An inline forward found in a message's text. `Debug` hides every
 /// field: they are mail text and names.
@@ -55,8 +73,9 @@ pub fn is_forward_marker(line: &str) -> bool {
 
 /// The first inline forward in `text`, split into what was typed above
 /// it, its header lines and its text; `None` when `text` has none. The
-/// header lines (`From:`, `Date:`, `Subject:`, `To:` and others, in
-/// English or Russian, in any order) run to the first blank line. The
+/// header lines (`From:`, `Date:`, `Subject:`, `To:`, `Cc:`, `Sent:`, in
+/// English or Russian, any case, in any order) run to the first line that
+/// is not one of them. The
 /// parts stay plain text: nothing here is markup.
 #[must_use]
 pub fn split_forward(text: &str) -> Option<Forward> {
@@ -85,14 +104,13 @@ pub fn split_forward(text: &str) -> Option<Forward> {
 }
 
 /// `line` as a header line: its lowercase name and its trimmed value.
-/// A blank line, or one with no `Name:` in front, is not one.
+/// A line whose name before `:` is not in [`HEADER_NAMES`] is not one.
 fn header(line: &str) -> Option<(String, &str)> {
     let (name, value) = line.split_once(':')?;
-    let name = name.trim();
-    if name.is_empty() || name.contains(char::is_whitespace) {
-        return None;
-    }
-    Some((name.to_lowercase(), value.trim()))
+    let name = name.trim().to_lowercase();
+    HEADER_NAMES
+        .contains(&name.as_str())
+        .then(|| (name, value.trim()))
 }
 
 /// The name in a `From:` value (`Anna <anna@…>`, `"Anna" <anna@…>`), or
@@ -215,6 +233,27 @@ mod tests {
         assert_eq!(forward.author, None);
         assert_eq!(forward.date.as_deref(), Some("Wed"));
         assert_eq!(forward.text, "See you");
+    }
+
+    #[test]
+    fn only_known_header_names_end_the_header_block() {
+        // A forward with no header lines whose text starts with a link:
+        // `https:` is not a header name, so the line stays in the text.
+        let text = "Look\n---------- Forwarded message ---------\n\
+            https://pulse.example/keys\nNote: bring the van\n\nSee you";
+        let forward = split(text);
+        assert_eq!(forward.author, None);
+        assert_eq!(
+            forward.text,
+            "https://pulse.example/keys\nNote: bring the van\n\nSee you"
+        );
+        // Known names are read in any case, `Sent`/`Cc` and Russian too.
+        let text = "---------- Forwarded message ---------\n\
+            FROM: Karol <karol@pulse.example>\nSent: Wed\nCc: x@pulse.example\n\
+            Копия: y@pulse.example\nОтправлено: Ср\nhttps://pulse.example\n\nSee you";
+        let forward = split(text);
+        assert_eq!(forward.author.as_deref(), Some("Karol"));
+        assert_eq!(forward.text, "https://pulse.example\n\nSee you");
     }
 
     #[test]

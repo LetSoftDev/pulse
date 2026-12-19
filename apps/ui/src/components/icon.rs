@@ -26,6 +26,8 @@ pub enum IconName {
     Check,
     /// Arrow left: back.
     Back,
+    /// Arrow out of a box: open in another app.
+    Open,
 }
 
 /// An icon, `size` pixels square.
@@ -73,5 +75,9 @@ fn shape(name: IconName) -> Element {
         IconName::Download => rsx! { path { d: "M12 4v11M6.5 10l5.5 5.5 5.5-5.5M5 20h14" } },
         IconName::Check => rsx! { path { d: "m5 12.5 4.5 4.5L19 7.5" } },
         IconName::Back => rsx! { path { d: "M15 5l-7 7 7 7" } },
+        IconName::Open => rsx! {
+            path { d: "M13.5 4.5H19.5V10.5M19.5 4.5l-8 8" }
+            path { d: "M17.5 13.5v5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1h5" }
+        },
     }
 }

@@ -6,15 +6,16 @@ use std::sync::Arc;
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
 use pulse_core::views::{ChatListItem, MessageView};
-use pulse_core::{AttachmentId, ConversationId, CoreResult, MessageId, OutboxJobId, Timestamp};
+use pulse_core::{ConversationId, CoreResult, MessageId, OutboxJobId, Timestamp};
 
 use super::chat_actions::{DeleteQuestionDialog, ask_delete, chat_handler};
 use super::chat_search;
 use super::composer::{Change, ComposerContainer, Owner, edit_draft, save_now};
 use super::env::{AppEnv, SaveDownload};
+use super::files;
 use super::original::{self, OriginalContainer};
 use super::state::AppState;
-use crate::components::FileState;
+use crate::components::FileRequest;
 use crate::context::{use_strings, use_window_focus};
 use crate::i18n::{Strings, error_text};
 use crate::screens::ConversationPane;
@@ -146,7 +147,7 @@ struct PaneHandlers {
     show_original: EventHandler<MessageId>,
     save_original: EventHandler<MessageId>,
     delete: EventHandler<MessageId>,
-    file: EventHandler<AttachmentId>,
+    file: EventHandler<FileRequest>,
     retry: EventHandler<OutboxJobId>,
     edit: EventHandler<OutboxJobId>,
 }
@@ -163,7 +164,7 @@ impl PaneHandlers {
     ) -> Self {
         let (id, messages) = (owner.0, pages.messages);
         let (env_more, env_reply, env_original) = (env.clone(), env.clone(), env.clone());
-        let (env_file, env_retry, env_edit) = (env.clone(), env.clone(), env.clone());
+        let (env_retry, env_edit) = (env.clone(), env.clone());
         Self {
             chat: chat_handler(env, state, id, s),
             search: chat_search::handler(state),
@@ -186,14 +187,7 @@ impl PaneHandlers {
                 let (pulse, save) = (env.pulse.clone(), env.platform.save_download.clone());
                 spawn(save_original(pulse, save, message, name, state, s));
             }),
-            file: EventHandler::new(move |attachment| {
-                let name = file_name(&messages.peek(), attachment);
-                let (pulse, save) = (
-                    env_file.pulse.clone(),
-                    env_file.platform.save_download.clone(),
-                );
-                spawn(save_attachment(pulse, save, attachment, name, state, s));
-            }),
+            file: files::handler(env, state, messages, s),
             retry: EventHandler::new(move |job| {
                 spawn(retry(env_retry.pulse.clone(), job, state, s));
             }),
@@ -291,14 +285,6 @@ fn use_mark_read(
     });
 }
 
-fn file_name(messages: &[MessageView], attachment: AttachmentId) -> String {
-    messages
-        .iter()
-        .flat_map(|view| &view.message.attachments)
-        .find(|file| file.id == attachment)
-        .map_or_else(|| "file".to_owned(), |file| file.meta.file_name.clone())
-}
-
 /// *Save original*: the message's source as an `.eml` in Downloads.
 pub async fn save_original(
     pulse: Arc<dyn Pulse>,
@@ -317,34 +303,6 @@ pub async fn save_original(
         Err(error) => error_text(s, &error).headline.to_owned(),
     };
     notice.set(Some(text));
-}
-
-/// A file card's download: the attachment's bytes into Downloads.
-pub async fn save_attachment(
-    pulse: Arc<dyn Pulse>,
-    save: SaveDownload,
-    attachment: AttachmentId,
-    name: String,
-    state: AppState,
-    s: &'static Strings,
-) {
-    let (mut files, mut notice) = (state.files, state.notice);
-    files.write().insert(attachment, FileState::Working);
-    let outcome = match pulse.attachment_content(attachment).await {
-        Ok(content) => save(name, content)
-            .await
-            .map_err(|_| s.error_save.to_owned()),
-        Err(error) => Err(error_text(s, &error).headline.to_owned()),
-    };
-    match outcome {
-        Ok(saved) => {
-            files.write().insert(attachment, FileState::Saved);
-            notice.set(Some((s.saved_to)(&saved)));
-        }
-        Err(reason) => {
-            files.write().insert(attachment, FileState::Failed(reason));
-        }
-    }
 }
 
 /// *Try again* and *Send again*.

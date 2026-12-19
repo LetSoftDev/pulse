@@ -1,0 +1,110 @@
+//! A file card's buttons: *Download* saves the attachment to Downloads,
+//! *Open* hands it to another app (plan U33, U48), both through the
+//! client's [`Platform`](super::env::Platform).
+
+use std::sync::Arc;
+
+use dioxus::prelude::*;
+use pulse_core::AttachmentId;
+use pulse_core::facade::Pulse;
+use pulse_core::views::MessageView;
+
+use super::env::{AppEnv, OpenFile, SaveDownload};
+use super::state::AppState;
+use crate::components::{FileRequest, FileState};
+use crate::i18n::{Strings, error_text};
+use crate::view::files::opens_safely;
+
+/// What a file card's buttons do in the conversation showing `messages`.
+pub(super) fn handler(
+    env: &AppEnv,
+    state: AppState,
+    messages: Signal<Vec<MessageView>>,
+    s: &'static Strings,
+) -> EventHandler<FileRequest> {
+    let env = env.clone();
+    EventHandler::new(move |request| {
+        let pulse = env.pulse.clone();
+        match request {
+            FileRequest::Download(attachment) => {
+                let name = file_name(&messages.peek(), attachment);
+                let save = env.platform.save_download.clone();
+                spawn(save_attachment(pulse, save, attachment, name, state, s));
+            }
+            FileRequest::Open(attachment) => {
+                let name = file_name(&messages.peek(), attachment);
+                let open = env.platform.open_file.clone();
+                spawn(open_attachment(pulse, open, attachment, name, state, s));
+            }
+        }
+    })
+}
+
+/// A file card's download: the attachment's bytes into Downloads.
+pub async fn save_attachment(
+    pulse: Arc<dyn Pulse>,
+    save: SaveDownload,
+    attachment: AttachmentId,
+    name: String,
+    state: AppState,
+    s: &'static Strings,
+) {
+    let (mut files, mut notice) = (state.files, state.notice);
+    files.write().insert(attachment, FileState::Working);
+    let outcome = match pulse.attachment_content(attachment).await {
+        Ok(content) => save(name, content)
+            .await
+            .map_err(|_| s.error_save.to_owned()),
+        Err(error) => Err(error_text(s, &error).headline.to_owned()),
+    };
+    match outcome {
+        Ok(saved) => {
+            files.write().insert(attachment, FileState::Saved);
+            notice.set(Some((s.saved_to)(&saved)));
+        }
+        Err(reason) => {
+            files.write().insert(attachment, FileState::Failed(reason));
+        }
+    }
+}
+
+/// A file card's *Open*: the attachment's bytes to the app macOS opens
+/// them with. A name outside the allow-list is never handed over (the
+/// card offers no *Open* for it either).
+pub async fn open_attachment(
+    pulse: Arc<dyn Pulse>,
+    open: OpenFile,
+    attachment: AttachmentId,
+    name: String,
+    state: AppState,
+    s: &'static Strings,
+) {
+    if !opens_safely(&name) {
+        return;
+    }
+    let mut files = state.files;
+    files.write().insert(attachment, FileState::Opening);
+    let outcome = match pulse.attachment_content(attachment).await {
+        Ok(content) => open(name, content)
+            .await
+            .map_err(|_| s.error_open.to_owned()),
+        Err(error) => Err(error_text(s, &error).headline.to_owned()),
+    };
+    match outcome {
+        Ok(()) => {
+            files.write().remove(&attachment);
+        }
+        Err(reason) => {
+            files.write().insert(attachment, FileState::Failed(reason));
+        }
+    }
+}
+
+/// The attachment's (sanitized) name, `file` when it is not on the page.
+fn file_name(messages: &[MessageView], attachment: AttachmentId) -> String {
+    messages
+        .iter()
+        .flat_map(|view| &view.message.attachments)
+        .find(|file| file.id == attachment)
+        .map_or_else(|| "file".to_owned(), |file| file.meta.file_name.clone())
+}

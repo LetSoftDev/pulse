@@ -13,7 +13,7 @@ use pulse_core::testing::{FakeCore, WorkerCall};
 use super::composer::{Change, Owner};
 use super::env::Launch;
 use super::harness::{Harness, Saved};
-use super::{AppState, chats, composer, conversation, settings};
+use super::{AppState, chats, composer, files, settings};
 use crate::i18n::EN;
 use crate::screens::StartProblem;
 
@@ -265,7 +265,7 @@ async fn a_saved_file_is_written_through_the_platform() {
     let core = pulse(&fake);
     let save = app.env().platform.save_download;
     app.act(|state| {
-        spawn(conversation::save_attachment(
+        spawn(files::save_attachment(
             core,
             save,
             file,

@@ -20,4 +20,4 @@ pub mod settings;
 pub mod timeline;
 
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;

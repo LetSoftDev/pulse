@@ -114,6 +114,7 @@ pub const RU: Strings = Strings {
     search_in_chat: "Поиск в чате",
     close_search: "Закрыть поиск",
     saving: "Сохранение…",
+    opening: "Открывается…",
     saved: "Сохранено",
     file_badge_fallback: "ФАЙЛ",
 
@@ -183,6 +184,7 @@ pub const RU: Strings = Strings {
     error_validation: "Проверьте данные и попробуйте снова.",
     error_not_found: "Этого больше нет.",
     error_save: "Не удалось сохранить файл в «Загрузки».",
+    error_open: "Не удалось открыть файл.",
 
     unit_bytes: "Б",
     unit_kb: "КБ",
@@ -220,6 +222,7 @@ pub const RU: Strings = Strings {
     },
     reply_to: |name| format!("Ответ для {name}"),
     download_file: |name| format!("Скачать {name}"),
+    open_file: |name| format!("Открыть {name}"),
     remove_file: |name| format!("Убрать {name}"),
     saved_to: |name| format!("Сохранено в «Загрузки»: {name}"),
     forwarded_from: |name| format!("Переслано от {name}"),

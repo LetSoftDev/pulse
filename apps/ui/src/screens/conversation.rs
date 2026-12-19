@@ -6,8 +6,8 @@ use dioxus::prelude::*;
 use pulse_core::{AttachmentId, MessageId, OutboxJobId};
 
 use crate::components::{
-    Avatar, AvatarSize, Bubble, ChatMenu, ChatSearchPanel, DaySeparator, FileState, IconButton,
-    IconName, Logo, NewMarker,
+    Avatar, AvatarSize, Bubble, ChatMenu, ChatSearchPanel, DaySeparator, FileRequest, FileState,
+    IconButton, IconName, Logo, NewMarker,
 };
 use crate::context::use_strings;
 use crate::view::chat_menu::ChatAction;
@@ -42,7 +42,7 @@ pub fn ConversationPane(
     onshow_original: EventHandler<MessageId>,
     onsave_original: EventHandler<MessageId>,
     ondelete: EventHandler<MessageId>,
-    onfile: EventHandler<AttachmentId>,
+    onfile: EventHandler<FileRequest>,
     onretry: EventHandler<OutboxJobId>,
     onedit: EventHandler<OutboxJobId>,
 ) -> Element {
@@ -81,7 +81,7 @@ fn Timeline(
     onshow_original: EventHandler<MessageId>,
     onsave_original: EventHandler<MessageId>,
     ondelete: EventHandler<MessageId>,
-    onfile: EventHandler<AttachmentId>,
+    onfile: EventHandler<FileRequest>,
     onretry: EventHandler<OutboxJobId>,
     onedit: EventHandler<OutboxJobId>,
 ) -> Element {

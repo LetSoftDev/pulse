@@ -1,6 +1,7 @@
 //! A file on a bubble or in the composer (P13).
 
 use dioxus::prelude::*;
+use pulse_core::AttachmentId;
 
 use super::icon::{Icon, IconName};
 use crate::context::use_strings;
@@ -13,6 +14,8 @@ pub enum FileState {
     Idle,
     /// Downloading or saving.
     Working,
+    /// Downloading and handing it to another app.
+    Opening,
     /// Saved to Downloads.
     Saved,
     /// It failed; the text says why.
@@ -28,7 +31,17 @@ pub enum FileAction {
     Remove,
 }
 
-/// A file card.
+/// What the user asked of a received or sent file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FileRequest {
+    /// Save it to Downloads.
+    Download(AttachmentId),
+    /// Open it in another app.
+    Open(AttachmentId),
+}
+
+/// A file card. With `onopen`, an *Open* button stands before the action
+/// (offered only for documents and media).
 #[component]
 pub fn FileCard(
     #[props(into)] name: String,
@@ -38,19 +51,23 @@ pub fn FileCard(
     #[props(default)] state: FileState,
     action: FileAction,
     onaction: EventHandler<()>,
+    #[props(default)] onopen: Option<EventHandler<()>>,
 ) -> Element {
     let s = use_strings();
     let (label, icon) = match action {
         FileAction::Download => ((s.download_file)(&name), IconName::Download),
         FileAction::Remove => ((s.remove_file)(&name), IconName::Close),
     };
+    let open_label = (s.open_file)(&name);
     let (status, icon) = match &state {
         FileState::Idle => (size, icon),
         FileState::Working => (s.saving.to_owned(), icon),
+        FileState::Opening => (s.opening.to_owned(), icon),
         FileState::Saved => (s.saved.to_owned(), IconName::Check),
         FileState::Failed(reason) => (reason.clone(), icon),
     };
     let failed = matches!(state, FileState::Failed(_));
+    let busy = matches!(state, FileState::Working | FileState::Opening);
     rsx! {
         div { class: if on_accent { "file-card on-accent" } else { "file-card" },
             span { class: "file-tile", "aria-hidden": "true", {badge} }
@@ -62,12 +79,23 @@ pub fn FileCard(
                     {status}
                 }
             }
+            if let Some(onopen) = onopen {
+                button {
+                    r#type: "button",
+                    class: "file-action",
+                    "aria-label": "{open_label}",
+                    title: "{open_label}",
+                    disabled: busy,
+                    onclick: move |_| onopen.call(()),
+                    Icon { name: IconName::Open, size: 20 }
+                }
+            }
             button {
                 r#type: "button",
                 class: "file-action",
                 "aria-label": "{label}",
                 title: "{label}",
-                disabled: state == FileState::Working,
+                disabled: busy,
                 onclick: move |_| onaction.call(()),
                 Icon { name: icon, size: 20 }
             }

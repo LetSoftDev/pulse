@@ -31,7 +31,7 @@ pub use composer::{Composer, ComposerFile};
 pub use day_separator::{DaySeparator, NewMarker};
 pub use dialog::ConfirmDialog;
 pub use fields::{FieldKind, SearchField, TextField};
-pub use file_card::{FileAction, FileCard, FileState};
+pub use file_card::{FileAction, FileCard, FileRequest, FileState};
 pub use icon::{Icon, IconName};
 pub use logo::Logo;
 pub use menu::{Menu, MenuItem};
@@ -41,5 +41,7 @@ pub use switch::Switch;
 
 #[cfg(test)]
 mod control_tests;
+#[cfg(test)]
+mod file_card_tests;
 #[cfg(test)]
 mod tests;

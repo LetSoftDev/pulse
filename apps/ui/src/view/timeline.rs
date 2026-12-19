@@ -7,7 +7,7 @@ use pulse_core::views::{MessageView, preview_of};
 use pulse_core::{AttachmentId, MessageId, OutboxJobId, Timestamp};
 
 use crate::i18n::Strings;
-use crate::view::files::type_badge;
+use crate::view::files::{opens_safely, type_badge};
 use crate::view::format::{bubble_time, day_label, file_size, local};
 use crate::view::forward::{self, ForwardView};
 
@@ -69,6 +69,8 @@ pub struct FileView {
     pub size: String,
     /// The type badge.
     pub badge: String,
+    /// Whether *Open* is offered (documents and media only).
+    pub opens: bool,
 }
 
 /// A send that did not go through (spec §5 wording).
@@ -158,6 +160,7 @@ fn bubble(view: &MessageView, page: &[MessageView], tz: &TimeZone, s: &Strings) 
                 name: file.meta.file_name.clone(),
                 size: file_size(file.meta.size, s),
                 badge: type_badge(&file.meta.file_name, s),
+                opens: opens_safely(&file.meta.file_name),
             })
             .collect(),
         problem,

@@ -25,6 +25,8 @@ pub struct Harness {
     pub dom: VirtualDom,
     /// What the platform was asked to save.
     pub saved: Saved,
+    /// What the platform was asked to open in another app.
+    pub opened: Saved,
     /// Whether the window has focus.
     pub focus: Signal<bool>,
     /// What a running app was given (its platform, its drafts).
@@ -34,8 +36,8 @@ pub struct Harness {
 impl Harness {
     /// The running app over `fake`.
     pub fn running(fake: &FakeCore, focused: bool) -> Self {
-        let saved = Saved::default();
-        let sink = saved.clone();
+        let (saved, opened) = (Saved::default(), Saved::default());
+        let (sink, opened_sink) = (saved.clone(), opened.clone());
         let env = AppEnv {
             pulse: fake.core.clone(),
             clock: fake.world.clock.clone(),
@@ -48,11 +50,19 @@ impl Harness {
                         .push((name.clone(), bytes));
                     async move { Ok(name) }.boxed()
                 }),
+                open_file: Arc::new(move |name, bytes| {
+                    opened_sink
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .push((name, bytes));
+                    async { Ok(()) }.boxed()
+                }),
             },
             drafts: DraftKeeper::default(),
         };
         let mut harness = Self::launch(Launch::Running(env.clone()), saved, focused);
         harness.env = Some(env);
+        harness.opened = opened;
         harness
     }
 
@@ -68,6 +78,7 @@ impl Harness {
         Self {
             dom,
             saved,
+            opened: Saved::default(),
             focus,
             env: None,
         }

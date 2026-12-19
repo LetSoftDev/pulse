@@ -11,6 +11,7 @@ pub mod data;
 pub mod drafts;
 pub mod env;
 pub mod events;
+pub mod files;
 pub mod original;
 pub mod removal;
 pub mod root;
@@ -19,7 +20,7 @@ pub mod state;
 pub mod welcome;
 
 pub use drafts::DraftKeeper;
-pub use env::{AppEnv, Launch, Platform, Quit, SaveDownload};
+pub use env::{AppEnv, Launch, OpenFile, Platform, Quit, SaveDownload};
 pub use root::App;
 pub use state::{AppState, Pane};
 
@@ -29,6 +30,8 @@ mod chat_actions_tests;
 mod chat_search_tests;
 #[cfg(test)]
 mod data_tests;
+#[cfg(test)]
+mod files_tests;
 #[cfg(test)]
 mod harness;
 #[cfg(test)]

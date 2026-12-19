@@ -3,14 +3,14 @@
 
 use dioxus::prelude::*;
 use pulse_core::model::Theme;
-use pulse_core::{AttachmentId, ConversationId, MessageId, OutboxJobId};
+use pulse_core::{ConversationId, MessageId, OutboxJobId};
 
 use super::*;
 use crate::i18n::Language;
 use crate::preview::dom;
 use crate::view::chat_rows::{AvatarTone, ChatRowView, PreviewTone, UnreadBadge};
 use crate::view::forward::ForwardView;
-use crate::view::timeline::{BubbleView, FileView, QuoteView, SendProblem};
+use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 
 pub(super) fn render(body: fn() -> Element) -> String {
     dioxus_ssr::render(&dom(Language::English, Theme::Light, body))
@@ -32,7 +32,7 @@ fn row(unread: bool) -> ChatRowView {
     }
 }
 
-fn bubble(outgoing: bool) -> BubbleView {
+pub(super) fn bubble(outgoing: bool) -> BubbleView {
     BubbleView {
         id: MessageId::new(),
         outgoing,
@@ -227,45 +227,6 @@ fn a_reply_shows_its_quote() {
     });
     assert!(html.contains(r#"class="quote on-accent""#), "{html}");
     assert!(html.contains("It is bright"), "{html}");
-}
-
-#[test]
-fn file_card_download_button_names_the_file() {
-    let html = render(|| {
-        let mut with_file = bubble(false);
-        with_file.files.push(FileView {
-            id: AttachmentId::new(),
-            name: "Contract.pdf".into(),
-            size: "1.1 MB".into(),
-            badge: "PDF".into(),
-        });
-        rsx! {
-            Bubble { bubble: with_file, onreply: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
-        }
-    });
-    assert!(
-        html.contains(r#"aria-label="Download Contract.pdf""#),
-        "{html}"
-    );
-    assert!(html.contains("1.1 MB"), "{html}");
-}
-
-#[test]
-fn a_saved_file_says_so() {
-    let html = render(|| {
-        rsx! {
-            FileCard {
-                name: "Contract.pdf",
-                size: "1.1 MB",
-                badge: "PDF",
-                state: FileState::Saved,
-                action: FileAction::Download,
-                onaction: |()| {},
-            }
-        }
-    });
-    assert!(html.contains(">Saved<"), "{html}");
-    assert!(html.contains(r#"role="status""#), "{html}");
 }
 
 #[test]

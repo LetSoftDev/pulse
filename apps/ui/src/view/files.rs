@@ -1,4 +1,5 @@
-//! Attachments: type badges, MIME types of picked files, the size limit.
+//! Attachments: type badges, MIME types of picked files, the size limit,
+//! and which files may be opened in another app.
 
 use jiff::tz::TimeZone;
 use pulse_core::Timestamp;
@@ -52,6 +53,29 @@ pub fn mime_for(file_name: &str) -> &'static str {
         Some("eml") => "message/rfc822",
         _ => "application/octet-stream",
     }
+}
+
+/// The extensions *Open* is offered for (plan C4, U48): documents and
+/// media only. Pulse's files carry no Gatekeeper check of their own, so
+/// `open` would run a script or a launcher (`.command`, `.terminal`,
+/// `.app`, `.pkg`…); legacy Office formats can carry macros and `.key`
+/// is also a private-key extension, so they are left out too.
+const OPENS_SAFELY: [&str; 25] = [
+    "pdf", "png", "jpg", "jpeg", "gif", "heic", "webp", "tiff", "bmp", "txt", "csv", "rtf", "docx",
+    "xlsx", "pptx", "pages", "numbers", "odt", "ods", "odp", "mp3", "m4a", "wav", "mp4", "mov",
+];
+
+/// Whether *Open* is offered for a file: its last extension, in any
+/// case, is on the documents-and-media allow-list. Every other file
+/// (archives, HTML, SVG, anything executable or unknown) is only
+/// downloaded. The client checks this again before it writes the file.
+#[must_use]
+pub fn opens_safely(file_name: &str) -> bool {
+    extension(file_name).is_some_and(|ext| {
+        OPENS_SAFELY
+            .iter()
+            .any(|allowed| ext.eq_ignore_ascii_case(allowed))
+    })
 }
 
 /// Refuses a file over the limit.
@@ -113,6 +137,34 @@ mod tests {
         assert_eq!(mime_for("note.eml"), "message/rfc822");
         assert_eq!(mime_for("noext"), "application/octet-stream");
         assert_eq!(mime_for("a.exe"), "application/octet-stream");
+    }
+
+    #[test]
+    fn only_documents_and_media_open() {
+        let cases = [
+            ("Contract.pdf", true),
+            ("Contract.PDF", true),
+            ("photo.jpeg", true),
+            ("Budget.xlsx", true),
+            ("clip.mov", true),
+            ("run.command", false),
+            ("shell.terminal", false),
+            ("Tool.app.zip", false),
+            ("page.html", false),
+            ("logo.svg", false),
+            ("bundle.zip", false),
+            ("old.doc", false),
+            ("old.xls", false),
+            ("old.ppt", false),
+            ("slides.key", false),
+            ("README", false),
+            (".pdf", false),
+            ("x.pdf.command", false),
+            ("x.command.pdf", true),
+        ];
+        for (name, opens) in cases {
+            assert_eq!(opens_safely(name), opens, "{name}");
+        }
     }
 
     #[test]

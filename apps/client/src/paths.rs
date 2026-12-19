@@ -28,6 +28,14 @@ pub fn downloads_dir(home: Option<PathBuf>) -> Result<PathBuf> {
     Ok(home_of(home)?.join("Downloads"))
 }
 
+/// Where files opened in another app are written (plan U33):
+/// `~/Library/Caches/pulse-open-files`. Per user and outside Time Machine;
+/// a sibling of WebKit's cache folders, never their parent, so emptying
+/// it never touches them.
+pub fn open_files_dir(home: Option<PathBuf>) -> Result<PathBuf> {
+    Ok(home_of(home)?.join("Library/Caches/pulse-open-files"))
+}
+
 fn home_of(home: Option<PathBuf>) -> Result<PathBuf> {
     home.filter(|home| home.is_absolute())
         .context("the home folder is unknown")
@@ -66,11 +74,18 @@ mod tests {
             downloads_dir(home()).ok(),
             Some(PathBuf::from("/Users/tester/Downloads"))
         );
+        assert_eq!(
+            open_files_dir(home()).ok(),
+            Some(PathBuf::from(
+                "/Users/tester/Library/Caches/pulse-open-files"
+            ))
+        );
     }
 
     #[test]
     fn no_home_is_an_error() {
         assert!(data_dir(None, None).is_err());
         assert!(log_dir(Some(PathBuf::from("relative"))).is_err());
+        assert!(open_files_dir(None).is_err());
     }
 }

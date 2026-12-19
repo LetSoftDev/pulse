@@ -18,6 +18,12 @@ use crate::screens::StartProblem;
 pub type SaveDownload =
     Arc<dyn Fn(String, Vec<u8>) -> BoxFuture<'static, io::Result<String>> + Send + Sync>;
 
+/// Hands a file to the app macOS opens it with (plan U33, U48): the
+/// client writes it, quarantine-tagged, into a private folder first. Only
+/// for names [`opens_safely`](crate::view::files::opens_safely) accepts.
+pub type OpenFile =
+    Arc<dyn Fn(String, Vec<u8>) -> BoxFuture<'static, io::Result<()>> + Send + Sync>;
+
 /// Closes the app.
 pub type Quit = Arc<dyn Fn() + Send + Sync>;
 
@@ -26,6 +32,8 @@ pub type Quit = Arc<dyn Fn() + Send + Sync>;
 pub struct Platform {
     /// Saving a file to Downloads (plan decision 10).
     pub save_download: SaveDownload,
+    /// Opening a file in another app.
+    pub open_file: OpenFile,
 }
 
 /// Everything a running UI needs.

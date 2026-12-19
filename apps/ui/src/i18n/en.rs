@@ -113,6 +113,7 @@ pub const EN: Strings = Strings {
     search_in_chat: "Search in chat",
     close_search: "Close search",
     saving: "Saving…",
+    opening: "Opening…",
     saved: "Saved",
     file_badge_fallback: "FILE",
 
@@ -182,6 +183,7 @@ pub const EN: Strings = Strings {
     error_validation: "Check the details and try again.",
     error_not_found: "It is no longer there.",
     error_save: "The file could not be saved to Downloads.",
+    error_open: "The file could not be opened.",
 
     unit_bytes: "B",
     unit_kb: "KB",
@@ -205,6 +207,7 @@ pub const EN: Strings = Strings {
     unread: |n| format!("{n} new"),
     reply_to: |name| format!("Reply to {name}"),
     download_file: |name| format!("Download {name}"),
+    open_file: |name| format!("Open {name}"),
     remove_file: |name| format!("Remove {name}"),
     saved_to: |name| format!("Saved to Downloads as {name}"),
     forwarded_from: |name| format!("Forwarded from {name}"),

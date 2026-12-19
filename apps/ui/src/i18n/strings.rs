@@ -247,6 +247,8 @@ strings! {
         close_search,
         /// A file being saved.
         saving,
+        /// A file being handed to another app.
+        opening,
         /// A file saved.
         saved,
         /// Type badge of a file without a short extension.
@@ -386,6 +388,8 @@ strings! {
         error_not_found,
         /// A file could not be written.
         error_save,
+        /// A file could not be opened in another app.
+        error_open,
 
         // Units.
         /// Bytes.
@@ -412,6 +416,8 @@ strings! {
         reply_to: fn(&str) -> String,
         /// "Download Contract.pdf".
         download_file: fn(&str) -> String,
+        /// "Open Contract.pdf": in the app macOS chooses for it.
+        open_file: fn(&str) -> String,
         /// "Remove Contract.pdf".
         remove_file: fn(&str) -> String,
         /// "Saved to Downloads as Contract.pdf".

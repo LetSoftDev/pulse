@@ -7,7 +7,13 @@ mod files;
 #[cfg(any(target_os = "macos", test))]
 mod navigation;
 #[cfg(any(target_os = "macos", test))]
+mod open_files;
+#[cfg(any(target_os = "macos", test))]
 mod paths;
+#[cfg(target_os = "macos")]
+mod platform;
+#[cfg(any(target_os = "macos", test))]
+mod quarantine;
 #[cfg(any(target_os = "macos", test))]
 mod start;
 #[cfg(target_os = "macos")]

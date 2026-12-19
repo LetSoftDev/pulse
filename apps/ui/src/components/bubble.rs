@@ -7,7 +7,7 @@ use dioxus::html::{ScrollBehavior, ScrollLogicalPosition, ScrollToOptions};
 use dioxus::prelude::*;
 use pulse_core::{AttachmentId, OutboxJobId};
 
-use super::file_card::{FileAction, FileCard, FileState};
+use super::file_card::{FileAction, FileCard, FileRequest, FileState};
 use super::menu::{Menu, MenuItem};
 use crate::context::use_strings;
 use crate::view::forward::ForwardView;
@@ -28,7 +28,7 @@ pub fn Bubble(
     onshow_original: EventHandler<()>,
     onsave_original: EventHandler<()>,
     ondelete: EventHandler<()>,
-    onfile: EventHandler<AttachmentId>,
+    onfile: EventHandler<FileRequest>,
     onretry: EventHandler<OutboxJobId>,
     onedit: EventHandler<OutboxJobId>,
 ) -> Element {
@@ -59,7 +59,8 @@ pub fn Bubble(
                         on_accent: bubble.outgoing,
                         state: file_states.get(&file.id).cloned().unwrap_or_default(),
                         action: FileAction::Download,
-                        onaction: move |()| onfile.call(file.id),
+                        onaction: move |()| onfile.call(FileRequest::Download(file.id)),
+                        onopen: file.opens.then(|| EventHandler::new(move |()| onfile.call(FileRequest::Open(file.id)))),
                     }
                 }
                 if !bubble.text.is_empty() {

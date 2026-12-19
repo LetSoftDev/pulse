@@ -8,20 +8,19 @@ use std::time::Duration;
 use dioxus::prelude::*;
 use dioxus_desktop::tao::event::Event;
 use dioxus_desktop::{Config, LogicalSize, WindowBuilder, WindowEvent, use_wry_event_handler};
-use futures_util::FutureExt as _;
 use jiff::tz::TimeZone;
 use pulse_runtime::{
     Adapters, LogGuard, NoticeTexts, PulseRuntime, SharedNoticeTexts, SystemClock,
 };
-use pulse_ui::app::{App, AppEnv, DraftKeeper, Launch, Platform, SaveDownload};
+use pulse_ui::app::{App, AppEnv, DraftKeeper, Launch, Platform};
 use pulse_ui::context::WindowFocus;
 use pulse_ui::screens::StartProblem;
 use pulse_ui::style::stylesheet;
 
-use crate::files::save_into;
 use crate::navigation::allow_navigation;
-use crate::paths;
+use crate::open_files::OpenFiles;
 use crate::start::problem_of;
+use crate::{paths, platform};
 
 /// How long closing the window waits for the unsaved draft (plan U45).
 const DRAFT_SAVE_LIMIT: Duration = Duration::from_secs(2);
@@ -37,19 +36,24 @@ pub fn run() -> ExitCode {
     // English until the UI has read the language setting (U44); the UI
     // sets the words of the user's language here through this handle.
     let notice_texts = SharedNoticeTexts::new(NoticeTexts::english());
-    let (runtime, launch) = match start(home.clone(), &notice_texts) {
+    let (runtime, launch, open_files) = match start(home.clone(), &notice_texts) {
         Ok(runtime) => {
+            // Only once this Pulse holds the data lock: another running
+            // Pulse may still have files open there.
+            let open_files = open_files(home.clone());
+            let clock = Arc::new(SystemClock);
             let env = AppEnv {
                 pulse: runtime.pulse(),
-                clock: Arc::new(SystemClock),
+                clock: clock.clone(),
                 time_zone: TimeZone::system(),
                 system_locale,
                 platform: Platform {
-                    save_download: save_download(home),
+                    save_download: platform::save_download(home, clock.clone()),
+                    open_file: platform::open_file(open_files.clone(), clock),
                 },
                 drafts: drafts.clone(),
             };
-            (Some(runtime), Launch::Running(env))
+            (Some(runtime), Launch::Running(env), open_files)
         }
         Err(problem) => {
             let quit = Arc::new(|| dioxus_desktop::window().close());
@@ -60,6 +64,7 @@ pub fn run() -> ExitCode {
                     system_locale,
                     quit,
                 },
+                None,
             )
         }
     };
@@ -71,6 +76,7 @@ pub fn run() -> ExitCode {
     let closing = Closing {
         runtime,
         drafts,
+        open_files,
         log_guard,
     };
     dioxus_desktop::launch::launch_virtual_dom(dom, config(closing))
@@ -106,22 +112,19 @@ fn start(
         })
 }
 
-/// Writes into `~/Downloads` on the blocking pool.
-fn save_download(home: Option<std::path::PathBuf>) -> SaveDownload {
-    let downloads = paths::downloads_dir(home);
-    Arc::new(move |name, bytes| {
-        let dir = downloads
-            .as_ref()
-            .map(Clone::clone)
-            .map_err(|error| std::io::Error::other(error.to_string()));
-        async move {
-            let dir = dir?;
-            tokio::task::spawn_blocking(move || save_into(&dir, &name, &bytes))
-                .await
-                .map_err(std::io::Error::other)?
-        }
-        .boxed()
-    })
+/// The private folder of opened files, emptied of what an earlier run
+/// left (plan U33); `None` without a home folder.
+fn open_files(home: Option<std::path::PathBuf>) -> Option<Arc<OpenFiles>> {
+    let files = OpenFiles::new(paths::open_files_dir(home).ok()?);
+    clean_open_files(&files);
+    Some(Arc::new(files))
+}
+
+/// Empties the opened-files folder; a failure is logged by kind only.
+fn clean_open_files(files: &OpenFiles) {
+    if let Err(error) = files.clean() {
+        tracing::warn!(kind = ?error.kind(), "opened files could not be removed");
+    }
 }
 
 /// What closing the window ends.
@@ -130,17 +133,21 @@ struct Closing {
     runtime: Option<PulseRuntime>,
     /// The composer's unsaved draft.
     drafts: DraftKeeper,
+    /// Files opened in other apps, removed on close.
+    open_files: Option<Arc<OpenFiles>>,
     /// The log, flushed last.
     log_guard: Option<LogGuard>,
 }
 
 impl Closing {
     /// The unsaved draft is saved, the workers stop (a send in progress
-    /// gets its result), then the log is flushed.
+    /// gets its result), opened files are removed, then the log is
+    /// flushed.
     fn close(self) {
         let Self {
             runtime,
             drafts,
+            open_files,
             log_guard,
         } = self;
         if let Some(runtime) = runtime {
@@ -151,6 +158,9 @@ impl Closing {
                 runtime.shutdown();
             })
             .join();
+        }
+        if let Some(files) = open_files {
+            clean_open_files(&files);
         }
         drop(log_guard);
     }

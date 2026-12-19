@@ -4058,11 +4058,13 @@ dependencies = [
  "dioxus-desktop",
  "futures-util",
  "jiff",
+ "pulse-core",
  "pulse-runtime",
  "pulse-ui",
  "sys-locale",
  "tempfile",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

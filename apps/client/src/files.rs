@@ -1,5 +1,6 @@
 //! Writing a file into a folder without overwriting anything (plan
-//! decision 10): `a.pdf`, then `a (1).pdf`, `a (2).pdf`…
+//! decision 10): `a.pdf`, then `a (1).pdf`, `a (2).pdf`…, tagged as
+//! downloaded (plan U48).
 
 use std::fs::OpenOptions;
 use std::io::{self, Write as _};
@@ -46,10 +47,28 @@ pub fn save_into(dir: &Path, name: &str, bytes: &[u8]) -> io::Result<String> {
     ))
 }
 
+/// [`save_into`], then the saved file is tagged with `tag` (the
+/// quarantine flag), so Gatekeeper treats it as downloaded. The file is
+/// kept when tagging fails: the user asked for it, and a browser's
+/// download without the flag is no worse. Only the error kind is logged,
+/// never the name or the path (ENGINEERING §2).
+pub fn save_and_tag(
+    dir: &Path,
+    name: &str,
+    bytes: &[u8],
+    tag: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<String> {
+    let saved = save_into(dir, name, bytes)?;
+    if let Err(error) = tag(&dir.join(&saved)) {
+        tracing::warn!(kind = ?error.kind(), "a saved file could not be marked as downloaded");
+    }
+    Ok(saved)
+}
+
 /// The name itself, or `file` when it is empty, hidden, or holds a path
 /// separator or a control character. The core already sanitizes
 /// attachment names; this is the last check before the file system.
-fn safe_name(name: &str) -> &str {
+pub fn safe_name(name: &str) -> &str {
     let name = name.trim();
     let unsafe_name = name.is_empty()
         || name.starts_with('.')
@@ -125,6 +144,29 @@ mod tests {
         std::fs::write(dir.path().join("plan.pdf"), b"mine").unwrap();
         save_into(dir.path(), "plan.pdf", b"theirs").unwrap();
         assert_eq!(std::fs::read(dir.path().join("plan.pdf")).unwrap(), b"mine");
+    }
+
+    #[test]
+    fn a_saved_file_is_tagged() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut tagged = Vec::new();
+        let saved = save_and_tag(dir.path(), "a.pdf", b"1", |path| {
+            tagged.push(path.to_owned());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(saved, "a.pdf");
+        assert_eq!(tagged, [dir.path().join("a.pdf")]);
+    }
+
+    #[test]
+    fn a_failed_tag_keeps_the_saved_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let saved = save_and_tag(dir.path(), "a.pdf", b"1", |_| {
+            Err(io::Error::other("no xattr"))
+        })
+        .unwrap();
+        assert_eq!(std::fs::read(dir.path().join(saved)).unwrap(), b"1");
     }
 
     #[test]

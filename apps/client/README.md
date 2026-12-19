@@ -57,7 +57,34 @@ PULSE_DATA_DIR=/tmp/pulse-dev cargo run -p pulse-client
 
 The master key and account secrets are kept in the login keychain. A
 plain `cargo run` is not an app bundle, so Pulse shows no notifications
-then; the `.app` bundle comes in M3.2.
+then (ADR 0010): macOS delivers them only to an app with a bundle
+identifier.
+
+## Run as an app (`Pulse.app`)
+
+```sh
+cargo xtask bundle              # debug build; add --release for an optimised one
+open target/bundle/Pulse.app
+```
+
+`cargo xtask bundle` builds this crate and writes
+`target/bundle/Pulse.app` (`Contents/Info.plist`, `Contents/MacOS/pulse`,
+an empty `Contents/Resources`; identifier `com.letsoft.pulse`, version
+from Cargo, macOS 12.3 or later). It never starts the app; `open` does.
+Real notifications work only from the bundle; macOS asks for permission
+to show them the first time the app starts.
+
+- **Signing:** the bundle is signed ad hoc (`codesign -s -`, which comes
+  with macOS), so it runs on the Mac that built it and nowhere else.
+  Developer ID signing and notarization come later. Without `codesign`,
+  or with `--no-sign`, the bundle is left unsigned.
+- **Keychain:** the bundle's signature differs from the `cargo run`
+  binary's, and an ad-hoc signature changes with every build, so the
+  first keychain access from a new build may ask to *Allow* Pulse once.
+- **Same data:** the bundle and `cargo run` use the same folders
+  (found from `HOME`, not from where the binary is), so they share the
+  data, the logs and the keychain entries. `PULSE_DATA_DIR` does not reach
+  an app started with `open`.
 
 ## Test
 

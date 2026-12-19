@@ -27,4 +27,5 @@ ADR 0010).
   Pulse's encryption; the content setting (sender and text / sender only
   / nothing) is how the user limits that (threat model).
 - **Tests:** `cargo test -p pulse-notifications`. Real delivery needs the
-  app bundle (M3) and is checked by hand.
+  app bundle (`cargo xtask bundle`, see `apps/client/README.md`) and is
+  checked by hand.

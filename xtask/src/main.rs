@@ -8,9 +8,12 @@
 //!   them by hand.
 //! - `preview` — every screen of the desktop client rendered to static
 //!   HTML in `target/preview/` (open `index.html`); no window is opened.
+//! - `bundle [--release] [--no-sign]` — `target/bundle/Pulse.app`, ad-hoc
+//!   signed; it is never run (start it with `open`).
 //!
 //! See `docs/ENGINEERING.md` §7.
 
+mod bundle;
 mod greenmail;
 #[cfg(test)]
 mod lockfile;
@@ -20,13 +23,18 @@ use std::path::Path;
 use std::process::{Command, ExitCode};
 
 fn main() -> ExitCode {
-    let task = std::env::args().nth(1);
-    let result = match task.as_deref() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let (task, options) = match args.split_first() {
+        Some((task, options)) => (Some(task.as_str()), options),
+        None => (None, &[][..]),
+    };
+    let result = match task {
         Some("ci") => ci(),
         Some("test-integration") => test_integration(),
         Some("preview") => preview(),
+        Some("bundle") => bundle(options),
         _ => {
-            eprintln!("usage: cargo xtask <ci|test-integration|preview>");
+            eprintln!("usage: cargo xtask <ci|test-integration|preview|bundle>");
             return ExitCode::from(2);
         }
     };
@@ -125,6 +133,24 @@ fn preview() -> Result<(), String> {
             out,
         ],
     )
+}
+
+/// `bundle [--release] [--no-sign]`.
+fn bundle(options: &[String]) -> Result<(), String> {
+    let mut release = false;
+    let mut sign = true;
+    for option in options {
+        match option.as_str() {
+            "--release" => release = true,
+            "--no-sign" => sign = false,
+            other => {
+                return Err(format!(
+                    "unknown option `{other}`: cargo xtask bundle [--release] [--no-sign]"
+                ));
+            }
+        }
+    }
+    bundle::run(release, sign)
 }
 
 /// Runs a command, echoing it first, and fails if it exits unsuccessfully.

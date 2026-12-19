@@ -9,7 +9,9 @@ use std::time::{Duration, Instant};
 use dioxus::prelude::*;
 use futures_util::FutureExt;
 use jiff::tz::TimeZone;
+use pulse_core::ConversationId;
 use pulse_core::testing::FakeCore;
+use tokio::sync::watch;
 
 use super::drafts::DraftKeeper;
 use super::env::{AppEnv, Launch, Platform, WipeOutcome};
@@ -81,17 +83,33 @@ pub struct Harness {
     /// The notice titles the platform was given, one per language change
     /// (each table's `notice_new_message`).
     pub notice_texts: Arc<Mutex<Vec<&'static str>>>,
+    /// The system's side of notification clicks.
+    notice_clicks: watch::Sender<Option<ConversationId>>,
 }
 
 impl Harness {
     /// The running app over `fake`.
     pub fn running(fake: &FakeCore, focused: bool) -> Self {
+        Self::started(fake, focused, None)
+    }
+
+    /// The running app, started by a click on the notification of
+    /// conversation `clicked`: the click comes before the app is built.
+    pub fn started_by_notice(fake: &FakeCore, clicked: ConversationId) -> Self {
+        Self::started(fake, true, Some(clicked))
+    }
+
+    fn started(fake: &FakeCore, focused: bool, clicked: Option<ConversationId>) -> Self {
         let (saved, opened) = (Saved::default(), Saved::default());
         let (sink, opened_sink) = (saved.clone(), opened.clone());
         let wipes = Wipes::default();
         let (wipe, quit) = wipes.platform();
         let notice_texts = Arc::new(Mutex::new(Vec::new()));
         let notice_sink = notice_texts.clone();
+        let (notice_clicks, clicks) = watch::channel(None);
+        if clicked.is_some() {
+            notice_clicks.send_replace(clicked);
+        }
         let env = AppEnv {
             pulse: fake.core.clone(),
             clock: fake.world.clock.clone(),
@@ -119,6 +137,7 @@ impl Harness {
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
                         .push(strings.notice_new_message);
                 }),
+                notice_clicks: clicks,
             },
             drafts: DraftKeeper::default(),
         };
@@ -127,6 +146,7 @@ impl Harness {
         harness.opened = opened;
         harness.wipes = wipes;
         harness.notice_texts = notice_texts;
+        harness.notice_clicks = notice_clicks;
         harness
     }
 
@@ -147,7 +167,14 @@ impl Harness {
             env: None,
             wipes: Wipes::default(),
             notice_texts: Arc::default(),
+            notice_clicks: watch::Sender::new(None),
         }
+    }
+
+    /// The user clicks a system notification: of conversation `id`, or
+    /// (`None`) of several.
+    pub fn click_notice(&self, id: impl Into<Option<ConversationId>>) {
+        self.notice_clicks.send_replace(id.into());
     }
 
     /// The notice titles the platform was given so far.

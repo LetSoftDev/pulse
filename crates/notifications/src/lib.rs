@@ -3,8 +3,10 @@
 //!
 //! The core decides whether a notice is shown and what it may say
 //! (`NoticeService`); this crate only words it ([`render`]) and hands it
-//! to the operating system.
+//! to the operating system, which reports a click back as the notice's
+//! conversation ([`OnNoticeClick`]).
 
+mod clicks;
 #[cfg(target_os = "macos")]
 mod macos;
 // Also built by tests on macOS, so the fallback keeps compiling where
@@ -13,6 +15,7 @@ mod macos;
 mod other;
 mod texts;
 
+pub use clicks::OnNoticeClick;
 #[cfg(target_os = "macos")]
 pub use macos::DesktopNotifier;
 #[cfg(not(target_os = "macos"))]

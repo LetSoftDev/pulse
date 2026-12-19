@@ -13,6 +13,7 @@ use super::conversation::ConversationContainer;
 use super::env::{AppEnv, Launch};
 use super::events::use_core_events;
 use super::new_chat::NewChatContainer;
+use super::notice_clicks::use_notice_clicks;
 use super::people::PeopleContainer;
 use super::settings::SettingsContainer;
 use super::state::{AppState, Pane};
@@ -63,6 +64,7 @@ fn Running() -> Element {
     let env = use_context_provider(|| env);
     let state = use_context::<AppState>();
     use_core_events(&env, state);
+    use_notice_clicks(&env, state);
     let pulse = env.pulse.clone();
     let settings = use_resource(move || {
         let _ = (state.settings)();

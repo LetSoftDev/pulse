@@ -11,7 +11,8 @@ use dioxus_desktop::tao::event::Event;
 use dioxus_desktop::{Config, LogicalSize, WindowBuilder, WindowEvent, use_wry_event_handler};
 use jiff::tz::TimeZone;
 use pulse_runtime::{
-    Adapters, LogGuard, NoticeTexts, PulseRuntime, SharedNoticeTexts, SystemClock, WipeScope,
+    Adapters, LogGuard, NoticeTexts, OnNoticeClick, PulseRuntime, SharedNoticeTexts, SystemClock,
+    WipeScope,
 };
 use pulse_ui::app::{App, AppEnv, DraftKeeper, Launch, Platform};
 use pulse_ui::context::WindowFocus;
@@ -43,7 +44,8 @@ pub fn run() -> ExitCode {
     // English until the UI has read the language setting (U44); the UI
     // sets the words of the user's language here through this handle.
     let notice_texts = SharedNoticeTexts::new(NoticeTexts::english());
-    let (runtime, launch, open_files) = match start(home.clone(), &notice_texts) {
+    let (on_notice_click, notice_clicks) = platform::notice_clicks();
+    let (runtime, launch, open_files) = match start(home.clone(), &notice_texts, on_notice_click) {
         Ok(runtime) => {
             // Only once this Pulse holds the data lock: another running
             // Pulse may still have files open there.
@@ -60,6 +62,7 @@ pub fn run() -> ExitCode {
                     wipe: wipe::wipe(live.clone(), open_files.clone(), log_dir, scope()),
                     quit: Arc::new(|| dioxus_desktop::window().close()),
                     notice_texts: platform::notice_texts(notice_texts.clone()),
+                    notice_clicks,
                 },
                 drafts: drafts.clone(),
             };
@@ -117,13 +120,14 @@ fn start_logging(dir: Option<PathBuf>) -> Option<LogGuard> {
 fn start(
     home: Option<std::path::PathBuf>,
     notice_texts: &SharedNoticeTexts,
+    on_notice_click: OnNoticeClick,
 ) -> Result<PulseRuntime, StartProblem> {
     let data_dir =
         paths::data_dir(std::env::var_os(paths::DATA_DIR_VAR), home).map_err(|error| {
             eprintln!("Pulse could not start: {error}");
             StartProblem::Other
         })?;
-    Adapters::system(notice_texts.clone())
+    Adapters::system(notice_texts.clone(), on_notice_click)
         .and_then(|adapters| PulseRuntime::start(&data_dir, adapters))
         .map_err(|error| {
             eprintln!("Pulse could not start: {error}");
@@ -252,5 +256,24 @@ fn Window() -> Element {
             focused.set(*now);
         }
     });
+    use_show_on_notice_click();
     rsx! { App {} }
+}
+
+/// Brings the window out of the Dock when a notification is clicked:
+/// macOS activates Pulse itself but leaves a minimized window there.
+fn use_show_on_notice_click() {
+    use_hook(|| {
+        let Launch::Running(env) = consume_context::<Launch>() else {
+            return;
+        };
+        let mut clicks = env.platform.notice_clicks;
+        spawn(async move {
+            while clicks.changed().await.is_ok() {
+                let window = dioxus_desktop::window();
+                window.set_minimized(false);
+                window.set_focus();
+            }
+        });
+    });
 }

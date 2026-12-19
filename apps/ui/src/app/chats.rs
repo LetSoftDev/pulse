@@ -129,8 +129,11 @@ pub fn open(state: AppState, id: ConversationId) {
     }
     notice.set(None);
     files.write().clear();
-    // A question about the last chat's message does not carry over.
+    // Nor does a question about the last chat's message, or about removing
+    // an account (a clicked notification leaves Settings under it).
     chat_actions::cancel_delete(state);
+    let mut removal = state.removal_question;
+    removal.set(None);
     chat_search::close(state);
     original::close(state);
     pane.set(Pane::Conversation(id));

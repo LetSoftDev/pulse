@@ -75,7 +75,11 @@ open target/bundle/Pulse.app
 an empty `Contents/Resources`; identifier `com.letsoft.pulse`, version
 from Cargo, macOS 12.3 or later). It never starts the app; `open` does.
 Real notifications work only from the bundle; macOS asks for permission
-to show them the first time the app starts.
+to show them the first time the app starts. Clicking one opens its
+conversation; the system's side of that cannot be tested headless, so
+after changing it try a click with Pulse open on another chat, with its
+window minimized (also for the "N new messages" notice: more than three
+at once), and with Pulse quit.
 
 - **Signing:** the bundle is signed ad hoc (`codesign -s -`, which comes
   with macOS), so it runs on the Mac that built it and nowhere else.

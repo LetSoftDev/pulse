@@ -21,8 +21,8 @@ pub use logging::{LogGuard, init_logging, is_log_file_name};
 pub use panic::install_panic_hook;
 /// The notification wording: the app passes a [`SharedNoticeTexts`] to
 /// [`Adapters::system`] and sets the [`NoticeTexts`] of the user's
-/// language in it.
-pub use pulse_notifications::{NoticeTexts, SharedNoticeTexts};
+/// language in it. [`OnNoticeClick`] is told which notice was clicked.
+pub use pulse_notifications::{NoticeTexts, OnNoticeClick, SharedNoticeTexts};
 pub use runtime::PulseRuntime;
 pub use start_error::{StartError, StartErrorKind};
 pub use wipe::{WipeError, WipeScope};

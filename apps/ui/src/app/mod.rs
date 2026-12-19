@@ -13,6 +13,7 @@ pub mod env;
 pub mod events;
 pub mod files;
 pub mod new_chat;
+pub mod notice_clicks;
 pub mod original;
 pub mod people;
 pub mod removal;
@@ -24,7 +25,8 @@ pub mod wipe;
 
 pub use drafts::DraftKeeper;
 pub use env::{
-    AppEnv, Launch, OpenFile, Platform, Quit, SaveDownload, SetNoticeTexts, Wipe, WipeOutcome,
+    AppEnv, Launch, NoticeClicks, OpenFile, Platform, Quit, SaveDownload, SetNoticeTexts, Wipe,
+    WipeOutcome,
 };
 pub use root::App;
 pub use state::{AppState, Pane};
@@ -39,6 +41,8 @@ mod data_tests;
 mod files_tests;
 #[cfg(test)]
 mod harness;
+#[cfg(test)]
+mod notice_clicks_tests;
 #[cfg(test)]
 mod original_tests;
 #[cfg(test)]

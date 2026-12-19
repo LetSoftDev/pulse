@@ -1,7 +1,8 @@
 //! The platform services the UI asks the client for: saving to
 //! Downloads (plan decision 10) and opening a file in another app (plan
-//! U33, U48), both tagging what they write as downloaded; and the words
-//! of system notifications in the app's language (U44).
+//! U33, U48), both tagging what they write as downloaded; the words of
+//! system notifications in the app's language (U44), and the clicks on
+//! them.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -10,8 +11,9 @@ use std::sync::Arc;
 
 use futures_util::FutureExt as _;
 use pulse_core::ports::Clock;
-use pulse_runtime::{NoticeTexts, SharedNoticeTexts};
-use pulse_ui::app::{OpenFile, SaveDownload, SetNoticeTexts};
+use pulse_runtime::{NoticeTexts, OnNoticeClick, SharedNoticeTexts};
+use pulse_ui::app::{NoticeClicks, OpenFile, SaveDownload, SetNoticeTexts};
+use tokio::sync::watch;
 
 use crate::files::save_and_tag;
 use crate::open_files::OpenFiles;
@@ -75,6 +77,17 @@ pub fn notice_texts(shared: SharedNoticeTexts) -> SetNoticeTexts {
             maybe_not_sent: strings.notice_maybe_not_sent.to_owned(),
         });
     })
+}
+
+/// Where the notifier reports clicks, and where the UI reads them. The
+/// channel keeps the last click until the window is there to read it, so
+/// the click that started Pulse is not lost.
+pub fn notice_clicks() -> (OnNoticeClick, NoticeClicks) {
+    let (clicked, clicks) = watch::channel(None);
+    let on_click = Arc::new(move |conversation| {
+        clicked.send_replace(conversation);
+    });
+    (on_click, clicks)
 }
 
 /// `open <path>`: the app macOS chooses for the file. No shell; the path

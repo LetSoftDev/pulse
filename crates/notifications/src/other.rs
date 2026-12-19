@@ -6,17 +6,17 @@ use pulse_core::CoreResult;
 use pulse_core::model::Notice;
 use pulse_core::ports::Notifier;
 
-use crate::SharedNoticeTexts;
+use crate::{OnNoticeClick, SharedNoticeTexts};
 
 /// Drops every notice: this platform has no desktop build in this
 /// iteration.
 pub struct DesktopNotifier;
 
 impl DesktopNotifier {
-    /// A notifier that drops notices.
+    /// A notifier that drops notices, so no click is ever reported.
     #[must_use]
-    pub fn new(texts: SharedNoticeTexts) -> Self {
-        drop(texts);
+    pub fn new(texts: SharedNoticeTexts, on_click: OnNoticeClick) -> Self {
+        drop((texts, on_click));
         Self
     }
 }
@@ -36,12 +36,15 @@ impl Notifier for DesktopNotifier {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
     use crate::NoticeTexts;
 
     #[tokio::test]
     async fn notices_are_dropped() {
-        let notifier = DesktopNotifier::new(SharedNoticeTexts::new(NoticeTexts::english()));
+        let texts = SharedNoticeTexts::new(NoticeTexts::english());
+        let notifier = DesktopNotifier::new(texts, Arc::new(|_| {}));
         notifier
             .notify(Notice::NewMessages { count: 2 })
             .await

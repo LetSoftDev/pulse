@@ -7,8 +7,10 @@ use std::sync::Arc;
 
 use futures_util::future::BoxFuture;
 use jiff::tz::TimeZone;
+use pulse_core::ConversationId;
 use pulse_core::facade::Pulse;
 use pulse_core::ports::Clock;
+use tokio::sync::watch;
 
 use super::drafts::DraftKeeper;
 use crate::i18n::Strings;
@@ -38,6 +40,11 @@ pub type Wipe = Arc<dyn Fn() -> BoxFuture<'static, io::Result<WipeOutcome>> + Se
 /// called with the language's table whenever the language changes.
 pub type SetNoticeTexts = Arc<dyn Fn(&'static Strings) + Send + Sync>;
 
+/// The conversation of the system notification clicked last; `None` for a
+/// notice about several conversations, and until the first click. Every
+/// click counts as a change, also a second one on the same conversation.
+pub type NoticeClicks = watch::Receiver<Option<ConversationId>>;
+
 /// What a finished wipe left behind.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WipeOutcome {
@@ -61,6 +68,8 @@ pub struct Platform {
     pub quit: Quit,
     /// The words of system notifications.
     pub notice_texts: SetNoticeTexts,
+    /// Clicks on system notifications.
+    pub notice_clicks: NoticeClicks,
 }
 
 /// Everything a running UI needs.

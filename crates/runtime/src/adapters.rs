@@ -5,7 +5,7 @@ use std::sync::Arc;
 use pulse_auth::OAuthAuthenticator;
 use pulse_core::ports::{Authenticator, MailTransport, Notifier, SecretStore};
 use pulse_email::{EmailTransport, TransportConfig};
-use pulse_notifications::{DesktopNotifier, SharedNoticeTexts};
+use pulse_notifications::{DesktopNotifier, OnNoticeClick, SharedNoticeTexts};
 
 use crate::StartError;
 
@@ -26,18 +26,21 @@ impl Adapters {
     /// The real adapters: the macOS login keychain, IMAP and SMTP with the
     /// OS trust store, OAuth in the system browser, and desktop
     /// notifications worded with `texts` (the app keeps a clone and sets
-    /// the table of the user's language whenever it changes). Creating
-    /// the notifier asks the user for permission inside an app bundle.
+    /// the table of the user's language whenever it changes). `on_click`
+    /// is told about each notice the user clicks. Creating
+    /// the notifier asks the user for permission inside an app bundle;
+    /// call this before the app's event loop starts, or the click that
+    /// started the app is lost.
     ///
     /// `KeychainUnavailable` where Pulse has no keychain adapter yet (not
     /// macOS); `Core` if the OAuth client cannot be set up.
-    pub fn system(texts: SharedNoticeTexts) -> Result<Self, StartError> {
+    pub fn system(texts: SharedNoticeTexts, on_click: OnNoticeClick) -> Result<Self, StartError> {
         let authenticator = OAuthAuthenticator::new().map_err(StartError::Core)?;
         Ok(Self {
             secrets: system_keychain()?,
             transport: Arc::new(EmailTransport::new(TransportConfig::default())),
             authenticator: Arc::new(authenticator),
-            notifier: Arc::new(DesktopNotifier::new(texts)),
+            notifier: Arc::new(DesktopNotifier::new(texts, on_click)),
         })
     }
 }

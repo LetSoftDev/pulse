@@ -5,6 +5,8 @@
 //! aborts the process, so nothing here calls it unless the process is a
 //! bundle.
 
+mod delegate;
+
 use async_trait::async_trait;
 use block2::RcBlock;
 use objc2::rc::autoreleasepool;
@@ -18,7 +20,8 @@ use pulse_core::CoreResult;
 use pulse_core::model::Notice;
 use pulse_core::ports::Notifier;
 
-use crate::{Rendered, SharedNoticeTexts, render};
+use crate::clicks::identifier;
+use crate::{OnNoticeClick, Rendered, SharedNoticeTexts, render};
 
 /// Shows notices in the macOS Notification Center.
 ///
@@ -29,6 +32,9 @@ use crate::{Rendered, SharedNoticeTexts, render};
 /// It keeps no copy of the user's answer: every notice is handed over and
 /// macOS drops it while notifications are off for Pulse. So turning them
 /// on in System Settings works at once, without a restart.
+///
+/// A click on a notice brings Pulse to the front (macOS does that) and
+/// reports it, with the notice's conversation if it has one.
 pub struct DesktopNotifier {
     texts: SharedNoticeTexts,
     bundled: bool,
@@ -36,11 +42,21 @@ pub struct DesktopNotifier {
 
 impl DesktopNotifier {
     /// A notifier that words each notice with the words `texts` holds
-    /// at that moment (the app changes them with the language).
+    /// at that moment (the app changes them with the language) and tells
+    /// `on_click` about each notice the user clicks.
+    ///
+    /// Create it once, before the app's event loop starts: only then is
+    /// the click that started Pulse reported too.
     #[must_use]
-    pub fn new(texts: SharedNoticeTexts) -> Self {
+    pub fn new(texts: SharedNoticeTexts, on_click: OnNoticeClick) -> Self {
         let bundled = in_app_bundle();
         if bundled {
+            autoreleasepool(|_| {
+                delegate::report_clicks(
+                    &UNUserNotificationCenter::currentNotificationCenter(),
+                    on_click,
+                );
+            });
             ask_permission();
         }
         Self { texts, bundled }
@@ -124,19 +140,10 @@ fn withdraw_all() {
     });
 }
 
-/// The notice's identifier: a newer notice with the same one replaces
-/// the older, so a busy chat shows one notice, not a stack. Ids are
-/// random UUIDs, not content.
-fn identifier(notice: &Notice) -> String {
-    match notice {
-        Notice::NewMessage { conversation, .. } => conversation.to_string(),
-        Notice::NewMessages { .. } => "pulse-new-mail".to_owned(),
-        Notice::SendProblem { conversation, .. } => format!("send-{conversation}"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use pulse_core::ConversationId;
 
     use super::*;
@@ -146,7 +153,8 @@ mod tests {
     async fn outside_an_app_bundle_notices_are_dropped() {
         // A test binary is no app bundle: the framework would abort the
         // process if it were called.
-        let notifier = DesktopNotifier::new(SharedNoticeTexts::new(NoticeTexts::english()));
+        let texts = SharedNoticeTexts::new(NoticeTexts::english());
+        let notifier = DesktopNotifier::new(texts, Arc::new(|_| {}));
         let notice = Notice::NewMessage {
             conversation: ConversationId::new(),
             sender: Some("Anna".into()),

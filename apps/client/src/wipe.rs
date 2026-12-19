@@ -1,6 +1,7 @@
 //! Deleting all local data from the window (plan U34, I12): the runtime
-//! and the log guard sit in one slot that closing the window and a wipe
-//! both take from, whichever comes first.
+//! and the log guard sit in one slot shared by closing the window and a
+//! wipe. The wipe borrows the runtime and puts it back (the window's
+//! tasks keep running on it); closing shuts it down.
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -17,13 +18,15 @@ use crate::open_files::OpenFiles;
 /// What closing the window and a wipe end.
 #[derive(Default)]
 pub struct Live {
-    /// Pulse, while it runs.
+    /// Pulse, until the window closes; out of the slot while a wipe
+    /// runs.
     pub runtime: Option<PulseRuntime>,
     /// The log, flushed when dropped.
     pub log_guard: Option<LogGuard>,
     /// A wipe running or finished: closing waits for it.
     pub wiping: Option<JoinHandle<()>>,
-    /// A wipe deleted the data: closing then deletes WebKit's folders.
+    /// A wipe deleted the data: closing then saves no draft and deletes
+    /// WebKit's folders.
     pub wiped: bool,
 }
 
@@ -75,10 +78,16 @@ fn run(
     log_dir: Option<&Path>,
     scope: WipeScope,
 ) -> io::Result<WipeOutcome> {
-    let Some(runtime) = lock(live).runtime.take() else {
+    let Some(mut runtime) = lock(live).runtime.take() else {
         return Err(io::Error::other("Pulse is not running"));
     };
-    let keychain_left = match runtime.wipe(scope) {
+    let wiped = runtime.wipe(scope);
+    {
+        let mut live = lock(live);
+        live.runtime = Some(runtime);
+        live.wiped = true;
+    }
+    let keychain_left = match wiped {
         Ok(()) => Ok(0),
         Err(WipeError::Secrets(left)) => {
             tracing::warn!(left, "keychain entries left after deleting the data");
@@ -99,11 +108,7 @@ fn run(
     {
         tracing::warn!(kind = ?error.kind(), "opened files could not be removed");
     }
-    let log_guard = {
-        let mut live = lock(live);
-        live.wiped = true;
-        live.log_guard.take()
-    };
+    let log_guard = lock(live).log_guard.take();
     drop(log_guard);
     if let Some(dir) = log_dir {
         // The log is closed: a failure can only be ignored.

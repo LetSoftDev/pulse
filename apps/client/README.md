@@ -22,8 +22,9 @@ closes.
   Office treat it as downloaded; opening fails if tagging fails.
 - **Deleting all data (U34):** *Delete all data on this Mac…* runs
   `PulseRuntime::wipe` on a plain thread (`src/wipe.rs`; the runtime and
-  the log guard sit in one slot that the close handler and the wipe both
-  take from). The master key goes too unless `PULSE_DATA_DIR` is set.
+  the log guard sit in one slot shared by the close handler and the
+  wipe). The runtime keeps running after the wipe, since the window's
+  tasks run on it, and closing the window shuts it down. The master key goes too unless `PULSE_DATA_DIR` is set.
   Then the opened files, then, once the log is closed, the
   `pulse.YYYY-MM-DD.log` files (only those); WebKit's own folders
   (`~/Library/Caches/<id>/WebKit`, `~/Library/WebKit/<id>` for

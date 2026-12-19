@@ -159,10 +159,10 @@ struct Closing {
 
 impl Closing {
     /// The unsaved draft is saved, the workers stop (a send in progress
-    /// gets its result), opened files are removed, then the log is
-    /// flushed. After a wipe (waited for, if the window was closed while
-    /// it ran) there is nothing of that left; WebKit's folders are
-    /// deleted last, the WebView being gone.
+    /// gets its result), then the runtime; opened files are removed, then
+    /// the log is flushed. After a wipe (waited for, if the window was
+    /// closed while it ran) only the runtime is left to stop; WebKit's
+    /// folders are deleted last, the WebView being gone.
     fn close(self) {
         let Self {
             live,
@@ -182,7 +182,10 @@ impl Closing {
             // Not on this thread: it has the runtime entered, where
             // `shutdown` would skip the grace period.
             let _ = std::thread::spawn(move || {
-                save_pending_draft(&runtime, &drafts);
+                // After a wipe the database is gone: nothing to save into.
+                if !wiped {
+                    save_pending_draft(&runtime, &drafts);
+                }
                 runtime.shutdown();
             })
             .join();

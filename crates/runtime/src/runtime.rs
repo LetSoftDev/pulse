@@ -35,7 +35,11 @@ const BLOCKING_GRACE: Duration = Duration::from_secs(5);
 pub struct PulseRuntime {
     /// `None` once stopped; then `running` is too.
     runtime: Option<Runtime>,
+    /// `None` once stopped or wiped.
     running: Option<Running>,
+    /// The facade, kept until `self` is dropped: after a wipe its calls
+    /// fail, but handing it out never does.
+    pulse: Arc<dyn Pulse>,
     /// Where the data lives, for [`wipe`](Self::wipe).
     data_dir: PathBuf,
 }
@@ -43,7 +47,6 @@ pub struct PulseRuntime {
 /// What `compose` started, kept until Pulse stops.
 struct Running {
     supervisor: Arc<Supervisor>,
-    pulse: Arc<dyn Pulse>,
     /// The store and the keychain, for the wipe's keychain step.
     store: Arc<dyn Store>,
     secrets: Arc<dyn SecretStore>,
@@ -64,33 +67,27 @@ impl PulseRuntime {
     /// task (tokio forbids blocking there).
     pub fn start(data_dir: &Path, adapters: Adapters) -> Result<Self, StartError> {
         let runtime = tokio_runtime()?;
-        let running = runtime.block_on(compose(data_dir, adapters))?;
+        let (running, pulse) = runtime.block_on(compose(data_dir, adapters))?;
         tracing::info!("Pulse started");
         Ok(Self {
             runtime: Some(runtime),
             running: Some(running),
+            pulse,
             data_dir: data_dir.to_owned(),
         })
     }
 
     /// The facade. Its futures run on any tokio runtime, this one's
-    /// included ([`handle`](Self::handle)).
-    ///
-    /// # Panics
-    ///
-    /// Never: the facade lives until `shutdown`, which takes `self`.
+    /// included ([`handle`](Self::handle)). After a [`wipe`](Self::wipe)
+    /// its calls fail.
     #[must_use]
     pub fn pulse(&self) -> Arc<dyn Pulse> {
-        Arc::clone(
-            &self
-                .running
-                .as_ref()
-                .expect("set until shutdown, which takes self")
-                .pulse,
-        )
+        Arc::clone(&self.pulse)
     }
 
     /// The runtime's handle, for a UI without a tokio runtime of its own.
+    /// It works until [`shutdown`](Self::shutdown), also after a
+    /// [`wipe`](Self::wipe).
     ///
     /// # Panics
     ///
@@ -105,8 +102,9 @@ impl PulseRuntime {
     }
 
     /// Stops the workers (each within its grace period, so a send in
-    /// progress gets its result), then the runtime. The data directory is
-    /// released once no facade handle is left.
+    /// progress gets its result), then the runtime; after a wipe only the
+    /// runtime. The data directory is released once no facade handle is
+    /// left.
     ///
     /// Blocks. Call it from the app's main thread, never from an async
     /// task.
@@ -114,8 +112,8 @@ impl PulseRuntime {
         self.stop();
     }
 
-    /// Stops Pulse and deletes its local data (spec §6, U34), in an order
-    /// that leaves nothing running that could write again:
+    /// Stops Pulse's work and deletes its local data (spec §6, U34), in
+    /// an order that leaves nothing running that could write again:
     ///
     /// 1. the workers stop (no sync, send, OAuth refresh or on-demand
     ///    session runs any more), an interrupted account removal still
@@ -127,46 +125,42 @@ impl PulseRuntime {
     /// 3. every account's keychain entry (accounts being removed too) and,
     ///    with [`WipeScope::WithMasterKey`], the master key are deleted; a
     ///    failure does not stop the rest;
-    /// 4. the runtime shuts down;
-    /// 5. Pulse's own files in the data directory are deleted
+    /// 4. Pulse's own files in the data directory are deleted
     ///    (`pulse_storage::delete_data_dir`), also while a facade handle
     ///    still holds the database open.
     ///
+    /// The tokio runtime keeps running: the window's tasks run on it
+    /// ([`handle`](Self::handle)) and it stays open to say what was left.
+    /// [`shutdown`](Self::shutdown) stops it when the window closes.
+    /// Facade calls fail afterwards: the app should quit. A second wipe
+    /// only deletes the files again.
+    ///
     /// [`WipeError::Secrets`] counts the keychain entries left behind
     /// (the files are deleted anyway); [`WipeError::Files`] says the files
-    /// were not all deleted. Facade calls on a kept handle fail
-    /// afterwards: the app should quit.
+    /// were not all deleted.
     ///
     /// Blocks. Call it on a plain `std::thread`, never inside a tokio
     /// runtime (an async task, or `spawn_blocking`, whose threads are
     /// inside one too): there it could not wait for the workers. That is
-    /// refused with [`WipeError::InsideAsyncRuntime`], deleting nothing.
+    /// refused with [`WipeError::InsideAsyncRuntime`], changing nothing.
     ///
     /// # Panics
     ///
     /// Never: the runtime lives until `shutdown`, which takes `self`.
-    pub fn wipe(mut self, scope: WipeScope) -> Result<(), WipeError> {
+    pub fn wipe(&mut self, scope: WipeScope) -> Result<(), WipeError> {
         if Handle::try_current().is_ok() {
             return Err(WipeError::InsideAsyncRuntime);
         }
-        let runtime = self
-            .runtime
-            .take()
-            .expect("set until shutdown, which takes self");
-        let running = self.running.take().expect("set together with the runtime");
-        running.resuming.abort();
-        runtime.block_on(running.supervisor.shutdown());
-        if let Err(error) = runtime.block_on(running.notifier.withdraw_all()) {
-            tracing::warn!(?error, "the notices shown could not be withdrawn");
-        }
-        running.secrets.close();
-        let failures = runtime.block_on(delete_secrets(
-            running.store.as_ref(),
-            running.secrets.as_ref(),
-            scope,
-        ));
-        drop(running);
-        runtime.shutdown_timeout(BLOCKING_GRACE);
+        let failures = match self.running.take() {
+            Some(running) => {
+                let runtime = self
+                    .runtime
+                    .as_ref()
+                    .expect("set until shutdown, which takes self");
+                runtime.block_on(stop_and_sign_out(running, scope))
+            }
+            None => 0,
+        };
         pulse_storage::delete_data_dir(&self.data_dir).map_err(WipeError::Files)?;
         if failures > 0 {
             tracing::warn!(failures, "Pulse's data deleted, some keychain entries left");
@@ -204,8 +198,23 @@ impl Drop for PulseRuntime {
     }
 }
 
+/// The wipe's steps 1 to 3 ([`PulseRuntime::wipe`]); returns how many
+/// keychain entries are left.
+async fn stop_and_sign_out(running: Running, scope: WipeScope) -> u32 {
+    running.resuming.abort();
+    running.supervisor.shutdown().await;
+    if let Err(error) = running.notifier.withdraw_all().await {
+        tracing::warn!(?error, "the notices shown could not be withdrawn");
+    }
+    running.secrets.close();
+    delete_secrets(running.store.as_ref(), running.secrets.as_ref(), scope).await
+}
+
 /// Opens the data and wires the adapters into the workers and the facade.
-async fn compose(data_dir: &Path, adapters: Adapters) -> Result<Running, StartError> {
+async fn compose(
+    data_dir: &Path,
+    adapters: Adapters,
+) -> Result<(Running, Arc<dyn Pulse>), StartError> {
     let Adapters {
         secrets,
         transport,
@@ -259,14 +268,14 @@ async fn compose(data_dir: &Path, adapters: Adapters) -> Result<Running, StartEr
         clock,
         events,
     }));
-    Ok(Running {
+    let running = Running {
         supervisor,
         resuming: resume_account_deletions(core.clone()),
-        pulse: core,
         store,
         secrets,
         notifier,
-    })
+    };
+    Ok((running, core))
 }
 
 /// Starts every stored account's sync; one that cannot start is logged

@@ -35,12 +35,16 @@ and the background tasks. It holds no rules of its own.
   lives, so a second Pulse can never open it meanwhile. `start` and
   `shutdown` block: call them from the app's main thread.
 - **Wiping:** `wipe(scope)` stops the workers (and aborts a removal
-  still finishing in the background), deletes every account's keychain
-  entry and, with `WipeScope::WithMasterKey`, the master key (continuing
-  past failures: `WipeError::Secrets(n)`), shuts the runtime down, then
-  deletes Pulse's files in the data directory, also while the UI still
-  holds a facade handle. It blocks: call it on a plain `std::thread`,
-  never inside a tokio runtime (refused with `InsideAsyncRuntime`).
+  still finishing in the background), withdraws the notices shown,
+  closes the keychain store to writes (`SecretStore::close`, so a
+  keychain call still running cannot store a secret afterwards), deletes
+  every account's keychain entry and, with `WipeScope::WithMasterKey`,
+  the master key (continuing past failures: `WipeError::Secrets(n)`),
+  then deletes Pulse's files in the data directory, also while the UI
+  still holds a facade handle. The tokio runtime keeps running (the
+  window's tasks run on it) until `shutdown`. It blocks: call it on a
+  plain `std::thread`, never inside a tokio runtime (refused with
+  `InsideAsyncRuntime`).
 - **Use from an app:** `init_logging` once, `install_panic_hook`,
   `PulseRuntime::start(dir, Adapters::system(texts.clone())?)` with a
   kept `SharedNoticeTexts` (set it when the language changes), use `pulse()`

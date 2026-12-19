@@ -6,6 +6,7 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use pulse_core::facade::{NewAccount, Pulse, SignIn};
 use pulse_core::model::{Endpoint, ProviderKind, SecretRef, Security};
@@ -96,7 +97,7 @@ fn started(
 #[test]
 fn wipe_deletes_secrets_and_data() {
     let world = World::new();
-    let (_parent, dir, runtime, anna) = started(&world);
+    let (_parent, dir, mut runtime, anna) = started(&world);
     assert!(world.has(&SecretRef::for_account(anna)));
 
     runtime.wipe(WipeScope::WithMasterKey).unwrap();
@@ -109,7 +110,7 @@ fn wipe_deletes_secrets_and_data() {
 #[test]
 fn wipe_can_keep_the_master_key() {
     let world = World::new();
-    let (_parent, dir, runtime, anna) = started(&world);
+    let (_parent, dir, mut runtime, anna) = started(&world);
 
     runtime.wipe(WipeScope::KeepMasterKey).unwrap();
 
@@ -121,7 +122,7 @@ fn wipe_can_keep_the_master_key() {
 #[test]
 fn wipe_while_a_facade_handle_lives() {
     let world = World::new();
-    let (_parent, dir, runtime, _) = started(&world);
+    let (_parent, dir, mut runtime, _) = started(&world);
     let kept: Arc<dyn Pulse> = runtime.pulse();
 
     runtime.wipe(WipeScope::WithMasterKey).unwrap();
@@ -140,7 +141,7 @@ fn wipe_while_a_facade_handle_lives() {
 #[test]
 fn a_late_keychain_write_leaves_nothing() {
     let world = World::new();
-    let (_parent, _dir, runtime, anna) = started(&world);
+    let (_parent, _dir, mut runtime, anna) = started(&world);
     let name = SecretRef::for_account(anna);
     world.secrets.hold_writes(true);
     let writing = {
@@ -163,10 +164,26 @@ fn a_late_keychain_write_leaves_nothing() {
     assert!(world.secrets.is_empty());
 }
 
+/// The window stays open after a wipe (it says what was left) and its
+/// tasks run on Pulse's runtime: their timers must keep working until
+/// the window closes and shuts the runtime down.
+#[test]
+fn the_runtime_runs_timers_after_a_wipe() {
+    let world = World::new();
+    let (_parent, _dir, mut runtime, _) = started(&world);
+    // As the window does: entered once, before any wipe.
+    let handle = runtime.handle();
+
+    runtime.wipe(WipeScope::WithMasterKey).unwrap();
+
+    handle.block_on(async { tokio::time::sleep(Duration::from_millis(1)).await });
+    runtime.shutdown();
+}
+
 #[test]
 fn a_keychain_failure_is_reported_and_the_data_still_goes() {
     let world = World::new();
-    let (_parent, dir, runtime, _) = started(&world);
+    let (_parent, dir, mut runtime, _) = started(&world);
     world.secrets.set_denied(true);
 
     let result = runtime.wipe(WipeScope::WithMasterKey);
@@ -178,7 +195,7 @@ fn a_keychain_failure_is_reported_and_the_data_still_goes() {
 #[test]
 fn wipe_inside_an_async_runtime_is_refused_without_deleting() {
     let world = World::new();
-    let (_parent, dir, runtime, _) = started(&world);
+    let (_parent, dir, mut runtime, _) = started(&world);
     let outer = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();

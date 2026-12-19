@@ -83,11 +83,6 @@ impl ExportService {
         }
         let archive = self.archives.open(file, passphrase).await?;
         archive.settings.validate()?;
-        let report = ImportReport {
-            accounts: count(archive.accounts.len()),
-            conversations: count(archive.conversations.len()),
-            drafts: count(archive.drafts.len()),
-        };
         let now = self.clock.now();
         let (mut rows, files) = restore_rows(archive, now)?;
         rows.check()?;
@@ -103,6 +98,12 @@ impl ExportService {
             }
             return Err(error);
         }
+        let report = ImportReport {
+            accounts: count(rows.accounts.len()),
+            conversations: count(rows.choices.len()),
+            // The store skipped the empty ones.
+            drafts: count(rows.drafts.iter().filter(|draft| !draft.is_empty()).count()),
+        };
         for account in &rows.accounts {
             // No secret is stored: the worker shows *needs sign-in*. One
             // that does not start now (Pulse shutting down) starts with

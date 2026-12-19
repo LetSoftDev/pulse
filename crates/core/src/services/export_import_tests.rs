@@ -6,8 +6,8 @@
 
 use super::*;
 use crate::facade::Pulse;
-use crate::model::{ArchivedDraft, Endpoint, ProviderKind, Settings};
-use crate::ports::AccountRepo;
+use crate::model::{ArchivedDraft, ConversationKey, Endpoint, ProviderKind, Settings};
+use crate::ports::{AccountRepo, ArchiveRepo};
 use crate::testing::FakeCore;
 use crate::testing::fixtures::{account, addr};
 
@@ -65,4 +65,37 @@ async fn a_known_provider_gets_its_own_servers_back() {
     assert_eq!(restored(ProviderKind::Gmail).smtp, preset.smtp);
     assert_eq!(restored(ProviderKind::Generic).imap, custom.imap);
     assert_eq!(restored(ProviderKind::Generic).smtp, custom.smtp);
+}
+
+/// The store skips an empty draft, so the report does not count it.
+#[tokio::test]
+async fn empty_drafts_are_not_counted() {
+    let owner = archived_account(account());
+    let draft = |peer: &str, text: &str| ArchivedDraft {
+        account: owner.address.clone(),
+        key: ConversationKey::Direct { peer: addr(peer) },
+        title: None,
+        body_text: text.into(),
+        bcc: Vec::new(),
+        files: Vec::new(),
+    };
+    let drafts = vec![
+        draft("anna@pulse.example", "The plan"),
+        draft("bob@pulse.example", "  \n"),
+    ];
+
+    let (target, report) = import(vec![owner.clone()], drafts).await;
+
+    assert_eq!(report.drafts, 1);
+    assert_eq!(
+        target
+            .world
+            .store
+            .archive_rows()
+            .await
+            .unwrap()
+            .drafts
+            .len(),
+        1
+    );
 }

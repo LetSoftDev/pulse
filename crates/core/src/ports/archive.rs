@@ -165,6 +165,15 @@ impl fmt::Debug for RestoreRows {
     }
 }
 
+impl RestoredDraft {
+    /// Whether [`ArchiveRepo::restore`] skips it: no text (blank counts
+    /// as none), no Bcc and no files, as `Draft::is_empty`.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.body_text.trim().is_empty() && self.bcc.is_empty() && self.attachments.is_empty()
+    }
+}
+
 impl fmt::Debug for RestoredDraft {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RestoredDraft")

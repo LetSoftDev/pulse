@@ -1,0 +1,154 @@
+//! The conversation screens of the gallery: Anna's chat plain, with its
+//! menu, the delete question, a search and forwarded messages.
+
+use dioxus::prelude::*;
+use pulse_core::model::Category;
+
+use super::fixtures::{anna_timeline, chat_rows, forwarded_timeline};
+use super::gallery::list;
+use crate::components::{Composer, ComposerFile, ConfirmDialog};
+use crate::context::use_strings;
+use crate::screens::{ConversationPane, DesktopLayout, Tab};
+use crate::view::chat_menu::ChatAction;
+use crate::view::chat_search::{ChatSearchView, HitRow};
+use crate::view::timeline::{QuoteView, TimelineItem};
+
+/// What a conversation screen of the gallery shows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Shown {
+    /// Anna's conversation.
+    Plain,
+    /// Its chat menu open, for a chat sorted by hand.
+    Menu,
+    /// The search for "Friday" inside it, its newest hit highlighted.
+    Search,
+    /// The conversation with forwarded messages instead.
+    Forwarded,
+}
+
+pub(super) fn conversation() -> Element {
+    conversation_screen(Shown::Plain)
+}
+
+pub(super) fn conversation_menu() -> Element {
+    conversation_screen(Shown::Menu)
+}
+
+pub(super) fn conversation_search() -> Element {
+    conversation_screen(Shown::Search)
+}
+
+pub(super) fn conversation_forwarded() -> Element {
+    conversation_screen(Shown::Forwarded)
+}
+
+/// The question before deleting a message on the server.
+pub(super) fn conversation_delete() -> Element {
+    let s = use_strings();
+    rsx! {
+        {conversation_screen(Shown::Plain)}
+        ConfirmDialog {
+            title: s.delete_message_title,
+            text: s.delete_message_text,
+            confirm: s.delete,
+            danger: true,
+            onconfirm: |()| {},
+            oncancel: |()| {},
+        }
+    }
+}
+
+/// Anna's conversation as `shown` says.
+fn conversation_screen(shown: Shown) -> Element {
+    let s = use_strings();
+    let rows = chat_rows(s);
+    let items = if shown == Shown::Forwarded {
+        forwarded_timeline(s)
+    } else {
+        anna_timeline(s)
+    };
+    let menu_open = shown == Shown::Menu;
+    let search = (shown == Shown::Search).then(|| friday_search(&items));
+    let highlighted = search.as_ref().map(|search| search.hits[0].id);
+    let quote = anna_quote(&items);
+    rsx! {
+        DesktopLayout {
+            pane_open: true,
+            list: list(true, Tab::Chats),
+            pane: rsx! {
+                ConversationPane {
+                    header: rows[0].clone(),
+                    chat_actions: vec![
+                        ChatAction::Archive,
+                        ChatAction::MoveTo(Category::OtherMail),
+                        ChatAction::MoveTo(Category::Newsletter),
+                        ChatAction::SortAutomatically,
+                    ],
+                    menu_open,
+                    search,
+                    highlighted,
+                    items,
+                    has_more: true,
+                    notice: Some((s.saved_to)("Contract.pdf")),
+                    composer: rsx! {
+                        Composer {
+                            text: "One month is fine",
+                            files: vec![ComposerFile { name: "Inventory.xlsx".into(), size: "212 KB".into(), badge: "XLSX".into() }],
+                            reply: quote,
+                            can_send: true,
+                            oninput: |_| {},
+                            onsend: |()| {},
+                            onattach: |_| {},
+                            onremove_file: |_| {},
+                            onclear_reply: |()| {},
+                        }
+                    },
+                    onchat: |_| {},
+                    onsearch: |_| {},
+                    onmore: |()| {},
+                    onreply: |_| {},
+                    onsave_original: |_| {},
+                    ondelete: |_| {},
+                    onfile: |_| {},
+                    onretry: |_| {},
+                    onedit: |_| {},
+                }
+            },
+        }
+    }
+}
+
+/// The reply the composer shows: Anna's first message without files.
+fn anna_quote(items: &[TimelineItem]) -> Option<QuoteView> {
+    items.iter().find_map(|item| match item {
+        TimelineItem::Message(bubble) if !bubble.outgoing && bubble.files.is_empty() => {
+            Some(QuoteView {
+                author: "Anna".into(),
+                text: bubble.text.clone(),
+            })
+        }
+        _ => None,
+    })
+}
+
+/// The search for "Friday" in `items`: the bubbles that mention it,
+/// newest first.
+fn friday_search(items: &[TimelineItem]) -> ChatSearchView {
+    let hits = items
+        .iter()
+        .rev()
+        .filter_map(|item| match item {
+            TimelineItem::Message(bubble) if bubble.text.contains("Friday") => Some(HitRow {
+                id: bubble.id,
+                snippet: bubble.text.clone(),
+                date: bubble.time_line.clone(),
+            }),
+            _ => None,
+        })
+        .collect();
+    ChatSearchView {
+        text: "Friday".into(),
+        hits,
+        no_results: false,
+    }
+}

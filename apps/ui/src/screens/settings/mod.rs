@@ -1,7 +1,8 @@
-//! Settings (plan U19, U35–U37): accounts, notifications, storage,
-//! theme and language.
+//! Settings (plan U19, U26–U29, U35–U37): accounts, notifications,
+//! storage, theme and language, and the user's data.
 
 mod accounts;
+mod data;
 mod general;
 
 use dioxus::prelude::*;
@@ -10,14 +11,18 @@ use pulse_core::model::Settings;
 
 use crate::context::use_strings;
 use crate::view::accounts::AccountRowView;
+use crate::view::export::ExportForm;
 use crate::view::removal::Removal;
 use crate::view::settings::SettingChange;
 
 use accounts::AccountsGroup;
+use data::DataGroup;
+pub use data::ExportInput;
 use general::{AppearanceGroup, NotificationsGroup, StorageGroup};
 
 /// The settings pane. `removals` are accounts being removed (they have
-/// left `accounts`); `notice` is the pane's notice line.
+/// left `accounts`); `notice` is the pane's notice line; `export` is the
+/// export form of *Your data*.
 #[component]
 pub fn SettingsPane(
     accounts: Vec<AccountRowView>,
@@ -27,6 +32,8 @@ pub fn SettingsPane(
     onadd: EventHandler<()>,
     onremove: EventHandler<AccountId>,
     onchange: EventHandler<SettingChange>,
+    export: ExportForm,
+    onexport: EventHandler<ExportInput>,
 ) -> Element {
     let s = use_strings();
     rsx! {
@@ -40,6 +47,7 @@ pub fn SettingsPane(
                 NotificationsGroup { notifications: settings.notifications, onchange }
                 StorageGroup { cache_bytes: settings.attachment_cache_bytes, onchange }
                 AppearanceGroup { theme: settings.theme, language: settings.language, onchange }
+                DataGroup { export, onexport }
             }
         }
     }

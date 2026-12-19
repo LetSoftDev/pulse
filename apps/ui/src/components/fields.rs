@@ -13,6 +13,9 @@ pub enum FieldKind {
     Email,
     /// A password: never shown, never autofilled into other fields.
     Password,
+    /// A password being chosen (an export's passphrase): password
+    /// managers offer to generate and save one instead of filling in.
+    NewPassword,
     /// A port number.
     Number,
 }
@@ -22,8 +25,16 @@ impl FieldKind {
         match self {
             Self::Text => "text",
             Self::Email => "email",
-            Self::Password => "password",
+            Self::Password | Self::NewPassword => "password",
             Self::Number => "text",
+        }
+    }
+
+    const fn autocomplete(self) -> &'static str {
+        match self {
+            Self::Password => "current-password",
+            Self::NewPassword => "new-password",
+            Self::Text | Self::Email | Self::Number => "off",
         }
     }
 }
@@ -57,7 +68,7 @@ pub fn TextField(
                 class: "field-input",
                 r#type: kind.input_type(),
                 inputmode: if kind == FieldKind::Number { "numeric" },
-                autocomplete: if kind == FieldKind::Password { "current-password" } else { "off" },
+                autocomplete: kind.autocomplete(),
                 spellcheck: "false",
                 value: "{value}",
                 disabled,

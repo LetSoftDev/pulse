@@ -924,7 +924,8 @@ button:disabled {
   color: var(--muted);
 }
 
-.account-form {
+.account-form,
+.data-form {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -1230,6 +1231,30 @@ button:disabled {
   margin: 0;
   font: var(--text-meta);
   color: var(--muted);
+}
+
+/* Export and import (Settings, welcome screen). */
+
+.data-form .btn-primary {
+  align-self: flex-start;
+}
+
+.welcome-text .data-form .btn-primary {
+  align-self: stretch;
+}
+
+.field-file {
+  font: var(--text-meta);
+  color: var(--ink);
+}
+
+.field-file:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.welcome-text .notice {
+  margin: 0;
 }
 
 /* The on/off switch: a checkbox drawn as a track and a knob. The knob

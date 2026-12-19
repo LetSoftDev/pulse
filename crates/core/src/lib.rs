@@ -27,7 +27,7 @@ pub mod views;
 pub mod testing;
 
 pub use address::{AddressError, EmailAddress, Mailbox};
-pub use error::{CoreError, CoreResult};
+pub use error::{CoreError, CoreResult, ExportFileError};
 pub use ids::{AccountId, AttachmentId, BlobId, ContactId, ConversationId, MessageId, OutboxJobId};
 pub use pulse_core::{CorePorts, PulseCore};
 pub use redact::Redacted;

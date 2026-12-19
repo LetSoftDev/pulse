@@ -51,6 +51,67 @@ impl From<crate::model::InvalidTransition> for CoreError {
     }
 }
 
+/// Why an export file cannot be written or read
+/// ([`ArchiveCodec`](crate::ports::ArchiveCodec)). Each becomes a
+/// [`CoreError::Validation`] with the message below: the user can act on
+/// every one (another passphrase, another file). The UI tells them apart
+/// with [`ExportFileError::of`] to word each in the user's language.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ExportFileError {
+    /// The passphrase is shorter than
+    /// [`MIN_PASSPHRASE_CHARS`](crate::ports::MIN_PASSPHRASE_CHARS).
+    #[error("the passphrase must have at least 8 characters")]
+    ShortPassphrase,
+    /// The file is not a Pulse export file.
+    #[error("not a Pulse export file")]
+    NotAnExport,
+    /// The file was written by a newer Pulse.
+    #[error("the export file was made by a newer Pulse")]
+    Newer,
+    /// Decryption failed: the passphrase is wrong or the file was changed.
+    #[error("wrong passphrase, or the file is damaged")]
+    WrongPassphrase,
+    /// The file decrypted but its content is not valid.
+    #[error("the export file is damaged")]
+    Damaged,
+    /// The file is (or would be) over
+    /// [`MAX_EXPORT_FILE_BYTES`](crate::ports::MAX_EXPORT_FILE_BYTES).
+    #[error("the export is larger than 256 MB")]
+    TooLarge,
+}
+
+impl ExportFileError {
+    /// Every case.
+    pub const ALL: [Self; 6] = [
+        Self::ShortPassphrase,
+        Self::NotAnExport,
+        Self::Newer,
+        Self::WrongPassphrase,
+        Self::Damaged,
+        Self::TooLarge,
+    ];
+
+    /// The export file error `error` came from, if it came from one.
+    /// `CoreError` keeps its six categories (the facade's contract), so
+    /// the case is read back from the `Validation` message, which only
+    /// [`From<ExportFileError>`](CoreError::from) writes.
+    #[must_use]
+    pub fn of(error: &CoreError) -> Option<Self> {
+        let CoreError::Validation(message) = error else {
+            return None;
+        };
+        Self::ALL
+            .into_iter()
+            .find(|case| case.to_string() == *message)
+    }
+}
+
+impl From<ExportFileError> for CoreError {
+    fn from(error: ExportFileError) -> Self {
+        Self::Validation(error.to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -74,5 +135,28 @@ mod tests {
         let error = CoreError::from(AddressError::MissingAt);
         assert!(matches!(error, CoreError::Validation(_)));
         assert!(!error.to_string().contains("anna@pulse.example"));
+    }
+
+    #[test]
+    fn export_file_errors_are_read_back_from_their_core_errors() {
+        for case in ExportFileError::ALL {
+            assert_eq!(ExportFileError::of(&CoreError::from(case)), Some(case));
+        }
+        let unique: std::collections::HashSet<_> = ExportFileError::ALL
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(unique.len(), ExportFileError::ALL.len(), "{unique:?}");
+    }
+
+    #[test]
+    fn other_errors_are_not_export_file_errors() {
+        for error in [
+            CoreError::Validation("this account is already added".into()),
+            CoreError::Storage("not a Pulse export file".into()),
+            CoreError::NotFound("the export file is damaged".into()),
+        ] {
+            assert_eq!(ExportFileError::of(&error), None, "{error:?}");
+        }
     }
 }

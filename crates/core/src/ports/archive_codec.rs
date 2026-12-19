@@ -6,7 +6,10 @@
 use async_trait::async_trait;
 
 use crate::model::Archive;
-use crate::{CoreError, CoreResult, Secret};
+// Defined next to `CoreError`: the UI reads it back from the errors the
+// facade returns.
+pub use crate::error::ExportFileError;
+use crate::{CoreResult, Secret};
 
 /// The largest export file Pulse writes or reads: 256 MiB (U29). Draft
 /// files are the bulk of an export; past this an import would be refused,
@@ -35,40 +38,10 @@ pub trait ArchiveCodec: Send + Sync {
     async fn open(&self, file: Vec<u8>, passphrase: Secret) -> CoreResult<Archive>;
 }
 
-/// Why an export file cannot be written or read. Each becomes a
-/// [`CoreError::Validation`] with the message below: the user can act on
-/// every one (another passphrase, another file).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
-pub enum ExportFileError {
-    /// The passphrase is shorter than [`MIN_PASSPHRASE_CHARS`].
-    #[error("the passphrase must have at least 8 characters")]
-    ShortPassphrase,
-    /// The file is not a Pulse export file.
-    #[error("not a Pulse export file")]
-    NotAnExport,
-    /// The file was written by a newer Pulse.
-    #[error("the export file was made by a newer Pulse")]
-    Newer,
-    /// Decryption failed: the passphrase is wrong or the file was changed.
-    #[error("wrong passphrase, or the file is damaged")]
-    WrongPassphrase,
-    /// The file decrypted but its content is not valid.
-    #[error("the export file is damaged")]
-    Damaged,
-    /// The file is (or would be) over [`MAX_EXPORT_FILE_BYTES`].
-    #[error("the export is larger than 256 MB")]
-    TooLarge,
-}
-
-impl From<ExportFileError> for CoreError {
-    fn from(error: ExportFileError) -> Self {
-        Self::Validation(error.to_string())
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::CoreError;
 
     #[test]
     fn export_file_errors_are_validation_errors() {

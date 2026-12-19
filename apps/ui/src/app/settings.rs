@@ -7,6 +7,7 @@ use pulse_core::facade::Pulse;
 use pulse_core::model::Settings;
 use pulse_core::views::AccountView;
 
+use super::data;
 use super::env::AppEnv;
 use super::removal;
 use super::state::{AppState, Pane};
@@ -14,6 +15,7 @@ use crate::components::ConfirmDialog;
 use crate::context::use_strings;
 use crate::screens::SettingsPane;
 use crate::view::accounts::account_row;
+use crate::view::export::ExportForm;
 use crate::view::settings::SettingChange;
 
 /// The settings pane.
@@ -35,6 +37,7 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
         .copied()
         .unwrap_or_default();
     let (remove_pulse, change_pulse) = (env.pulse.clone(), env.pulse.clone());
+    let export = use_signal(ExportForm::default);
     rsx! {
         SettingsPane {
             accounts: accounts.iter().map(|account| account_row(account, s)).collect::<Vec<_>>(),
@@ -52,6 +55,8 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
                 }
             },
             onchange: move |change: SettingChange| save(change_pulse.clone(), state, change),
+            export: export(),
+            onexport: move |input| data::on_export(&env, export, input, s),
         }
         RemovalDialog {}
     }

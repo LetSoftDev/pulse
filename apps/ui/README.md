@@ -14,14 +14,18 @@ a window.
   out), `src/app/` (the containers: facade calls, resources, the event
   loop).
 - **May depend on:** `pulse-core` (the `Pulse` facade, its view DTOs, the
-  `Clock` port), Dioxus without a renderer (`dioxus` with `macro`,
-  `html`, `signals`, `hooks`), `jiff` (the local time zone), `tokio`
-  (timers), `futures-util`, `base64` (the font's `data:` URL).
+  `Clock` port, the export limits `MAX_EXPORT_FILE_BYTES` and
+  `MIN_PASSPHRASE_CHARS`, and `ExportFileError::of` to word export file
+  errors in the user's language), Dioxus without a renderer (`dioxus`
+  with `macro`, `html`, `signals`, `hooks`), `jiff` (the local time
+  zone), `tokio` (timers), `futures-util`, `base64` (the font's `data:`
+  URL).
 - **Must not:** import `pulse-runtime`, a renderer (`dioxus-desktop`),
   or protocol, SQL or crypto crates; read the system clock (it gets a
-  `Clock`); write files (the client passes a `Platform`); use a color
-  outside `assets/tokens.css`; show a string that is not in the i18n
-  tables.
+  `Clock`); write files (the client passes a `Platform`) or read any but
+  the one the user picks in a file input (Dioxus `FileData`, its size
+  checked before it is read); use a color outside `assets/tokens.css`;
+  show a string that is not in the i18n tables.
 - **Fonts:** Inter 4.1 by The Inter Project Authors, from the
   `github.com/rsms/inter` release v4.1 (`assets/fonts/InterVariable.woff2`,
   the roman variable font), under the SIL Open Font License 1.1

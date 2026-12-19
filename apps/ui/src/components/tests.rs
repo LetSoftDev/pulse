@@ -293,6 +293,22 @@ fn text_field_reports_its_error() {
 }
 
 #[test]
+fn password_fields_tell_password_managers_what_they_hold() {
+    let html = render(|| {
+        rsx! {
+            TextField { id: "new", label: "Passphrase", value: "", kind: FieldKind::NewPassword, oninput: |_| {} }
+            TextField { id: "old", label: "Password", value: "", kind: FieldKind::Password, oninput: |_| {} }
+        }
+    });
+    assert_eq!(html.matches(r#"type="password""#).count(), 2, "{html}");
+    assert!(html.contains(r#"autocomplete="new-password""#), "{html}");
+    assert!(
+        html.contains(r#"autocomplete="current-password""#),
+        "{html}"
+    );
+}
+
+#[test]
 fn segmented_marks_the_checked_option() {
     let html = render(|| {
         rsx! {

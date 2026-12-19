@@ -1,13 +1,14 @@
 //! A [`CoreError`] as the user reads it (plan decision 9).
 
-use pulse_core::CoreError;
+use pulse_core::{CoreError, ExportFileError};
 
 use super::Strings;
 
 /// What an error screen or line shows: a sentence for the error's
 /// category and, for `Validation` and `NotFound`, the core's own detail.
 /// The detail is English and never holds mail content (spec §7); it is
-/// the useful part of "this address is already added".
+/// the useful part of "this address is already added". An export file
+/// error has a sentence of its own in the user's language instead.
 #[derive(Clone, PartialEq, Eq)]
 pub struct ErrorText {
     /// The localized sentence.
@@ -19,6 +20,12 @@ pub struct ErrorText {
 /// The text for `error`.
 #[must_use]
 pub fn error_text(s: &Strings, error: &CoreError) -> ErrorText {
+    if let Some(case) = ExportFileError::of(error) {
+        return ErrorText {
+            headline: export_file_text(s, case),
+            detail: None,
+        };
+    }
     let (headline, detail) = match error {
         CoreError::Network(_) => (s.error_network, None),
         CoreError::Auth(_) => (s.error_auth, None),
@@ -28,6 +35,18 @@ pub fn error_text(s: &Strings, error: &CoreError) -> ErrorText {
         CoreError::NotFound(detail) => (s.error_not_found, Some(detail.clone())),
     };
     ErrorText { headline, detail }
+}
+
+/// What the export and import forms say for `case`.
+const fn export_file_text(s: &Strings, case: ExportFileError) -> &'static str {
+    match case {
+        ExportFileError::ShortPassphrase => s.passphrase_too_short,
+        ExportFileError::NotAnExport => s.export_error_not_an_export,
+        ExportFileError::Newer => s.export_error_newer,
+        ExportFileError::WrongPassphrase => s.export_error_wrong_passphrase,
+        ExportFileError::Damaged => s.export_error_damaged,
+        ExportFileError::TooLarge => s.export_error_too_large,
+    }
 }
 
 #[cfg(test)]
@@ -50,6 +69,27 @@ mod tests {
         unique.sort_unstable();
         unique.dedup();
         assert_eq!(unique.len(), errors.len(), "{headlines:?}");
+    }
+
+    #[test]
+    fn export_file_errors_are_worded_in_the_language() {
+        for strings in [&EN, &RU] {
+            let headlines: Vec<_> = ExportFileError::ALL
+                .into_iter()
+                .map(|case| {
+                    let text = error_text(strings, &CoreError::from(case));
+                    assert_eq!(text.detail, None, "{case:?}: no English detail");
+                    assert_ne!(text.headline, strings.error_validation, "{case:?}");
+                    text.headline
+                })
+                .collect();
+            let mut unique = headlines.clone();
+            unique.sort_unstable();
+            unique.dedup();
+            assert_eq!(unique.len(), headlines.len(), "{headlines:?}");
+        }
+        let short = CoreError::from(ExportFileError::ShortPassphrase);
+        assert_eq!(error_text(&RU, &short).headline, RU.passphrase_too_short);
     }
 
     #[test]

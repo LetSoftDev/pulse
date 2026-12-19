@@ -223,3 +223,57 @@ fn settings_shows_removal_progress_and_the_question() {
         "{html}"
     );
 }
+
+#[test]
+fn settings_offers_export_and_explains_import() {
+    let html = gallery("settings");
+    for text in [EN.your_data, EN.export_open, EN.import_in_settings_note] {
+        assert!(html.contains(text), "{text}: {html}");
+    }
+    assert!(html.contains(r#"aria-controls="export-form""#), "{html}");
+    assert!(!html.contains(r#"id="export-form""#), "closed: {html}");
+    assert!(!html.contains(r#"type="file""#), "no import here (U27)");
+}
+
+#[test]
+fn the_export_form_asks_for_a_new_passphrase_twice() {
+    let html = gallery("settings-export");
+    assert_eq!(
+        html.matches(r#"autocomplete="new-password""#).count(),
+        2,
+        "{html}"
+    );
+    for text in [
+        EN.export_note,
+        EN.passphrase_hint,
+        EN.passphrases_differ,
+        EN.export_submit,
+    ] {
+        assert!(html.contains(text), "{text}: {html}");
+    }
+    assert!(
+        html.contains(r#"aria-describedby="export-again-error""#),
+        "the problem is the second field's: {html}"
+    );
+    assert!(html.contains(r#"aria-expanded="true""#), "{html}");
+}
+
+#[test]
+fn welcome_offers_import_from_a_backup() {
+    let closed = gallery("welcome");
+    assert!(closed.contains(EN.import_open), "{closed}");
+    assert!(!closed.contains(r#"type="file""#), "{closed}");
+    let html = gallery("welcome-import");
+    for text in [
+        r#"type="file""#,
+        r#"accept=".pulse""#,
+        r#"for="import-file""#,
+        r#"autocomplete="current-password""#,
+        r#"role="alert""#,
+        EN.import_file,
+        EN.import_submit,
+        EN.export_error_wrong_passphrase,
+    ] {
+        assert!(html.contains(text), "{text}: {html}");
+    }
+}

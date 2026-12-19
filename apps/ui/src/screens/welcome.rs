@@ -6,12 +6,15 @@ use crate::components::{Logo, PrimaryButton, TextButton};
 use crate::context::use_strings;
 
 /// The welcome screen. *How your data is stored* expands a short text in
-/// place.
+/// place; `import` is *Import from a backup* and its form; `notice` is a
+/// line left by Settings (a removal that finishes at the next start).
 #[component]
 pub fn WelcomeScreen(
     about_open: bool,
     onconnect: EventHandler<()>,
     onabout: EventHandler<()>,
+    notice: Option<String>,
+    import: Element,
 ) -> Element {
     let s = use_strings();
     rsx! {
@@ -31,6 +34,10 @@ pub fn WelcomeScreen(
                 }
                 if about_open {
                     p { id: "data-info", class: "data-info", role: "note", {s.data_info_text} }
+                }
+                {import}
+                if let Some(notice) = notice {
+                    p { class: "notice", role: "status", {notice} }
                 }
             }
         }

@@ -269,6 +269,49 @@ strings! {
         cache_limit,
         /// What happens beyond the cache limit.
         cache_note,
+        // Your data: export and import (plan U26–U29).
+        /// Section: export and import.
+        your_data,
+        /// Button: open the export form.
+        export_open,
+        /// What an export leaves out.
+        export_note,
+        /// Field: the export file's passphrase.
+        passphrase,
+        /// Field: the passphrase typed again.
+        passphrase_again,
+        /// Hint under the passphrase.
+        passphrase_hint,
+        /// Button: export now.
+        export_submit,
+        /// Problem: the passphrase is too short.
+        passphrase_too_short,
+        /// Problem: the two passphrases differ.
+        passphrases_differ,
+        /// Why Settings has no import button.
+        import_in_settings_note,
+        /// Button: open the import form (welcome screen).
+        import_open,
+        /// Field: the backup file.
+        import_file,
+        /// Field: the backup's passphrase.
+        import_passphrase,
+        /// Button: import now.
+        import_submit,
+        /// Problem: no file chosen.
+        import_no_file,
+        /// Problem: the chosen file could not be read.
+        import_unreadable,
+        /// Export file error: not a Pulse backup.
+        export_error_not_an_export,
+        /// Export file error: made by a newer Pulse.
+        export_error_newer,
+        /// Export file error: wrong passphrase or changed file.
+        export_error_wrong_passphrase,
+        /// Export file error: damaged content.
+        export_error_damaged,
+        /// Export file error: over 256 MB.
+        export_error_too_large,
         /// Account state: not running.
         activity_stopped,
         /// Account state: connecting.

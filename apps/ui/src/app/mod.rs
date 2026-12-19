@@ -5,6 +5,7 @@ pub mod accounts;
 pub mod chats;
 pub mod composer;
 pub mod conversation;
+pub mod data;
 pub mod drafts;
 pub mod env;
 pub mod events;
@@ -12,12 +13,15 @@ pub mod removal;
 pub mod root;
 pub mod settings;
 pub mod state;
+pub mod welcome;
 
 pub use drafts::DraftKeeper;
 pub use env::{AppEnv, Launch, Platform, Quit, SaveDownload};
 pub use root::App;
 pub use state::{AppState, Pane};
 
+#[cfg(test)]
+mod data_tests;
 #[cfg(test)]
 mod harness;
 #[cfg(test)]

@@ -10,9 +10,10 @@ use super::env::{AppEnv, Launch};
 use super::events::use_core_events;
 use super::settings::SettingsContainer;
 use super::state::{AppState, Pane};
+use super::welcome::WelcomeContainer;
 use crate::context::use_strings;
 use crate::i18n::{Language, error_text};
-use crate::screens::{DesktopLayout, EmptyPane, StartErrorScreen, WelcomeScreen};
+use crate::screens::{DesktopLayout, EmptyPane, StartErrorScreen};
 use crate::style::theme_attr;
 
 /// The whole app. It reads the [`Launch`] from the root context (the
@@ -99,14 +100,13 @@ fn Main() -> Element {
     let env = use_context::<AppEnv>();
     let state = use_context::<AppState>();
     let s = use_strings();
-    let mut about_open = use_signal(|| false);
     let pulse = env.pulse.clone();
     let accounts = use_resource(move || {
         let _ = (state.accounts)();
         let pulse = pulse.clone();
         async move { pulse.accounts().await }
     });
-    let mut pane = state.pane;
+    let pane = state.pane;
     let accounts = accounts.read().clone();
     match accounts {
         None => rsx! {},
@@ -122,13 +122,7 @@ fn Main() -> Element {
             if pane() == Pane::AddAccount {
                 rsx! { AddAccountContainer { can_cancel: false } }
             } else {
-                rsx! {
-                    WelcomeScreen {
-                        about_open: about_open(),
-                        onconnect: move |()| pane.set(Pane::AddAccount),
-                        onabout: move |()| about_open.toggle(),
-                    }
-                }
+                rsx! { WelcomeContainer {} }
             }
         }
         Some(Ok(accounts)) => {

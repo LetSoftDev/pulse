@@ -11,10 +11,11 @@ use crate::context::use_strings;
 use crate::i18n::error_text;
 use crate::screens::{
     AddAccountScreen, AddStep, ChatListPanel, ConversationPane, DesktopLayout, EmptyPane,
-    SettingsPane, StartErrorScreen, StartProblem, Tab, WelcomeScreen,
+    ImportPanel, SettingsPane, StartErrorScreen, StartProblem, Tab, WelcomeScreen,
 };
 use crate::view::account_form::{AccountForm, Field, FieldError, FieldErrors};
 use crate::view::accounts::{account_banner, account_row};
+use crate::view::export::{ExportForm, ImportForm, PassphraseProblem};
 use crate::view::removal::Removal;
 use crate::view::timeline::{QuoteView, TimelineItem};
 
@@ -26,6 +27,7 @@ pub const SCREENS: &[Screen] = &[
     ("start-error", start_error),
     ("welcome", welcome),
     ("welcome-data", welcome_data),
+    ("welcome-import", welcome_import),
     ("add-account", add_account),
     ("add-account-form", add_account_form),
     ("add-account-oauth", add_account_oauth),
@@ -33,18 +35,42 @@ pub const SCREENS: &[Screen] = &[
     ("conversation", conversation),
     ("settings", settings),
     ("settings-remove", settings_remove),
+    ("settings-export", settings_export),
 ];
 
 fn start_error() -> Element {
     rsx! { StartErrorScreen { problem: StartProblem::MasterKeyMissing, onquit: |()| {} } }
 }
 
+fn welcome_screen(about_open: bool, import: ImportForm) -> Element {
+    rsx! {
+        WelcomeScreen {
+            about_open,
+            onconnect: |()| {},
+            onabout: |()| {},
+            import: rsx! { ImportPanel { import, onimport: |_| {} } },
+        }
+    }
+}
+
 fn welcome() -> Element {
-    rsx! { WelcomeScreen { about_open: false, onconnect: |()| {}, onabout: |()| {} } }
+    welcome_screen(false, ImportForm::default())
 }
 
 fn welcome_data() -> Element {
-    rsx! { WelcomeScreen { about_open: true, onconnect: |()| {}, onabout: |()| {} } }
+    welcome_screen(true, ImportForm::default())
+}
+
+/// The import form after a wrong passphrase.
+fn welcome_import() -> Element {
+    let s = use_strings();
+    let wrong = pulse_core::CoreError::from(pulse_core::ExportFileError::WrongPassphrase);
+    let import = ImportForm {
+        open: true,
+        error: Some(error_text(s, &wrong).headline.to_owned()),
+        ..ImportForm::default()
+    };
+    welcome_screen(false, import)
 }
 
 fn add_account_screen(
@@ -188,16 +214,28 @@ fn conversation() -> Element {
 }
 
 fn settings() -> Element {
-    settings_screen(false)
+    settings_screen(false, ExportForm::default())
 }
 
 fn settings_remove() -> Element {
-    settings_screen(true)
+    settings_screen(true, ExportForm::default())
 }
 
-/// Settings; with `removing`, an account being removed and the question
-/// before removing another.
-fn settings_screen(removing: bool) -> Element {
+/// The export form with passphrases that differ.
+fn settings_export() -> Element {
+    let export = ExportForm {
+        open: true,
+        passphrase: "correct horse".into(),
+        again: "correct hor".into(),
+        problem: Some(PassphraseProblem::Different),
+        ..ExportForm::default()
+    };
+    settings_screen(false, export)
+}
+
+/// Settings with `export`; with `removing`, an account being removed and
+/// the question before removing another.
+fn settings_screen(removing: bool, export: ExportForm) -> Element {
     let s = use_strings();
     let accounts = [
         account("me@pulse.example", AccountActivity::Idle),
@@ -222,6 +260,8 @@ fn settings_screen(removing: bool) -> Element {
                     onadd: |()| {},
                     onremove: |_| {},
                     onchange: |_| {},
+                    export,
+                    onexport: |_| {},
                 }
             },
         }

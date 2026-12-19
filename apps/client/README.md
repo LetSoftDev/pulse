@@ -27,9 +27,11 @@ closes.
   tasks run on it, and closing the window shuts it down. The master key goes too unless `PULSE_DATA_DIR` is set.
   Then the opened files, then, once the log is closed, the
   `pulse.YYYY-MM-DD.log` files (only those); WebKit's own folders
-  (`~/Library/Caches/<id>/WebKit`, `~/Library/WebKit/<id>` for
-  `com.letsoft.pulse` and `pulse`, no link followed;
-  `src/local_data.rs`) are deleted last, when the window is gone.
+  and cookies (`~/Library/Caches/<id>/WebKit`, `~/Library/WebKit/<id>`,
+  `~/Library/HTTPStorages/<id>` and `<id>.binarycookies` there, no link
+  followed; `src/local_data.rs`) are deleted last, when the window is
+  gone. `<id>` is this run's: `com.letsoft.pulse` inside Pulse.app,
+  the executable's name (`pulse`) otherwise.
 
 - **May depend on:** `pulse-ui`, `pulse-runtime`, `pulse-core` (types
   and ports only, such as `Clock`), and on macOS `dioxus-desktop`. It is the only crate that links a renderer.

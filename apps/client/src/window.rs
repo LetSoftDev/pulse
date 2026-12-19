@@ -18,7 +18,7 @@ use pulse_ui::context::WindowFocus;
 use pulse_ui::screens::StartProblem;
 use pulse_ui::style::stylesheet;
 
-use crate::local_data::{delete_webkit_data, wipe_scope};
+use crate::local_data::{delete_webkit_data, webkit_id, wipe_scope};
 use crate::navigation::allow_navigation;
 use crate::open_files::OpenFiles;
 use crate::start::problem_of;
@@ -89,6 +89,7 @@ pub fn run() -> ExitCode {
         drafts,
         open_files,
         home,
+        webkit_id: std::env::current_exe().ok().and_then(|exe| webkit_id(&exe)),
     };
     dioxus_desktop::launch::launch_virtual_dom(dom, config(closing))
 }
@@ -155,6 +156,8 @@ struct Closing {
     open_files: Option<Arc<OpenFiles>>,
     /// The home folder, for WebKit's folders after a wipe.
     home: Option<PathBuf>,
+    /// The name WebKit keeps this run's folders under.
+    webkit_id: Option<String>,
 }
 
 impl Closing {
@@ -169,6 +172,7 @@ impl Closing {
             drafts,
             open_files,
             home,
+            webkit_id,
         } = self;
         let wiping = lock(&live).wiping.take();
         if let Some(wiping) = wiping {
@@ -194,9 +198,9 @@ impl Closing {
             clean_open_files(&files);
         }
         drop(log_guard);
-        if wiped && let Some(home) = home {
+        if wiped && let (Some(home), Some(id)) = (home, webkit_id) {
             // The log is closed: a failure can only be ignored.
-            let _ = delete_webkit_data(&home);
+            let _ = delete_webkit_data(&home, &id);
         }
     }
 }

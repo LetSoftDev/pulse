@@ -55,26 +55,46 @@ fn deleting_logs_keeps_other_files_and_their_folder() {
 }
 
 #[test]
-fn webkit_folders_are_its_own_under_both_names() {
-    let home = Path::new("/Users/tester");
-    let dirs = webkit_dirs(home);
-    let listed: Vec<_> = dirs
-        .iter()
-        .map(|dir| (dir.dir.clone(), dir.parent.clone()))
-        .collect();
-    let caches = home.join("Library/Caches");
-    let webkit = home.join("Library/WebKit");
+fn the_webkit_id_is_the_bundle_id_only_inside_the_app() {
+    let id = |exe: &str| webkit_id(Path::new(exe));
+    let bundled = id("/Applications/Pulse.app/Contents/MacOS/pulse");
+    assert_eq!(bundled.as_deref(), Some(BUNDLE_ID));
+    assert_eq!(id("/work/target/debug/pulse").as_deref(), Some("pulse"));
     assert_eq!(
-        listed,
+        id("/work/Pulse.app/Contents/Resources/pulse").as_deref(),
+        Some("pulse"),
+        "not where a bundle keeps its executable"
+    );
+    assert_eq!(id("/work/Contents/MacOS/pulse").as_deref(), Some("pulse"));
+    assert_eq!(id("/"), None);
+    assert_eq!(id("/work/.hidden"), None, "no name of a hidden folder");
+}
+
+#[test]
+fn webkit_folders_are_those_of_this_run_only() {
+    let home = Path::new("/Users/tester");
+    let listed = |id: &str| -> Vec<_> {
+        webkit_dirs(home, id)
+            .into_iter()
+            .map(|dir| (dir.dir, dir.parent))
+            .collect()
+    };
+    let library = home.join("Library");
+    assert_eq!(
+        listed("com.letsoft.pulse"),
         [
             (
-                caches.join("com.letsoft.pulse/WebKit"),
-                Some(caches.join("com.letsoft.pulse"))
+                library.join("Caches/com.letsoft.pulse/WebKit"),
+                Some(library.join("Caches/com.letsoft.pulse"))
             ),
-            (webkit.join("com.letsoft.pulse"), None),
-            (caches.join("pulse/WebKit"), Some(caches.join("pulse"))),
-            (webkit.join("pulse"), None),
+            (library.join("WebKit/com.letsoft.pulse"), None),
+            (library.join("HTTPStorages/com.letsoft.pulse"), None),
         ]
+    );
+    assert_eq!(listed("pulse")[1], (library.join("WebKit/pulse"), None));
+    assert_eq!(
+        webkit_files(home, "pulse"),
+        [library.join("HTTPStorages/pulse.binarycookies")]
     );
 }
 
@@ -82,37 +102,61 @@ fn webkit_folders_are_its_own_under_both_names() {
 fn webkit_data_is_deleted_without_following_links() {
     let home = tempfile::tempdir().unwrap();
     let library = home.path().join("Library");
-    // Bundle identity: the cache folder holds only WebKit's data.
-    let bundle_cache = library.join("Caches/com.letsoft.pulse/WebKit/NetworkCache");
-    fs::create_dir_all(&bundle_cache).unwrap();
-    fs::write(bundle_cache.join("blob"), "image").unwrap();
-    let bundle_data = library.join("WebKit/com.letsoft.pulse/WebsiteData/Default");
-    fs::create_dir_all(&bundle_data).unwrap();
-    // `cargo run`: the cache folder holds something else too.
-    let run_cache = library.join("Caches/pulse");
-    fs::create_dir_all(run_cache.join("WebKit")).unwrap();
-    fs::write(run_cache.join("WebKit/blob"), "image").unwrap();
-    fs::write(run_cache.join("stranger"), "kept").unwrap();
+    let cache = library.join("Caches/com.letsoft.pulse/WebKit/NetworkCache");
+    fs::create_dir_all(&cache).unwrap();
+    fs::write(cache.join("blob"), "image").unwrap();
+    let data = library.join("WebKit/com.letsoft.pulse/WebsiteData/Default");
+    fs::create_dir_all(&data).unwrap();
+    let storages = library.join("HTTPStorages");
+    fs::create_dir_all(storages.join("com.letsoft.pulse")).unwrap();
+    fs::write(storages.join("com.letsoft.pulse/httpstorages.sqlite"), "db").unwrap();
+    fs::write(storages.join("com.letsoft.pulse.binarycookies"), "c").unwrap();
+    // `cargo run`'s folders belong to another way of running Pulse.
+    let run_cache = library.join("Caches/pulse/WebKit");
+    fs::create_dir_all(&run_cache).unwrap();
     // A link where WebKit's folder should be points outside.
     let outside = home.path().join("outside");
     fs::create_dir_all(&outside).unwrap();
     fs::write(outside.join("precious"), "kept").unwrap();
-    symlink(&outside, library.join("WebKit/pulse")).unwrap();
+    fs::write(outside.join("cookies"), "kept").unwrap();
     // Other apps' folders.
     let other = library.join("WebKit/com.example.other/WebsiteData");
     fs::create_dir_all(&other).unwrap();
 
-    delete_webkit_data(home.path()).unwrap();
+    delete_webkit_data(home.path(), "com.letsoft.pulse").unwrap();
 
     assert!(!library.join("Caches/com.letsoft.pulse").exists());
     assert!(!library.join("WebKit/com.letsoft.pulse").exists());
-    assert!(!run_cache.join("WebKit").exists());
-    assert!(run_cache.join("stranger").exists(), "not WebKit's");
-    assert!(outside.join("precious").exists(), "a link is not followed");
-    assert!(fs::symlink_metadata(library.join("WebKit/pulse")).is_ok());
+    assert!(!storages.join("com.letsoft.pulse").exists());
+    assert!(!storages.join("com.letsoft.pulse.binarycookies").exists());
+    assert!(run_cache.exists(), "not this run's");
     assert!(other.exists());
     assert!(library.join("WebKit").exists());
-    delete_webkit_data(home.path()).unwrap();
+    assert!(storages.exists(), "a system folder stays");
+
+    symlink(&outside, library.join("WebKit/pulse")).unwrap();
+    symlink(&outside, storages.join("pulse")).unwrap();
+    symlink(
+        outside.join("cookies"),
+        storages.join("pulse.binarycookies"),
+    )
+    .unwrap();
+    fs::write(run_cache.join("blob"), "image").unwrap();
+    fs::write(library.join("Caches/pulse/stranger"), "kept").unwrap();
+
+    delete_webkit_data(home.path(), "pulse").unwrap();
+
+    assert!(!run_cache.exists());
+    assert!(
+        library.join("Caches/pulse/stranger").exists(),
+        "not WebKit's"
+    );
+    assert!(outside.join("precious").exists(), "a link is not followed");
+    assert!(outside.join("cookies").exists());
+    assert!(fs::symlink_metadata(library.join("WebKit/pulse")).is_ok());
+    assert!(fs::symlink_metadata(storages.join("pulse")).is_ok());
+    assert!(fs::symlink_metadata(storages.join("pulse.binarycookies")).is_ok());
+    delete_webkit_data(home.path(), "pulse").unwrap();
 }
 
 #[test]
@@ -124,6 +168,6 @@ fn a_linked_cache_folder_is_not_entered() {
     let caches = home.path().join("Library/Caches");
     fs::create_dir_all(&caches).unwrap();
     symlink(&outside, caches.join("pulse")).unwrap();
-    delete_webkit_data(home.path()).unwrap();
+    delete_webkit_data(home.path(), "pulse").unwrap();
     assert!(outside.join("WebKit/precious").exists());
 }

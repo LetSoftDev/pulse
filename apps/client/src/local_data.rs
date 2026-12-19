@@ -8,11 +8,6 @@ use std::path::{Path, PathBuf};
 
 use pulse_runtime::WipeScope;
 
-/// The names WebKit keeps Pulse's data under: the bundle's identifier,
-/// and the executable's name when Pulse runs outside a bundle
-/// (`cargo run`).
-pub const WEBKIT_IDS: [&str; 2] = ["com.letsoft.pulse", "pulse"];
-
 /// The master key is deleted only with the default data folder: when
 /// `PULSE_DATA_DIR` is set (and not empty), another data folder of this
 /// user may be encrypted with the same key.
@@ -73,6 +68,34 @@ pub fn delete_logs(dir: &Path) -> io::Result<()> {
     first_error.map_or(Ok(()), Err)
 }
 
+/// The identifier `cargo xtask bundle` gives Pulse.app (its
+/// `BUNDLE_ID`): WebKit keeps the bundle's data under it.
+pub const BUNDLE_ID: &str = "com.letsoft.pulse";
+
+/// The name WebKit keeps this run's data under, from the running
+/// executable `exe`: [`BUNDLE_ID`] inside an app bundle
+/// (`*.app/Contents/MacOS/`), else the executable's name (`pulse` for
+/// `cargo run`). `None` for a name that is no plain folder name; then
+/// WebKit's folders are left.
+#[must_use]
+pub fn webkit_id(exe: &Path) -> Option<String> {
+    let macos = exe.parent()?;
+    let contents = macos.parent()?;
+    let in_bundle = macos.file_name()? == "MacOS"
+        && contents.file_name()? == "Contents"
+        && contents
+            .parent()
+            .and_then(Path::extension)
+            .is_some_and(|extension| extension == "app");
+    if in_bundle {
+        return Some(BUNDLE_ID.to_owned());
+    }
+    let stem = exe.file_stem()?.to_str()?;
+    // A name, not a path: it is joined onto folders under the home.
+    let plain = !stem.is_empty() && !stem.starts_with('.') && !stem.contains(['/', '\\']);
+    plain.then(|| stem.to_owned())
+}
+
 /// One of WebKit's folders of Pulse: `dir` is deleted whole; `parent`,
 /// when given, only if that leaves it empty. No `Debug`: paths under the
 /// user's home folder (ENGINEERING §2).
@@ -85,35 +108,47 @@ pub struct WebKitDir {
     pub parent: Option<PathBuf>,
 }
 
-/// WebKit's folders of Pulse under `home`: `Library/Caches/<id>/WebKit`
-/// (its parent removed when empty) and `Library/WebKit/<id>`, for each
-/// of [`WEBKIT_IDS`].
+/// WebKit's folders of this run of Pulse under `home`, `id` being
+/// [`webkit_id`]: `Library/Caches/<id>/WebKit` (its parent removed when
+/// empty), `Library/WebKit/<id>` and `Library/HTTPStorages/<id>`.
 #[must_use]
-pub fn webkit_dirs(home: &Path) -> Vec<WebKitDir> {
-    let (caches, webkit) = (home.join("Library/Caches"), home.join("Library/WebKit"));
-    WEBKIT_IDS
-        .iter()
-        .flat_map(|id| {
-            [
-                WebKitDir {
-                    dir: caches.join(id).join("WebKit"),
-                    parent: Some(caches.join(id)),
-                },
-                WebKitDir {
-                    dir: webkit.join(id),
-                    parent: None,
-                },
-            ]
-        })
-        .collect()
+pub fn webkit_dirs(home: &Path, id: &str) -> Vec<WebKitDir> {
+    let library = home.join("Library");
+    let caches = library.join("Caches").join(id);
+    vec![
+        WebKitDir {
+            dir: caches.join("WebKit"),
+            parent: Some(caches),
+        },
+        WebKitDir {
+            dir: library.join("WebKit").join(id),
+            parent: None,
+        },
+        WebKitDir {
+            dir: library.join("HTTPStorages").join(id),
+            parent: None,
+        },
+    ]
 }
 
-/// Deletes [`webkit_dirs`]. Never follows a symlink: a link (or a file)
-/// where a folder or its parent should be is left alone. Continues past
-/// a failure and returns the first error.
-pub fn delete_webkit_data(home: &Path) -> io::Result<()> {
+/// WebKit's files of this run of Pulse under `home`: the cookies,
+/// `Library/HTTPStorages/<id>.binarycookies` (where current macOS keeps
+/// an app's cookies).
+#[must_use]
+pub fn webkit_files(home: &Path, id: &str) -> Vec<PathBuf> {
+    vec![
+        home.join("Library/HTTPStorages")
+            .join(format!("{id}.binarycookies")),
+    ]
+}
+
+/// Deletes [`webkit_dirs`] and [`webkit_files`]. Never follows a
+/// symlink: a link (or a file) where a folder or its parent should be,
+/// or a link (or a folder) where a file should be, is left alone.
+/// Continues past a failure and returns the first error.
+pub fn delete_webkit_data(home: &Path, id: &str) -> io::Result<()> {
     let mut first_error = None;
-    for WebKitDir { dir, parent } in webkit_dirs(home) {
+    for WebKitDir { dir, parent } in webkit_dirs(home, id) {
         // A linked parent would lead `dir` somewhere else.
         if parent.as_deref().is_some_and(|parent| !is_real_dir(parent)) {
             continue;
@@ -125,6 +160,12 @@ pub fn delete_webkit_data(home: &Path) -> io::Result<()> {
         }
         if let Some(parent) = parent {
             remove_if_empty(&parent);
+        }
+    }
+    for file in webkit_files(home, id) {
+        let is_file = fs::symlink_metadata(&file).is_ok_and(|meta| meta.file_type().is_file());
+        if is_file && let Err(error) = fs::remove_file(&file) {
+            first_error.get_or_insert(error);
         }
     }
     first_error.map_or(Ok(()), Err)

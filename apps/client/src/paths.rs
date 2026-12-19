@@ -7,6 +7,7 @@ use anyhow::{Context as _, Result};
 
 /// The environment variable that moves the data folder (contributors, a
 /// fresh profile).
+#[cfg(target_os = "macos")]
 pub const DATA_DIR_VAR: &str = "PULSE_DATA_DIR";
 
 /// The data folder: `PULSE_DATA_DIR` when set and not empty, else

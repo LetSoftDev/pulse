@@ -1,9 +1,14 @@
 //! [`PassphraseArchiveCodec`]: the `pulse-core` [`ArchiveCodec`] port.
 //!
 //! The passphrase is NFC-normalised first (as `pulse-crypto` asks), so the
-//! same text typed on another keyboard or platform opens the file. The
-//! plaintext JSON lives only in zeroizing buffers sized once, so no
-//! reallocation leaves a copy behind.
+//! same text typed on another keyboard or platform opens the file.
+//!
+//! Zeroized when dropped: the normalised copy of the passphrase, and the
+//! plaintext JSON buffer, sized once so no reallocation leaves a copy
+//! behind. Not zeroized: the archive's own values (texts, addresses,
+//! file contents) and, when a file is opened, each file's base64 text
+//! while it is decoded; they are ordinary heap memory, like the same data
+//! in the rest of the app.
 
 use std::io;
 

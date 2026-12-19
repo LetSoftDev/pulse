@@ -6,7 +6,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use pulse_runtime::WipeScope;
+use pulse_runtime::{WipeScope, is_log_file_name};
 
 /// The master key is deleted only with the default data folder: when
 /// `PULSE_DATA_DIR` is set (and not empty), another data folder of this
@@ -21,29 +21,15 @@ pub const fn wipe_scope(env_override_set: bool) -> WipeScope {
 }
 
 /// The names among `listing` that are Pulse's log files:
-/// `pulse.YYYY-MM-DD.log`, as the daily log writer names them. Anything
-/// else in the folder is not Pulse's to delete.
+/// `pulse.YYYY-MM-DD.log`, as the daily log writer names them
+/// ([`is_log_file_name`]). Anything else in the folder is not Pulse's to
+/// delete.
 #[must_use]
 pub fn log_files_to_delete(listing: impl IntoIterator<Item = OsString>) -> Vec<OsString> {
     listing
         .into_iter()
-        .filter(|name| name.to_str().is_some_and(is_log_name))
+        .filter(|name| name.to_str().is_some_and(is_log_file_name))
         .collect()
-}
-
-/// `pulse.` + a `YYYY-MM-DD` date + `.log`.
-fn is_log_name(name: &str) -> bool {
-    let Some(date) = name
-        .strip_prefix("pulse.")
-        .and_then(|rest| rest.strip_suffix(".log"))
-    else {
-        return false;
-    };
-    date.len() == 10
-        && date.bytes().enumerate().all(|(index, byte)| match index {
-            4 | 7 => byte == b'-',
-            _ => byte.is_ascii_digit(),
-        })
 }
 
 /// Deletes Pulse's log files in `dir` (a link is removed as a link),

@@ -8,7 +8,8 @@ and the background tasks. It holds no rules of its own.
   runtime (8 MiB worker stacks for recursive IMAP parsing, at most 16
   blocking threads), `init_logging` (a local daily log file: Pulse's
   crates at `info`, every other crate at `warn`, so the IMAP and SMTP
-  libraries never log their commands; 7 files kept, directory 0700) and
+  libraries never log their commands; 7 files kept, directory 0700; `is_log_file_name` names its files for
+  the wipe) and
   `install_panic_hook` (logs only `file:line`, never the payload).
 - **Opening the data:** lock the directory (another Pulse →
   `AlreadyRunning`), read the master key from the keychain (refused →

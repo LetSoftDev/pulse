@@ -37,14 +37,15 @@ fn the_log_file_keeps_what_is_safe() {
     for kept in ["imap warning kept", "pulse info kept", "logging.rs:"] {
         assert!(text.contains(kept), "{kept} missing: {text}");
     }
-    assert!(
-        std::fs::read_dir(&logs).unwrap().all(|file| file
-            .unwrap()
-            .file_name()
-            .to_string_lossy()
-            .starts_with("pulse.")),
-        "files are named pulse.<date>.log"
-    );
+    // The wipe deletes the files this rule names, and only those.
+    let names: Vec<String> = std::fs::read_dir(&logs)
+        .unwrap()
+        .map(|file| file.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert!(!names.is_empty());
+    for name in &names {
+        assert!(pulse_runtime::is_log_file_name(name), "{name}");
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

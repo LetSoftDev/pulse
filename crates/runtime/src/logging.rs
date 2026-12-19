@@ -14,6 +14,31 @@ use crate::StartError;
 /// Daily files kept: a week of history for a bug report, no more.
 const KEPT_FILES: usize = 7;
 
+/// The log files' names: `pulse.YYYY-MM-DD.log` ([`is_log_file_name`]).
+const FILE_PREFIX: &str = "pulse";
+const FILE_SUFFIX: &str = "log";
+
+/// Whether `name` is one of the log files [`init_logging`] writes,
+/// `pulse.YYYY-MM-DD.log`. Deleting all local data deletes exactly these:
+/// anything else in the log folder is not Pulse's.
+#[must_use]
+pub fn is_log_file_name(name: &str) -> bool {
+    let Some(date) = name
+        .strip_prefix(FILE_PREFIX)
+        .and_then(|rest| rest.strip_prefix('.'))
+        .and_then(|rest| rest.strip_suffix(FILE_SUFFIX))
+        .and_then(|rest| rest.strip_suffix('.'))
+    else {
+        return false;
+    };
+    // The date `Rotation::DAILY` puts in the name.
+    date.len() == 10
+        && date.bytes().enumerate().all(|(index, byte)| match index {
+            4 | 7 => byte == b'-',
+            _ => byte.is_ascii_digit(),
+        })
+}
+
 /// Keeps the log writer's background thread alive; drop it last, when the
 /// app exits, so the last lines are written.
 #[must_use = "logs stop being written when the guard is dropped"]
@@ -42,8 +67,8 @@ pub fn init_logging(dir: &Path) -> Result<LogGuard, StartError> {
     make_private_dir(dir).map_err(|error| StartError::Logging(error.to_string()))?;
     let appender = Builder::new()
         .rotation(Rotation::DAILY)
-        .filename_prefix("pulse")
-        .filename_suffix("log")
+        .filename_prefix(FILE_PREFIX)
+        .filename_suffix(FILE_SUFFIX)
         .max_log_files(KEPT_FILES)
         .build(dir)
         .map_err(|error| StartError::Logging(error.to_string()))?;

@@ -17,7 +17,7 @@ mod wipe;
 
 pub use adapters::Adapters;
 pub use clock::SystemClock;
-pub use logging::{LogGuard, init_logging};
+pub use logging::{LogGuard, init_logging, is_log_file_name};
 pub use panic::install_panic_hook;
 /// The notification wording: the app passes a [`SharedNoticeTexts`] to
 /// [`Adapters::system`] and sets the [`NoticeTexts`] of the user's

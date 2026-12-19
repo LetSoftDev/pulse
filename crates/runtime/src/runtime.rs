@@ -7,7 +7,7 @@ use std::time::Duration;
 use pulse_core::events::EventBus;
 use pulse_core::facade::Pulse;
 use pulse_core::ports::{
-    BlobStore, Clock, MailSessions, MimeCodec, SecretStore, Store, WorkerControl,
+    BlobStore, Clock, MailSessions, MimeCodec, Notifier, SecretStore, Store, WorkerControl,
 };
 use pulse_core::services::{CredentialService, collect_orphan_blobs};
 use pulse_core::{CorePorts, PulseCore};
@@ -47,6 +47,8 @@ struct Running {
     /// The store and the keychain, for the wipe's keychain step.
     store: Arc<dyn Store>,
     secrets: Arc<dyn SecretStore>,
+    /// For the wipe: the notices shown are withdrawn.
+    notifier: Arc<dyn Notifier>,
     /// The background task finishing interrupted account removals; the
     /// wipe aborts it so it cannot touch the keychain afterwards.
     resuming: JoinHandle<()>,
@@ -116,8 +118,9 @@ impl PulseRuntime {
     /// that leaves nothing running that could write again:
     ///
     /// 1. the workers stop (no sync, send, OAuth refresh or on-demand
-    ///    session runs any more) and an interrupted account removal still
-    ///    finishing in the background is aborted;
+    ///    session runs any more), an interrupted account removal still
+    ///    finishing in the background is aborted, and the notices shown or
+    ///    pending are withdrawn (they quote mail);
     /// 2. the keychain store is closed to writes, so a keychain call
     ///    still running (it cannot be aborted) or a sign-in finishing
     ///    late cannot store a secret after the next step;
@@ -153,6 +156,9 @@ impl PulseRuntime {
         let running = self.running.take().expect("set together with the runtime");
         running.resuming.abort();
         runtime.block_on(running.supervisor.shutdown());
+        if let Err(error) = runtime.block_on(running.notifier.withdraw_all()) {
+            tracing::warn!(?error, "the notices shown could not be withdrawn");
+        }
         running.secrets.close();
         let failures = runtime.block_on(delete_secrets(
             running.store.as_ref(),
@@ -234,7 +240,7 @@ async fn compose(data_dir: &Path, adapters: Adapters) -> Result<Running, StartEr
         credentials: credentials.clone(),
         clock: clock.clone(),
         events: events.clone(),
-        notifier,
+        notifier: notifier.clone(),
         settings: SyncSettings::default(),
     }));
     start_accounts(&supervisor, store.as_ref()).await?;
@@ -259,6 +265,7 @@ async fn compose(data_dir: &Path, adapters: Adapters) -> Result<Running, StartEr
         pulse: core,
         store,
         secrets,
+        notifier,
     })
 }
 

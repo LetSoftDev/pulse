@@ -13,4 +13,8 @@ pub trait Notifier: Send + Sync {
     /// be shown. An error is the caller's to log and drop: a notice must
     /// never hold up sync or sending.
     async fn notify(&self, notice: Notice) -> CoreResult<()>;
+    /// Removes every notice Pulse handed to the system, shown or still
+    /// pending: they quote senders and mail. The wipe (spec §6, U34)
+    /// calls it so nothing of the deleted mail stays on screen.
+    async fn withdraw_all(&self) -> CoreResult<()>;
 }

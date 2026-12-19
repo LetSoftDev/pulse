@@ -17,6 +17,7 @@ pub struct RecordingNotifier {
 #[derive(Debug, Default)]
 struct State {
     notices: Vec<Notice>,
+    withdrawals: u32,
     fail_next: Option<CoreError>,
 }
 
@@ -32,6 +33,12 @@ impl RecordingNotifier {
     #[must_use]
     pub fn notices(&self) -> Vec<Notice> {
         self.lock().notices.clone()
+    }
+
+    /// How many times every notice was withdrawn (`withdraw_all`).
+    #[must_use]
+    pub fn withdrawals(&self) -> u32 {
+        self.lock().withdrawals
     }
 
     /// The next `notify` fails with `error` (and records nothing).
@@ -52,6 +59,11 @@ impl Notifier for RecordingNotifier {
             return Err(error);
         }
         state.notices.push(notice);
+        Ok(())
+    }
+
+    async fn withdraw_all(&self) -> CoreResult<()> {
+        self.lock().withdrawals += 1;
         Ok(())
     }
 }

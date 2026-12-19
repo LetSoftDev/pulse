@@ -15,6 +15,8 @@ ADR 0010).
   is asked once when the notifier is created, and macOS itself drops
   notices while they are off, so turning them on applies at once.
   Elsewhere notices are dropped (no desktop build yet).
+  `withdraw_all` removes Pulse's delivered and pending notices (the
+  wipe calls it, so no notice quotes deleted mail).
 - **What it does not decide:** whether a notice is shown and what it may
   say. `NoticeService` in the core applies the user's settings and leaves
   hidden fields out, so this crate cannot show more than the user chose.
@@ -25,7 +27,8 @@ ADR 0010).
   text, or wait for the system.
 - **Privacy:** macOS keeps delivered notices in its own database, outside
   Pulse's encryption; the content setting (sender and text / sender only
-  / nothing) is how the user limits that (threat model).
+  / nothing) is how the user limits that (threat model). Deleting all
+  local data withdraws them.
 - **Tests:** `cargo test -p pulse-notifications`. Real delivery needs the
   app bundle (`cargo xtask bundle`, see `apps/client/README.md`) and is
   checked by hand.

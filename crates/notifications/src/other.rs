@@ -27,6 +27,11 @@ impl Notifier for DesktopNotifier {
         drop(notice);
         Ok(())
     }
+
+    /// Nothing was shown, so nothing is withdrawn.
+    async fn withdraw_all(&self) -> CoreResult<()> {
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -41,5 +46,6 @@ mod tests {
             .notify(Notice::NewMessages { count: 2 })
             .await
             .unwrap();
+        notifier.withdraw_all().await.unwrap();
     }
 }

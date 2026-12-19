@@ -59,6 +59,13 @@ impl Notifier for DesktopNotifier {
         );
         Ok(())
     }
+
+    async fn withdraw_all(&self) -> CoreResult<()> {
+        if self.bundled {
+            withdraw_all();
+        }
+        Ok(())
+    }
 }
 
 /// Whether this process runs from an app bundle with a bundle id.
@@ -107,6 +114,16 @@ fn show(identifier: &str, rendered: &Rendered) {
     });
 }
 
+/// Removes Pulse's notices from the Notification Center and the ones
+/// not yet shown; returns at once.
+fn withdraw_all() {
+    autoreleasepool(|_| {
+        let center = UNUserNotificationCenter::currentNotificationCenter();
+        center.removeAllDeliveredNotifications();
+        center.removeAllPendingNotificationRequests();
+    });
+}
+
 /// The notice's identifier: a newer notice with the same one replaces
 /// the older, so a busy chat shows one notice, not a stack. Ids are
 /// random UUIDs, not content.
@@ -136,5 +153,6 @@ mod tests {
             text: Some("Hi".into()),
         };
         notifier.notify(notice).await.unwrap();
+        notifier.withdraw_all().await.unwrap();
     }
 }

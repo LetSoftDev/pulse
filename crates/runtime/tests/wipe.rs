@@ -21,6 +21,7 @@ const ANNA: &str = "anna@pulse.example";
 struct World {
     secrets: Arc<InMemorySecretStore>,
     server: Arc<InMemoryMailServer>,
+    notifier: Arc<RecordingNotifier>,
 }
 
 impl World {
@@ -30,6 +31,7 @@ impl World {
         Self {
             secrets: Arc::new(InMemorySecretStore::new()),
             server: Arc::new(server),
+            notifier: Arc::new(RecordingNotifier::new()),
         }
     }
 
@@ -38,7 +40,7 @@ impl World {
             secrets: self.secrets.clone(),
             transport: self.server.clone(),
             authenticator: Arc::new(FakeAuthenticator::new()),
-            notifier: Arc::new(RecordingNotifier::new()),
+            notifier: self.notifier.clone(),
         };
         PulseRuntime::start(dir, adapters).unwrap()
     }
@@ -101,6 +103,7 @@ fn wipe_deletes_secrets_and_data() {
 
     assert!(world.secrets.is_empty(), "no sign-in and no master key");
     assert!(!dir.exists());
+    assert_eq!(world.notifier.withdrawals(), 1, "no notice quotes mail");
 }
 
 #[test]

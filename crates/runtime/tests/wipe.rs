@@ -192,6 +192,34 @@ fn a_keychain_failure_is_reported_and_the_data_still_goes() {
     assert!(!dir.exists());
 }
 
+/// Files that cannot be deleted are reported with the keychain entries
+/// left too, so the user hears of both.
+#[cfg(unix)]
+#[test]
+fn a_files_failure_still_counts_the_keychain_entries_left() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let world = World::new();
+    let (_parent, dir, mut runtime, _) = started(&world);
+    world.secrets.set_denied(true);
+    let mode = |mode| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(mode));
+    // Nothing in a read-only folder can be unlinked.
+    mode(0o500).unwrap();
+
+    let result = runtime.wipe(WipeScope::WithMasterKey);
+
+    mode(0o700).unwrap();
+    assert!(
+        matches!(
+            result,
+            Err(WipeError::Files {
+                keychain_left: 2,
+                ..
+            })
+        ),
+        "{result:?}"
+    );
+}
+
 #[test]
 fn wipe_inside_an_async_runtime_is_refused_without_deleting() {
     let world = World::new();

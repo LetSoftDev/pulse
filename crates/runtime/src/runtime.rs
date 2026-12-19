@@ -137,7 +137,7 @@ impl PulseRuntime {
     ///
     /// [`WipeError::Secrets`] counts the keychain entries left behind
     /// (the files are deleted anyway); [`WipeError::Files`] says the files
-    /// were not all deleted.
+    /// were not all deleted, and counts the keychain entries left too.
     ///
     /// Blocks. Call it on a plain `std::thread`, never inside a tokio
     /// runtime (an async task, or `spawn_blocking`, whose threads are
@@ -161,7 +161,10 @@ impl PulseRuntime {
             }
             None => 0,
         };
-        pulse_storage::delete_data_dir(&self.data_dir).map_err(WipeError::Files)?;
+        pulse_storage::delete_data_dir(&self.data_dir).map_err(|error| WipeError::Files {
+            error,
+            keychain_left: failures,
+        })?;
         if failures > 0 {
             tracing::warn!(failures, "Pulse's data deleted, some keychain entries left");
             return Err(WipeError::Secrets(failures));

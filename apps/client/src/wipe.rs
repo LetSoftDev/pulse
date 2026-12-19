@@ -85,24 +85,9 @@ fn run(
     {
         let mut live = lock(live);
         live.runtime = Some(runtime);
-        live.wiped = true;
+        live.wiped = !matches!(wiped, Err(WipeError::InsideAsyncRuntime));
     }
-    let keychain_left = match wiped {
-        Ok(()) => Ok(0),
-        Err(WipeError::Secrets(left)) => {
-            tracing::warn!(left, "keychain entries left after deleting the data");
-            Ok(left)
-        }
-        Err(WipeError::Files(_)) => {
-            tracing::warn!("Pulse's data files could not all be deleted");
-            Err(io::Error::other("the data files could not all be deleted"))
-        }
-        // Cannot happen on this thread; nothing was deleted, so nothing
-        // else is.
-        Err(WipeError::InsideAsyncRuntime) => {
-            return Err(io::Error::other("the wipe ran inside the runtime"));
-        }
-    };
+    let outcome = outcome_of(wiped)?;
     if let Some(files) = open_files
         && let Err(error) = files.clean()
     {
@@ -114,5 +99,31 @@ fn run(
         // The log is closed: a failure can only be ignored.
         let _ = delete_logs(dir);
     }
-    keychain_left.map(|keychain_left| WipeOutcome { keychain_left })
+    Ok(outcome)
+}
+
+/// What the UI is told of `PulseRuntime::wipe`'s result.
+fn outcome_of(wiped: Result<(), WipeError>) -> io::Result<WipeOutcome> {
+    match wiped {
+        Ok(()) => Ok(WipeOutcome::default()),
+        Err(WipeError::Secrets(left)) => {
+            tracing::warn!(left, "keychain entries left after deleting the data");
+            Ok(WipeOutcome {
+                keychain_left: left,
+                files_left: false,
+            })
+        }
+        Err(WipeError::Files { keychain_left, .. }) => {
+            tracing::warn!(keychain_left, "Pulse's data files could not all be deleted");
+            Ok(WipeOutcome {
+                keychain_left,
+                files_left: true,
+            })
+        }
+        // Cannot happen on this thread; nothing was deleted, so nothing
+        // else is.
+        Err(WipeError::InsideAsyncRuntime) => {
+            Err(io::Error::other("the wipe ran inside the runtime"))
+        }
+    }
 }

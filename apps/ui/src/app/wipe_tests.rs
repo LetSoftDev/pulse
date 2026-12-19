@@ -77,3 +77,22 @@ async fn keychain_leftovers_are_shown_before_quitting() {
     assert!(html.contains(EN.quit), "{html}");
     assert_eq!(app.wipes.counts(), (1, 0), "the user reads it first");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn files_and_keychain_left_are_both_shown() {
+    let fake = FakeCore::new().await;
+    let mut app = settings_open(&fake).await;
+    app.wipes.keychain_left.store(2, Ordering::SeqCst);
+    app.wipes.files_left.store(true, Ordering::SeqCst);
+    app.act(wipe::ask);
+    app.until("the question", |html| html.contains(EN.wipe_title))
+        .await;
+    let platform = app.env().platform;
+    app.act(|state| wipe::confirm(&platform, state));
+    let html = app
+        .until("what was left", |html| html.contains(EN.wipe_failed_title))
+        .await;
+    assert!(html.contains(EN.wipe_failed_text), "{html}");
+    assert!(html.contains(&(EN.wipe_keychain_left)(2)), "{html}");
+    assert_eq!(app.wipes.counts(), (1, 0), "the user reads it first");
+}

@@ -7,6 +7,7 @@ use super::env::{AppEnv, Platform};
 use super::state::AppState;
 use crate::components::{ConfirmDialog, InfoDialog};
 use crate::context::use_strings;
+use crate::i18n::Strings;
 
 /// Where a wipe is.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -22,8 +23,9 @@ pub enum WipeStep {
     /// Done, but this many keychain entries are left; the user reads
     /// that, then quits.
     KeychainLeft(u32),
-    /// Not everything could be deleted; the user reads that, then quits.
-    Failed,
+    /// Some data files could not be deleted, and this many keychain
+    /// entries are left; the user reads that, then quits.
+    Failed(u32),
 }
 
 impl WipeStep {
@@ -62,11 +64,26 @@ pub fn confirm(platform: &Platform, state: AppState) {
     let quit = platform.quit.clone();
     spawn(async move {
         match wiping.await {
+            Ok(outcome) if outcome.files_left => step.set(WipeStep::Failed(outcome.keychain_left)),
             Ok(outcome) if outcome.keychain_left == 0 => quit(),
             Ok(outcome) => step.set(WipeStep::KeychainLeft(outcome.keychain_left)),
-            Err(_) => step.set(WipeStep::Failed),
+            Err(_) => step.set(WipeStep::Failed(0)),
         }
     });
+}
+
+/// What a wipe that could not delete every file says, with the keychain
+/// entries left too when there are any.
+#[must_use]
+pub fn failed_text(s: &Strings, keychain_left: u32) -> String {
+    if keychain_left == 0 {
+        return s.wipe_failed_text.to_owned();
+    }
+    format!(
+        "{} {}",
+        (s.wipe_keychain_left)(keychain_left),
+        s.wipe_failed_text
+    )
 }
 
 /// The wipe's dialog over the whole window, while one is open. Rendered
@@ -100,10 +117,10 @@ pub fn WipeDialog() -> Element {
                 onclose: move |()| quit(),
             }
         },
-        WipeStep::Failed => rsx! {
+        WipeStep::Failed(left) => rsx! {
             InfoDialog {
                 title: s.wipe_failed_title,
-                text: s.wipe_failed_text,
+                text: failed_text(s, left),
                 close: s.quit,
                 onclose: move |()| quit(),
             }

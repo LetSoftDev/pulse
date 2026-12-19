@@ -11,6 +11,7 @@ use super::conversations::{
 };
 use super::fixtures::{account, chat_rows};
 use super::people::{new_chat, new_chat_accounts, people_tab};
+use crate::app::wipe::failed_text;
 use crate::components::{Banner, BannerTone, ConfirmDialog, InfoDialog, TextButton};
 use crate::context::use_strings;
 use crate::i18n::error_text;
@@ -52,6 +53,7 @@ pub const SCREENS: &[Screen] = &[
     ("settings-export", settings_export),
     ("settings-wipe", settings_wipe),
     ("settings-wipe-left", settings_wipe_left),
+    ("settings-wipe-failed", settings_wipe_failed),
 ];
 
 fn start_error() -> Element {
@@ -245,6 +247,21 @@ fn settings_wipe_left() -> Element {
         InfoDialog {
             title: s.wipe_done_title,
             text: (s.wipe_keychain_left)(2),
+            close: s.quit,
+            onclose: |()| {},
+        }
+    }
+}
+
+/// After a wipe that could not delete every file and left two sign-ins
+/// in the keychain.
+fn settings_wipe_failed() -> Element {
+    let s = use_strings();
+    rsx! {
+        {settings()}
+        InfoDialog {
+            title: s.wipe_failed_title,
+            text: failed_text(s, 2),
             close: s.quit,
             onclose: |()| {},
         }

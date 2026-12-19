@@ -2,7 +2,7 @@
 //! (plan I1): build, let tasks run, render to HTML, repeat until the page
 //! shows what a test waits for.
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -29,6 +29,8 @@ pub struct Wipes {
     pub quit: Arc<AtomicU32>,
     /// The keychain entries the next wipe reports as left.
     pub keychain_left: Arc<AtomicU32>,
+    /// Whether the next wipe reports data files left.
+    pub files_left: Arc<AtomicBool>,
 }
 
 impl Wipes {
@@ -41,15 +43,19 @@ impl Wipes {
     }
 
     fn platform(&self) -> (super::env::Wipe, super::env::Quit) {
-        let (wiped, left, quit) = (
+        let (wiped, left, files, quit) = (
             self.wiped.clone(),
             self.keychain_left.clone(),
+            self.files_left.clone(),
             self.quit.clone(),
         );
         let wipe: super::env::Wipe = Arc::new(move || {
             wiped.fetch_add(1, Ordering::SeqCst);
-            let keychain_left = left.load(Ordering::SeqCst);
-            async move { Ok(WipeOutcome { keychain_left }) }.boxed()
+            let outcome = WipeOutcome {
+                keychain_left: left.load(Ordering::SeqCst),
+                files_left: files.load(Ordering::SeqCst),
+            };
+            async move { Ok(outcome) }.boxed()
         });
         let quit: super::env::Quit = Arc::new(move || {
             quit.fetch_add(1, Ordering::SeqCst);

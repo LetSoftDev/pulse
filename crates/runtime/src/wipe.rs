@@ -25,10 +25,16 @@ pub enum WipeError {
     /// the "Pulse" entries in Keychain Access.
     #[error("{0} keychain entries could not be deleted")]
     Secrets(u32),
-    /// Pulse's files in the data directory could not all be deleted. The
-    /// keychain entries were deleted (any that failed are in the log).
-    #[error("the data files could not be deleted: {0}")]
-    Files(StorageError),
+    /// Pulse's files in the data directory could not all be deleted;
+    /// `keychain_left` keychain entries were not deleted either (0 if
+    /// they all were).
+    #[error("the data files could not be deleted ({keychain_left} keychain entries left): {error}")]
+    Files {
+        /// Why the files could not be deleted.
+        error: StorageError,
+        /// Keychain entries left behind, as in [`WipeError::Secrets`].
+        keychain_left: u32,
+    },
     /// `wipe` was called on a thread inside a tokio runtime, where it
     /// cannot wait for the workers. Nothing was deleted; Pulse was stopped
     /// as a dropped runtime is (without the workers' grace period).

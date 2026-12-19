@@ -13,6 +13,7 @@ use super::people::PeopleContainer;
 use super::settings::SettingsContainer;
 use super::state::{AppState, Pane};
 use super::welcome::WelcomeContainer;
+use super::wipe::WipeDialog;
 use crate::context::use_strings;
 use crate::i18n::{Language, error_text};
 use crate::screens::{DesktopLayout, EmptyPane, StartErrorScreen};
@@ -90,9 +91,13 @@ fn Running() -> Element {
         .as_ref()
         .and_then(|loaded| loaded.as_ref().ok())
         .map_or(Theme::System, |settings| settings.theme);
+    // While the wipe's dialog is open nothing else can be reached, by
+    // pointer or keyboard, so no facade command starts during a wipe.
+    let inert = (state.wipe)().is_open();
     rsx! {
         div { class: "app", "data-theme": theme_attr(theme), lang: language().tag(),
-            Main {}
+            div { class: "app-content", "inert": if inert { "true" }, Main {} }
+            WipeDialog {}
         }
     }
 }

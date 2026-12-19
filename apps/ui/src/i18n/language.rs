@@ -150,5 +150,8 @@ mod tests {
             (RU.remote_images_blocked)(5),
             "5 внешних изображений не показано."
         );
+        assert!((EN.wipe_keychain_left)(1).starts_with("1 sign-in could not"));
+        assert!((EN.wipe_keychain_left)(2).starts_with("2 sign-ins could not"));
+        assert!((RU.wipe_keychain_left)(3).starts_with("3 входа не удалось"));
     }
 }

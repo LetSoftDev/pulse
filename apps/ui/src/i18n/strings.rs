@@ -374,6 +374,24 @@ strings! {
         export_error_damaged,
         /// Export file error: over 256 MB.
         export_error_too_large,
+
+        // Deleting all local data (plan U34).
+        /// Button: ask to delete all of Pulse's data on this Mac.
+        wipe_open,
+        /// Title of the question before deleting everything.
+        wipe_title,
+        /// What deleting everything removes, and what it keeps.
+        wipe_text,
+        /// Warning in the question: it cannot be undone.
+        wipe_warning,
+        /// Button: delete everything.
+        wipe_confirm,
+        /// Title after a wipe that left keychain entries.
+        wipe_done_title,
+        /// Title after a wipe that could not delete everything.
+        wipe_failed_title,
+        /// Text after a wipe that could not delete everything.
+        wipe_failed_text,
         /// Account state: not running.
         activity_stopped,
         /// Account state: connecting.
@@ -459,5 +477,7 @@ strings! {
         removing_progress: fn(u32, u32) -> String,
         /// "2 remote images aren't shown": above an original.
         remote_images_blocked: fn(u32) -> String,
+        /// After a wipe: the sign-ins left in the keychain.
+        wipe_keychain_left: fn(u32) -> String,
     }
 }

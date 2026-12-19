@@ -1,5 +1,6 @@
-//! The *Your data* group (plan U26–U29): the export form, and why
-//! import is not offered here (U27: only while Pulse has no account).
+//! The *Your data* group (plan U26–U29, U34): the export form, why
+//! import is not offered here (U27: only while Pulse has no account), and
+//! deleting all local data.
 
 use dioxus::prelude::*;
 
@@ -21,11 +22,17 @@ pub enum ExportInput {
     Submit,
 }
 
-/// Export, the note on import, and the saved file's name.
+/// Export, the note on import, the saved file's name, and *Delete all
+/// data on this Mac…* (`onwipe`: the root asks first).
 #[component]
-pub(super) fn DataGroup(export: ExportForm, onexport: EventHandler<ExportInput>) -> Element {
+pub(super) fn DataGroup(
+    export: ExportForm,
+    onexport: EventHandler<ExportInput>,
+    onwipe: EventHandler<()>,
+) -> Element {
     let s = use_strings();
     let saved = export.saved.clone();
+    let busy = export.busy;
     rsx! {
         section { class: "settings-group", "aria-labelledby": "settings-data",
             h3 { id: "settings-data", {s.your_data} }
@@ -43,6 +50,7 @@ pub(super) fn DataGroup(export: ExportForm, onexport: EventHandler<ExportInput>)
                 p { class: "setting-note", role: "status", {saved} }
             }
             p { class: "setting-note", {s.import_in_settings_note} }
+            TextButton { label: s.wipe_open, danger: true, disabled: busy, onclick: onwipe }
         }
     }
 }

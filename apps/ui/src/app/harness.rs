@@ -2,6 +2,7 @@
 //! (plan I1): build, let tasks run, render to HTML, repeat until the page
 //! shows what a test waits for.
 
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -11,13 +12,51 @@ use jiff::tz::TimeZone;
 use pulse_core::testing::FakeCore;
 
 use super::drafts::DraftKeeper;
-use super::env::{AppEnv, Launch, Platform};
+use super::env::{AppEnv, Launch, Platform, WipeOutcome};
 use super::root::App;
 use super::state::AppState;
 use crate::context::WindowFocus;
 
 /// Files "saved to Downloads" by the app under test.
 pub type Saved = Arc<Mutex<Vec<(String, Vec<u8>)>>>;
+
+/// What the app under test asked the platform to wipe and to quit.
+#[derive(Clone, Default)]
+pub struct Wipes {
+    /// Wipes asked for.
+    pub wiped: Arc<AtomicU32>,
+    /// Quits asked for.
+    pub quit: Arc<AtomicU32>,
+    /// The keychain entries the next wipe reports as left.
+    pub keychain_left: Arc<AtomicU32>,
+}
+
+impl Wipes {
+    /// How many wipes and quits were asked for.
+    pub fn counts(&self) -> (u32, u32) {
+        (
+            self.wiped.load(Ordering::SeqCst),
+            self.quit.load(Ordering::SeqCst),
+        )
+    }
+
+    fn platform(&self) -> (super::env::Wipe, super::env::Quit) {
+        let (wiped, left, quit) = (
+            self.wiped.clone(),
+            self.keychain_left.clone(),
+            self.quit.clone(),
+        );
+        let wipe: super::env::Wipe = Arc::new(move || {
+            wiped.fetch_add(1, Ordering::SeqCst);
+            let keychain_left = left.load(Ordering::SeqCst);
+            async move { Ok(WipeOutcome { keychain_left }) }.boxed()
+        });
+        let quit: super::env::Quit = Arc::new(move || {
+            quit.fetch_add(1, Ordering::SeqCst);
+        });
+        (wipe, quit)
+    }
+}
 
 /// The app over a fake core.
 pub struct Harness {
@@ -31,6 +70,8 @@ pub struct Harness {
     pub focus: Signal<bool>,
     /// What a running app was given (its platform, its drafts).
     pub env: Option<AppEnv>,
+    /// What the platform was asked to wipe and quit.
+    pub wipes: Wipes,
 }
 
 impl Harness {
@@ -38,6 +79,8 @@ impl Harness {
     pub fn running(fake: &FakeCore, focused: bool) -> Self {
         let (saved, opened) = (Saved::default(), Saved::default());
         let (sink, opened_sink) = (saved.clone(), opened.clone());
+        let wipes = Wipes::default();
+        let (wipe, quit) = wipes.platform();
         let env = AppEnv {
             pulse: fake.core.clone(),
             clock: fake.world.clock.clone(),
@@ -57,12 +100,15 @@ impl Harness {
                         .push((name, bytes));
                     async { Ok(()) }.boxed()
                 }),
+                wipe,
+                quit,
             },
             drafts: DraftKeeper::default(),
         };
         let mut harness = Self::launch(Launch::Running(env.clone()), saved, focused);
         harness.env = Some(env);
         harness.opened = opened;
+        harness.wipes = wipes;
         harness
     }
 
@@ -81,6 +127,7 @@ impl Harness {
             opened: Saved::default(),
             focus,
             env: None,
+            wipes: Wipes::default(),
         }
     }
 

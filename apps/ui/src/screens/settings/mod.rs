@@ -22,7 +22,7 @@ use general::{AppearanceGroup, NotificationsGroup, StorageGroup};
 
 /// The settings pane. `removals` are accounts being removed (they have
 /// left `accounts`); `notice` is the pane's notice line; `export` is the
-/// export form of *Your data*.
+/// export form of *Your data*; `onwipe` asks to delete all local data.
 #[component]
 pub fn SettingsPane(
     accounts: Vec<AccountRowView>,
@@ -34,6 +34,7 @@ pub fn SettingsPane(
     onchange: EventHandler<SettingChange>,
     export: ExportForm,
     onexport: EventHandler<ExportInput>,
+    onwipe: EventHandler<()>,
 ) -> Element {
     let s = use_strings();
     rsx! {
@@ -47,7 +48,7 @@ pub fn SettingsPane(
                 NotificationsGroup { notifications: settings.notifications, onchange }
                 StorageGroup { cache_bytes: settings.attachment_cache_bytes, onchange }
                 AppearanceGroup { theme: settings.theme, language: settings.language, onchange }
-                DataGroup { export, onexport }
+                DataGroup { export, onexport, onwipe }
             }
         }
     }

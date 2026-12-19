@@ -20,9 +20,10 @@ pub mod root;
 pub mod settings;
 pub mod state;
 pub mod welcome;
+pub mod wipe;
 
 pub use drafts::DraftKeeper;
-pub use env::{AppEnv, Launch, OpenFile, Platform, Quit, SaveDownload};
+pub use env::{AppEnv, Launch, OpenFile, Platform, Quit, SaveDownload, Wipe, WipeOutcome};
 pub use root::App;
 pub use state::{AppState, Pane};
 
@@ -48,3 +49,5 @@ mod removal_tests;
 mod settings_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod wipe_tests;

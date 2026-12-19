@@ -20,6 +20,15 @@ closes.
   writes, there or in Downloads, is tagged `com.apple.quarantine`
   through `/usr/bin/xattr` (`src/quarantine.rs`), so Gatekeeper and
   Office treat it as downloaded; opening fails if tagging fails.
+- **Deleting all data (U34):** *Delete all data on this Mac…* runs
+  `PulseRuntime::wipe` on a plain thread (`src/wipe.rs`; the runtime and
+  the log guard sit in one slot that the close handler and the wipe both
+  take from). The master key goes too unless `PULSE_DATA_DIR` is set.
+  Then the opened files, then, once the log is closed, the
+  `pulse.YYYY-MM-DD.log` files (only those); WebKit's own folders
+  (`~/Library/Caches/<id>/WebKit`, `~/Library/WebKit/<id>` for
+  `com.letsoft.pulse` and `pulse`, no link followed;
+  `src/local_data.rs`) are deleted last, when the window is gone.
 
 - **May depend on:** `pulse-ui`, `pulse-runtime`, `pulse-core` (types
   and ports only, such as `Clock`), and on macOS `dioxus-desktop`. It is the only crate that links a renderer.
@@ -57,7 +66,8 @@ cargo test -p pulse-client
 ```
 
 The tests cover the pure parts (folders, the start-error mapping, saving
-without overwriting, the opened-files folder, the quarantine command, the
+without overwriting, the opened-files folder, the quarantine command, what
+a wipe deletes (log names, WebKit folders under a temporary home), the
 navigation policy); they open no window and never run `open` or
 `xattr` (the tagger and the launcher are recording fakes). The screens are tested
 headless in `pulse-ui` and can be looked at with `cargo xtask preview`.

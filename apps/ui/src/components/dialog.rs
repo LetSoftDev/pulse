@@ -68,3 +68,42 @@ pub fn ConfirmDialog(
         }
     }
 }
+
+/// A modal `alertdialog` that only informs: `title`, `text` and one
+/// button labelled `close` (*Quit*), which takes the focus. Escape does
+/// nothing: what it says must be read, then the button pressed. Shares
+/// the ids of [`ConfirmDialog`]: never both at once.
+#[component]
+pub fn InfoDialog(
+    #[props(into)] title: String,
+    #[props(into)] text: String,
+    #[props(into)] close: String,
+    onclose: EventHandler<()>,
+) -> Element {
+    rsx! {
+        div { class: "dialog-backdrop",
+            div {
+                class: "dialog",
+                role: "alertdialog",
+                "aria-modal": "true",
+                "aria-labelledby": "dialog-title",
+                "aria-describedby": "dialog-text",
+                h2 { id: "dialog-title", class: "dialog-title", {title} }
+                div { id: "dialog-text", class: "dialog-text",
+                    p { {text} }
+                }
+                div { class: "dialog-actions",
+                    button {
+                        r#type: "button",
+                        class: "btn-primary",
+                        onmounted: move |event: MountedEvent| async move {
+                            let _ = event.data().set_focus(true).await;
+                        },
+                        onclick: move |_| onclose.call(()),
+                        {close}
+                    }
+                }
+            }
+        }
+    }
+}

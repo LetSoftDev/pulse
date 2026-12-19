@@ -11,7 +11,7 @@ use super::conversations::{
 };
 use super::fixtures::{account, chat_rows};
 use super::people::{new_chat, new_chat_accounts, people_tab};
-use crate::components::{Banner, BannerTone, ConfirmDialog, TextButton};
+use crate::components::{Banner, BannerTone, ConfirmDialog, InfoDialog, TextButton};
 use crate::context::use_strings;
 use crate::i18n::error_text;
 use crate::screens::{
@@ -50,6 +50,8 @@ pub const SCREENS: &[Screen] = &[
     ("settings", settings),
     ("settings-remove", settings_remove),
     ("settings-export", settings_export),
+    ("settings-wipe", settings_wipe),
+    ("settings-wipe-left", settings_wipe_left),
 ];
 
 fn start_error() -> Element {
@@ -218,6 +220,37 @@ fn settings_export() -> Element {
     settings_screen(false, export)
 }
 
+/// The question before deleting all local data.
+fn settings_wipe() -> Element {
+    let s = use_strings();
+    rsx! {
+        {settings()}
+        ConfirmDialog {
+            title: s.wipe_title,
+            text: s.wipe_text,
+            warning: s.wipe_warning,
+            confirm: s.wipe_confirm,
+            danger: true,
+            onconfirm: |()| {},
+            oncancel: |()| {},
+        }
+    }
+}
+
+/// After a wipe that left two sign-ins in the keychain.
+fn settings_wipe_left() -> Element {
+    let s = use_strings();
+    rsx! {
+        {settings()}
+        InfoDialog {
+            title: s.wipe_done_title,
+            text: (s.wipe_keychain_left)(2),
+            close: s.quit,
+            onclose: |()| {},
+        }
+    }
+}
+
 /// Settings with `export`; with `removing`, an account being removed and
 /// the question before removing another.
 fn settings_screen(removing: bool, export: ExportForm) -> Element {
@@ -247,6 +280,7 @@ fn settings_screen(removing: bool, export: ExportForm) -> Element {
                     onchange: |_| {},
                     export,
                     onexport: |_| {},
+                    onwipe: |()| {},
                 }
             },
         }

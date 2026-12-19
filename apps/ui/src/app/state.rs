@@ -9,6 +9,7 @@ use pulse_core::{AttachmentId, ConversationId, MessageId};
 
 use super::chat_actions::DeleteQuestion;
 use super::original::ShownOriginal;
+use super::wipe::WipeStep;
 use crate::components::FileState;
 use crate::view::composer::Composer;
 use crate::view::refresh::Refresh;
@@ -82,6 +83,8 @@ pub struct AppState {
     pub removal_question: Signal<Option<RemovalQuestion>>,
     /// The open question before deleting a message on the server.
     pub delete_question: Signal<Option<DeleteQuestion>>,
+    /// Deleting all local data: the question, the wait, the outcome.
+    pub wipe: Signal<WipeStep>,
 }
 
 impl AppState {
@@ -108,6 +111,7 @@ impl AppState {
             removals: Signal::new(Vec::new()),
             removal_question: Signal::new(None),
             delete_question: Signal::new(None),
+            wipe: Signal::new(WipeStep::Idle),
         }
     }
 

@@ -177,6 +177,15 @@ pub const RU: Strings = Strings {
     export_error_wrong_passphrase: "Неверная парольная фраза, или файл повреждён.",
     export_error_damaged: "Файл резервной копии повреждён.",
     export_error_too_large: "Резервная копия больше 256 МБ.",
+
+    wipe_open: "Удалить все данные на этом Mac…",
+    wipe_title: "Удалить все данные Pulse на этом Mac?",
+    wipe_text: "Pulse удалит ваши входы из связки ключей, сохранённую почту, вложения, черновики, настройки, файлы, открытые из Pulse, и свои журналы, а затем закроется. Почта на серверах останется.",
+    wipe_warning: "Это нельзя отменить. Чтобы сохранить настройки и черновики, сначала экспортируйте их.",
+    wipe_confirm: "Удалить всё",
+    wipe_done_title: "Данные Pulse удалены",
+    wipe_failed_title: "Удалено не всё",
+    wipe_failed_text: "Некоторые файлы Pulse не удалось удалить. Сейчас Pulse закроется.",
     activity_stopped: "Приостановлен",
     activity_connecting: "Подключение",
     activity_syncing: "Обновление",
@@ -256,5 +265,15 @@ pub const RU: Strings = Strings {
         RussianPlural::One => format!("{n} внешнее изображение не показано."),
         RussianPlural::Few => format!("{n} внешних изображения не показаны."),
         RussianPlural::Many => format!("{n} внешних изображений не показано."),
+    },
+    wipe_keychain_left: |n| {
+        let entries = match russian_plural(n) {
+            RussianPlural::One => "вход не удалось удалить",
+            RussianPlural::Few => "входа не удалось удалить",
+            RussianPlural::Many => "входов не удалось удалить",
+        };
+        format!(
+            "{n} {entries} из связки ключей; удалите записи «Pulse» в приложении «Связка ключей»."
+        )
     },
 };

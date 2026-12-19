@@ -27,6 +27,20 @@ pub type OpenFile =
 /// Closes the app.
 pub type Quit = Arc<dyn Fn() + Send + Sync>;
 
+/// Deletes all of Pulse's data on this Mac (plan U34): Pulse stops, its
+/// keychain entries, data files, opened files and logs are deleted. Afterwards
+/// the core is gone, so the app must quit. An error means not everything
+/// could be deleted.
+pub type Wipe = Arc<dyn Fn() -> BoxFuture<'static, io::Result<WipeOutcome>> + Send + Sync>;
+
+/// What a finished wipe left behind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WipeOutcome {
+    /// Keychain entries that could not be deleted; the user removes them
+    /// in Keychain Access.
+    pub keychain_left: u32,
+}
+
 /// Platform services.
 #[derive(Clone)]
 pub struct Platform {
@@ -34,6 +48,10 @@ pub struct Platform {
     pub save_download: SaveDownload,
     /// Opening a file in another app.
     pub open_file: OpenFile,
+    /// Deleting all local data.
+    pub wipe: Wipe,
+    /// Closing the window (after a wipe).
+    pub quit: Quit,
 }
 
 /// Everything a running UI needs.

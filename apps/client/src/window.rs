@@ -1,8 +1,9 @@
 //! The macOS app: Pulse's runtime, the WebView window, and the shutdown
-//! when the window closes (plan decision 2).
+//! when the window closes (plan decision 2) or after a wipe (U34).
 
+use std::path::PathBuf;
 use std::process::ExitCode;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use dioxus::prelude::*;
@@ -10,17 +11,19 @@ use dioxus_desktop::tao::event::Event;
 use dioxus_desktop::{Config, LogicalSize, WindowBuilder, WindowEvent, use_wry_event_handler};
 use jiff::tz::TimeZone;
 use pulse_runtime::{
-    Adapters, LogGuard, NoticeTexts, PulseRuntime, SharedNoticeTexts, SystemClock,
+    Adapters, LogGuard, NoticeTexts, PulseRuntime, SharedNoticeTexts, SystemClock, WipeScope,
 };
 use pulse_ui::app::{App, AppEnv, DraftKeeper, Launch, Platform};
 use pulse_ui::context::WindowFocus;
 use pulse_ui::screens::StartProblem;
 use pulse_ui::style::stylesheet;
 
+use crate::local_data::{delete_webkit_data, wipe_scope};
 use crate::navigation::allow_navigation;
 use crate::open_files::OpenFiles;
 use crate::start::problem_of;
-use crate::{paths, platform};
+use crate::wipe::{Live, SharedLive, lock};
+use crate::{paths, platform, wipe};
 
 /// How long closing the window waits for the unsaved draft (plan U45).
 const DRAFT_SAVE_LIMIT: Duration = Duration::from_secs(2);
@@ -29,7 +32,11 @@ const DRAFT_SAVE_LIMIT: Duration = Duration::from_secs(2);
 /// from the window's event loop).
 pub fn run() -> ExitCode {
     let home = std::env::home_dir();
-    let log_guard = start_logging(home.clone());
+    let log_dir = paths::log_dir(home.clone()).ok();
+    let live: SharedLive = Arc::new(Mutex::new(Live {
+        log_guard: start_logging(log_dir.clone()),
+        ..Live::default()
+    }));
     pulse_runtime::install_panic_hook();
     let system_locale = sys_locale::get_locale();
     let drafts = DraftKeeper::default();
@@ -48,8 +55,10 @@ pub fn run() -> ExitCode {
                 time_zone: TimeZone::system(),
                 system_locale,
                 platform: Platform {
-                    save_download: platform::save_download(home, clock.clone()),
+                    save_download: platform::save_download(home.clone(), clock.clone()),
                     open_file: platform::open_file(open_files.clone(), clock),
+                    wipe: wipe::wipe(live.clone(), open_files.clone(), log_dir, scope()),
+                    quit: Arc::new(|| dioxus_desktop::window().close()),
                 },
                 drafts: drafts.clone(),
             };
@@ -72,19 +81,27 @@ pub fn run() -> ExitCode {
     // run on Pulse's runtime; without one Dioxus builds its own.
     let handle = runtime.as_ref().map(PulseRuntime::handle);
     let _entered = handle.as_ref().map(tokio::runtime::Handle::enter);
+    lock(&live).runtime = runtime;
     let dom = VirtualDom::new(Window).with_root_context(launch);
     let closing = Closing {
-        runtime,
+        live,
         drafts,
         open_files,
-        log_guard,
+        home,
     };
     dioxus_desktop::launch::launch_virtual_dom(dom, config(closing))
 }
 
+/// What a wipe deletes: the master key too, unless `PULSE_DATA_DIR`
+/// points to another data folder.
+fn scope() -> WipeScope {
+    wipe_scope(std::env::var_os(paths::DATA_DIR_VAR).is_some_and(|dir| !dir.is_empty()))
+}
+
 /// Logs go to `~/Library/Logs/Pulse`; without them Pulse still runs.
-fn start_logging(home: Option<std::path::PathBuf>) -> Option<LogGuard> {
-    let started = paths::log_dir(home)
+fn start_logging(dir: Option<PathBuf>) -> Option<LogGuard> {
+    let started = dir
+        .ok_or_else(|| anyhow::anyhow!("the home folder is unknown"))
         .and_then(|dir| pulse_runtime::init_logging(&dir).map_err(anyhow::Error::from));
     match started {
         Ok(guard) => Some(guard),
@@ -129,27 +146,37 @@ fn clean_open_files(files: &OpenFiles) {
 
 /// What closing the window ends.
 struct Closing {
-    /// Pulse, when it started.
-    runtime: Option<PulseRuntime>,
+    /// Pulse and the log, unless a wipe took them.
+    live: SharedLive,
     /// The composer's unsaved draft.
     drafts: DraftKeeper,
     /// Files opened in other apps, removed on close.
     open_files: Option<Arc<OpenFiles>>,
-    /// The log, flushed last.
-    log_guard: Option<LogGuard>,
+    /// The home folder, for WebKit's folders after a wipe.
+    home: Option<PathBuf>,
 }
 
 impl Closing {
     /// The unsaved draft is saved, the workers stop (a send in progress
     /// gets its result), opened files are removed, then the log is
-    /// flushed.
+    /// flushed. After a wipe (waited for, if the window was closed while
+    /// it ran) there is nothing of that left; WebKit's folders are
+    /// deleted last, the WebView being gone.
     fn close(self) {
         let Self {
-            runtime,
+            live,
             drafts,
             open_files,
-            log_guard,
+            home,
         } = self;
+        let wiping = lock(&live).wiping.take();
+        if let Some(wiping) = wiping {
+            let _ = wiping.join();
+        }
+        let (runtime, log_guard, wiped) = {
+            let mut live = lock(&live);
+            (live.runtime.take(), live.log_guard.take(), live.wiped)
+        };
         if let Some(runtime) = runtime {
             // Not on this thread: it has the runtime entered, where
             // `shutdown` would skip the grace period.
@@ -163,6 +190,10 @@ impl Closing {
             clean_open_files(&files);
         }
         drop(log_guard);
+        if wiped && let Some(home) = home {
+            // The log is closed: a failure can only be ignored.
+            let _ = delete_webkit_data(&home);
+        }
     }
 }
 

@@ -11,6 +11,7 @@ use super::data;
 use super::env::AppEnv;
 use super::removal;
 use super::state::{AppState, Pane};
+use super::wipe;
 use crate::components::ConfirmDialog;
 use crate::context::use_strings;
 use crate::screens::SettingsPane;
@@ -57,6 +58,7 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
             onchange: move |change: SettingChange| save(change_pulse.clone(), state, change),
             export: export(),
             onexport: move |input| data::on_export(&env, export, input, s),
+            onwipe: move |()| wipe::ask(state),
         }
         RemovalDialog {}
     }

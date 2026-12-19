@@ -5,6 +5,8 @@
 #[cfg(any(target_os = "macos", test))]
 mod files;
 #[cfg(any(target_os = "macos", test))]
+mod local_data;
+#[cfg(any(target_os = "macos", test))]
 mod navigation;
 #[cfg(any(target_os = "macos", test))]
 mod open_files;
@@ -18,6 +20,8 @@ mod quarantine;
 mod start;
 #[cfg(target_os = "macos")]
 mod window;
+#[cfg(target_os = "macos")]
+mod wipe;
 
 fn main() -> std::process::ExitCode {
     #[cfg(target_os = "macos")]

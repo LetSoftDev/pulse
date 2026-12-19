@@ -176,6 +176,15 @@ pub const EN: Strings = Strings {
     export_error_wrong_passphrase: "Wrong passphrase, or the file is damaged.",
     export_error_damaged: "The backup file is damaged.",
     export_error_too_large: "The backup is larger than 256 MB.",
+
+    wipe_open: "Delete all data on this Mac…",
+    wipe_title: "Delete all of Pulse’s data on this Mac?",
+    wipe_text: "Pulse removes your sign-ins from the keychain and deletes the saved mail, attachments, drafts, settings, the files you opened from Pulse and its logs, then quits. Mail on your servers stays.",
+    wipe_warning: "This can’t be undone. To keep your settings and drafts, export them first.",
+    wipe_confirm: "Delete everything",
+    wipe_done_title: "Pulse’s data is deleted",
+    wipe_failed_title: "Not everything was deleted",
+    wipe_failed_text: "Some of Pulse’s files could not be deleted. Pulse will quit now.",
     activity_stopped: "Paused",
     activity_connecting: "Connecting",
     activity_syncing: "Updating",
@@ -240,6 +249,15 @@ pub const EN: Strings = Strings {
             "1 remote image isn’t shown.".to_owned()
         } else {
             format!("{n} remote images aren’t shown.")
+        }
+    },
+    wipe_keychain_left: |n| {
+        if n == 1 {
+            "1 sign-in could not be removed from the keychain; remove the “Pulse” entries in Keychain Access.".to_owned()
+        } else {
+            format!(
+                "{n} sign-ins could not be removed from the keychain; remove the “Pulse” entries in Keychain Access."
+            )
         }
     },
 };

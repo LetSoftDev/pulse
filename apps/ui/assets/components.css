@@ -40,6 +40,11 @@ textarea::placeholder {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Only a box for `inert` while the wipe's dialog is open. */
+.app-content {
+  display: contents;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

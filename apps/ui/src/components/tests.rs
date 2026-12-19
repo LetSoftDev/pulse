@@ -68,6 +68,7 @@ fn icon_buttons_have_labels() {
                 bubble: bubble(true),
                 onreply: |()| {},
                 onsave_original: |()| {},
+                ondelete: |()| {},
                 onfile: |_| {},
                 onretry: |_| {},
                 onedit: |_| {},
@@ -125,8 +126,8 @@ fn only_the_focusable_row_is_in_the_tab_order() {
 fn outgoing_bubbles_use_the_accent_class() {
     let html = render(|| {
         rsx! {
-            Bubble { bubble: bubble(true), onreply: |()| {}, onsave_original: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
-            Bubble { bubble: bubble(false), onreply: |()| {}, onsave_original: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: bubble(true), onreply: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: bubble(false), onreply: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
         }
     });
     assert!(html.contains(r#"class="bubble out""#), "{html}");
@@ -140,7 +141,7 @@ fn a_failed_send_offers_try_again() {
         let mut failed = bubble(true);
         failed.problem = Some(SendProblem::Failed(OutboxJobId::new()));
         rsx! {
-            Bubble { bubble: failed, onreply: |()| {}, onsave_original: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: failed, onreply: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
         }
     });
     assert!(html.contains("Not sent"), "{html}");
@@ -158,7 +159,7 @@ fn an_uncertain_send_asks_before_sending_again() {
         let mut uncertain = bubble(true);
         uncertain.problem = Some(SendProblem::Uncertain(OutboxJobId::new()));
         rsx! {
-            Bubble { bubble: uncertain, onreply: |()| {}, onsave_original: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: uncertain, onreply: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
         }
     });
     assert!(html.contains("Status unknown"), "{html}");
@@ -178,7 +179,7 @@ fn a_reply_shows_its_quote() {
             text: "It is bright".into(),
         });
         rsx! {
-            Bubble { bubble: reply, onreply: |()| {}, onsave_original: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: reply, onreply: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
         }
     });
     assert!(html.contains(r#"class="quote on-accent""#), "{html}");
@@ -196,7 +197,7 @@ fn file_card_download_button_names_the_file() {
             badge: "PDF".into(),
         });
         rsx! {
-            Bubble { bubble: with_file, onreply: |()| {}, onsave_original: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: with_file, onreply: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
         }
     });
     assert!(

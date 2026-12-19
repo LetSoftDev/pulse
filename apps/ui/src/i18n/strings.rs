@@ -149,6 +149,12 @@ strings! {
         search_no_results,
         /// An empty chat list.
         no_chats,
+        /// Button under the chat list: open the archive.
+        show_archive,
+        /// Button in the archive: back to the main list.
+        back_to_chats,
+        /// An empty archive.
+        archive_empty,
         /// Prefix of an outgoing preview.
         you_prefix,
         /// Preview of a failed send.
@@ -199,6 +205,28 @@ strings! {
         reply,
         /// Action: save the original message.
         save_original,
+        /// Action: delete the message on the server (asks first).
+        delete_from_server,
+        /// Title of the question before deleting a message.
+        delete_message_title,
+        /// What deleting a message on the server does.
+        delete_message_text,
+        /// Button: delete.
+        delete,
+        /// Button: the chat's actions.
+        chat_actions,
+        /// Chat action: archive.
+        archive,
+        /// Chat action: bring back from the archive.
+        unarchive,
+        /// Chat action: move to Chats.
+        move_to_chats,
+        /// Chat action: move to Other mail.
+        move_to_other,
+        /// Chat action: move to Newsletters.
+        move_to_newsletters,
+        /// Chat action: let Pulse choose the category again.
+        sort_automatically,
         /// Button: older messages.
         show_earlier,
         /// A file being saved.

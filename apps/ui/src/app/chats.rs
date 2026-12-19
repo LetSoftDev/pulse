@@ -11,11 +11,13 @@ use pulse_core::views::{AccountView, ChatListItem, ChatListQuery};
 use pulse_core::{ConversationId, CoreResult};
 
 use super::accounts::AccountBanners;
+use super::chat_actions;
 use super::env::AppEnv;
 use super::state::{AppState, Pane};
 use crate::context::use_strings;
+use crate::i18n::Strings;
 use crate::screens::{ChatListPanel, Tab};
-use crate::view::chat_rows::row;
+use crate::view::chat_rows::{ChatRowView, row};
 
 /// How long typing pauses before a search runs.
 const SEARCH_PAUSE: Duration = Duration::from_millis(250);
@@ -29,37 +31,30 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
     let query = use_query(state);
     let pulse = env.pulse.clone();
     let items = use_resource(move || {
-        let (_, category) = ((state.chats)(), (state.category)());
+        let list = ((state.category)(), (state.archive)());
+        let _ = (state.chats)();
         let text = query.read().clone().unwrap_or_default();
         let pulse = pulse.clone();
-        async move { load_rows(pulse, category, text).await }
+        async move { load_rows(pulse, list, text).await }
     });
     let unread_chats = use_unread_chats(env.pulse.clone(), state);
-    let now = env.clock.now();
-    let rows: Vec<_> = items
-        .read()
-        .as_ref()
-        .and_then(|loaded| loaded.as_ref().ok())
-        .map(|items| {
-            items
-                .iter()
-                .map(|item| row(item, now, &env.time_zone, s))
-                .collect()
-        })
-        .unwrap_or_default();
+    let rows = match &*items.read() {
+        Some(Ok(items)) => rows_of(items, &env, s),
+        _ => Vec::new(),
+    };
     let pane = (state.pane)();
     let selected = match pane {
         Pane::Conversation(id) => Some(id),
         _ => None,
     };
-    let searching = !(state.search)().trim().is_empty();
     rsx! {
         ChatListPanel {
             rows,
             selected,
             category: (state.category)(),
             search: (state.search)(),
-            searching,
+            searching: !(state.search)().trim().is_empty(),
+            archive: (state.archive)(),
             tab: if pane == Pane::Settings { Tab::Settings } else { Tab::Chats },
             unread_elsewhere: (state.category)() != Category::Chat
                 && unread_chats.read().as_ref().is_some_and(|unread| *unread),
@@ -73,9 +68,26 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
                 search.set(text);
             },
             onopen: move |id| open(state, id),
+            onarchive: move |shown| show_archive(state, shown),
             ontab: move |tab| switch_tab(state, tab),
         }
     }
+}
+
+/// The list's rows as they show now.
+fn rows_of(items: &[ChatListItem], env: &AppEnv, s: &'static Strings) -> Vec<ChatRowView> {
+    let now = env.clock.now();
+    items
+        .iter()
+        .map(|item| row(item, now, &env.time_zone, s))
+        .collect()
+}
+
+/// *Show archive* (`true`) and *Back to chats* (`false`): the list shows
+/// the category's archived chats, or its main list.
+pub fn show_archive(state: AppState, shown: bool) {
+    let mut archive = state.archive;
+    archive.set(shown);
 }
 
 /// A bottom tab: *Chats* leaves an open conversation open; *Settings*
@@ -103,6 +115,8 @@ pub fn open(state: AppState, id: ConversationId) {
     }
     notice.set(None);
     files.write().clear();
+    // A question about the last chat's message does not carry over.
+    chat_actions::cancel_delete(state);
     pane.set(Pane::Conversation(id));
 }
 
@@ -121,15 +135,17 @@ fn use_query(state: AppState) -> Resource<String> {
     })
 }
 
-/// The rows to show: search results while there is text, else the
-/// category.
+/// The rows to show: search results (archived chats too) while there is
+/// text, else the category's main list or its archive.
 async fn load_rows(
     pulse: Arc<dyn Pulse>,
-    category: Category,
+    (category, archive): (Category, bool),
     text: String,
 ) -> CoreResult<Vec<ChatListItem>> {
     if text.is_empty() {
-        return pulse.chat_list(ChatListQuery::new(category)).await;
+        let list = ChatListQuery::new(category);
+        let list = if archive { list.archived() } else { list };
+        return pulse.chat_list(list).await;
     }
     let hits = pulse.search(SearchQuery::new(text)).await?;
     let mut seen = Vec::new();

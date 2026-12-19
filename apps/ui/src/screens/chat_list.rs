@@ -10,11 +10,11 @@ use pulse_core::model::Category;
 
 use crate::components::{ChatRow, Icon, IconName, SearchField, Segmented};
 use crate::context::use_strings;
+use crate::i18n::Strings;
 use crate::view::chat_rows::ChatRowView;
-use crate::view::keys::list_move;
+use crate::view::keys::{NavKey, list_move};
 
-/// The three categories in switch order.
-pub const CATEGORIES: [Category; 3] = [Category::Chat, Category::OtherMail, Category::Newsletter];
+pub use crate::view::chat_menu::CATEGORIES;
 
 /// A tab of the bottom navigation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,7 +26,8 @@ pub enum Tab {
 }
 
 /// The chat-list panel. `searching` means `rows` are search results (the
-/// category switch is hidden then).
+/// category switch and the archive button are hidden then); `archive`,
+/// that they are the category's archived chats.
 #[component]
 pub fn ChatListPanel(
     rows: Vec<ChatRowView>,
@@ -34,20 +35,24 @@ pub fn ChatListPanel(
     category: Category,
     search: String,
     searching: bool,
+    #[props(default)] archive: bool,
     tab: Tab,
     #[props(default)] unread_elsewhere: bool,
     banners: Element,
     oncategory: EventHandler<Category>,
     onsearch: EventHandler<String>,
     onopen: EventHandler<ConversationId>,
+    onarchive: EventHandler<bool>,
     ontab: EventHandler<Tab>,
 ) -> Element {
     let s = use_strings();
+    // Search results come from every chat, archived or not.
+    let archive = archive && !searching;
     rsx! {
         section { class: "list", "aria-label": s.chats,
             ListHeader { category, search, searching, oncategory, onsearch }
             {banners}
-            ChatRows { rows, selected, searching, onopen }
+            ChatRows { rows, selected, searching, archive, onopen, onarchive }
             BottomTabs { tab, unread_elsewhere, ontab }
         }
     }
@@ -84,34 +89,34 @@ fn ListHeader(
     }
 }
 
-/// The rows, with arrow keys moving the focus between them.
+/// The rows, with arrow keys moving the focus between them; *Back to
+/// chats* above the archive, *Show archive* under the main list.
 #[component]
 fn ChatRows(
     rows: Vec<ChatRowView>,
     selected: Option<ConversationId>,
     searching: bool,
+    archive: bool,
     onopen: EventHandler<ConversationId>,
+    onarchive: EventHandler<bool>,
 ) -> Element {
     let s = use_strings();
     // By conversation, not position: rows are keyed by id, so a row that
     // moves keeps its element (and `onmounted` does not run again).
     let mut mounted = use_signal(HashMap::<ConversationId, Rc<MountedData>>::new);
-    let len = rows.len();
     let ids: Rc<[ConversationId]> = rows.iter().map(|row| row.id).collect();
     // The selected row, else the first, is the one in the tab order.
     let focusable = rows
         .iter()
         .position(|row| Some(row.id) == selected)
         .unwrap_or(0);
-    let empty = if searching {
-        s.search_no_results
-    } else {
-        s.no_chats
-    };
     rsx! {
         div { class: "rows",
+            if archive {
+                button { r#type: "button", class: "btn-text archive-toggle", onclick: move |_| onarchive.call(false), {s.back_to_chats} }
+            }
             if rows.is_empty() {
-                p { class: "empty", {empty} }
+                p { class: "empty", {empty_text(searching, archive, s)} }
             }
             for (index, row) in rows.into_iter().enumerate() {
                 ChatRow {
@@ -124,15 +129,8 @@ fn ChatRows(
                     },
                     onkey: {
                         let ids = Rc::clone(&ids);
-                        move |key| {
-                        let target = list_move(Some(index), len, key)
-                            .and_then(|next| mounted.peek().get(&ids[next]).cloned());
-                        if let Some(target) = target {
-                            spawn(async move {
-                                let _ = target.set_focus(true).await;
-                            });
-                        }
-                    }},
+                        move |key| move_focus(mounted, &ids, index, key)
+                    },
                     onmounted: {
                         let id = row.id;
                         move |event: MountedEvent| {
@@ -142,7 +140,37 @@ fn ChatRows(
                     row,
                 }
             }
+            if !archive && !searching {
+                button { r#type: "button", class: "btn-text archive-toggle", onclick: move |_| onarchive.call(true), {s.show_archive} }
+            }
         }
+    }
+}
+
+/// Moves the focus from row `index` as `key` asks.
+fn move_focus(
+    mounted: Signal<HashMap<ConversationId, Rc<MountedData>>>,
+    ids: &[ConversationId],
+    index: usize,
+    key: NavKey,
+) {
+    let target = list_move(Some(index), ids.len(), key)
+        .and_then(|next| mounted.peek().get(&ids[next]).cloned());
+    if let Some(target) = target {
+        spawn(async move {
+            let _ = target.set_focus(true).await;
+        });
+    }
+}
+
+/// What an empty list says.
+const fn empty_text(searching: bool, archive: bool, s: &Strings) -> &'static str {
+    if searching {
+        s.search_no_results
+    } else if archive {
+        s.archive_empty
+    } else {
+        s.no_chats
     }
 }
 

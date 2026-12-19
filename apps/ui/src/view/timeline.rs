@@ -39,7 +39,8 @@ pub struct BubbleView {
     pub files: Vec<FileView>,
     /// A send that needs the user.
     pub problem: Option<SendProblem>,
-    /// Whether *Reply* is offered (not while the message is unsent).
+    /// Whether *Reply* and *Delete from server* are offered (not while
+    /// the message is unsent: it is not on the server).
     pub can_reply: bool,
 }
 

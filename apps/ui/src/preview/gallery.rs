@@ -15,6 +15,7 @@ use crate::screens::{
 };
 use crate::view::account_form::{AccountForm, Field, FieldError, FieldErrors};
 use crate::view::accounts::{account_banner, account_row};
+use crate::view::chat_menu::ChatAction;
 use crate::view::export::{ExportForm, ImportForm, PassphraseProblem};
 use crate::view::removal::Removal;
 use crate::view::timeline::{QuoteView, TimelineItem};
@@ -32,7 +33,10 @@ pub const SCREENS: &[Screen] = &[
     ("add-account-form", add_account_form),
     ("add-account-oauth", add_account_oauth),
     ("chats", chats),
+    ("chats-archive", chats_archive),
     ("conversation", conversation),
+    ("conversation-menu", conversation_menu),
+    ("conversation-delete", conversation_delete),
     ("settings", settings),
     ("settings-remove", settings_remove),
     ("settings-export", settings_export),
@@ -131,8 +135,16 @@ fn add_account_oauth() -> Element {
 }
 
 fn list(selected: bool, tab: Tab) -> Element {
+    list_of(selected, tab, false)
+}
+
+/// The chat list; with `archive`, the archive of one chat.
+fn list_of(selected: bool, tab: Tab, archive: bool) -> Element {
     let s = use_strings();
-    let rows = chat_rows(s);
+    let mut rows = chat_rows(s);
+    if archive {
+        rows.truncate(1);
+    }
     let selected = selected.then(|| rows[0].id);
     let offline = account("me@pulse.example", AccountActivity::NeedsSignIn);
     let banner = account_banner(&offline, s);
@@ -143,6 +155,7 @@ fn list(selected: bool, tab: Tab) -> Element {
             category: Category::Chat,
             search: "",
             searching: false,
+            archive,
             tab,
             banners: rsx! {
                 if let Some(banner) = banner {
@@ -154,6 +167,7 @@ fn list(selected: bool, tab: Tab) -> Element {
             oncategory: |_| {},
             onsearch: |_| {},
             onopen: |_| {},
+            onarchive: |_| {},
             ontab: |_| {},
         }
     }
@@ -165,7 +179,40 @@ fn chats() -> Element {
     }
 }
 
+/// The archive of the Chats category.
+fn chats_archive() -> Element {
+    rsx! {
+        DesktopLayout { pane_open: false, list: list_of(false, Tab::Chats, true), pane: rsx! { EmptyPane {} } }
+    }
+}
+
 fn conversation() -> Element {
+    conversation_screen(false)
+}
+
+/// The chat menu open, for a chat sorted by hand.
+fn conversation_menu() -> Element {
+    conversation_screen(true)
+}
+
+/// The question before deleting a message on the server.
+fn conversation_delete() -> Element {
+    let s = use_strings();
+    rsx! {
+        {conversation_screen(false)}
+        ConfirmDialog {
+            title: s.delete_message_title,
+            text: s.delete_message_text,
+            confirm: s.delete,
+            danger: true,
+            onconfirm: |()| {},
+            oncancel: |()| {},
+        }
+    }
+}
+
+/// Anna's conversation; with `menu_open`, its chat menu open.
+fn conversation_screen(menu_open: bool) -> Element {
     let s = use_strings();
     let rows = chat_rows(s);
     let items = anna_timeline(s);
@@ -185,6 +232,13 @@ fn conversation() -> Element {
             pane: rsx! {
                 ConversationPane {
                     header: rows[0].clone(),
+                    chat_actions: vec![
+                        ChatAction::Archive,
+                        ChatAction::MoveTo(Category::OtherMail),
+                        ChatAction::MoveTo(Category::Newsletter),
+                        ChatAction::SortAutomatically,
+                    ],
+                    menu_open,
                     items,
                     has_more: true,
                     notice: Some((s.saved_to)("Contract.pdf")),
@@ -201,9 +255,11 @@ fn conversation() -> Element {
                             onclear_reply: |()| {},
                         }
                     },
+                    onchat: |_| {},
                     onmore: |()| {},
                     onreply: |_| {},
                     onsave_original: |_| {},
+                    ondelete: |_| {},
                     onfile: |_| {},
                     onretry: |_| {},
                     onedit: |_| {},

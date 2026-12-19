@@ -7,6 +7,7 @@ use dioxus::prelude::*;
 use pulse_core::model::Category;
 use pulse_core::{AttachmentId, ConversationId};
 
+use super::chat_actions::DeleteQuestion;
 use crate::components::FileState;
 use crate::view::composer::Composer;
 use crate::view::refresh::Refresh;
@@ -33,6 +34,8 @@ pub struct AppState {
     pub pane: Signal<Pane>,
     /// The chat list's category.
     pub category: Signal<Category>,
+    /// Whether the chat list shows the category's archive.
+    pub archive: Signal<bool>,
     /// The search text.
     pub search: Signal<String>,
     /// Chat list generation.
@@ -59,6 +62,8 @@ pub struct AppState {
     pub removals: Signal<Vec<Removal>>,
     /// The open question before removing an account.
     pub removal_question: Signal<Option<RemovalQuestion>>,
+    /// The open question before deleting a message on the server.
+    pub delete_question: Signal<Option<DeleteQuestion>>,
 }
 
 impl AppState {
@@ -68,6 +73,7 @@ impl AppState {
         Self {
             pane: Signal::new(Pane::Empty),
             category: Signal::new(Category::Chat),
+            archive: Signal::new(false),
             search: Signal::new(String::new()),
             chats: Signal::new(0),
             conversation: Signal::new(0),
@@ -80,6 +86,7 @@ impl AppState {
             files: Signal::new(HashMap::new()),
             removals: Signal::new(Vec::new()),
             removal_question: Signal::new(None),
+            delete_question: Signal::new(None),
         }
     }
 

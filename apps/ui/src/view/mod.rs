@@ -3,6 +3,7 @@
 
 pub mod account_form;
 pub mod accounts;
+pub mod chat_menu;
 pub mod chat_rows;
 pub mod composer;
 pub mod export;

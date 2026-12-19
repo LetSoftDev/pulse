@@ -8,6 +8,7 @@ use pulse_core::facade::Pulse;
 use pulse_core::views::{ChatListItem, MessageView};
 use pulse_core::{AttachmentId, ConversationId, CoreResult, MessageId, OutboxJobId, Timestamp};
 
+use super::chat_actions::{DeleteQuestionDialog, ask_delete, chat_handler};
 use super::composer::{Change, ComposerContainer, Owner, edit_draft, save_now};
 use super::env::{AppEnv, SaveDownload};
 use super::state::AppState;
@@ -15,6 +16,7 @@ use crate::components::FileState;
 use crate::context::{use_strings, use_window_focus};
 use crate::i18n::{Strings, error_text};
 use crate::screens::ConversationPane;
+use crate::view::chat_menu::{ChatAction, chat_actions};
 use crate::view::chat_rows::row;
 use crate::view::files::eml_name;
 use crate::view::pages::{PAGE_SIZE, has_more, merge_older, refresh_newest};
@@ -77,19 +79,23 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
     rsx! {
         ConversationPane {
             header: row(&item, now, &env.time_zone, s),
+            chat_actions: chat_actions(&item),
             items,
             has_more: (pages.more)(),
             loading_more: (pages.loading)(),
             notice: (state.notice)(),
             file_states: (state.files)(),
             composer: rsx! { ComposerContainer { conversation: id, account: item.account_id, reply } },
+            onchat: on.chat,
             onmore: on.more,
             onreply: on.reply,
             onsave_original: on.save_original,
+            ondelete: on.delete,
             onfile: on.file,
             onretry: on.retry,
             onedit: on.edit,
         }
+        DeleteQuestionDialog {}
     }
 }
 
@@ -104,9 +110,11 @@ fn unavailable(text: &str) -> Element {
 
 /// What the conversation pane's buttons do.
 struct PaneHandlers {
+    chat: EventHandler<ChatAction>,
     more: EventHandler<()>,
     reply: EventHandler<MessageId>,
     save_original: EventHandler<MessageId>,
+    delete: EventHandler<MessageId>,
     file: EventHandler<AttachmentId>,
     retry: EventHandler<OutboxJobId>,
     edit: EventHandler<OutboxJobId>,
@@ -126,6 +134,8 @@ impl PaneHandlers {
         let (env_more, env_reply, env_original) = (env.clone(), env.clone(), env.clone());
         let (env_file, env_retry, env_edit) = (env.clone(), env.clone(), env.clone());
         Self {
+            chat: chat_handler(env, state, id, s),
+            delete: EventHandler::new(move |message| ask_delete(state, message)),
             more: EventHandler::new(move |()| {
                 spawn(load_older(env_more.pulse.clone(), id, pages));
             }),

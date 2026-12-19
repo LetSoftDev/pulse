@@ -114,11 +114,16 @@ fn an_empty_chat_list_says_so() {
                 oncategory: |_| {},
                 onsearch: |_| {},
                 onopen: |_| {},
+                onarchive: |_| {},
                 ontab: |_| {},
             }
         }
     });
     assert!(html.contains("No chats yet"), "{html}");
+    assert!(
+        html.contains(EN.show_archive),
+        "the archive is under the list: {html}"
+    );
     let searching = render(|| {
         rsx! {
             ChatListPanel {
@@ -132,6 +137,7 @@ fn an_empty_chat_list_says_so() {
                 oncategory: |_| {},
                 onsearch: |_| {},
                 onopen: |_| {},
+                onarchive: |_| {},
                 ontab: |_| {},
             }
         }
@@ -141,6 +147,32 @@ fn an_empty_chat_list_says_so() {
         !searching.contains("radiogroup"),
         "no categories while searching"
     );
+    assert!(!searching.contains(EN.show_archive), "{searching}");
+}
+
+#[test]
+fn the_archive_list_leads_back_to_the_chats() {
+    let html = gallery("chats-archive");
+    assert!(html.contains(EN.back_to_chats), "{html}");
+    assert!(!html.contains(EN.show_archive), "{html}");
+}
+
+#[test]
+fn the_conversation_header_has_the_chat_menu() {
+    let closed = gallery("conversation");
+    assert!(closed.contains(r#"aria-label="Chat actions""#), "{closed}");
+    assert!(!closed.contains(EN.sort_automatically), "{closed}");
+    let open = gallery("conversation-menu");
+    for text in [EN.archive, EN.move_to_other, EN.sort_automatically] {
+        assert!(open.contains(text), "{text}: {open}");
+    }
+}
+
+#[test]
+fn deleting_a_message_asks_first() {
+    let html = gallery("conversation-delete");
+    assert!(html.contains(r#"role="alertdialog""#), "{html}");
+    assert!(html.contains(EN.delete_message_text), "{html}");
 }
 
 #[test]

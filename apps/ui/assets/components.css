@@ -595,6 +595,39 @@ button:disabled {
   background: var(--surface-2);
 }
 
+.menu button.danger {
+  color: var(--danger);
+}
+
+/* The chat menu in the conversation header (U39). */
+.chat-menu {
+  position: relative;
+  flex: none;
+}
+
+.chat-menu .more {
+  width: var(--control);
+  height: var(--control);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: transparent;
+  color: var(--ink);
+}
+
+.chat-menu .more:hover,
+.chat-menu.open .more {
+  background: var(--surface-2);
+}
+
+.chat-menu .menu {
+  top: calc(var(--control) + 4px);
+  right: 0;
+}
+
 .problem {
   display: flex;
   flex-wrap: wrap;
@@ -1017,6 +1050,13 @@ button:disabled {
   margin: var(--gap-xl) 0;
   text-align: center;
   color: var(--muted);
+}
+
+/* *Show archive* under the list, *Back to chats* above the archive. */
+.archive-toggle {
+  flex: none;
+  align-self: center;
+  color: var(--accent);
 }
 
 .tabs {

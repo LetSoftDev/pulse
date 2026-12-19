@@ -2,6 +2,7 @@
 //! decision 4). One per area; the event loop refreshes them.
 
 pub mod accounts;
+pub mod chat_actions;
 pub mod chats;
 pub mod composer;
 pub mod conversation;
@@ -20,6 +21,8 @@ pub use env::{AppEnv, Launch, Platform, Quit, SaveDownload};
 pub use root::App;
 pub use state::{AppState, Pane};
 
+#[cfg(test)]
+mod chat_actions_tests;
 #[cfg(test)]
 mod data_tests;
 #[cfg(test)]

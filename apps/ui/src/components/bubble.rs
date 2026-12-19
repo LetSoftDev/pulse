@@ -6,20 +6,21 @@ use dioxus::prelude::*;
 use pulse_core::{AttachmentId, OutboxJobId};
 
 use super::file_card::{FileAction, FileCard, FileState};
-use super::icon::{Icon, IconName};
+use super::menu::{Menu, MenuItem};
 use crate::context::use_strings;
 use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 
 /// A bubble. Incoming bubbles are white on the left, the user's are
-/// accent on the right. The actions button opens *Reply* and *Save
-/// original*; a failed send offers *Try again* and *Edit*, an uncertain
-/// one *Send again* after a warning.
+/// accent on the right. The actions button opens *Reply*, *Save
+/// original* and *Delete from server…*; a failed send offers *Try again*
+/// and *Edit*, an uncertain one *Send again* after a warning.
 #[component]
 pub fn Bubble(
     bubble: BubbleView,
     #[props(default)] file_states: HashMap<AttachmentId, FileState>,
     onreply: EventHandler<()>,
     onsave_original: EventHandler<()>,
+    ondelete: EventHandler<()>,
     onfile: EventHandler<AttachmentId>,
     onretry: EventHandler<OutboxJobId>,
     onedit: EventHandler<OutboxJobId>,
@@ -49,7 +50,7 @@ pub fn Bubble(
                         p { {bubble.text.clone()} }
                     }
                 }
-                MessageActions { can_reply: bubble.can_reply, onreply, onsave_original }
+                MessageActions { can_reply: bubble.can_reply, onreply, onsave_original, ondelete }
             }
             if let Some(problem) = bubble.problem {
                 Problem { problem, onretry, onedit }
@@ -60,60 +61,24 @@ pub fn Bubble(
     }
 }
 
-/// The actions button and its menu: *Reply* (when possible) and *Save
-/// original*.
+/// The actions button and its menu: *Reply* and *Delete from server…*
+/// (once the message is sent or received) and *Save original*.
 #[component]
 fn MessageActions(
     can_reply: bool,
     onreply: EventHandler<()>,
     onsave_original: EventHandler<()>,
+    ondelete: EventHandler<()>,
 ) -> Element {
     let s = use_strings();
-    let mut menu_open = use_signal(|| false);
     rsx! {
-        // A disclosure, not an ARIA menu: plain buttons in tab
-        // order. Open, it stays visible; Escape or the pointer
-        // leaving the message closes it, so no hidden button can
-        // take a click.
-        div {
-            class: "message-actions",
-            class: if menu_open() { "open" },
-            onkeydown: move |event| {
-                if event.key().to_string() == "Escape" {
-                    menu_open.set(false);
-                }
-            },
-            onmouseleave: move |_| menu_open.set(false),
-            button {
-                r#type: "button",
-                class: "more",
-                "aria-label": s.message_actions,
-                title: s.message_actions,
-                "aria-expanded": if menu_open() { "true" } else { "false" },
-                onclick: move |_| menu_open.toggle(),
-                Icon { name: IconName::More, size: 20 }
+        Menu { label: s.message_actions, class: "message-actions",
+            if can_reply {
+                MenuItem { onclick: onreply, {s.reply} }
             }
-            if menu_open() {
-                div { class: "menu",
-                    if can_reply {
-                        button {
-                            r#type: "button",
-                            onclick: move |_| {
-                                menu_open.set(false);
-                                onreply.call(());
-                            },
-                            {s.reply}
-                        }
-                    }
-                    button {
-                        r#type: "button",
-                        onclick: move |_| {
-                            menu_open.set(false);
-                            onsave_original.call(());
-                        },
-                        {s.save_original}
-                    }
-                }
+            MenuItem { onclick: onsave_original, {s.save_original} }
+            if can_reply {
+                MenuItem { danger: true, onclick: ondelete, {s.delete_from_server} }
             }
         }
     }

@@ -5,61 +5,49 @@ use std::collections::HashMap;
 use dioxus::prelude::*;
 use pulse_core::{AttachmentId, MessageId, OutboxJobId};
 
-use crate::components::{Avatar, AvatarSize, Bubble, DaySeparator, FileState, Logo, NewMarker};
+use crate::components::{
+    Avatar, AvatarSize, Bubble, ChatMenu, DaySeparator, FileState, Logo, NewMarker,
+};
 use crate::context::use_strings;
+use crate::view::chat_menu::ChatAction;
 use crate::view::chat_rows::ChatRowView;
 use crate::view::timeline::{BubbleView, TimelineItem};
 
 /// The conversation pane; `composer` is the composer element (its
-/// container owns the draft).
+/// container owns the draft). `chat_actions` fill the header's chat
+/// menu (`menu_open`: it starts open, for the preview gallery).
 #[component]
 pub fn ConversationPane(
     header: ChatRowView,
+    chat_actions: Vec<ChatAction>,
+    #[props(default)] menu_open: bool,
     items: Vec<TimelineItem>,
     has_more: bool,
     #[props(default)] loading_more: bool,
     notice: Option<String>,
     #[props(default)] file_states: HashMap<AttachmentId, FileState>,
     composer: Element,
+    onchat: EventHandler<ChatAction>,
     onmore: EventHandler<()>,
     onreply: EventHandler<MessageId>,
     onsave_original: EventHandler<MessageId>,
+    ondelete: EventHandler<MessageId>,
     onfile: EventHandler<AttachmentId>,
     onretry: EventHandler<OutboxJobId>,
     onedit: EventHandler<OutboxJobId>,
 ) -> Element {
+    let title = header.title.clone();
     rsx! {
-        section { class: "conversation", "aria-label": "{header.title}",
-            ConversationHeader { header: header.clone() }
+        section { class: "conversation", "aria-label": "{title}",
+            ConversationHeader { header, chat_actions, menu_open, onchat }
             // Reversed, so the newest messages stay in view as the
             // timeline grows and when it first opens.
             div { class: "timeline-scroll",
-                div { class: "timeline", role: "log", "aria-label": "{header.title}",
+                div { class: "timeline", role: "log", "aria-label": "{title}",
                     if has_more {
                         ShowEarlier { loading_more, onmore }
                     }
-                    for item in items {
-                        match item {
-                            TimelineItem::Day(label) => rsx! { DaySeparator { label } },
-                            TimelineItem::New => rsx! { NewMarker {} },
-                            TimelineItem::Message(bubble) => {
-                                let id = bubble.id;
-                                let states = states_of(&bubble, &file_states);
-                                rsx! {
-                                    Bubble {
-                                        key: "{id}",
-                                        bubble,
-                                        file_states: states,
-                                        onreply: move |()| onreply.call(id),
-                                        onsave_original: move |()| onsave_original.call(id),
-                                        onfile,
-                                        onretry,
-                                        onedit,
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    Timeline { items, file_states, onreply, onsave_original, ondelete, onfile, onretry, onedit }
                 }
             }
             if let Some(notice) = notice {
@@ -70,13 +58,58 @@ pub fn ConversationPane(
     }
 }
 
-/// The conversation's avatar and title.
+/// The day separators, the *New* marker and the bubbles.
 #[component]
-fn ConversationHeader(header: ChatRowView) -> Element {
+fn Timeline(
+    items: Vec<TimelineItem>,
+    file_states: HashMap<AttachmentId, FileState>,
+    onreply: EventHandler<MessageId>,
+    onsave_original: EventHandler<MessageId>,
+    ondelete: EventHandler<MessageId>,
+    onfile: EventHandler<AttachmentId>,
+    onretry: EventHandler<OutboxJobId>,
+    onedit: EventHandler<OutboxJobId>,
+) -> Element {
+    rsx! {
+        for item in items {
+            match item {
+                TimelineItem::Day(label) => rsx! { DaySeparator { label } },
+                TimelineItem::New => rsx! { NewMarker {} },
+                TimelineItem::Message(bubble) => {
+                    let id = bubble.id;
+                    let states = states_of(&bubble, &file_states);
+                    rsx! {
+                        Bubble {
+                            key: "{id}",
+                            bubble,
+                            file_states: states,
+                            onreply: move |()| onreply.call(id),
+                            onsave_original: move |()| onsave_original.call(id),
+                            ondelete: move |()| ondelete.call(id),
+                            onfile,
+                            onretry,
+                            onedit,
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The conversation's avatar, title and chat menu.
+#[component]
+fn ConversationHeader(
+    header: ChatRowView,
+    chat_actions: Vec<ChatAction>,
+    menu_open: bool,
+    onchat: EventHandler<ChatAction>,
+) -> Element {
     rsx! {
         header { class: "conversation-header",
             Avatar { initial: header.initial, tone: header.tone, size: AvatarSize::Header }
             h2 { class: "conversation-title", {header.title.clone()} }
+            ChatMenu { actions: chat_actions, open: menu_open, onaction: onchat }
         }
     }
 }

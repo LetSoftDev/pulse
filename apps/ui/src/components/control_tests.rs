@@ -119,3 +119,64 @@ fn confirm_dialog_is_an_alertdialog_with_labels() {
     );
     assert!(busy.contains(r#"aria-busy="true""#), "{busy}");
 }
+
+#[test]
+fn the_chat_menu_lists_archive_and_categories() {
+    use crate::view::chat_menu::ChatAction;
+    use pulse_core::model::Category;
+
+    let open = render(|| {
+        rsx! {
+            ChatMenu {
+                actions: vec![
+                    ChatAction::Unarchive,
+                    ChatAction::MoveTo(Category::Chat),
+                    ChatAction::MoveTo(Category::OtherMail),
+                    ChatAction::SortAutomatically,
+                ],
+                open: true,
+                onaction: |_| {},
+            }
+        }
+    });
+    assert!(open.contains(r#"aria-label="Chat actions""#), "{open}");
+    assert!(open.contains(r#"aria-expanded="true""#), "{open}");
+    for item in [
+        ">Unarchive<",
+        ">Move to Chats<",
+        ">Move to Other mail<",
+        ">Sort automatically<",
+    ] {
+        assert!(open.contains(item), "{item}: {open}");
+    }
+    // Every item is a real button.
+    assert_eq!(open.matches("<button").count(), 5, "{open}");
+
+    let closed = render(|| {
+        rsx! {
+            ChatMenu { actions: vec![ChatAction::Archive], onaction: |_| {} }
+        }
+    });
+    assert!(closed.contains(r#"aria-expanded="false""#), "{closed}");
+    assert!(!closed.contains(">Archive<"), "{closed}");
+}
+
+#[test]
+fn an_open_menu_shows_its_items_and_marks_dangerous_ones() {
+    let html = render(|| {
+        rsx! {
+            Menu { label: "Message actions", class: "message-actions", open: true,
+                MenuItem { onclick: |()| {}, "Reply" }
+                MenuItem { danger: true, onclick: |()| {}, "Delete from server…" }
+            }
+        }
+    });
+    assert!(html.contains(r#"class="message-actions open""#), "{html}");
+    assert!(html.contains(r#"aria-expanded="true""#), "{html}");
+    assert!(html.contains(">Reply<"), "{html}");
+    let danger = html.split("<button").nth(3).unwrap_or_default();
+    assert!(
+        danger.contains("danger") && danger.contains("Delete from server"),
+        "{html}"
+    );
+}

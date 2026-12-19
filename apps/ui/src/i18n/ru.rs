@@ -97,6 +97,11 @@ pub const RU: Strings = Strings {
     delete_from_server: "Удалить с сервера…",
     delete_message_title: "Удалить сообщение с сервера?",
     delete_message_text: "Сообщение будет перемещено в Корзину на сервере и удалено из Pulse.",
+    show_original: "Показать оригинал",
+    original_title: "Исходное письмо",
+    load_remote_images: "Загрузить внешние изображения",
+    original_too_large: "Это письмо слишком большое, чтобы показать его здесь. Сохраните оригинал, чтобы открыть его в другой почтовой программе.",
+    original_too_complex: "Это письмо слишком сложное, чтобы безопасно показать его здесь. Сохраните оригинал, чтобы открыть его в другой почтовой программе.",
     delete: "Удалить",
     chat_actions: "Действия с чатом",
     archive: "В архив",
@@ -236,4 +241,9 @@ pub const RU: Strings = Strings {
         ),
     },
     removing_progress: |deleted, total| format!("Удаление… {deleted} из {total}"),
+    remote_images_blocked: |n| match russian_plural(n) {
+        RussianPlural::One => format!("{n} внешнее изображение не показано."),
+        RussianPlural::Few => format!("{n} внешних изображения не показаны."),
+        RussianPlural::Many => format!("{n} внешних изображений не показано."),
+    },
 };

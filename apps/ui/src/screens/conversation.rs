@@ -19,9 +19,11 @@ use crate::view::timeline::{BubbleView, TimelineItem};
 /// container owns the draft). `chat_actions` fill the header's chat
 /// menu (`menu_open`: it starts open, for the preview gallery). `search`
 /// is the search inside the chat while it is open; `highlighted`, the
-/// message a chosen hit points to.
+/// message a chosen hit points to. `hidden` keeps it mounted (the
+/// composer keeps what was typed) under an original (plan U30).
 #[component]
 pub fn ConversationPane(
+    #[props(default)] hidden: bool,
     header: ChatRowView,
     chat_actions: Vec<ChatAction>,
     #[props(default)] menu_open: bool,
@@ -37,6 +39,7 @@ pub fn ConversationPane(
     onsearch: EventHandler<ChatSearchEvent>,
     onmore: EventHandler<()>,
     onreply: EventHandler<MessageId>,
+    onshow_original: EventHandler<MessageId>,
     onsave_original: EventHandler<MessageId>,
     ondelete: EventHandler<MessageId>,
     onfile: EventHandler<AttachmentId>,
@@ -45,7 +48,7 @@ pub fn ConversationPane(
 ) -> Element {
     let title = header.title.clone();
     rsx! {
-        section { class: "conversation", "aria-label": "{title}",
+        section { class: "conversation", hidden, "aria-label": "{title}",
             ConversationHeader { header, chat_actions, menu_open, onchat, onsearch }
             if let Some(search) = search {
                 ChatSearchPanel { search, onsearch }
@@ -57,7 +60,7 @@ pub fn ConversationPane(
                     if has_more {
                         ShowEarlier { loading_more, onmore }
                     }
-                    Timeline { items, highlighted, file_states, onreply, onsave_original, ondelete, onfile, onretry, onedit }
+                    Timeline { items, highlighted, file_states, onreply, onshow_original, onsave_original, ondelete, onfile, onretry, onedit }
                 }
             }
             if let Some(notice) = notice {
@@ -75,6 +78,7 @@ fn Timeline(
     highlighted: Option<MessageId>,
     file_states: HashMap<AttachmentId, FileState>,
     onreply: EventHandler<MessageId>,
+    onshow_original: EventHandler<MessageId>,
     onsave_original: EventHandler<MessageId>,
     ondelete: EventHandler<MessageId>,
     onfile: EventHandler<AttachmentId>,
@@ -96,6 +100,7 @@ fn Timeline(
                             highlighted: highlighted == Some(id),
                             file_states: states,
                             onreply: move |()| onreply.call(id),
+                            onshow_original: move |()| onshow_original.call(id),
                             onsave_original: move |()| onsave_original.call(id),
                             ondelete: move |()| ondelete.call(id),
                             onfile,

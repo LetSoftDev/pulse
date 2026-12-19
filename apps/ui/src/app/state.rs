@@ -8,6 +8,7 @@ use pulse_core::model::Category;
 use pulse_core::{AttachmentId, ConversationId, MessageId};
 
 use super::chat_actions::DeleteQuestion;
+use super::original::ShownOriginal;
 use crate::components::FileState;
 use crate::view::composer::Composer;
 use crate::view::refresh::Refresh;
@@ -44,6 +45,9 @@ pub struct AppState {
     /// The message the open chat scrolls to and highlights (a chosen
     /// search hit).
     pub highlight: Signal<Option<MessageId>>,
+    /// The original shown over the open chat (plan U30); `None` while
+    /// the chat shows.
+    pub original: Signal<Option<ShownOriginal>>,
     /// Chat list generation.
     pub chats: Signal<u64>,
     /// Open conversation generation.
@@ -83,6 +87,7 @@ impl AppState {
             search: Signal::new(String::new()),
             chat_search: Signal::new(None),
             highlight: Signal::new(None),
+            original: Signal::new(None),
             chats: Signal::new(0),
             conversation: Signal::new(0),
             accounts: Signal::new(0),

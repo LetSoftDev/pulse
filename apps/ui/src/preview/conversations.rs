@@ -1,16 +1,19 @@
 //! The conversation screens of the gallery: Anna's chat plain, with its
-//! menu, the delete question, a search and forwarded messages.
+//! menu, the delete question, a search, forwarded messages, and an
+//! original shown as HTML and as text.
 
 use dioxus::prelude::*;
-use pulse_core::model::Category;
+use pulse_core::model::{Category, CleanHtml, RemoteImages};
+use pulse_core::views::OriginalView;
 
 use super::fixtures::{anna_timeline, chat_rows, forwarded_timeline};
 use super::gallery::list;
 use crate::components::{Composer, ComposerFile, ConfirmDialog};
 use crate::context::use_strings;
-use crate::screens::{ConversationPane, DesktopLayout, Tab};
+use crate::screens::{ConversationPane, DesktopLayout, OriginalPane, Tab};
 use crate::view::chat_menu::ChatAction;
 use crate::view::chat_search::{ChatSearchView, HitRow};
+use crate::view::original::original_screen;
 use crate::view::timeline::{QuoteView, TimelineItem};
 
 /// What a conversation screen of the gallery shows.
@@ -107,6 +110,7 @@ fn conversation_screen(shown: Shown) -> Element {
                     onsearch: |_| {},
                     onmore: |()| {},
                     onreply: |_| {},
+                    onshow_original: |_| {},
                     onsave_original: |_| {},
                     ondelete: |_| {},
                     onfile: |_| {},
@@ -150,5 +154,45 @@ fn friday_search(items: &[TimelineItem]) -> ChatSearchView {
         text: "Friday".into(),
         hits,
         no_results: false,
+    }
+}
+
+/// An HTML original, as the core cleaned it, with two remote images left
+/// out.
+pub(super) fn conversation_original() -> Element {
+    let html = "<h2 style=\"font-family:Georgia,serif\">Moving day</h2>\
+        <p>Hi Anna,</p><p>The van is booked for <b>Saturday at 9</b>. \
+        Bring the keys and the blue boxes.</p>\
+        <p><a href=\"https://moving.pulse.example/plan\">The plan</a></p>";
+    original_of(OriginalView::Html(CleanHtml::new(html.into(), 2)))
+}
+
+/// A plain-text original: its new text, then its quote.
+pub(super) fn conversation_original_text() -> Element {
+    let text = "Hi Anna,\n\nThe van is booked for Saturday at 9.\n\n\
+        > On Tue, Anna wrote:\n> Do we have a van for the move?";
+    original_of(OriginalView::Text(text.into()))
+}
+
+/// The original's pane for `view`, over Anna's conversation.
+fn original_of(view: OriginalView) -> Element {
+    let s = use_strings();
+    let screen = original_screen(&Ok(view), RemoteImages::Blocked, s);
+    rsx! {
+        DesktopLayout {
+            pane_open: true,
+            list: list(true, Tab::Chats),
+            pane: rsx! {
+                OriginalPane {
+                    document: screen.document,
+                    note: screen.note,
+                    remote_removed: screen.remote_removed,
+                    notice: None,
+                    onback: |()| {},
+                    onload_images: |()| {},
+                    onsave: |()| {},
+                }
+            },
+        }
     }
 }

@@ -12,6 +12,7 @@ use super::chat_actions::{DeleteQuestionDialog, ask_delete, chat_handler};
 use super::chat_search;
 use super::composer::{Change, ComposerContainer, Owner, edit_draft, save_now};
 use super::env::{AppEnv, SaveDownload};
+use super::original::{self, OriginalContainer};
 use super::state::AppState;
 use crate::components::FileState;
 use crate::context::{use_strings, use_window_focus};
@@ -45,12 +46,7 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
     let env = use_context::<AppEnv>();
     let state = use_context::<AppState>();
     let s = use_strings();
-    let pulse = env.pulse.clone();
-    let header = use_resource(move || {
-        let _ = ((state.chats)(), (state.conversation)());
-        let pulse = pulse.clone();
-        async move { pulse.chat(id).await }
-    });
+    let header = use_header(env.pulse.clone(), id, state);
     let pages = use_pages(env.pulse.clone(), id, state);
     use_mark_read(env.pulse.clone(), id, header, state);
     let hits = chat_search::use_hits(env.pulse.clone(), id, state, s);
@@ -73,8 +69,10 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
     let found = hits.read().clone().flatten();
     let search = chat_search::view(state, found.as_deref(), now, tz, s);
     let on = PaneHandlers::new(&env, state, (id, item.account_id), pages, now, s);
+    let shown = (state.original)().is_some();
     rsx! {
         ConversationPane {
+            hidden: shown,
             header: row(&item, now, tz, s),
             chat_actions: chat_actions(&item),
             search,
@@ -89,14 +87,32 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
             onsearch: on.search,
             onmore: on.more,
             onreply: on.reply,
+            onshow_original: on.show_original,
             onsave_original: on.save_original,
             ondelete: on.delete,
             onfile: on.file,
             onretry: on.retry,
             onedit: on.edit,
         }
+        if shown {
+            OriginalContainer { onsave: on.save_original }
+        }
         DeleteQuestionDialog {}
     }
+}
+
+/// The conversation's row (its title, avatar and chat menu), read again
+/// whenever the list or the conversation changes.
+fn use_header(
+    pulse: Arc<dyn Pulse>,
+    id: ConversationId,
+    state: AppState,
+) -> Resource<CoreResult<ChatListItem>> {
+    use_resource(move || {
+        let _ = ((state.chats)(), (state.conversation)());
+        let pulse = pulse.clone();
+        async move { pulse.chat(id).await }
+    })
 }
 
 /// The quote of the message the draft replies to, when it is on the page.
@@ -127,6 +143,7 @@ struct PaneHandlers {
     search: EventHandler<ChatSearchEvent>,
     more: EventHandler<()>,
     reply: EventHandler<MessageId>,
+    show_original: EventHandler<MessageId>,
     save_original: EventHandler<MessageId>,
     delete: EventHandler<MessageId>,
     file: EventHandler<AttachmentId>,
@@ -151,6 +168,7 @@ impl PaneHandlers {
             chat: chat_handler(env, state, id, s),
             search: chat_search::handler(state),
             delete: EventHandler::new(move |message| ask_delete(state, message)),
+            show_original: EventHandler::new(move |message| original::show(state, message)),
             more: EventHandler::new(move |()| {
                 spawn(load_older(env_more.pulse.clone(), id, pages));
             }),

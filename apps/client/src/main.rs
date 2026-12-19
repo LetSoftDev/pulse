@@ -5,6 +5,8 @@
 #[cfg(any(target_os = "macos", test))]
 mod files;
 #[cfg(any(target_os = "macos", test))]
+mod navigation;
+#[cfg(any(target_os = "macos", test))]
 mod paths;
 #[cfg(any(target_os = "macos", test))]
 mod start;

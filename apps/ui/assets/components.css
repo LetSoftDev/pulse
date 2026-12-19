@@ -1306,6 +1306,37 @@ button:disabled {
   color: var(--muted);
 }
 
+/* Show original (U30): the conversation stays mounted, hidden, under it. */
+
+.conversation[hidden] {
+  display: none;
+}
+
+.original-images {
+  width: 100%;
+  max-width: var(--timeline-max);
+  display: flex;
+  align-items: center;
+  gap: var(--gap-m);
+  margin-top: var(--gap-m);
+  font: var(--text-meta);
+}
+
+.original .notice {
+  margin-top: var(--gap-m);
+}
+
+.original-frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: var(--timeline-max);
+  margin: var(--gap-m) 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-tile);
+  background: var(--paper);
+}
+
 .composer-slot {
   width: 100%;
   max-width: var(--composer-max);

@@ -133,5 +133,22 @@ mod tests {
         assert_eq!((EN.reply_to)("Anna"), "Reply to Anna");
         assert_eq!(EN.weekdays[0], "Mon");
         assert_eq!(RU.months[4], "мая");
+        assert_eq!((EN.remote_images_blocked)(1), "1 remote image isn’t shown.");
+        assert_eq!(
+            (EN.remote_images_blocked)(3),
+            "3 remote images aren’t shown."
+        );
+        assert_eq!(
+            (RU.remote_images_blocked)(21),
+            "21 внешнее изображение не показано."
+        );
+        assert_eq!(
+            (RU.remote_images_blocked)(2),
+            "2 внешних изображения не показаны."
+        );
+        assert_eq!(
+            (RU.remote_images_blocked)(5),
+            "5 внешних изображений не показано."
+        );
     }
 }

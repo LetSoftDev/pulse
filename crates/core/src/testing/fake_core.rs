@@ -99,6 +99,22 @@ impl FakeCore {
         self.arrive(message).await
     }
 
+    /// Like [`seed_incoming`](Self::seed_incoming), with an HTML part
+    /// `html` too (what *Show original* cleans).
+    pub async fn seed_html(
+        &self,
+        message_id: &str,
+        from: &str,
+        text: &str,
+        html: &str,
+        millis: i64,
+    ) -> ConversationId {
+        let mut message = incoming(message_id, from, &[OWNER], millis);
+        message.body_text = text.to_owned();
+        message.body_html = Some(html.to_owned());
+        self.arrive(message).await
+    }
+
     /// A message from Anna with one attachment (`plan.pdf`, `content`),
     /// on the server's INBOX and stored with that location, so the
     /// attachment can be downloaded. Returns its conversation and the

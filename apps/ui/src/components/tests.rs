@@ -69,7 +69,7 @@ fn icon_buttons_have_labels() {
             Bubble {
                 bubble: bubble(true),
                 onreply: |()| {},
-                onsave_original: |()| {},
+                onshow_original: |()| {}, onsave_original: |()| {},
                 ondelete: |()| {},
                 onfile: |_| {},
                 onretry: |_| {},
@@ -141,8 +141,8 @@ fn forwarded(outgoing: bool, author: &str) -> BubbleView {
 fn a_forwarded_bubble_shows_the_card() {
     let html = render(|| {
         rsx! {
-            Bubble { bubble: forwarded(false, "<b>Karol</b>"), onreply: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
-            Bubble { bubble: forwarded(true, "Julia"), onreply: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: forwarded(false, "<b>Karol</b>"), onreply: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: forwarded(true, "Julia"), onreply: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
         }
     });
     assert_eq!(html.matches(r#"class="forward""#).count(), 1, "{html}");
@@ -169,8 +169,8 @@ fn a_forwarded_bubble_shows_the_card() {
 fn outgoing_bubbles_use_the_accent_class() {
     let html = render(|| {
         rsx! {
-            Bubble { bubble: bubble(true), onreply: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
-            Bubble { bubble: bubble(false), onreply: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: bubble(true), onreply: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: bubble(false), onreply: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
         }
     });
     assert!(html.contains(r#"class="bubble out""#), "{html}");
@@ -184,7 +184,7 @@ fn a_failed_send_offers_try_again() {
         let mut failed = bubble(true);
         failed.problem = Some(SendProblem::Failed(OutboxJobId::new()));
         rsx! {
-            Bubble { bubble: failed, onreply: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: failed, onreply: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
         }
     });
     assert!(html.contains("Not sent"), "{html}");
@@ -202,7 +202,7 @@ fn an_uncertain_send_asks_before_sending_again() {
         let mut uncertain = bubble(true);
         uncertain.problem = Some(SendProblem::Uncertain(OutboxJobId::new()));
         rsx! {
-            Bubble { bubble: uncertain, onreply: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: uncertain, onreply: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
         }
     });
     assert!(html.contains("Status unknown"), "{html}");
@@ -222,7 +222,7 @@ fn a_reply_shows_its_quote() {
             text: "It is bright".into(),
         });
         rsx! {
-            Bubble { bubble: reply, onreply: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: reply, onreply: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
         }
     });
     assert!(html.contains(r#"class="quote on-accent""#), "{html}");
@@ -240,7 +240,7 @@ fn file_card_download_button_names_the_file() {
             badge: "PDF".into(),
         });
         rsx! {
-            Bubble { bubble: with_file, onreply: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: with_file, onreply: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
         }
     });
     assert!(

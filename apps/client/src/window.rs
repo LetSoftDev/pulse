@@ -19,6 +19,7 @@ use pulse_ui::screens::StartProblem;
 use pulse_ui::style::stylesheet;
 
 use crate::files::save_into;
+use crate::navigation::allow_navigation;
 use crate::paths;
 use crate::start::problem_of;
 
@@ -174,6 +175,9 @@ fn config(closing: Closing) -> Config {
     Config::new()
         .with_window(window)
         .with_custom_head(format!("<style>{}</style>", stylesheet()))
+        // Only an original's sandboxed frame may load (ADR 0014); links
+        // in it reach the system browser through dioxus-desktop.
+        .with_navigation_handler(allow_navigation)
         .with_custom_event_handler(move |event, _| {
             if !matches!(event, Event::LoopDestroyed) {
                 return;

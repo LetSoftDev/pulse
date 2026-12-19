@@ -7,7 +7,7 @@ use pulse_core::model::{AccountActivity, Category, ProviderKind, Settings};
 
 use super::conversations::{
     conversation, conversation_delete, conversation_forwarded, conversation_menu,
-    conversation_search,
+    conversation_original, conversation_original_text, conversation_search,
 };
 use super::fixtures::{account, chat_rows};
 use crate::components::{Banner, BannerTone, ConfirmDialog, TextButton};
@@ -41,6 +41,8 @@ pub const SCREENS: &[Screen] = &[
     ("conversation-delete", conversation_delete),
     ("conversation-search", conversation_search),
     ("conversation-forwarded", conversation_forwarded),
+    ("conversation-original", conversation_original),
+    ("conversation-original-text", conversation_original_text),
     ("settings", settings),
     ("settings-remove", settings_remove),
     ("settings-export", settings_export),

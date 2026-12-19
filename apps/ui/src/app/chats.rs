@@ -14,6 +14,7 @@ use super::accounts::AccountBanners;
 use super::chat_actions;
 use super::chat_search;
 use super::env::AppEnv;
+use super::original;
 use super::state::{AppState, Pane};
 use crate::context::use_strings;
 use crate::i18n::Strings;
@@ -119,6 +120,7 @@ pub fn open(state: AppState, id: ConversationId) {
     // A question about the last chat's message does not carry over.
     chat_actions::cancel_delete(state);
     chat_search::close(state);
+    original::close(state);
     pane.set(Pane::Conversation(id));
 }
 

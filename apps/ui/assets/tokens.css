@@ -39,6 +39,9 @@
   --shadow-quote-on-accent: inset 0 1px 2px rgba(0, 0, 0, 0.22);
   --on-danger: #FFFFFF;
   --scrim: rgba(11, 11, 12, 0.32);
+  /* The paper behind a shown original (U30): light in both themes,
+     since mail brings its own colours for a light page. */
+  --paper: #FFFFFF;
 
   /* Type: Inter, bundled (assets/fonts, OFL 1.1); the system font as fallback. */
   --font: Inter, system-ui, -apple-system, sans-serif;

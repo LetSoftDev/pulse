@@ -16,6 +16,7 @@ fn no_english_copy_in_russian_screens() {
         .collect();
     for (name, body) in SCREENS {
         let html = dioxus_ssr::render(&dom(Language::Russian, Theme::Dark, *body));
+        let html = without_frame_documents(&html);
         let found: Vec<_> = english
             .iter()
             .filter(|(_, text)| html.contains(*text))
@@ -23,6 +24,27 @@ fn no_english_copy_in_russian_screens() {
         assert!(found.is_empty(), "{name}: {found:?}");
         assert!(html.contains(r#"lang="ru""#), "{name}");
     }
+}
+
+/// `html` without the `srcdoc` of an original's frame: that is the mail
+/// (and its `Content-Security-Policy`), not the app's copy.
+fn without_frame_documents(html: &str) -> String {
+    let mut kept = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some((before, after)) = rest.split_once(r#"srcdoc=""#) {
+        kept.push_str(before);
+        rest = after.split_once('"').map_or("", |(_, tail)| tail);
+    }
+    kept.push_str(rest);
+    kept
+}
+
+#[test]
+fn frame_documents_are_skipped() {
+    assert_eq!(
+        without_frame_documents(r#"<p>Назад</p><iframe srcdoc="Back &#60;b&#62;" title="x">"#),
+        r#"<p>Назад</p><iframe  title="x">"#
+    );
 }
 
 #[test]

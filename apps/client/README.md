@@ -6,6 +6,11 @@ It holds no screens and no rules of its own: it finds the folders, starts
 the runtime (or picks the start-error screen), saves files into Downloads
 and stops the runtime when the window closes.
 
+- **Navigation:** the WebView loads nothing but Pulse's page and the
+  sandboxed frame of a shown original (`about:srcdoc`, `about:blank`;
+  `src/navigation.rs`). `dioxus-desktop` itself opens `http(s)` and
+  `mailto` links in the system browser or mail app (ADR 0014).
+
 - **May depend on:** `pulse-ui`, `pulse-runtime`, and on macOS
   `dioxus-desktop`. It is the only crate that links a renderer.
 - **Must not:** talk to the core other than through the `Pulse` facade
@@ -42,5 +47,5 @@ cargo test -p pulse-client
 ```
 
 The tests cover the pure parts (folders, the start-error mapping, saving
-without overwriting); they open no window. The screens are tested
+without overwriting, the navigation policy); they open no window. The screens are tested
 headless in `pulse-ui` and can be looked at with `cargo xtask preview`.

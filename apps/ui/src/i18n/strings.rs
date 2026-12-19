@@ -213,6 +213,16 @@ strings! {
         delete_message_title,
         /// What deleting a message on the server does.
         delete_message_text,
+        /// Action: show the message as its sender wrote it.
+        show_original,
+        /// Title of the original's pane, and its frame's accessible name.
+        original_title,
+        /// Button: load the original's remote images, this time only.
+        load_remote_images,
+        /// The original's HTML was too large to keep.
+        original_too_large,
+        /// The original's HTML was too complex to clean.
+        original_too_complex,
         /// Button: delete.
         delete,
         /// Button: the chat's actions.
@@ -425,5 +435,7 @@ strings! {
         uncertain_sends_warning: fn(u32) -> String,
         /// "Removing… 120 of 500".
         removing_progress: fn(u32, u32) -> String,
+        /// "2 remote images aren't shown": above an original.
+        remote_images_blocked: fn(u32) -> String,
     }
 }

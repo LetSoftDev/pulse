@@ -343,3 +343,101 @@ fn welcome_offers_import_from_a_backup() {
         assert!(html.contains(text), "{text}: {html}");
     }
 }
+
+/// The original's pane over a document with `remote` images left out.
+fn original(remote: u32) -> String {
+    let body: fn() -> Element = match remote {
+        0 => || {
+            rsx! {
+                OriginalPane {
+                    document: Some("<!doctype html><p>Hi &amp; bye</p>".to_owned()),
+                    note: None,
+                    remote_removed: 0,
+                    notice: None,
+                    onback: |()| {},
+                    onload_images: |()| {},
+                    onsave: |()| {},
+                }
+            }
+        },
+        _ => || {
+            rsx! {
+                OriginalPane {
+                    document: Some("<p>Hi</p>".to_owned()),
+                    note: None,
+                    remote_removed: 2,
+                    notice: None,
+                    onback: |()| {},
+                    onload_images: |()| {},
+                    onsave: |()| {},
+                }
+            }
+        },
+    };
+    render(body)
+}
+
+#[test]
+fn the_original_is_in_a_sandboxed_frame() {
+    let html = original(0);
+    let frame = html
+        .split("<iframe")
+        .nth(1)
+        .and_then(|rest| rest.split('>').next())
+        .unwrap_or_else(|| panic!("no frame: {html}"));
+    // `sandbox` with an empty value: every restriction on (no scripts,
+    // a unique origin, no forms, no top navigation).
+    assert!(frame.contains(r#"sandbox="""#), "{frame}");
+    assert!(!frame.contains("allow-"), "{frame}");
+    assert!(frame.contains(r#"title="Original message""#), "{frame}");
+    assert!(frame.contains(r#"class="original-frame""#), "{frame}");
+    // The document is an attribute value: escaped, never markup.
+    assert!(
+        frame.contains("srcdoc=\"&#60;!doctype html&#62;&#60;p&#62;Hi &#38;amp; bye"),
+        "{frame}"
+    );
+    assert!(
+        html.contains(EN.back) && html.contains(EN.save_original),
+        "{html}"
+    );
+}
+
+#[test]
+fn remote_image_note_shows_the_count() {
+    let none = original(0);
+    assert!(!none.contains(EN.load_remote_images), "{none}");
+    assert!(!none.contains("remote image"), "{none}");
+    let two = original(2);
+    assert!(two.contains("2 remote images aren’t shown."), "{two}");
+    assert!(two.contains(EN.load_remote_images), "{two}");
+}
+
+#[test]
+fn an_original_that_cannot_be_shown_says_why() {
+    let html = render(|| {
+        rsx! {
+            OriginalPane {
+                document: None,
+                note: Some(EN.original_too_complex.to_owned()),
+                remote_removed: 0,
+                notice: None,
+                onback: |()| {},
+                onload_images: |()| {},
+                onsave: |()| {},
+            }
+        }
+    });
+    assert!(html.contains(EN.original_too_complex), "{html}");
+    assert!(html.contains(EN.save_original), "{html}");
+    assert!(!html.contains("<iframe"), "{html}");
+}
+
+#[test]
+fn the_gallery_shows_html_and_text_originals() {
+    let html = gallery("conversation-original");
+    assert!(html.contains("2 remote images aren’t shown."), "{html}");
+    assert!(html.contains("Saturday at 9"), "{html}");
+    let text = gallery("conversation-original-text");
+    assert!(text.contains("&#60;pre style="), "{text}");
+    assert!(!text.contains(EN.load_remote_images), "{text}");
+}

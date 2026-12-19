@@ -96,6 +96,11 @@ pub const EN: Strings = Strings {
     delete_from_server: "Delete from server…",
     delete_message_title: "Delete this message from the server?",
     delete_message_text: "Moves this message to Trash on the server and removes it from Pulse.",
+    show_original: "Show original",
+    original_title: "Original message",
+    load_remote_images: "Load remote images",
+    original_too_large: "This message is too large to show here. Save the original to open it in another mail app.",
+    original_too_complex: "This message is too complex to show safely. Save the original to open it in another mail app.",
     delete: "Delete",
     chat_actions: "Chat actions",
     archive: "Archive",
@@ -219,4 +224,11 @@ pub const EN: Strings = Strings {
         }
     },
     removing_progress: |deleted, total| format!("Removing… {deleted} of {total}"),
+    remote_images_blocked: |n| {
+        if n == 1 {
+            "1 remote image isn’t shown.".to_owned()
+        } else {
+            format!("{n} remote images aren’t shown.")
+        }
+    },
 };

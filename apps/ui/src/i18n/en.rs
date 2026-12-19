@@ -104,6 +104,8 @@ pub const EN: Strings = Strings {
     move_to_newsletters: "Move to Newsletters",
     sort_automatically: "Sort automatically",
     show_earlier: "Show earlier messages",
+    search_in_chat: "Search in chat",
+    close_search: "Close search",
     saving: "Saving…",
     saved: "Saved",
     file_badge_fallback: "FILE",

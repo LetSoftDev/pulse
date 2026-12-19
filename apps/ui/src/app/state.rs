@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use dioxus::prelude::*;
 use pulse_core::model::Category;
-use pulse_core::{AttachmentId, ConversationId};
+use pulse_core::{AttachmentId, ConversationId, MessageId};
 
 use super::chat_actions::DeleteQuestion;
 use crate::components::FileState;
@@ -38,6 +38,12 @@ pub struct AppState {
     pub archive: Signal<bool>,
     /// The search text.
     pub search: Signal<String>,
+    /// The search inside the open chat: `None` while closed, else what
+    /// the user typed (plan U42).
+    pub chat_search: Signal<Option<String>>,
+    /// The message the open chat scrolls to and highlights (a chosen
+    /// search hit).
+    pub highlight: Signal<Option<MessageId>>,
     /// Chat list generation.
     pub chats: Signal<u64>,
     /// Open conversation generation.
@@ -75,6 +81,8 @@ impl AppState {
             category: Signal::new(Category::Chat),
             archive: Signal::new(false),
             search: Signal::new(String::new()),
+            chat_search: Signal::new(None),
+            highlight: Signal::new(None),
             chats: Signal::new(0),
             conversation: Signal::new(0),
             accounts: Signal::new(0),

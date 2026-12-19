@@ -16,6 +16,7 @@ use crate::screens::{
 use crate::view::account_form::{AccountForm, Field, FieldError, FieldErrors};
 use crate::view::accounts::{account_banner, account_row};
 use crate::view::chat_menu::ChatAction;
+use crate::view::chat_search::{ChatSearchView, HitRow};
 use crate::view::export::{ExportForm, ImportForm, PassphraseProblem};
 use crate::view::removal::Removal;
 use crate::view::timeline::{QuoteView, TimelineItem};
@@ -37,6 +38,7 @@ pub const SCREENS: &[Screen] = &[
     ("conversation", conversation),
     ("conversation-menu", conversation_menu),
     ("conversation-delete", conversation_delete),
+    ("conversation-search", conversation_search),
     ("settings", settings),
     ("settings-remove", settings_remove),
     ("settings-export", settings_export),
@@ -187,19 +189,24 @@ fn chats_archive() -> Element {
 }
 
 fn conversation() -> Element {
-    conversation_screen(false)
+    conversation_screen(false, false)
 }
 
 /// The chat menu open, for a chat sorted by hand.
 fn conversation_menu() -> Element {
-    conversation_screen(true)
+    conversation_screen(true, false)
+}
+
+/// The search inside the chat, a hit chosen and highlighted.
+fn conversation_search() -> Element {
+    conversation_screen(false, true)
 }
 
 /// The question before deleting a message on the server.
 fn conversation_delete() -> Element {
     let s = use_strings();
     rsx! {
-        {conversation_screen(false)}
+        {conversation_screen(false, false)}
         ConfirmDialog {
             title: s.delete_message_title,
             text: s.delete_message_text,
@@ -211,20 +218,15 @@ fn conversation_delete() -> Element {
     }
 }
 
-/// Anna's conversation; with `menu_open`, its chat menu open.
-fn conversation_screen(menu_open: bool) -> Element {
+/// Anna's conversation; with `menu_open`, its chat menu open; with
+/// `searching`, the search for "Friday" inside it, its hit highlighted.
+fn conversation_screen(menu_open: bool, searching: bool) -> Element {
     let s = use_strings();
     let rows = chat_rows(s);
     let items = anna_timeline(s);
-    let quote = items.iter().find_map(|item| match item {
-        TimelineItem::Message(bubble) if !bubble.outgoing && bubble.files.is_empty() => {
-            Some(QuoteView {
-                author: "Anna".into(),
-                text: bubble.text.clone(),
-            })
-        }
-        _ => None,
-    });
+    let search = searching.then(|| friday_search(&items));
+    let highlighted = search.as_ref().map(|search| search.hits[0].id);
+    let quote = anna_quote(&items);
     rsx! {
         DesktopLayout {
             pane_open: true,
@@ -239,6 +241,8 @@ fn conversation_screen(menu_open: bool) -> Element {
                         ChatAction::SortAutomatically,
                     ],
                     menu_open,
+                    search,
+                    highlighted,
                     items,
                     has_more: true,
                     notice: Some((s.saved_to)("Contract.pdf")),
@@ -256,6 +260,7 @@ fn conversation_screen(menu_open: bool) -> Element {
                         }
                     },
                     onchat: |_| {},
+                    onsearch: |_| {},
                     onmore: |()| {},
                     onreply: |_| {},
                     onsave_original: |_| {},
@@ -266,6 +271,41 @@ fn conversation_screen(menu_open: bool) -> Element {
                 }
             },
         }
+    }
+}
+
+/// The reply the composer shows: Anna's first message without files.
+fn anna_quote(items: &[TimelineItem]) -> Option<QuoteView> {
+    items.iter().find_map(|item| match item {
+        TimelineItem::Message(bubble) if !bubble.outgoing && bubble.files.is_empty() => {
+            Some(QuoteView {
+                author: "Anna".into(),
+                text: bubble.text.clone(),
+            })
+        }
+        _ => None,
+    })
+}
+
+/// The search for "Friday" in `items`: the bubbles that mention it,
+/// newest first.
+fn friday_search(items: &[TimelineItem]) -> ChatSearchView {
+    let hits = items
+        .iter()
+        .rev()
+        .filter_map(|item| match item {
+            TimelineItem::Message(bubble) if bubble.text.contains("Friday") => Some(HitRow {
+                id: bubble.id,
+                snippet: bubble.text.clone(),
+                date: bubble.time_line.clone(),
+            }),
+            _ => None,
+        })
+        .collect();
+    ChatSearchView {
+        text: "Friday".into(),
+        hits,
+        no_results: false,
     }
 }
 

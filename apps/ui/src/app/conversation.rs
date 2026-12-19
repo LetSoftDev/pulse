@@ -9,6 +9,7 @@ use pulse_core::views::{ChatListItem, MessageView};
 use pulse_core::{AttachmentId, ConversationId, CoreResult, MessageId, OutboxJobId, Timestamp};
 
 use super::chat_actions::{DeleteQuestionDialog, ask_delete, chat_handler};
+use super::chat_search;
 use super::composer::{Change, ComposerContainer, Owner, edit_draft, save_now};
 use super::env::{AppEnv, SaveDownload};
 use super::state::AppState;
@@ -18,18 +19,19 @@ use crate::i18n::{Strings, error_text};
 use crate::screens::ConversationPane;
 use crate::view::chat_menu::{ChatAction, chat_actions};
 use crate::view::chat_rows::row;
+use crate::view::chat_search::ChatSearchEvent;
 use crate::view::files::eml_name;
 use crate::view::pages::{PAGE_SIZE, has_more, merge_older, refresh_newest};
 use crate::view::refresh::should_mark_read;
-use crate::view::timeline::{build, first_unread, quote};
+use crate::view::timeline::{QuoteView, build, first_unread, quote};
 
 /// The loaded part of a conversation.
 #[derive(Clone, Copy)]
-struct Pages {
+pub(super) struct Pages {
     /// The messages loaded, oldest first.
-    messages: Signal<Vec<MessageView>>,
+    pub(super) messages: Signal<Vec<MessageView>>,
     /// Whether older messages may exist.
-    more: Signal<bool>,
+    pub(super) more: Signal<bool>,
     /// Where *New* goes, decided on the first page (outer `None`: not yet).
     new_from: Signal<Option<Option<MessageId>>>,
     /// An older page is loading.
@@ -51,6 +53,8 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
     });
     let pages = use_pages(env.pulse.clone(), id, state);
     use_mark_read(env.pulse.clone(), id, header, state);
+    let hits = chat_search::use_hits(env.pulse.clone(), id, state, s);
+    chat_search::use_jump(env.pulse.clone(), id, pages, state);
     let reply_to = use_memo(move || state.composer.read().reply_to);
     let item = match &*header.read() {
         Some(Ok(item)) => item.clone(),
@@ -59,27 +63,22 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
         Some(Err(error)) => return unavailable(error_text(s, error).headline),
         None => return rsx! { section { class: "conversation" } },
     };
-    let now = env.clock.now();
-    let messages = pages.messages;
-    let items = build(
-        &messages.read(),
-        (pages.new_from)().flatten(),
-        now,
-        &env.time_zone,
-        s,
-    );
-    let reply = reply_to().and_then(|reply| {
-        messages
-            .read()
-            .iter()
-            .find(|view| view.message.id == reply)
-            .map(|view| quote(&view.message, s))
-    });
+    let (now, tz) = (env.clock.now(), &env.time_zone);
+    let (items, reply) = {
+        let messages = pages.messages.read();
+        let new_from = (pages.new_from)().flatten();
+        let items = build(&messages, new_from, now, tz, s);
+        (items, reply_quote(&messages, reply_to(), s))
+    };
+    let found = hits.read().clone().flatten();
+    let search = chat_search::view(state, found.as_deref(), now, tz, s);
     let on = PaneHandlers::new(&env, state, (id, item.account_id), pages, now, s);
     rsx! {
         ConversationPane {
-            header: row(&item, now, &env.time_zone, s),
+            header: row(&item, now, tz, s),
             chat_actions: chat_actions(&item),
+            search,
+            highlighted: (state.highlight)(),
             items,
             has_more: (pages.more)(),
             loading_more: (pages.loading)(),
@@ -87,6 +86,7 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
             file_states: (state.files)(),
             composer: rsx! { ComposerContainer { conversation: id, account: item.account_id, reply } },
             onchat: on.chat,
+            onsearch: on.search,
             onmore: on.more,
             onreply: on.reply,
             onsave_original: on.save_original,
@@ -97,6 +97,19 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
         }
         DeleteQuestionDialog {}
     }
+}
+
+/// The quote of the message the draft replies to, when it is on the page.
+fn reply_quote(
+    messages: &[MessageView],
+    reply_to: Option<MessageId>,
+    s: &Strings,
+) -> Option<QuoteView> {
+    let reply = reply_to?;
+    messages
+        .iter()
+        .find(|view| view.message.id == reply)
+        .map(|view| quote(&view.message, s))
 }
 
 /// The pane when the conversation cannot be shown: `text` says why.
@@ -111,6 +124,7 @@ fn unavailable(text: &str) -> Element {
 /// What the conversation pane's buttons do.
 struct PaneHandlers {
     chat: EventHandler<ChatAction>,
+    search: EventHandler<ChatSearchEvent>,
     more: EventHandler<()>,
     reply: EventHandler<MessageId>,
     save_original: EventHandler<MessageId>,
@@ -135,6 +149,7 @@ impl PaneHandlers {
         let (env_file, env_retry, env_edit) = (env.clone(), env.clone(), env.clone());
         Self {
             chat: chat_handler(env, state, id, s),
+            search: chat_search::handler(state),
             delete: EventHandler::new(move |message| ask_delete(state, message)),
             more: EventHandler::new(move |()| {
                 spawn(load_older(env_more.pulse.clone(), id, pages));
@@ -209,8 +224,8 @@ fn use_pages(pulse: Arc<dyn Pulse>, id: ConversationId, state: AppState) -> Page
     pages
 }
 
-/// *Show earlier messages*.
-async fn load_older(pulse: Arc<dyn Pulse>, id: ConversationId, pages: Pages) {
+/// *Show earlier messages* (and a jump to a search hit).
+pub(super) async fn load_older(pulse: Arc<dyn Pulse>, id: ConversationId, pages: Pages) {
     let Pages {
         mut messages,
         mut more,

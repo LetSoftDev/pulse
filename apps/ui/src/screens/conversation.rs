@@ -6,21 +6,27 @@ use dioxus::prelude::*;
 use pulse_core::{AttachmentId, MessageId, OutboxJobId};
 
 use crate::components::{
-    Avatar, AvatarSize, Bubble, ChatMenu, DaySeparator, FileState, Logo, NewMarker,
+    Avatar, AvatarSize, Bubble, ChatMenu, ChatSearchPanel, DaySeparator, FileState, IconButton,
+    IconName, Logo, NewMarker,
 };
 use crate::context::use_strings;
 use crate::view::chat_menu::ChatAction;
 use crate::view::chat_rows::ChatRowView;
+use crate::view::chat_search::{ChatSearchEvent, ChatSearchView};
 use crate::view::timeline::{BubbleView, TimelineItem};
 
 /// The conversation pane; `composer` is the composer element (its
 /// container owns the draft). `chat_actions` fill the header's chat
-/// menu (`menu_open`: it starts open, for the preview gallery).
+/// menu (`menu_open`: it starts open, for the preview gallery). `search`
+/// is the search inside the chat while it is open; `highlighted`, the
+/// message a chosen hit points to.
 #[component]
 pub fn ConversationPane(
     header: ChatRowView,
     chat_actions: Vec<ChatAction>,
     #[props(default)] menu_open: bool,
+    #[props(default)] search: Option<ChatSearchView>,
+    #[props(default)] highlighted: Option<MessageId>,
     items: Vec<TimelineItem>,
     has_more: bool,
     #[props(default)] loading_more: bool,
@@ -28,6 +34,7 @@ pub fn ConversationPane(
     #[props(default)] file_states: HashMap<AttachmentId, FileState>,
     composer: Element,
     onchat: EventHandler<ChatAction>,
+    onsearch: EventHandler<ChatSearchEvent>,
     onmore: EventHandler<()>,
     onreply: EventHandler<MessageId>,
     onsave_original: EventHandler<MessageId>,
@@ -39,7 +46,10 @@ pub fn ConversationPane(
     let title = header.title.clone();
     rsx! {
         section { class: "conversation", "aria-label": "{title}",
-            ConversationHeader { header, chat_actions, menu_open, onchat }
+            ConversationHeader { header, chat_actions, menu_open, onchat, onsearch }
+            if let Some(search) = search {
+                ChatSearchPanel { search, onsearch }
+            }
             // Reversed, so the newest messages stay in view as the
             // timeline grows and when it first opens.
             div { class: "timeline-scroll",
@@ -47,7 +57,7 @@ pub fn ConversationPane(
                     if has_more {
                         ShowEarlier { loading_more, onmore }
                     }
-                    Timeline { items, file_states, onreply, onsave_original, ondelete, onfile, onretry, onedit }
+                    Timeline { items, highlighted, file_states, onreply, onsave_original, ondelete, onfile, onretry, onedit }
                 }
             }
             if let Some(notice) = notice {
@@ -62,6 +72,7 @@ pub fn ConversationPane(
 #[component]
 fn Timeline(
     items: Vec<TimelineItem>,
+    highlighted: Option<MessageId>,
     file_states: HashMap<AttachmentId, FileState>,
     onreply: EventHandler<MessageId>,
     onsave_original: EventHandler<MessageId>,
@@ -82,6 +93,7 @@ fn Timeline(
                         Bubble {
                             key: "{id}",
                             bubble,
+                            highlighted: highlighted == Some(id),
                             file_states: states,
                             onreply: move |()| onreply.call(id),
                             onsave_original: move |()| onsave_original.call(id),
@@ -97,18 +109,25 @@ fn Timeline(
     }
 }
 
-/// The conversation's avatar, title and chat menu.
+/// The conversation's avatar, title, search button and chat menu.
 #[component]
 fn ConversationHeader(
     header: ChatRowView,
     chat_actions: Vec<ChatAction>,
     menu_open: bool,
     onchat: EventHandler<ChatAction>,
+    onsearch: EventHandler<ChatSearchEvent>,
 ) -> Element {
+    let s = use_strings();
     rsx! {
         header { class: "conversation-header",
             Avatar { initial: header.initial, tone: header.tone, size: AvatarSize::Header }
             h2 { class: "conversation-title", {header.title.clone()} }
+            IconButton {
+                icon: IconName::Search,
+                label: s.search_in_chat,
+                onclick: move |()| onsearch.call(ChatSearchEvent::Open),
+            }
             ChatMenu { actions: chat_actions, open: menu_open, onaction: onchat }
         }
     }

@@ -12,6 +12,7 @@ use pulse_core::{ConversationId, CoreResult};
 
 use super::accounts::AccountBanners;
 use super::chat_actions;
+use super::chat_search;
 use super::env::AppEnv;
 use super::state::{AppState, Pane};
 use crate::context::use_strings;
@@ -20,7 +21,7 @@ use crate::screens::{ChatListPanel, Tab};
 use crate::view::chat_rows::{ChatRowView, row};
 
 /// How long typing pauses before a search runs.
-const SEARCH_PAUSE: Duration = Duration::from_millis(250);
+pub(super) const SEARCH_PAUSE: Duration = Duration::from_millis(250);
 
 /// The chat-list column.
 #[component]
@@ -117,6 +118,7 @@ pub fn open(state: AppState, id: ConversationId) {
     files.write().clear();
     // A question about the last chat's message does not carry over.
     chat_actions::cancel_delete(state);
+    chat_search::close(state);
     pane.set(Pane::Conversation(id));
 }
 

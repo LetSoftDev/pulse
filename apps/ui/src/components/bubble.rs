@@ -1,7 +1,9 @@
 //! A message bubble (P10, P12 Quote, P13 Files) with its actions.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
+use dioxus::html::{ScrollBehavior, ScrollLogicalPosition, ScrollToOptions};
 use dioxus::prelude::*;
 use pulse_core::{AttachmentId, OutboxJobId};
 
@@ -13,10 +15,13 @@ use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 /// A bubble. Incoming bubbles are white on the left, the user's are
 /// accent on the right. The actions button opens *Reply*, *Save
 /// original* and *Delete from server…*; a failed send offers *Try again*
-/// and *Edit*, an uncertain one *Send again* after a warning.
+/// and *Edit*, an uncertain one *Send again* after a warning. A
+/// `highlighted` bubble (a chosen search hit) is marked and scrolls
+/// itself into view.
 #[component]
 pub fn Bubble(
     bubble: BubbleView,
+    #[props(default)] highlighted: bool,
     #[props(default)] file_states: HashMap<AttachmentId, FileState>,
     onreply: EventHandler<()>,
     onsave_original: EventHandler<()>,
@@ -27,8 +32,13 @@ pub fn Bubble(
 ) -> Element {
     let side = if bubble.outgoing { "out" } else { "in" };
     let has_files = !bubble.files.is_empty();
+    let onmounted = use_scroll_into_view(highlighted);
     rsx! {
-        div { class: "message {side}", class: if has_files { "with-files" },
+        div {
+            class: "message {side}",
+            class: if has_files { "with-files" },
+            "data-highlight": if highlighted { "true" },
+            onmounted,
             div { class: "bubble {side}",
                 if let Some(quote) = bubble.quote.clone() {
                     Quote { quote, on_accent: bubble.outgoing }
@@ -59,6 +69,29 @@ pub fn Bubble(
             }
         }
     }
+}
+
+/// Scrolls the bubble to the middle of the timeline each time it becomes
+/// `highlighted`; the returned handler goes on its `onmounted`.
+fn use_scroll_into_view(highlighted: bool) -> impl FnMut(MountedEvent) {
+    let mut element = use_signal(|| None::<Rc<MountedData>>);
+    use_effect(use_reactive!(|highlighted| {
+        let Some(element) = element() else {
+            return;
+        };
+        if highlighted {
+            spawn(async move {
+                let options = ScrollToOptions {
+                    behavior: ScrollBehavior::Smooth,
+                    vertical: ScrollLogicalPosition::Center,
+                    horizontal: ScrollLogicalPosition::Nearest,
+                };
+                // Best effort: a renderer that cannot scroll leaves it.
+                let _ = element.scroll_to_with_options(options).await;
+            });
+        }
+    }));
+    move |event: MountedEvent| element.set(Some(event.data()))
 }
 
 /// The actions button and its menu: *Reply* and *Delete from server…*

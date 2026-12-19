@@ -105,6 +105,8 @@ pub const RU: Strings = Strings {
     move_to_newsletters: "Перенести в Рассылки",
     sort_automatically: "Сортировать автоматически",
     show_earlier: "Показать более ранние",
+    search_in_chat: "Поиск в чате",
+    close_search: "Закрыть поиск",
     saving: "Сохранение…",
     saved: "Сохранено",
     file_badge_fallback: "ФАЙЛ",

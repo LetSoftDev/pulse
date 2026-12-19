@@ -85,11 +85,14 @@ pub fn TextField(
     }
 }
 
-/// The search field of the chat list.
+/// A search field (the chat list's, the one inside a chat). `autofocus`:
+/// it takes the focus when it appears (focused from `onmounted`: WebKit
+/// honours the `autofocus` attribute only on the page's first load).
 #[component]
 pub fn SearchField(
     #[props(into)] value: String,
     #[props(into)] label: String,
+    #[props(default)] autofocus: bool,
     oninput: EventHandler<String>,
 ) -> Element {
     rsx! {
@@ -101,6 +104,13 @@ pub fn SearchField(
                 placeholder: "{label}",
                 value: "{value}",
                 spellcheck: "false",
+                onmounted: move |event: MountedEvent| {
+                    if autofocus {
+                        spawn(async move {
+                            let _ = event.data().set_focus(true).await;
+                        });
+                    }
+                },
                 oninput: move |event| oninput.call(event.value()),
             }
         }

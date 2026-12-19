@@ -229,6 +229,10 @@ strings! {
         sort_automatically,
         /// Button: older messages.
         show_earlier,
+        /// Button and field: search inside the open chat.
+        search_in_chat,
+        /// Button: close the search inside a chat.
+        close_search,
         /// A file being saved.
         saving,
         /// A file saved.

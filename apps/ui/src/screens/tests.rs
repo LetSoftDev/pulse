@@ -169,6 +169,27 @@ fn the_conversation_header_has_the_chat_menu() {
 }
 
 #[test]
+fn the_search_inside_a_chat_lists_hits_and_marks_the_chosen_one() {
+    let closed = gallery("conversation");
+    assert!(
+        closed.contains(r#"aria-label="Search in chat""#),
+        "{closed}"
+    );
+    assert!(!closed.contains("chat-search-hits"), "{closed}");
+    assert!(!closed.contains("data-highlight"), "{closed}");
+    let open = gallery("conversation-search");
+    assert!(open.contains(r#"role="search""#), "{open}");
+    assert!(open.contains(r#"aria-label="Close search""#), "{open}");
+    let hits = open.split("chat-search-hits").nth(1).unwrap_or_default();
+    assert_eq!(hits.matches("chat-search-hit\"").count(), 2, "{open}");
+    assert_eq!(
+        open.matches(r#"data-highlight="true""#).count(),
+        1,
+        "{open}"
+    );
+}
+
+#[test]
 fn deleting_a_message_asks_first() {
     let html = gallery("conversation-delete");
     assert!(html.contains(r#"role="alertdialog""#), "{html}");

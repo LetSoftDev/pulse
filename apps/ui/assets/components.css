@@ -1152,6 +1152,78 @@ button:disabled {
   color: var(--accent);
 }
 
+/* The search inside a chat (U42). */
+
+.chat-search {
+  width: 100%;
+  max-width: var(--timeline-max);
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-s);
+  margin-top: var(--gap-m);
+}
+
+.chat-search-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-s);
+}
+
+.chat-search-bar .search {
+  flex: 1;
+}
+
+.chat-search-hits {
+  max-height: 240px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-search-hit {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  gap: var(--gap-m);
+  padding: var(--pad-row);
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: var(--ink);
+  font: var(--text-body);
+  text-align: left;
+}
+
+.chat-search-hit:hover {
+  background: var(--surface-2);
+}
+
+.hit-snippet {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hit-date,
+.chat-search-empty {
+  font: var(--text-meta);
+  color: var(--muted);
+}
+
+.chat-search-empty {
+  margin: 0;
+  padding: 0 var(--gap-m);
+}
+
+/* A chosen search hit. */
+.message[data-highlight="true"] .bubble {
+  outline: var(--focus-ring);
+  outline-offset: 3px;
+}
+
 .notice {
   margin: 0 0 var(--gap-s);
   font: var(--text-meta);

@@ -3,6 +3,7 @@
 
 pub mod accounts;
 pub mod chat_actions;
+pub mod chat_search;
 pub mod chats;
 pub mod composer;
 pub mod conversation;
@@ -23,6 +24,8 @@ pub use state::{AppState, Pane};
 
 #[cfg(test)]
 mod chat_actions_tests;
+#[cfg(test)]
+mod chat_search_tests;
 #[cfg(test)]
 mod data_tests;
 #[cfg(test)]

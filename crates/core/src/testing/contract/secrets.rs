@@ -3,7 +3,7 @@
 
 use crate::model::SecretRef;
 use crate::ports::SecretStore;
-use crate::{AccountId, Secret};
+use crate::{AccountId, CoreError, Secret};
 
 fn fresh_name() -> SecretRef {
     SecretRef::for_account(AccountId::new())
@@ -57,4 +57,24 @@ pub async fn names_are_independent(store: &dyn SecretStore) {
     store.delete(&second).await.unwrap();
     assert_eq!(store.get(&first).await.unwrap().unwrap().expose(), b"one");
     store.delete(&first).await.unwrap();
+}
+
+/// After `close`, `put` fails and stores nothing; what was stored can
+/// still be read and deleted (the wipe closes, then deletes).
+pub async fn a_closed_store_refuses_writes(store: &dyn SecretStore) {
+    let name = fresh_name();
+    store
+        .put(&name, &Secret::from("before".to_owned()))
+        .await
+        .unwrap();
+    store.close();
+    let late = store.put(&name, &Secret::from("after".to_owned())).await;
+    assert!(matches!(late, Err(CoreError::Storage(_))), "{late:?}");
+    assert_eq!(store.get(&name).await.unwrap().unwrap().expose(), b"before");
+    store.delete(&name).await.unwrap();
+    assert!(store.get(&name).await.unwrap().is_none());
+    let other = fresh_name();
+    let late = store.put(&other, &Secret::from("after".to_owned())).await;
+    assert!(late.is_err());
+    assert!(store.get(&other).await.unwrap().is_none());
 }

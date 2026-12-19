@@ -1,6 +1,6 @@
 //! [`SecretStore`] over the OS keychain through `keyring-core`.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use keyring_core::{CredentialStore, Entry, Error};
@@ -14,10 +14,16 @@ use crate::AuthError;
 /// opaque [`SecretRef`] (never an address, spec §6).
 ///
 /// Keychain calls block (and may show a system prompt), so each runs on
-/// tokio's blocking pool.
+/// tokio's blocking pool. Such a call cannot be cancelled once it runs,
+/// so [`close`](SecretStore::close) is enforced inside it: writes and
+/// deletions hold `closed` while they touch the keychain, so a write
+/// either finishes before a deletion that follows `close`, or sees the
+/// store closed and writes nothing.
 pub struct KeyringSecretStore {
     store: Arc<CredentialStore>,
     service: String,
+    /// Whether the store is closed to writes.
+    closed: Arc<Mutex<bool>>,
 }
 
 impl KeyringSecretStore {
@@ -31,6 +37,7 @@ impl KeyringSecretStore {
         Self {
             store,
             service: service.to_owned(),
+            closed: Arc::default(),
         }
     }
 
@@ -62,6 +69,12 @@ impl KeyringSecretStore {
     }
 }
 
+/// The closed flag, also after a panic in another keychain call (a bool
+/// cannot be left half-written).
+fn lock(closed: &Mutex<bool>) -> MutexGuard<'_, bool> {
+    closed.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Never formats `error`: `BadEncoding` and `BadDataFormat` carry the
 /// secret's bytes.
 fn map(error: &Error) -> AuthError {
@@ -84,7 +97,13 @@ impl SecretStore for KeyringSecretStore {
 
     async fn put(&self, name: &SecretRef, secret: &Secret) -> CoreResult<()> {
         let secret = secret.clone();
+        let closed = Arc::clone(&self.closed);
         self.run(name, move |entry| {
+            // Held through the write: a deletion after `close` waits.
+            let closed = lock(&closed);
+            if *closed {
+                return Err(AuthError::KeychainClosed);
+            }
             entry
                 .set_secret(secret.expose())
                 .map_err(|error| map(&error))
@@ -93,11 +112,21 @@ impl SecretStore for KeyringSecretStore {
     }
 
     async fn delete(&self, name: &SecretRef) -> CoreResult<()> {
-        self.run(name, |entry| match entry.delete_credential() {
-            Ok(()) | Err(Error::NoEntry) => Ok(()),
-            Err(error) => Err(map(&error)),
+        let closed = Arc::clone(&self.closed);
+        self.run(name, move |entry| {
+            let _writes_wait = lock(&closed);
+            match entry.delete_credential() {
+                Ok(()) | Err(Error::NoEntry) => Ok(()),
+                Err(error) => Err(map(&error)),
+            }
         })
         .await
+    }
+
+    /// Waits for a write in progress (which may be showing a keychain
+    /// prompt) to finish.
+    fn close(&self) {
+        *lock(&self.closed) = true;
     }
 }
 

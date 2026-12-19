@@ -227,6 +227,7 @@ macro_rules! secret_store_contract_tests {
             put_get_and_replace,
             delete_is_idempotent,
             names_are_independent,
+            a_closed_store_refuses_writes,
         );
     };
     (ignore = $reason:literal, $make:expr) => {

@@ -126,7 +126,38 @@ fn wipe_while_a_facade_handle_lives() {
     assert!(!dir.exists());
     drop(kept);
     assert!(!dir.exists(), "closing the database recreates nothing");
-    world.start(&dir).shutdown();
+    // A new process, with a keychain store of its own: the wiped one is
+    // closed to writes.
+    World::new().start(&dir).shutdown();
+}
+
+/// A keychain write still running elsewhere (a `spawn_blocking` call
+/// the workers' shutdown cannot abort, a sign-in finishing) lands after
+/// the wipe began: it must fail, not leave a sign-in behind.
+#[test]
+fn a_late_keychain_write_leaves_nothing() {
+    let world = World::new();
+    let (_parent, _dir, runtime, anna) = started(&world);
+    let name = SecretRef::for_account(anna);
+    world.secrets.hold_writes(true);
+    let writing = {
+        let (secrets, name) = (world.secrets.clone(), name.clone());
+        std::thread::spawn(move || {
+            let late = Secret::from("late".to_owned());
+            tokio::runtime::Builder::new_current_thread()
+                .build()
+                .unwrap()
+                .block_on(secrets.put(&name, &late))
+        })
+    };
+
+    runtime.wipe(WipeScope::WithMasterKey).unwrap();
+    world.secrets.hold_writes(false);
+    let late = writing.join().unwrap();
+
+    assert!(late.is_err(), "the late write was refused");
+    assert!(!world.has(&name));
+    assert!(world.secrets.is_empty());
 }
 
 #[test]

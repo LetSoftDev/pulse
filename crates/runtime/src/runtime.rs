@@ -118,11 +118,14 @@ impl PulseRuntime {
     /// 1. the workers stop (no sync, send, OAuth refresh or on-demand
     ///    session runs any more) and an interrupted account removal still
     ///    finishing in the background is aborted;
-    /// 2. every account's keychain entry (accounts being removed too) and,
+    /// 2. the keychain store is closed to writes, so a keychain call
+    ///    still running (it cannot be aborted) or a sign-in finishing
+    ///    late cannot store a secret after the next step;
+    /// 3. every account's keychain entry (accounts being removed too) and,
     ///    with [`WipeScope::WithMasterKey`], the master key are deleted; a
     ///    failure does not stop the rest;
-    /// 3. the runtime shuts down;
-    /// 4. Pulse's own files in the data directory are deleted
+    /// 4. the runtime shuts down;
+    /// 5. Pulse's own files in the data directory are deleted
     ///    (`pulse_storage::delete_data_dir`), also while a facade handle
     ///    still holds the database open.
     ///
@@ -150,6 +153,7 @@ impl PulseRuntime {
         let running = self.running.take().expect("set together with the runtime");
         running.resuming.abort();
         runtime.block_on(running.supervisor.shutdown());
+        running.secrets.close();
         let failures = runtime.block_on(delete_secrets(
             running.store.as_ref(),
             running.secrets.as_ref(),

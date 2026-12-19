@@ -13,7 +13,8 @@ use crate::{CoreError, CoreResult, Secret};
 #[derive(Default)]
 pub struct InMemorySecretStore {
     state: Mutex<State>,
-    /// Signalled when reads are released ([`Self::hold_reads`]).
+    /// Signalled when reads or writes are released ([`Self::hold_reads`],
+    /// [`Self::hold_writes`]).
     released: tokio::sync::Notify,
 }
 
@@ -22,6 +23,8 @@ struct State {
     secrets: HashMap<SecretRef, Secret>,
     denied: bool,
     held: bool,
+    writes_held: bool,
+    closed: bool,
 }
 
 impl InMemorySecretStore {
@@ -41,6 +44,13 @@ impl InMemorySecretStore {
     /// access prompt; releasing lets the waiting reads go on.
     pub fn hold_reads(&self, held: bool) {
         self.state().held = held;
+        self.released.notify_waiters();
+    }
+
+    /// While `held`, `put` waits before it writes, like a keychain call
+    /// still running on another thread; releasing lets it go on.
+    pub fn hold_writes(&self, held: bool) {
+        self.state().writes_held = held;
         self.released.notify_waiters();
     }
 
@@ -85,13 +95,28 @@ impl SecretStore for InMemorySecretStore {
     }
 
     async fn put(&self, name: &SecretRef, secret: &Secret) -> CoreResult<()> {
-        self.allowed()?.secrets.insert(name.clone(), secret.clone());
+        loop {
+            let released = self.released.notified();
+            if !self.state().writes_held {
+                break;
+            }
+            released.await;
+        }
+        let mut state = self.allowed()?;
+        if state.closed {
+            return Err(CoreError::Storage("the keychain is closed".into()));
+        }
+        state.secrets.insert(name.clone(), secret.clone());
         Ok(())
     }
 
     async fn delete(&self, name: &SecretRef) -> CoreResult<()> {
         self.allowed()?.secrets.remove(name);
         Ok(())
+    }
+
+    fn close(&self) {
+        self.state().closed = true;
     }
 }
 

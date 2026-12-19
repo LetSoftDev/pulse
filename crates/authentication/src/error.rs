@@ -14,6 +14,10 @@ pub enum AuthError {
     /// Any other keychain failure.
     #[error("the keychain failed")]
     Keychain,
+    /// The store was closed (`SecretStore::close`): a wipe is deleting
+    /// Pulse's entries and no new one may be written.
+    #[error("the keychain is closed to new entries")]
+    KeychainClosed,
     /// This build has no OAuth client id for the provider.
     #[error("sign-in with this provider is not configured in this build")]
     NotConfigured,
@@ -57,9 +61,10 @@ impl From<AuthError> for CoreError {
     fn from(error: AuthError) -> Self {
         let message = error.to_string();
         match error {
-            AuthError::KeychainDenied | AuthError::Keychain | AuthError::Task => {
-                Self::Storage(message)
-            }
+            AuthError::KeychainDenied
+            | AuthError::Keychain
+            | AuthError::KeychainClosed
+            | AuthError::Task => Self::Storage(message),
             AuthError::NotConfigured | AuthError::NoOAuth | AuthError::Browser(_) => {
                 Self::Validation(message)
             }

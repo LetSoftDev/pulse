@@ -20,4 +20,11 @@ pub trait SecretStore: Send + Sync {
     async fn put(&self, name: &SecretRef, secret: &Secret) -> CoreResult<()>;
     /// Removes the secret. Removing a missing secret is not an error.
     async fn delete(&self, name: &SecretRef) -> CoreResult<()>;
+    /// Refuses every later write: from now on `put` fails with `Storage`
+    /// and stores nothing; `get` and `delete` still work. A write already
+    /// under way either lands before any `delete` that follows, or fails.
+    /// The wipe (spec §6, U34) closes the store before deleting its
+    /// entries, so a sign-in finishing late cannot leave a secret behind.
+    /// Closing cannot be undone.
+    fn close(&self);
 }

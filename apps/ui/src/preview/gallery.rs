@@ -5,7 +5,7 @@ use dioxus::prelude::*;
 use pulse_core::AccountId;
 use pulse_core::model::{AccountActivity, Category, ProviderKind, Settings};
 
-use super::fixtures::{account, anna_timeline, chat_rows};
+use super::fixtures::{account, anna_timeline, chat_rows, forwarded_timeline};
 use crate::components::{Banner, BannerTone, Composer, ComposerFile, ConfirmDialog, TextButton};
 use crate::context::use_strings;
 use crate::i18n::error_text;
@@ -39,6 +39,7 @@ pub const SCREENS: &[Screen] = &[
     ("conversation-menu", conversation_menu),
     ("conversation-delete", conversation_delete),
     ("conversation-search", conversation_search),
+    ("conversation-forwarded", conversation_forwarded),
     ("settings", settings),
     ("settings-remove", settings_remove),
     ("settings-export", settings_export),
@@ -188,25 +189,40 @@ fn chats_archive() -> Element {
     }
 }
 
+/// What a conversation screen of the gallery shows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Shown {
+    /// Anna's conversation.
+    Plain,
+    /// Its chat menu open, for a chat sorted by hand.
+    Menu,
+    /// The search for "Friday" inside it, its newest hit highlighted.
+    Search,
+    /// The conversation with forwarded messages instead.
+    Forwarded,
+}
+
 fn conversation() -> Element {
-    conversation_screen(false, false)
+    conversation_screen(Shown::Plain)
 }
 
-/// The chat menu open, for a chat sorted by hand.
 fn conversation_menu() -> Element {
-    conversation_screen(true, false)
+    conversation_screen(Shown::Menu)
 }
 
-/// The search inside the chat, a hit chosen and highlighted.
 fn conversation_search() -> Element {
-    conversation_screen(false, true)
+    conversation_screen(Shown::Search)
+}
+
+fn conversation_forwarded() -> Element {
+    conversation_screen(Shown::Forwarded)
 }
 
 /// The question before deleting a message on the server.
 fn conversation_delete() -> Element {
     let s = use_strings();
     rsx! {
-        {conversation_screen(false, false)}
+        {conversation_screen(Shown::Plain)}
         ConfirmDialog {
             title: s.delete_message_title,
             text: s.delete_message_text,
@@ -218,13 +234,17 @@ fn conversation_delete() -> Element {
     }
 }
 
-/// Anna's conversation; with `menu_open`, its chat menu open; with
-/// `searching`, the search for "Friday" inside it, its hit highlighted.
-fn conversation_screen(menu_open: bool, searching: bool) -> Element {
+/// Anna's conversation as `shown` says.
+fn conversation_screen(shown: Shown) -> Element {
     let s = use_strings();
     let rows = chat_rows(s);
-    let items = anna_timeline(s);
-    let search = searching.then(|| friday_search(&items));
+    let items = if shown == Shown::Forwarded {
+        forwarded_timeline(s)
+    } else {
+        anna_timeline(s)
+    };
+    let menu_open = shown == Shown::Menu;
+    let search = (shown == Shown::Search).then(|| friday_search(&items));
     let highlighted = search.as_ref().map(|search| search.hits[0].id);
     let quote = anna_quote(&items);
     rsx! {

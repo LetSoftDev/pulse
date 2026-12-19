@@ -2,7 +2,7 @@
 //! chat bubble shows only what the sender wrote. Only a trailing quote is
 //! split off: text interleaved with quotes stays as written.
 
-use pulse_core::rules::{FORWARD_MARKERS, is_forward_subject};
+use pulse_core::rules::{is_forward_marker, is_forward_subject};
 
 /// Lines that start Outlook's quoted original, after which everything is
 /// history (Outlook does not prefix it with `>`).
@@ -64,10 +64,7 @@ pub(crate) fn is_forward(text: &str, subject: Option<&str>) -> bool {
 
 /// Whether a line of `text` (not a quoted one) starts an inline forward.
 fn has_forward_marker(text: &str) -> bool {
-    text.lines().any(|line| {
-        let marker = line.trim().trim_matches('-').trim().to_lowercase();
-        FORWARD_MARKERS.contains(&marker.as_str())
-    })
+    text.lines().any(is_forward_marker)
 }
 
 /// The first line of the trailing quote, if there is one.

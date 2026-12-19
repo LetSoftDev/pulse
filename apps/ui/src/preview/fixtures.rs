@@ -173,6 +173,48 @@ pub fn anna_timeline(s: &Strings) -> Vec<TimelineItem> {
     build(&messages, first_unread(&messages), NOW, &zone(), s)
 }
 
+/// Anna's conversation with two forwards (F-P12-Forwarded): Karol's
+/// note forwarded by Anna as Pulse and Gmail write it, Julia's offer
+/// forwarded by the user as Apple Mail writes it.
+#[must_use]
+pub fn forwarded_timeline(s: &Strings) -> Vec<TimelineItem> {
+    let messages = [
+        message(
+            "f1@pulse.example",
+            "Did the owner reply?",
+            at(0, 13, 20),
+            true,
+        ),
+        message(
+            "f2@pulse.example",
+            "Here’s what he wrote\n\n---------- Forwarded message ---------\n\
+             From: Karol Example <karol@pulse.example>\n\
+             Date: Wed, 16 Dec 2026 12:18:00 +0000\n\
+             Subject: Keys\nTo: anna@pulse.example\n\n\
+             Friday at 10 is fine. I’ll leave the keys at the front desk.",
+            at(0, 13, 24),
+            false,
+        ),
+        message(
+            "f3@pulse.example",
+            "Great, see you there",
+            at(0, 13, 25),
+            true,
+        ),
+        message(
+            "f4@pulse.example",
+            "And we have a van\n\nBegin forwarded message:\n\n\
+             From: Julia <julia@pulse.example>\n\
+             Date: 14 December 2026 at 19:02:11 GMT+1\n\
+             Subject: Moving\nTo: me@pulse.example\n\n\
+             You can borrow my van on Saturday.",
+            at(0, 13, 26),
+            true,
+        ),
+    ];
+    build(&messages, None, NOW, &zone(), s)
+}
+
 /// The id of the `n`th sample conversation: the same on every call, so
 /// a row, its header and the selection agree across renders.
 fn conversation_id(n: u8) -> ConversationId {

@@ -190,6 +190,19 @@ fn the_search_inside_a_chat_lists_hits_and_marks_the_chosen_one() {
 }
 
 #[test]
+fn forwarded_messages_show_as_cards_in_both_directions() {
+    let html = gallery("conversation-forwarded");
+    assert!(
+        html.contains(r#"aria-label="Forwarded from Karol Example""#),
+        "{html}"
+    );
+    assert!(html.contains(r#"class="forward on-accent""#), "{html}");
+    assert!(html.contains(">Julia<"), "{html}");
+    assert!(!html.contains("Forwarded message"), "{html}");
+    assert!(!html.contains("Begin forwarded"), "{html}");
+}
+
+#[test]
 fn deleting_a_message_asks_first() {
     let html = gallery("conversation-delete");
     assert!(html.contains(r#"role="alertdialog""#), "{html}");

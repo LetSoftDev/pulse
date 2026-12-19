@@ -52,6 +52,8 @@
   --text-body: 400 16px/22px var(--font);
   --text-body-strong: 600 16px/21px var(--font);
   --text-quote: 400 15px/20px var(--font);
+  --text-forward-author: 600 15px/20px var(--font);
+  --text-forward: 400 16px/1.4 var(--font);
   --text-meta: 400 13px/18px var(--font);
   --text-meta-strong: 600 13px/18px var(--font);
   --text-tile: 700 12px/1 var(--font);
@@ -77,6 +79,7 @@
   --nav-item: 52px;
   --avatar-row: 50px;
   --avatar-header: 44px;
+  --avatar-forward: 28px;
   --badge: 22px;
   --dot: 8px;
   --list-width: 372px;

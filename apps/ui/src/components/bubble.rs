@@ -10,6 +10,7 @@ use pulse_core::{AttachmentId, OutboxJobId};
 use super::file_card::{FileAction, FileCard, FileState};
 use super::menu::{Menu, MenuItem};
 use crate::context::use_strings;
+use crate::view::forward::ForwardView;
 use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 
 /// A bubble. Incoming bubbles are white on the left, the user's are
@@ -32,16 +33,21 @@ pub fn Bubble(
 ) -> Element {
     let side = if bubble.outgoing { "out" } else { "in" };
     let has_files = !bubble.files.is_empty();
+    let has_forward = bubble.forwarded.is_some();
     let onmounted = use_scroll_into_view(highlighted);
     rsx! {
         div {
             class: "message {side}",
             class: if has_files { "with-files" },
+            class: if has_forward { "with-forward" },
             "data-highlight": if highlighted { "true" },
             onmounted,
             div { class: "bubble {side}",
                 if let Some(quote) = bubble.quote.clone() {
                     Quote { quote, on_accent: bubble.outgoing }
+                }
+                if let Some(forward) = bubble.forwarded.clone() {
+                    Forwarded { forward: *forward, on_accent: bubble.outgoing }
                 }
                 for file in bubble.files.clone() {
                     FileCard {
@@ -124,6 +130,29 @@ pub fn Quote(quote: QuoteView, on_accent: bool) -> Element {
         div { class: if on_accent { "quote on-accent" } else { "quote" },
             span { class: "quote-author", {quote.author} }
             span { class: "quote-text", {quote.text} }
+        }
+    }
+}
+
+/// A forwarded message as a card (P12 Forwarded), above what the sender
+/// typed. Its text is the mail's own: shown as text, never markup.
+#[component]
+pub fn Forwarded(forward: ForwardView, on_accent: bool) -> Element {
+    let s = use_strings();
+    let label = (s.forwarded_from)(&forward.author);
+    rsx! {
+        div {
+            class: if on_accent { "forward on-accent" } else { "forward" },
+            role: "group",
+            "aria-label": "{label}",
+            div { class: "forward-head",
+                span { class: "forward-avatar", "aria-hidden": "true", {forward.initial} }
+                span { class: "forward-author", {forward.author} }
+                if !forward.date.is_empty() {
+                    span { class: "forward-date", {forward.date} }
+                }
+            }
+            p { class: "forward-text", {forward.text} }
         }
     }
 }

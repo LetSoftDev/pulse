@@ -669,6 +669,82 @@ button:disabled {
   text-overflow: ellipsis;
 }
 
+/* A forwarded message (P12 Forwarded, U43). */
+
+.message.with-forward {
+  width: var(--bubble-max);
+}
+
+.message.with-forward .bubble {
+  align-self: stretch;
+}
+
+.forward {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-s);
+  padding: 10px 12px 12px;
+  border-radius: var(--radius-chip);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-inset);
+}
+
+.forward.on-accent {
+  background: var(--quote-on-accent);
+  box-shadow: var(--shadow-quote-on-accent);
+}
+
+.forward-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-s);
+}
+
+.forward-avatar {
+  width: var(--avatar-forward);
+  height: var(--avatar-forward);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-round);
+  background: var(--ink);
+  box-shadow: var(--shadow-sheen);
+  color: var(--on-ink);
+  font: var(--text-tile);
+  font-weight: 600;
+}
+
+.forward.on-accent .forward-avatar {
+  background: var(--on-accent);
+  color: var(--accent);
+}
+
+.forward-author {
+  flex: 1;
+  min-width: 0;
+  font: var(--text-forward-author);
+  overflow-wrap: anywhere;
+}
+
+.forward-date {
+  font: var(--text-meta);
+  color: var(--muted);
+}
+
+.forward.on-accent .forward-date {
+  color: var(--on-accent);
+}
+
+.forward-text {
+  margin: 0;
+  font: var(--text-forward);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
 /* File cards. */
 
 .file-card {

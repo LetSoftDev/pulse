@@ -187,6 +187,8 @@ strings! {
         new_marker,
         /// The user, as an author.
         you,
+        /// The author of a forwarded message whose sender is not given.
+        unknown_sender,
         /// Status: queued or being sent.
         status_sending,
         /// Status: accepted by the server.
@@ -404,6 +406,9 @@ strings! {
         remove_file: fn(&str) -> String,
         /// "Saved to Downloads as Contract.pdf".
         saved_to: fn(&str) -> String,
+        /// "Forwarded from Karol": a forwarded message's card, for screen
+        /// readers.
+        forwarded_from: fn(&str) -> String,
         /// "Contract.pdf is larger than 25 MB".
         file_too_large: fn(&str) -> String,
         /// Banner: the account is offline.

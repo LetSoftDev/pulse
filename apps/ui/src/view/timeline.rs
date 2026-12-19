@@ -9,6 +9,7 @@ use pulse_core::{AttachmentId, MessageId, OutboxJobId, Timestamp};
 use crate::i18n::Strings;
 use crate::view::files::type_badge;
 use crate::view::format::{bubble_time, day_label, file_size, local};
+use crate::view::forward::{self, ForwardView};
 
 /// One line of the timeline.
 #[derive(Clone, PartialEq, Eq)]
@@ -28,13 +29,17 @@ pub struct BubbleView {
     pub id: MessageId,
     /// Sent by the user (accent bubble on the right).
     pub outgoing: bool,
-    /// The new text of the message.
+    /// The new text of the message: what the sender typed above a
+    /// forward, when it holds one.
     pub text: String,
     /// The line under the bubble: `14:31`, or `14:31, sent` for the user's
     /// messages.
     pub time_line: String,
     /// The message this one replies to, when it is on the page.
     pub quote: Option<QuoteView>,
+    /// The message this one forwards inline, as a card (P12). Boxed:
+    /// forwards are rare, and every timeline item would carry its size.
+    pub forwarded: Option<Box<ForwardView>>,
     /// The attachments.
     pub files: Vec<FileView>,
     /// A send that needs the user.
@@ -136,12 +141,15 @@ fn bubble(view: &MessageView, page: &[MessageView], tz: &TimeZone, s: &Strings) 
         MessageStatus::Uncertain => Some(SendProblem::Uncertain(job.id)),
         _ => None,
     });
+    let (text, forwarded) = forward::split(message.body_text.trim_end(), s);
+    let forwarded = forwarded.map(Box::new);
     BubbleView {
         id: message.id,
         outgoing,
-        text: message.body_text.trim_end().to_owned(),
+        text,
         time_line,
         quote: quote_of(view, page, s),
+        forwarded,
         files: message
             .attachments
             .iter()

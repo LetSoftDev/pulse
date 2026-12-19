@@ -160,3 +160,22 @@ fn incoming_files_are_listed_with_size_and_badge() {
         ("Contract.pdf", "655 KB", "PDF")
     );
 }
+
+#[test]
+fn a_forwarded_message_shows_its_typed_text_over_a_card() {
+    let mut forward = message("f@x.example", at(0, 9, 0), false);
+    forward.message.body_text = "FYI\n\n---------- Forwarded message ---------\n\
+        From: Karol <karol@pulse.example>\nDate: Wed\n\nKeys at the desk\n"
+        .into();
+    let plain = message("p@x.example", at(0, 9, 5), false);
+    let items = build(&[forward, plain], None, at(0, 12, 0), &tz(), &EN);
+    let bubbles = bubbles(&items);
+    assert_eq!(bubbles[0].text, "FYI");
+    let card = bubbles[0].forwarded.as_ref();
+    assert_eq!(card.map(|card| card.author.as_str()), Some("Karol"));
+    assert_eq!(
+        card.map(|card| card.text.as_str()),
+        Some("Keys at the desk")
+    );
+    assert!(bubbles[1].forwarded.is_none());
+}

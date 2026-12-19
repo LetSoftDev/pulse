@@ -9,6 +9,7 @@ use super::*;
 use crate::i18n::Language;
 use crate::preview::dom;
 use crate::view::chat_rows::{AvatarTone, ChatRowView, PreviewTone, UnreadBadge};
+use crate::view::forward::ForwardView;
 use crate::view::timeline::{BubbleView, FileView, QuoteView, SendProblem};
 
 pub(super) fn render(body: fn() -> Element) -> String {
@@ -41,6 +42,7 @@ fn bubble(outgoing: bool) -> BubbleView {
         files: Vec::new(),
         problem: None,
         can_reply: true,
+        forwarded: None,
     }
 }
 
@@ -120,6 +122,47 @@ fn only_the_focusable_row_is_in_the_tab_order() {
     assert_eq!(html.matches(r#"tabindex="-1""#).count(), 1, "{html}");
     assert!(!html.contains("aria-current"), "{html}");
     assert!(!html.contains("badge"), "{html}");
+}
+
+fn forwarded(outgoing: bool, author: &str) -> BubbleView {
+    BubbleView {
+        text: "Here is what he wrote".into(),
+        forwarded: Some(Box::new(ForwardView {
+            author: author.into(),
+            initial: "K".into(),
+            date: "Wed".into(),
+            text: "Friday at 10 is fine.".into(),
+        })),
+        ..bubble(outgoing)
+    }
+}
+
+#[test]
+fn a_forwarded_bubble_shows_the_card() {
+    let html = render(|| {
+        rsx! {
+            Bubble { bubble: forwarded(false, "<b>Karol</b>"), onreply: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: forwarded(true, "Julia"), onreply: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+        }
+    });
+    assert_eq!(html.matches(r#"class="forward""#).count(), 1, "{html}");
+    assert_eq!(
+        html.matches(r#"class="forward on-accent""#).count(),
+        1,
+        "{html}"
+    );
+    assert!(
+        html.contains(r#"aria-label="Forwarded from Julia""#),
+        "{html}"
+    );
+    // Mail text stays text.
+    assert!(html.contains("&#60;b&#62;Karol&#60;/b&#62;"), "{html}");
+    assert!(!html.contains("<b>"), "{html}");
+    // The card comes first, the sender's own text under it (F-P12).
+    let card = html.find("Friday at 10 is fine.");
+    let typed = html.find("Here is what he wrote");
+    assert!(card.is_some() && card < typed, "{html}");
+    assert!(html.contains(">Wed<"), "{html}");
 }
 
 #[test]

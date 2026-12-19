@@ -15,7 +15,7 @@ pub use filing::{
     Filing, auto_category, conversation_title, direction_of, file_message, thread_root,
 };
 pub use folders::{SyncPlan, sync_plan, text_part_to_fetch, with_fallback_roles};
-pub use forward::FORWARD_MARKERS;
+pub use forward::{FORWARD_MARKERS, Forward, is_forward_marker, split_forward};
 pub use kind::{classify_kind, other_participants};
 pub use message_id::{
     fallback_message_id, is_fallback_message_id, normalize_message_id, resolve_message_id,

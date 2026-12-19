@@ -308,6 +308,24 @@ async fn an_empty_chat_has_no_preview() {
 }
 
 #[tokio::test]
+async fn a_chat_says_archived_and_manual() {
+    let s = setup().await;
+    let id = s
+        .service
+        .start_chat(s.account.id, "julia@pulse.example", None)
+        .await
+        .unwrap();
+    s.service.archive(id).await.unwrap();
+    s.service
+        .classify(id, Some(Category::Newsletter))
+        .await
+        .unwrap();
+    let chat = s.service.chat(id).await.unwrap();
+    assert!(chat.archived);
+    assert!(chat.manual_category);
+}
+
+#[tokio::test]
 async fn a_missing_chat_is_not_found() {
     let s = setup().await;
     let error = s.service.chat(ConversationId::new()).await.unwrap_err();

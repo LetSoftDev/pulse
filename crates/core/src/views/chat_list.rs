@@ -70,6 +70,11 @@ pub struct ChatListItem {
     pub last_direction: Option<Direction>,
     /// Status of the newest message (shows "Not sent" in the list).
     pub last_status: Option<MessageStatus>,
+    /// Whether it is in the archive (the chat menu offers *Unarchive*).
+    pub archived: bool,
+    /// Whether the user chose its category by hand (the chat menu offers
+    /// *Sort automatically*).
+    pub manual_category: bool,
 }
 
 impl fmt::Debug for ChatListItem {
@@ -78,6 +83,8 @@ impl fmt::Debug for ChatListItem {
             .field("conversation_id", &self.conversation_id)
             .field("category", &self.category)
             .field("unread_count", &self.unread_count)
+            .field("archived", &self.archived)
+            .field("manual_category", &self.manual_category)
             .finish_non_exhaustive()
     }
 }

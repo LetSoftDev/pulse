@@ -6,7 +6,9 @@ use async_trait::async_trait;
 
 use super::InMemoryStore;
 use super::state::to_usize;
-use crate::model::{Category, Conversation, ConversationKey, Direction, Message, MessageLocation};
+use crate::model::{
+    Category, CategorySource, Conversation, ConversationKey, Direction, Message, MessageLocation,
+};
 use crate::ports::ConversationRepo;
 use crate::views::{ChatListItem, ChatListQuery, preview_of};
 use crate::{AccountId, ConversationId, CoreResult, Mailbox, MessageId, Timestamp};
@@ -56,6 +58,8 @@ impl ConversationRepo for InMemoryStore {
                     preview: last.map(|message| preview_of(&message.body_text)),
                     last_direction: last.map(|message| message.direction),
                     last_status: last.map(|message| message.status),
+                    archived: c.archived,
+                    manual_category: c.category_source == CategorySource::Manual,
                 };
                 (c.last_message_at.unwrap_or(c.created_at), item)
             })

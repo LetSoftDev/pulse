@@ -200,6 +200,8 @@ fn item(
         preview: Some(preview_of(preview)),
         last_direction: Some(last.0),
         last_status: Some(last.1),
+        archived: false,
+        manual_category: false,
     }
 }
 

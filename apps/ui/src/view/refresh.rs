@@ -137,6 +137,8 @@ mod tests {
             preview: None,
             last_direction: None,
             last_status: None,
+            archived: false,
+            manual_category: false,
         };
         let open = Some(row.conversation_id);
         assert!(should_mark_read(open, &row, true));

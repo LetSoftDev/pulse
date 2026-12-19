@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use crate::events::{CoreEvent, EventBus};
-use crate::model::{Category, Message};
+use crate::model::{Category, CategorySource, Message};
 use crate::ports::{Clock, Store};
 use crate::views::{ChatListItem, ChatListQuery, preview_of};
 use crate::{AccountId, ConversationId, CoreError, CoreResult, EmailAddress, Mailbox, MessageId};
@@ -85,6 +85,8 @@ impl ConversationService {
                 .map(|message| preview_of(&message.body_text)),
             last_direction: newest.as_ref().map(|message| message.direction),
             last_status: newest.as_ref().map(|message| message.status),
+            archived: conversation.archived,
+            manual_category: conversation.category_source == CategorySource::Manual,
         })
     }
 

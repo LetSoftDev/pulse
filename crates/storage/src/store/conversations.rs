@@ -1,7 +1,9 @@
 //! [`ConversationRepo`] on SQLite.
 
 use async_trait::async_trait;
-use pulse_core::model::{Category, Conversation, ConversationKey, Direction, MessageStatus};
+use pulse_core::model::{
+    Category, CategorySource, Conversation, ConversationKey, Direction, MessageStatus,
+};
 use pulse_core::ports::ConversationRepo;
 use pulse_core::views::{ChatListItem, ChatListQuery, preview_of};
 use pulse_core::{AccountId, ConversationId, CoreResult, Mailbox, MessageId, Timestamp};
@@ -19,7 +21,7 @@ use crate::StorageError;
 /// gives the preview.
 const CHAT_LIST_SQL: &str = "
     SELECT c.id, c.account_id, c.title, c.category, c.last_message_at, c.unread_count,
-           m.body_text, m.direction, m.status
+           m.body_text, m.direction, m.status, c.archived, c.category_source
     FROM conversations c
     LEFT JOIN messages m ON m.seq = (
         SELECT seq FROM messages WHERE conversation_id = c.id ORDER BY date DESC, seq DESC LIMIT 1)
@@ -180,5 +182,8 @@ fn chat_list_item(row: &Row<'_>) -> Result<ChatListItem, StorageError> {
         last_status: status
             .map(|value| enum_value(&value, MessageStatus::parse, "message status"))
             .transpose()?,
+        archived: row.get(9)?,
+        manual_category: enum_value(&text(row, 10)?, CategorySource::parse, "category source")?
+            == CategorySource::Manual,
     })
 }

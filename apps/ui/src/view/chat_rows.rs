@@ -167,6 +167,8 @@ mod tests {
             preview: Some("See you".into()),
             last_direction: Some(Direction::Incoming),
             last_status: Some(MessageStatus::Received),
+            archived: false,
+            manual_category: false,
         }
     }
 

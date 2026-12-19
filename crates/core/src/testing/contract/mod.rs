@@ -72,6 +72,7 @@ macro_rules! store_contract_tests {
             multi_party_messages_form_a_thread,
             manual_category_is_sticky,
             incoming_message_unarchives,
+            chat_rows_say_archived_and_manual,
             mark_read_returns_unread_messages,
             messages_page_is_oldest_first_and_paginates,
             attachment_blob_can_be_linked_and_unlinked,

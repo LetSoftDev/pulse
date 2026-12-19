@@ -73,6 +73,32 @@ pub async fn incoming_message_unarchives(store: &dyn Store) {
     ));
 }
 
+/// Chat rows say whether the chat is archived and whether its category was
+/// chosen by hand, so the chat menu offers the right actions.
+pub async fn chat_rows_say_archived_and_manual(store: &dyn Store) {
+    let account = setup(store).await;
+    let anna = incoming("a1@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+    let id = store
+        .ingest(&batch(&account, vec![anna], None))
+        .await
+        .unwrap()
+        .conversations[0];
+    let chats = ChatListQuery::new(Category::Chat);
+    let row = &store.chat_list(&chats).await.unwrap()[0];
+    assert!(!row.archived);
+    assert!(!row.manual_category);
+
+    store.set_archived(id, true).await.unwrap();
+    let row = &store.chat_list(&chats.clone().archived()).await.unwrap()[0];
+    assert!(row.archived);
+
+    store.set_archived(id, false).await.unwrap();
+    store.set_category(id, Some(Category::Chat)).await.unwrap();
+    let row = &store.chat_list(&chats).await.unwrap()[0];
+    assert!(!row.archived);
+    assert!(row.manual_category);
+}
+
 /// Marking read returns exactly the unread incoming messages, oldest first.
 pub async fn mark_read_returns_unread_messages(store: &dyn Store) {
     let account = setup(store).await;

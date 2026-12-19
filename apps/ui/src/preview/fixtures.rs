@@ -3,15 +3,18 @@
 
 use jiff::tz::{Offset, TimeZone};
 use pulse_core::model::{
-    Account, AccountActivity, Attachment, AttachmentMeta, AuthMethod, Category, Direction,
+    Account, AccountActivity, Attachment, AttachmentMeta, AuthMethod, Category, Contact, Direction,
     Endpoint, Message, MessageKind, MessageStatus, OutboxJob, OutboxState, ProviderKind, SecretRef,
     Security,
 };
 use pulse_core::views::{AccountView, ChatListItem, MessageView, preview_of};
-use pulse_core::{AccountId, BlobId, ConversationId, EmailAddress, Mailbox, MessageId, Timestamp};
+use pulse_core::{
+    AccountId, BlobId, ContactId, ConversationId, EmailAddress, Mailbox, MessageId, Timestamp,
+};
 
 use crate::i18n::Strings;
 use crate::view::chat_rows::{ChatRowView, row};
+use crate::view::people::{PersonRowView, person_row};
 use crate::view::timeline::{TimelineItem, build, first_unread};
 
 /// The preview's "now": Wednesday 2026-12-16, 14:55 in [`zone`].
@@ -319,4 +322,26 @@ pub fn account(email: &str, activity: AccountActivity) -> AccountView {
         },
         activity,
     }
+}
+
+/// The people of P11's reference: Anna, Daniel, Julia, Marek, and one
+/// without a name.
+#[must_use]
+pub fn people() -> Vec<PersonRowView> {
+    [
+        ("anna@northfold.example", Some("Anna")),
+        ("daniel@workshop.example", Some("Daniel")),
+        ("julia@nowak.example", Some("Julia")),
+        ("marek@zielinski.example", Some("Marek")),
+        ("orders@shop.example", None),
+    ]
+    .into_iter()
+    .map(|(email, name)| {
+        person_row(&Contact {
+            id: ContactId::new(),
+            address: address(email),
+            name: name.map(str::to_owned),
+        })
+    })
+    .collect()
 }

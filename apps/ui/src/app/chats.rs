@@ -14,6 +14,7 @@ use super::accounts::AccountBanners;
 use super::chat_actions;
 use super::chat_search;
 use super::env::AppEnv;
+use super::new_chat;
 use super::original;
 use super::state::{AppState, Pane};
 use crate::context::use_strings;
@@ -49,6 +50,11 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
         Pane::Conversation(id) => Some(id),
         _ => None,
     };
+    let tab = match pane {
+        Pane::Settings => Tab::Settings,
+        Pane::People => Tab::People,
+        _ => Tab::Chats,
+    };
     rsx! {
         ChatListPanel {
             rows,
@@ -57,7 +63,7 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
             search: (state.search)(),
             searching: !(state.search)().trim().is_empty(),
             archive: (state.archive)(),
-            tab: if pane == Pane::Settings { Tab::Settings } else { Tab::Chats },
+            tab,
             unread_elsewhere: (state.category)() != Category::Chat
                 && unread_chats.read().as_ref().is_some_and(|unread| *unread),
             banners: rsx! { AccountBanners { accounts } },
@@ -72,6 +78,7 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
             onopen: move |id| open(state, id),
             onarchive: move |shown| show_archive(state, shown),
             ontab: move |tab| switch_tab(state, tab),
+            onnew_chat: move |()| new_chat::open(state, String::new()),
         }
     }
 }
@@ -92,18 +99,23 @@ pub fn show_archive(state: AppState, shown: bool) {
     archive.set(shown);
 }
 
-/// A bottom tab: *Chats* leaves an open conversation open; *Settings*
-/// opens with a fresh notice line.
+/// A bottom tab: *Chats* leaves an open conversation open; *People* and
+/// *Settings* open with a fresh notice line.
 fn switch_tab(state: AppState, tab: Tab) {
     let (mut pane, mut notice) = (state.pane, state.notice);
-    match tab {
-        Tab::Settings if *pane.peek() != Pane::Settings => {
-            notice.set(None);
-            pane.set(Pane::Settings);
+    let target = match tab {
+        Tab::People => Pane::People,
+        Tab::Settings => Pane::Settings,
+        Tab::Chats => {
+            if matches!(*pane.peek(), Pane::Settings | Pane::People) {
+                pane.set(Pane::Empty);
+            }
+            return;
         }
-        Tab::Settings => {}
-        Tab::Chats if *pane.peek() == Pane::Settings => pane.set(Pane::Empty),
-        Tab::Chats => {}
+    };
+    if *pane.peek() != target {
+        notice.set(None);
+        pane.set(target);
     }
 }
 

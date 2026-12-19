@@ -12,6 +12,8 @@ pub enum IconName {
     Search,
     /// Speech bubble: the chats tab.
     Chats,
+    /// A person: the people tab.
+    People,
     /// Gear: settings.
     Settings,
     /// Three dots: more actions.
@@ -60,6 +62,10 @@ fn shape(name: IconName) -> Element {
         },
         IconName::Chats => rsx! {
             path { d: "M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-5 4v-4.1A2.5 2.5 0 0 1 4 13.5z" }
+        },
+        IconName::People => rsx! {
+            circle { cx: "12", cy: "8", r: "4" }
+            path { d: "M4.5 20c.6-3.6 3.6-5.5 7.5-5.5s6.9 1.9 7.5 5.5" }
         },
         IconName::Settings => rsx! {
             path { d: "M10.11 5.16L10.38 2.54L13.62 2.54L13.89 5.16L15.50 5.82L17.54 4.16L19.84 6.46L18.18 8.50L18.84 10.11L21.46 10.38L21.46 13.62L18.84 13.89L18.18 15.50L19.84 17.54L17.54 19.84L15.50 18.18L13.89 18.84L13.62 21.46L10.38 21.46L10.11 18.84L8.50 18.18L6.46 19.84L4.16 17.54L5.82 15.50L5.16 13.89L2.54 13.62L2.54 10.38L5.16 10.11L5.82 8.50L4.16 6.46L6.46 4.16L8.50 5.82z" }

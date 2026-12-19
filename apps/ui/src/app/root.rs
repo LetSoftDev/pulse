@@ -8,6 +8,8 @@ use super::chats::ChatsContainer;
 use super::conversation::ConversationContainer;
 use super::env::{AppEnv, Launch};
 use super::events::use_core_events;
+use super::new_chat::NewChatContainer;
+use super::people::PeopleContainer;
 use super::settings::SettingsContainer;
 use super::state::{AppState, Pane};
 use super::welcome::WelcomeContainer;
@@ -136,6 +138,8 @@ fn Main() -> Element {
                         Pane::Conversation(id) => rsx! { ConversationContainer { key: "{id}", id } },
                         Pane::Settings => rsx! { SettingsContainer { accounts } },
                         Pane::AddAccount => rsx! { AddAccountContainer { can_cancel: true } },
+                        Pane::NewChat { address } => rsx! { NewChatContainer { key: "{address}", address, accounts } },
+                        Pane::People => rsx! { PeopleContainer { accounts } },
                     },
                 }
             }

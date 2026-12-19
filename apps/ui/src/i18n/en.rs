@@ -78,6 +78,14 @@ pub const EN: Strings = Strings {
     new_password: "New password",
     save: "Save",
 
+    new_chat: "New chat",
+    new_chat_field: "Name or email address",
+    new_chat_hint: "They don’t need Pulse. They can reply from any email app.",
+    people: "People",
+    start_chat: "Start chat",
+    from_account: "From account",
+    no_people: "No one yet. People you exchange mail with appear here.",
+
     choose_chat: "Choose a chat",
     today: "Today",
     yesterday: "Yesterday",

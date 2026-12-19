@@ -8,7 +8,7 @@ use dioxus::prelude::*;
 use pulse_core::ConversationId;
 use pulse_core::model::Category;
 
-use crate::components::{ChatRow, Icon, IconName, SearchField, Segmented};
+use crate::components::{ChatRow, Icon, IconButton, IconName, SearchField, Segmented};
 use crate::context::use_strings;
 use crate::i18n::Strings;
 use crate::view::chat_rows::ChatRowView;
@@ -21,6 +21,8 @@ pub use crate::view::chat_menu::CATEGORIES;
 pub enum Tab {
     /// The chats.
     Chats,
+    /// The people the user writes with (plan U38).
+    People,
     /// Settings.
     Settings,
 }
@@ -44,13 +46,14 @@ pub fn ChatListPanel(
     onopen: EventHandler<ConversationId>,
     onarchive: EventHandler<bool>,
     ontab: EventHandler<Tab>,
+    onnew_chat: EventHandler<()>,
 ) -> Element {
     let s = use_strings();
     // Search results come from every chat, archived or not.
     let archive = archive && !searching;
     rsx! {
         section { class: "list", "aria-label": s.chats,
-            ListHeader { category, search, searching, oncategory, onsearch }
+            ListHeader { category, search, searching, oncategory, onsearch, onnew_chat }
             {banners}
             ChatRows { rows, selected, searching, archive, onopen, onarchive }
             BottomTabs { tab, unread_elsewhere, ontab }
@@ -58,7 +61,8 @@ pub fn ChatListPanel(
     }
 }
 
-/// The title, the search field and, unless searching, the categories.
+/// The title with *New chat*, the search field and, unless searching,
+/// the categories.
 #[component]
 fn ListHeader(
     category: Category,
@@ -66,12 +70,16 @@ fn ListHeader(
     searching: bool,
     oncategory: EventHandler<Category>,
     onsearch: EventHandler<String>,
+    onnew_chat: EventHandler<()>,
 ) -> Element {
     let s = use_strings();
     let category_index = CATEGORIES.iter().position(|c| *c == category).unwrap_or(0);
     rsx! {
         header { class: "list-header",
-            h1 { class: "list-title", {s.chats} }
+            div { class: "list-title-row",
+                h1 { class: "list-title", {s.chats} }
+                IconButton { icon: IconName::Plus, label: s.new_chat, accent: true, onclick: onnew_chat }
+            }
             SearchField { value: search, label: s.search, oninput: move |text| onsearch.call(text) }
             if !searching {
                 Segmented {
@@ -191,6 +199,13 @@ fn BottomTabs(tab: Tab, unread_elsewhere: bool, ontab: EventHandler<Tab>) -> Ele
                     }
                 }
                 {s.chats}
+            }
+            button {
+                r#type: "button",
+                "aria-current": if tab == Tab::People { "page" },
+                onclick: move |_| ontab.call(Tab::People),
+                span { class: "tab-icon", Icon { name: IconName::People } }
+                {s.people}
             }
             button {
                 r#type: "button",

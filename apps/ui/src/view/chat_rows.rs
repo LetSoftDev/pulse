@@ -131,16 +131,19 @@ pub fn initial(title: &str) -> String {
         .map_or_else(|| "?".to_owned(), |c| c.to_uppercase().collect())
 }
 
-/// A tone that stays the same for a conversation across runs (FNV-1a over
-/// its id's text form).
+/// A tone that stays the same for a conversation across runs.
 #[must_use]
 pub fn tone_of(id: ConversationId) -> AvatarTone {
-    let hash = id
-        .to_string()
-        .bytes()
-        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-        });
+    tone_for(&id.to_string())
+}
+
+/// A tone that stays the same for `key` (FNV-1a over its bytes): a
+/// conversation's id, a person's address.
+#[must_use]
+pub fn tone_for(key: &str) -> AvatarTone {
+    let hash = key.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
     match hash % 3 {
         0 => AvatarTone::Accent,
         1 => AvatarTone::Ink,

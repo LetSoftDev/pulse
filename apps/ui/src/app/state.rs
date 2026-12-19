@@ -14,8 +14,8 @@ use crate::view::composer::Composer;
 use crate::view::refresh::Refresh;
 use crate::view::removal::{Removal, RemovalQuestion};
 
-/// What the right pane shows.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What the right pane shows. No `Debug`: *New chat* holds an address.
+#[derive(Clone, PartialEq, Eq)]
 pub enum Pane {
     /// Nothing open.
     Empty,
@@ -25,6 +25,14 @@ pub enum Pane {
     Settings,
     /// Adding an account.
     AddAccount,
+    /// P11 *New chat*, its field starting with `address` (empty, or the
+    /// person chosen in *People* when there are several accounts).
+    NewChat {
+        /// What the field starts with.
+        address: String,
+    },
+    /// The *People* tab.
+    People,
 }
 
 /// The shared UI state. Generation counters are bumped when the core

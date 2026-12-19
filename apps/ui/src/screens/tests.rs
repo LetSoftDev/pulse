@@ -116,6 +116,7 @@ fn an_empty_chat_list_says_so() {
                 onopen: |_| {},
                 onarchive: |_| {},
                 ontab: |_| {},
+                onnew_chat: |()| {},
             }
         }
     });
@@ -139,6 +140,7 @@ fn an_empty_chat_list_says_so() {
                 onopen: |_| {},
                 onarchive: |_| {},
                 ontab: |_| {},
+                onnew_chat: |()| {},
             }
         }
     });
@@ -440,4 +442,42 @@ fn the_gallery_shows_html_and_text_originals() {
     let text = gallery("conversation-original-text");
     assert!(text.contains("&#60;pre style="), "{text}");
     assert!(!text.contains(EN.load_remote_images), "{text}");
+}
+
+#[test]
+fn new_chat_has_field_hint_people_and_start() {
+    let html = gallery("new-chat");
+    for text in [
+        EN.new_chat,
+        EN.new_chat_field,
+        EN.new_chat_hint,
+        EN.people,
+        EN.start_chat,
+        EN.cancel,
+    ] {
+        assert!(html.contains(text), "{text}: {html}");
+    }
+    assert!(html.contains(r#"value="lena@studio.example""#), "{html}");
+    assert!(html.contains("daniel@workshop.example"), "{html}");
+    assert!(
+        !html.contains(EN.from_account),
+        "one account: no choice: {html}"
+    );
+    assert!(
+        !html.contains(r#"type="submit" class="btn-primary" disabled"#),
+        "an address is typed: {html}"
+    );
+    let several = gallery("new-chat-accounts");
+    assert!(several.contains(EN.from_account), "{several}");
+    assert!(several.contains("work@company.example"), "{several}");
+    let people = gallery("people");
+    assert!(people.contains("marek@zielinski.example"), "{people}");
+    assert!(
+        people.contains(r#"aria-current="page""#) && people.contains(EN.people),
+        "{people}"
+    );
+    assert!(
+        html.contains(&format!(r#"aria-label="{}""#, EN.new_chat)),
+        "the header's New chat button: {html}"
+    );
 }

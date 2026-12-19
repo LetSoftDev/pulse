@@ -12,7 +12,9 @@ pub mod drafts;
 pub mod env;
 pub mod events;
 pub mod files;
+pub mod new_chat;
 pub mod original;
+pub mod people;
 pub mod removal;
 pub mod root;
 pub mod settings;
@@ -38,6 +40,8 @@ mod harness;
 mod original_tests;
 #[cfg(test)]
 mod pending_tests;
+#[cfg(test)]
+mod people_tests;
 #[cfg(test)]
 mod removal_tests;
 #[cfg(test)]

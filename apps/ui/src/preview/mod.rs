@@ -7,5 +7,6 @@ mod conversations;
 mod dom;
 pub mod fixtures;
 pub mod gallery;
+mod people;
 
 pub use dom::dom;

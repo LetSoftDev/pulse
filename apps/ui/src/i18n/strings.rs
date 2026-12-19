@@ -176,6 +176,22 @@ strings! {
         /// Button: save.
         save,
 
+        // New chat (P11) and People (plan U38).
+        /// Button and screen: start a chat with someone new.
+        new_chat,
+        /// Field: who the new chat is with.
+        new_chat_field,
+        /// Under the field: the other person needs no Pulse.
+        new_chat_hint,
+        /// Nav item, screen and list: the people the user writes with.
+        people,
+        /// Button: start the chat with the typed address.
+        start_chat,
+        /// Field: which account the new chat is sent from.
+        from_account,
+        /// An empty people list.
+        no_people,
+
         // Conversation (P10).
         /// The empty right pane.
         choose_chat,

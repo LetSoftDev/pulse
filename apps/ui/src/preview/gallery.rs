@@ -10,6 +10,7 @@ use super::conversations::{
     conversation_original, conversation_original_text, conversation_search,
 };
 use super::fixtures::{account, chat_rows};
+use super::people::{new_chat, new_chat_accounts, people_tab};
 use crate::components::{Banner, BannerTone, ConfirmDialog, TextButton};
 use crate::context::use_strings;
 use crate::i18n::error_text;
@@ -36,6 +37,9 @@ pub const SCREENS: &[Screen] = &[
     ("add-account-oauth", add_account_oauth),
     ("chats", chats),
     ("chats-archive", chats_archive),
+    ("new-chat", new_chat),
+    ("new-chat-accounts", new_chat_accounts),
+    ("people", people_tab),
     ("conversation", conversation),
     ("conversation-menu", conversation_menu),
     ("conversation-delete", conversation_delete),
@@ -176,6 +180,7 @@ fn list_of(selected: bool, tab: Tab, archive: bool) -> Element {
             onopen: |_| {},
             onarchive: |_| {},
             ontab: |_| {},
+            onnew_chat: |()| {},
         }
     }
 }

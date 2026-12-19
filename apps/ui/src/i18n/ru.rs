@@ -79,6 +79,14 @@ pub const RU: Strings = Strings {
     new_password: "Новый пароль",
     save: "Сохранить",
 
+    new_chat: "Новый чат",
+    new_chat_field: "Имя или адрес почты",
+    new_chat_hint: "Им не нужен Pulse. Ответить можно из любого почтового приложения.",
+    people: "Люди",
+    start_chat: "Начать чат",
+    from_account: "С аккаунта",
+    no_people: "Пока никого нет. Здесь появятся те, с кем вы переписываетесь.",
+
     choose_chat: "Выберите чат",
     today: "Сегодня",
     yesterday: "Вчера",

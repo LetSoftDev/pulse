@@ -181,8 +181,9 @@ pub trait Pulse: Send + Sync {
     async fn export(&self, passphrase: Secret) -> CoreResult<Vec<u8>>;
     /// Restores an export file into a Pulse without accounts, in one go.
     /// Imported accounts need their password or OAuth sign-in again
-    /// (they show *needs sign-in*); their mail syncs after that.
-    /// `Validation`, restoring nothing, if Pulse has an account, or the
+    /// (they show *needs sign-in*); their mail syncs after that. A known
+    /// provider's account gets Pulse's servers for it, whatever the file
+    /// says. `Validation`, restoring nothing, if Pulse has an account, or the
     /// file is not an export, is too large, is damaged, or the
     /// passphrase is wrong.
     async fn import(&self, file: Vec<u8>, passphrase: Secret) -> CoreResult<ImportReport>;

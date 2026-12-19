@@ -243,7 +243,8 @@ fn archived_account(account: Account) -> ArchivedAccount {
 }
 
 /// The rows restoring `archive`, with new account ids and no secrets
-/// (added `now`), and each draft's files apart, for the blob store.
+/// (added `now`), a known provider's own servers, and each draft's files
+/// apart, for the blob store.
 fn restore_rows(
     archive: Archive,
     now: Timestamp,
@@ -253,14 +254,21 @@ fn restore_rows(
         .into_iter()
         .map(|account| {
             let id = AccountId::new();
+            // A known provider's servers are Pulse's own, never the
+            // file's: a crafted export could otherwise send the password
+            // or token the user enters next to another host.
+            let (imap, smtp) = match account.provider.preset() {
+                Some(preset) => (preset.imap, preset.smtp),
+                None => (account.imap, account.smtp),
+            };
             Account {
                 id,
                 auth: account.sign_in.with_secret(SecretRef::for_account(id)),
                 address: account.address,
                 display_name: account.display_name,
                 provider: account.provider,
-                imap: account.imap,
-                smtp: account.smtp,
+                imap,
+                smtp,
                 history_days: account.history_days,
                 created_at: now,
                 login: account.login,
@@ -315,3 +323,7 @@ fn count(length: usize) -> u32 {
 #[cfg(test)]
 #[path = "export_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "export_import_tests.rs"]
+mod import_tests;

@@ -23,7 +23,9 @@ pub mod welcome;
 pub mod wipe;
 
 pub use drafts::DraftKeeper;
-pub use env::{AppEnv, Launch, OpenFile, Platform, Quit, SaveDownload, Wipe, WipeOutcome};
+pub use env::{
+    AppEnv, Launch, OpenFile, Platform, Quit, SaveDownload, SetNoticeTexts, Wipe, WipeOutcome,
+};
 pub use root::App;
 pub use state::{AppState, Pane};
 

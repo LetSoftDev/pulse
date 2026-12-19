@@ -72,6 +72,9 @@ pub struct Harness {
     pub env: Option<AppEnv>,
     /// What the platform was asked to wipe and quit.
     pub wipes: Wipes,
+    /// The notice titles the platform was given, one per language change
+    /// (each table's `notice_new_message`).
+    pub notice_texts: Arc<Mutex<Vec<&'static str>>>,
 }
 
 impl Harness {
@@ -81,6 +84,8 @@ impl Harness {
         let (sink, opened_sink) = (saved.clone(), opened.clone());
         let wipes = Wipes::default();
         let (wipe, quit) = wipes.platform();
+        let notice_texts = Arc::new(Mutex::new(Vec::new()));
+        let notice_sink = notice_texts.clone();
         let env = AppEnv {
             pulse: fake.core.clone(),
             clock: fake.world.clock.clone(),
@@ -102,6 +107,12 @@ impl Harness {
                 }),
                 wipe,
                 quit,
+                notice_texts: Arc::new(move |strings| {
+                    notice_sink
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .push(strings.notice_new_message);
+                }),
             },
             drafts: DraftKeeper::default(),
         };
@@ -109,6 +120,7 @@ impl Harness {
         harness.env = Some(env);
         harness.opened = opened;
         harness.wipes = wipes;
+        harness.notice_texts = notice_texts;
         harness
     }
 
@@ -128,7 +140,16 @@ impl Harness {
             focus,
             env: None,
             wipes: Wipes::default(),
+            notice_texts: Arc::default(),
         }
+    }
+
+    /// The notice titles the platform was given so far.
+    pub fn notice_titles(&self) -> Vec<&'static str> {
+        self.notice_texts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     /// What the running app was given.

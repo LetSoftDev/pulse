@@ -154,4 +154,14 @@ mod tests {
         assert!((EN.wipe_keychain_left)(2).starts_with("2 sign-ins could not"));
         assert!((RU.wipe_keychain_left)(3).starts_with("3 входа не удалось"));
     }
+
+    #[test]
+    fn notice_counts_are_worded() {
+        assert_eq!((EN.notice_new_messages)(1), "1 new message");
+        assert_eq!((EN.notice_new_messages)(3), "3 new messages");
+        assert_eq!((RU.notice_new_messages)(1), "1 новое сообщение");
+        assert_eq!((RU.notice_new_messages)(3), "3 новых сообщения");
+        assert_eq!((RU.notice_new_messages)(5), "5 новых сообщений");
+        assert_eq!((RU.notice_new_messages)(21), "21 новое сообщение");
+    }
 }

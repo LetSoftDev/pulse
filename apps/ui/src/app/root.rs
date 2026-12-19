@@ -1,7 +1,11 @@
 //! The app root: the start error, onboarding, or the two-column layout.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use dioxus::prelude::*;
-use pulse_core::model::{LanguageSetting, Theme};
+use pulse_core::CoreResult;
+use pulse_core::model::{LanguageSetting, Settings, Theme};
 
 use super::accounts::AddAccountContainer;
 use super::chats::ChatsContainer;
@@ -65,27 +69,7 @@ fn Running() -> Element {
         let pulse = pulse.clone();
         async move { pulse.settings().await }
     });
-    let locale = env.system_locale.clone();
-    let mut language = use_context_provider(|| {
-        Signal::new(Language::resolve(
-            LanguageSetting::System,
-            locale.as_deref(),
-        ))
-    });
-    let locale = env.system_locale.clone();
-    // The language follows the stored setting once it is read (and after
-    // every change in Settings, which bumps the settings generation).
-    use_effect(move || {
-        let setting = settings
-            .read()
-            .as_ref()
-            .and_then(|loaded| loaded.as_ref().ok())
-            .map_or(LanguageSetting::System, |settings| settings.language);
-        let resolved = Language::resolve(setting, locale.as_deref());
-        if *language.peek() != resolved {
-            language.set(resolved);
-        }
-    });
+    let language = use_language(&env, settings);
     let theme = settings
         .read()
         .as_ref()
@@ -100,6 +84,41 @@ fn Running() -> Element {
             WipeDialog {}
         }
     }
+}
+
+/// The app's language, provided to every component: the system's until
+/// the stored setting is read, then the setting's (after every change in
+/// Settings too, which bumps the settings generation). The notifier gets
+/// the notice words of each new language (plan U44).
+fn use_language(env: &AppEnv, settings: Resource<CoreResult<Settings>>) -> Signal<Language> {
+    let locale = env.system_locale.clone();
+    let mut language = use_context_provider(|| {
+        Signal::new(Language::resolve(
+            LanguageSetting::System,
+            locale.as_deref(),
+        ))
+    });
+    let locale = env.system_locale.clone();
+    let notice_texts = env.platform.notice_texts.clone();
+    // What the notifier was last given; not a signal: the effect must not
+    // rerun when it changes.
+    let given = use_hook(|| Rc::new(Cell::new(None::<Language>)));
+    use_effect(move || {
+        let setting = settings
+            .read()
+            .as_ref()
+            .and_then(|loaded| loaded.as_ref().ok())
+            .map_or(LanguageSetting::System, |settings| settings.language);
+        let resolved = Language::resolve(setting, locale.as_deref());
+        if *language.peek() != resolved {
+            language.set(resolved);
+        }
+        if given.get() != Some(resolved) {
+            given.set(Some(resolved));
+            notice_texts(resolved.strings());
+        }
+    });
+    language
 }
 
 #[component]

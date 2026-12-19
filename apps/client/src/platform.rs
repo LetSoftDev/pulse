@@ -1,6 +1,7 @@
 //! The platform services the UI asks the client for: saving to
 //! Downloads (plan decision 10) and opening a file in another app (plan
-//! U33, U48). Both tag what they write as downloaded.
+//! U33, U48), both tagging what they write as downloaded; and the words
+//! of system notifications in the app's language (U44).
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -9,7 +10,8 @@ use std::sync::Arc;
 
 use futures_util::FutureExt as _;
 use pulse_core::ports::Clock;
-use pulse_ui::app::{OpenFile, SaveDownload};
+use pulse_runtime::{NoticeTexts, SharedNoticeTexts};
+use pulse_ui::app::{OpenFile, SaveDownload, SetNoticeTexts};
 
 use crate::files::save_and_tag;
 use crate::open_files::OpenFiles;
@@ -59,6 +61,19 @@ pub fn open_file(files: Option<Arc<OpenFiles>>, clock: Arc<dyn Clock>) -> OpenFi
             .map_err(io::Error::other)?
         }
         .boxed()
+    })
+}
+
+/// Copies the notice words of the app's language into the notifier's
+/// shared table: the next notice uses them.
+pub fn notice_texts(shared: SharedNoticeTexts) -> SetNoticeTexts {
+    Arc::new(move |strings| {
+        shared.set(NoticeTexts {
+            new_message: strings.notice_new_message.to_owned(),
+            new_messages: strings.notice_new_messages,
+            not_sent: strings.notice_not_sent.to_owned(),
+            maybe_not_sent: strings.notice_maybe_not_sent.to_owned(),
+        });
     })
 }
 

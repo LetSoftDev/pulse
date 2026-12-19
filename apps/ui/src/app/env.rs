@@ -11,6 +11,7 @@ use pulse_core::facade::Pulse;
 use pulse_core::ports::Clock;
 
 use super::drafts::DraftKeeper;
+use crate::i18n::Strings;
 use crate::screens::StartProblem;
 
 /// Saves a file to the user's Downloads under the given name (or a
@@ -33,6 +34,10 @@ pub type Quit = Arc<dyn Fn() + Send + Sync>;
 /// could be deleted.
 pub type Wipe = Arc<dyn Fn() -> BoxFuture<'static, io::Result<WipeOutcome>> + Send + Sync>;
 
+/// Gives the notifier the notice words of the app's language (plan U44):
+/// called with the language's table whenever the language changes.
+pub type SetNoticeTexts = Arc<dyn Fn(&'static Strings) + Send + Sync>;
+
 /// What a finished wipe left behind.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WipeOutcome {
@@ -52,6 +57,8 @@ pub struct Platform {
     pub wipe: Wipe,
     /// Closing the window (after a wipe).
     pub quit: Quit,
+    /// The words of system notifications.
+    pub notice_texts: SetNoticeTexts,
 }
 
 /// Everything a running UI needs.

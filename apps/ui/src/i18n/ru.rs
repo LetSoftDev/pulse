@@ -194,6 +194,10 @@ pub const RU: Strings = Strings {
     activity_needs_sign_in: "Нужно войти",
     activity_failed: "Ошибка синхронизации",
 
+    notice_new_message: "Новое сообщение",
+    notice_not_sent: "Не отправлено",
+    notice_maybe_not_sent: "Возможно, не отправлено",
+
     error_network: "Не удаётся связаться с почтовым сервером. Проверьте подключение и имя сервера.",
     error_auth: "Сервер не принял вход. Проверьте пароль: для Gmail, Outlook и iCloud нужен пароль приложения.",
     error_storage: "Pulse не удалось прочитать или сохранить данные на этом Mac.",
@@ -265,6 +269,11 @@ pub const RU: Strings = Strings {
         RussianPlural::One => format!("{n} внешнее изображение не показано."),
         RussianPlural::Few => format!("{n} внешних изображения не показаны."),
         RussianPlural::Many => format!("{n} внешних изображений не показано."),
+    },
+    notice_new_messages: |n| match russian_plural(n) {
+        RussianPlural::One => format!("{n} новое сообщение"),
+        RussianPlural::Few => format!("{n} новых сообщения"),
+        RussianPlural::Many => format!("{n} новых сообщений"),
     },
     wipe_keychain_left: |n| {
         let entries = match russian_plural(n) {

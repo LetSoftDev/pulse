@@ -407,6 +407,15 @@ strings! {
         /// Account state: failing.
         activity_failed,
 
+        // Notifications (plan U44): the client hands these to the
+        // notifier whenever the app's language changes.
+        /// Title of a notice whose sender is hidden.
+        notice_new_message,
+        /// Title of a notice about a message that was not sent.
+        notice_not_sent,
+        /// Title of a notice about a message that may not have been sent.
+        notice_maybe_not_sent,
+
         // Errors (by `CoreError` category).
         /// Network.
         error_network,
@@ -479,5 +488,7 @@ strings! {
         remote_images_blocked: fn(u32) -> String,
         /// After a wipe: the sign-ins left in the keychain.
         wipe_keychain_left: fn(u32) -> String,
+        /// Title of a notice summing up several new messages.
+        notice_new_messages: fn(u32) -> String,
     }
 }

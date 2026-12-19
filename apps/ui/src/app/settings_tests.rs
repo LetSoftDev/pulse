@@ -2,13 +2,13 @@
 
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
-use pulse_core::model::{Category, NotificationContent};
+use pulse_core::model::{Category, LanguageSetting, NotificationContent};
 use pulse_core::testing::FakeCore;
 
 use super::harness::Harness;
 use super::settings;
 use super::state::{AppState, Pane};
-use crate::i18n::EN;
+use crate::i18n::{EN, RU};
 use crate::view::settings::{CACHE_CHOICES, SettingChange};
 
 /// The app over `fake` with Settings open.
@@ -86,4 +86,43 @@ async fn a_lower_cache_limit_is_saved() {
             .any(|option| option.contains("selected") && option.contains("500 MB"))
     })
     .await;
+}
+
+/// Lets the app work until the last notice title given to the platform
+/// is `title`.
+async fn until_notice_title(app: &mut Harness, title: &'static str) {
+    let given = app.notice_texts.clone();
+    app.until_core("the notice words", || {
+        let last = given
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .last()
+            .copied();
+        async move { last == Some(title) }
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_platform_gets_the_notice_texts_of_the_language() {
+    let fake = FakeCore::new().await;
+    let mut app = settings_open(&fake).await;
+    // The system language (English) at start.
+    until_notice_title(&mut app, EN.notice_new_message).await;
+    let core = fake.core.clone();
+    app.act(|state| {
+        settings::save(
+            core,
+            state,
+            SettingChange::Language(LanguageSetting::Russian),
+        );
+    });
+    until_notice_title(&mut app, RU.notice_new_message).await;
+    app.until("the Russian app", |html| html.contains(r#"lang="ru""#))
+        .await;
+    assert_eq!(
+        app.notice_titles(),
+        [EN.notice_new_message, RU.notice_new_message],
+        "once per language"
+    );
 }

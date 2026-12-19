@@ -193,6 +193,10 @@ pub const EN: Strings = Strings {
     activity_needs_sign_in: "Needs sign-in",
     activity_failed: "Can’t sync",
 
+    notice_new_message: "New message",
+    notice_not_sent: "Not sent",
+    notice_maybe_not_sent: "May not have been sent",
+
     error_network: "Can’t reach the mail server. Check your connection and the server name.",
     error_auth: "The server refused to sign in. Check the password: Gmail, Outlook and iCloud need an app password.",
     error_storage: "Pulse could not read or save its data on this Mac.",
@@ -249,6 +253,13 @@ pub const EN: Strings = Strings {
             "1 remote image isn’t shown.".to_owned()
         } else {
             format!("{n} remote images aren’t shown.")
+        }
+    },
+    notice_new_messages: |n| {
+        if n == 1 {
+            "1 new message".to_owned()
+        } else {
+            format!("{n} new messages")
         }
     },
     wipe_keychain_left: |n| {

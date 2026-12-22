@@ -5,7 +5,7 @@ use pulse_core::facade::Pulse;
 use pulse_core::model::Category;
 use pulse_core::testing::FakeCore;
 use pulse_core::views::ChatListQuery;
-use pulse_core::{ConversationId, MessageId};
+use pulse_core::{AccountId, ConversationId, MessageId};
 
 use super::chats;
 use super::forward::{self, Forward};
@@ -200,4 +200,48 @@ async fn a_message_not_on_the_page_opens_nothing() {
     app.act(|state| forward::open(state, &[], MessageId::new(), &EN));
     app.until_state("nothing open", |state| *state.pane.peek() == Pane::Empty)
         .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_dismissed_banner_goes_away() {
+    let fake = FakeCore::new().await;
+    let (mut app, anna, filled) = forwarding(&fake, "").await;
+    fake.world.server.set_offline(true);
+    let (core, opening) = (fake.core.clone(), filled.opening);
+    app.act(|state| {
+        forward::send(core, state, filled, &EN);
+        chats::open(state, anna);
+    });
+    let banner = (EN.forward_failed)(BORIS);
+    app.until("the banner", |html| html.contains(&banner)).await;
+    app.act(|state| forward::dismiss(state, opening));
+    app.until("no banner", |html| !html.contains(&banner)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_forward_of_a_removed_account_has_no_banner() {
+    let fake = FakeCore::new().await;
+    let (mut app, anna, filled) = forwarding(&fake, "").await;
+    let removed = Forward {
+        account: AccountId::new(),
+        ..filled
+    };
+    let (core, opening, message) = (fake.core.clone(), removed.opening, removed.message);
+    app.act(|state| {
+        forward::send(core, state, removed, &EN);
+        chats::open(state, anna);
+    });
+    app.until_state("the failure", |state| {
+        !state.forwards.peek().is_sending(message, BORIS)
+    })
+    .await;
+    let html = app
+        .until("the chat", |html| html.contains("plan.pdf"))
+        .await;
+    assert!(!html.contains(&(EN.forward_failed)(BORIS)), "{html}");
+    // It did fail, out of sight: it can still be taken back.
+    app.act(|state| {
+        forward::reopen(state, opening);
+        assert_eq!(shown(state).to, BORIS);
+    });
 }

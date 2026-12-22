@@ -9,7 +9,7 @@ use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
 use pulse_core::services::SendRequest;
-use pulse_core::views::MessageView;
+use pulse_core::views::{AccountView, MessageView};
 use pulse_core::{AccountId, AttachmentId, ConversationId, CoreResult, MessageId};
 
 use super::chats;
@@ -208,19 +208,24 @@ async fn deliver(pulse: &dyn Pulse, forward: &Forward) -> CoreResult<Conversatio
 }
 
 /// Above the chat list: the forwards that failed after their pane was
-/// left. *Try again* opens the pane as it was, with the error.
+/// left. *Try again* opens the pane as it was, with the error. Those of
+/// an account that is not among `accounts` (removed) are not shown.
 #[component]
-pub fn ForwardBanners() -> Element {
+pub fn ForwardBanners(accounts: Vec<AccountView>) -> Element {
     let state = use_context::<AppState>();
     let s = use_strings();
-    let failed = state.forwards.read().failed.clone();
+    let has = |id: AccountId| accounts.iter().any(|view| view.account.id == id);
+    let forwards = state.forwards.read();
+    let failed = forwards
+        .failed
+        .iter()
+        .filter(|(forward, _)| has(forward.account))
+        .map(|(forward, _)| (forward.opening, (s.forward_failed)(&forward.to)));
     rsx! {
-        for (forward , _) in failed {
-            Banner {
-                key: "{forward.opening}",
-                text: (s.forward_failed)(&forward.to),
-                tone: BannerTone::Danger,
-                TextButton { label: s.try_again, onclick: move |()| reopen(state, forward.opening) }
+        for (opening , text) in failed {
+            Banner { key: "{opening}", text, tone: BannerTone::Danger,
+                TextButton { label: s.try_again, onclick: move |()| reopen(state, opening) }
+                TextButton { label: s.dismiss, onclick: move |()| dismiss(state, opening) }
             }
         }
     }
@@ -228,16 +233,21 @@ pub fn ForwardBanners() -> Element {
 
 /// *Try again*: the failed forward leaves the banners for the pane.
 pub fn reopen(state: AppState, opening: u64) {
-    let mut forwards = state.forwards;
-    let found = {
-        let mut forwards = forwards.write();
-        let at = forwards
-            .failed
-            .iter()
-            .position(|(forward, _)| forward.opening == opening);
-        at.map(|at| forwards.failed.remove(at))
-    };
-    if let Some((forward, error)) = found {
+    if let Some((forward, error)) = take_failed(state, opening) {
         show(state, forward, Some(error));
     }
+}
+
+/// *Dismiss*: the failed forward is given up.
+pub fn dismiss(state: AppState, opening: u64) {
+    take_failed(state, opening);
+}
+
+/// Takes a failed forward, with its error, off the banners.
+fn take_failed(state: AppState, opening: u64) -> Option<(Forward, String)> {
+    let mut forwards = state.forwards;
+    let mut forwards = forwards.write();
+    let mut failed = forwards.failed.iter();
+    let at = failed.position(|(forward, _)| forward.opening == opening)?;
+    Some(forwards.failed.remove(at))
 }

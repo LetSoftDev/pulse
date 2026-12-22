@@ -238,6 +238,7 @@ pub const EN: Strings = Strings {
     remove_file: |name| format!("Remove {name}"),
     saved_to: |name| format!("Saved to Downloads as {name}"),
     forwarded_from: |name| format!("Forwarded from {name}"),
+    dismiss: "Dismiss",
     forward_failed: |address| format!("Not forwarded to {address}"),
     file_too_large: |name| format!("{name} is larger than 25 MB"),
     account_offline: |address| format!("{address}: offline, showing saved mail"),

@@ -72,7 +72,8 @@ fn forward_screen(to: &'static str, text: &'static str) -> Element {
             pane: rsx! {
                 ForwardPane {
                     to,
-                    people: people(),
+                    // Lena is new: nobody matches her address.
+                    people: if to.is_empty() { people() } else { Vec::new() },
                     text,
                     quote: QuoteView {
                         author: "Anna".into(),

@@ -69,8 +69,8 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
             unread_elsewhere: (state.category)() != Category::Chat
                 && unread_chats.read().as_ref().is_some_and(|unread| *unread),
             banners: rsx! {
-                AccountBanners { accounts }
-                ForwardBanners {}
+                AccountBanners { accounts: accounts.clone() }
+                ForwardBanners { accounts }
             },
             oncategory: move |category| {
                 let mut chosen = state.category;

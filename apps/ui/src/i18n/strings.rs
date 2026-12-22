@@ -233,6 +233,8 @@ strings! {
         forward_files,
         /// Button: send the forward.
         forward_send,
+        /// Button: a banner's message is not needed any more.
+        dismiss,
         /// Action: save the original message.
         save_original,
         /// Action: delete the message on the server (asks first).

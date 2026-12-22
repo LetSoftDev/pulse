@@ -253,6 +253,7 @@ pub const RU: Strings = Strings {
     remove_file: |name| format!("Убрать {name}"),
     saved_to: |name| format!("Сохранено в «Загрузки»: {name}"),
     forwarded_from: |name| format!("Переслано от {name}"),
+    dismiss: "Скрыть",
     forward_failed: |address| format!("Не удалось переслать: {address}"),
     file_too_large: |name| format!("{name} больше 25 МБ"),
     account_offline: |address| format!("{address}: нет связи, показана сохранённая почта"),

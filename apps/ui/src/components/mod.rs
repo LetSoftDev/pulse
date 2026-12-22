@@ -31,7 +31,7 @@ pub use chat_search::ChatSearchPanel;
 pub use composer::{Composer, ComposerFile};
 pub use day_separator::{DaySeparator, NewMarker};
 pub use dialog::{ConfirmDialog, InfoDialog};
-pub use fields::{FieldKind, SearchField, TextField};
+pub use fields::{FieldKind, SearchField, TextArea, TextField};
 pub use file_card::{FileAction, FileCard, FileRequest, FileState};
 pub use icon::{Icon, IconName};
 pub use logo::Logo;

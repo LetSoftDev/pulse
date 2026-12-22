@@ -14,8 +14,8 @@ use crate::view::forward::ForwardView;
 use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 
 /// A bubble. Incoming bubbles are white on the left, the user's are
-/// accent on the right. The actions button opens *Reply*, *Show
-/// original*, *Save original* and *Delete from server…*; a failed send
+/// accent on the right. The actions button opens *Reply*, *Forward…*,
+/// *Show original*, *Save original* and *Delete from server…*; a failed send
 /// offers *Try again* and *Edit*, an uncertain one *Send again* after a
 /// warning. A `highlighted` bubble (a chosen search hit) is marked and scrolls
 /// itself into view.
@@ -25,6 +25,7 @@ pub fn Bubble(
     #[props(default)] highlighted: bool,
     #[props(default)] file_states: HashMap<AttachmentId, FileState>,
     onreply: EventHandler<()>,
+    onforward: EventHandler<()>,
     onshow_original: EventHandler<()>,
     onsave_original: EventHandler<()>,
     ondelete: EventHandler<()>,
@@ -68,7 +69,7 @@ pub fn Bubble(
                         p { {bubble.text.clone()} }
                     }
                 }
-                MessageActions { can_reply: bubble.can_reply, onreply, onshow_original, onsave_original, ondelete }
+                MessageActions { can_reply: bubble.can_reply, onreply, onforward, onshow_original, onsave_original, ondelete }
             }
             if let Some(problem) = bubble.problem {
                 Problem { problem, onretry, onedit }
@@ -102,13 +103,14 @@ fn use_scroll_into_view(highlighted: bool) -> impl FnMut(MountedEvent) {
     move |event: MountedEvent| element.set(Some(event.data()))
 }
 
-/// The actions button and its menu: *Reply* and *Delete from server…*
-/// (once the message is sent or received), *Show original* and *Save
+/// The actions button and its menu: *Reply*, *Forward…* and *Delete from
+/// server…* (once the message is sent or received), *Show original* and *Save
 /// original*.
 #[component]
 fn MessageActions(
     can_reply: bool,
     onreply: EventHandler<()>,
+    onforward: EventHandler<()>,
     onshow_original: EventHandler<()>,
     onsave_original: EventHandler<()>,
     ondelete: EventHandler<()>,
@@ -118,6 +120,7 @@ fn MessageActions(
         Menu { label: s.message_actions, class: "message-actions",
             if can_reply {
                 MenuItem { onclick: onreply, {s.reply} }
+                MenuItem { onclick: onforward, {s.forward} }
             }
             MenuItem { onclick: onshow_original, {s.show_original} }
             MenuItem { onclick: onsave_original, {s.save_original} }

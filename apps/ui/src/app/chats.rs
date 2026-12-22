@@ -14,6 +14,7 @@ use super::accounts::AccountBanners;
 use super::chat_actions;
 use super::chat_search;
 use super::env::AppEnv;
+use super::forward::ForwardBanners;
 use super::new_chat;
 use super::original;
 use super::state::{AppState, Pane};
@@ -46,8 +47,9 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
         _ => Vec::new(),
     };
     let pane = (state.pane)();
-    let selected = match pane {
-        Pane::Conversation(id) => Some(id),
+    let selected = match &pane {
+        Pane::Conversation(id) => Some(*id),
+        Pane::Forward(forward) => Some(forward.from),
         _ => None,
     };
     let tab = match pane {
@@ -66,7 +68,10 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
             tab,
             unread_elsewhere: (state.category)() != Category::Chat
                 && unread_chats.read().as_ref().is_some_and(|unread| *unread),
-            banners: rsx! { AccountBanners { accounts } },
+            banners: rsx! {
+                AccountBanners { accounts }
+                ForwardBanners {}
+            },
             oncategory: move |category| {
                 let mut chosen = state.category;
                 chosen.set(category);

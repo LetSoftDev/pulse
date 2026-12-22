@@ -12,6 +12,7 @@ use super::chats::ChatsContainer;
 use super::conversation::ConversationContainer;
 use super::env::{AppEnv, Launch};
 use super::events::use_core_events;
+use super::forward::ForwardContainer;
 use super::new_chat::NewChatContainer;
 use super::notice_clicks::use_notice_clicks;
 use super::people::PeopleContainer;
@@ -166,6 +167,7 @@ fn Main() -> Element {
                         Pane::AddAccount => rsx! { AddAccountContainer { can_cancel: true } },
                         Pane::NewChat { address } => rsx! { NewChatContainer { key: "{address}", address, accounts } },
                         Pane::People => rsx! { PeopleContainer { accounts } },
+                        Pane::Forward(forward) => rsx! { ForwardContainer { key: "{forward.opening}", forward } },
                     },
                 }
             }

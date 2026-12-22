@@ -40,7 +40,8 @@ impl FieldKind {
 }
 
 /// A labelled field. `id` must be unique on the screen: it links the
-/// error line to the input (`aria-describedby`).
+/// error line to the input (`aria-describedby`). `autofocus` as in
+/// [`SearchField`].
 #[component]
 pub fn TextField(
     #[props(into)] id: String,
@@ -51,6 +52,7 @@ pub fn TextField(
     #[props(into)] error: Option<String>,
     #[props(into)] hint: Option<String>,
     #[props(default)] disabled: bool,
+    #[props(default)] autofocus: bool,
 ) -> Element {
     let error_id = format!("{id}-error");
     let hint_id = format!("{id}-hint");
@@ -74,12 +76,44 @@ pub fn TextField(
                 disabled,
                 "aria-invalid": if invalid { "true" },
                 "aria-describedby": described,
+                onmounted: move |event: MountedEvent| async move {
+                    if autofocus {
+                        let _ = event.data().set_focus(true).await;
+                    }
+                },
                 oninput: move |event| oninput.call(event.value()),
             }
             if let Some(error) = error {
                 span { id: "{error_id}", class: "field-error", {error} }
             } else if let Some(hint) = hint {
                 span { id: "{hint_id}", class: "field-hint", {hint} }
+            }
+        }
+    }
+}
+
+/// A labelled field of several lines. `id` must be unique on the screen;
+/// `onmounted` hands out the input, for moving the focus to it.
+#[component]
+pub fn TextArea(
+    #[props(into)] id: String,
+    #[props(into)] label: String,
+    #[props(into)] value: String,
+    #[props(default)] disabled: bool,
+    #[props(default)] onmounted: EventHandler<MountedEvent>,
+    oninput: EventHandler<String>,
+) -> Element {
+    rsx! {
+        div { class: "field",
+            label { class: "field-label", r#for: "{id}", {label} }
+            textarea {
+                id: "{id}",
+                class: "field-input field-area",
+                rows: "3",
+                value: "{value}",
+                disabled,
+                onmounted: move |event| onmounted.call(event),
+                oninput: move |event| oninput.call(event.value()),
             }
         }
     }

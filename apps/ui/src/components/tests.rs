@@ -65,28 +65,29 @@ fn unlabelled_icon_buttons(html: &str) -> Vec<String> {
 fn icon_buttons_have_labels() {
     let html = render(|| {
         rsx! {
-            IconButton { icon: IconName::Plus, label: "New chat", onclick: |()| {} }
-            Bubble {
-                bubble: bubble(true),
-                onreply: |()| {},
-                onshow_original: |()| {}, onsave_original: |()| {},
-                ondelete: |()| {},
-                onfile: |_| {},
-                onretry: |_| {},
-                onedit: |_| {},
-            }
-            Composer {
-                text: "",
-                files: vec![ComposerFile { name: "a.pdf".into(), size: "1 KB".into(), badge: "PDF".into() }],
-                reply: Some(QuoteView { author: "Anna".into(), text: "Hi".into() }),
-                can_send: false,
-                oninput: |_| {},
-                onsend: |()| {},
-                onattach: |_| {},
-                onremove_file: |_| {},
-                onclear_reply: |()| {},
-            }
-        }
+                    IconButton { icon: IconName::Plus, label: "New chat", onclick: |()| {} }
+                    Bubble {
+                        bubble: bubble(true),
+                        onreply: |()| {},
+        onforward: |()| {},
+                        onshow_original: |()| {}, onsave_original: |()| {},
+                        ondelete: |()| {},
+                        onfile: |_| {},
+                        onretry: |_| {},
+                        onedit: |_| {},
+                    }
+                    Composer {
+                        text: "",
+                        files: vec![ComposerFile { name: "a.pdf".into(), size: "1 KB".into(), badge: "PDF".into() }],
+                        reply: Some(QuoteView { author: "Anna".into(), text: "Hi".into() }),
+                        can_send: false,
+                        oninput: |_| {},
+                        onsend: |()| {},
+                        onattach: |_| {},
+                        onremove_file: |_| {},
+                        onclear_reply: |()| {},
+                    }
+                }
     });
     assert!(html.contains(r#"aria-label="New chat""#), "{html}");
     assert_eq!(unlabelled_icon_buttons(&html), Vec::<String>::new());
@@ -141,8 +142,8 @@ fn forwarded(outgoing: bool, author: &str) -> BubbleView {
 fn a_forwarded_bubble_shows_the_card() {
     let html = render(|| {
         rsx! {
-            Bubble { bubble: forwarded(false, "<b>Karol</b>"), onreply: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
-            Bubble { bubble: forwarded(true, "Julia"), onreply: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: forwarded(false, "<b>Karol</b>"), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: forwarded(true, "Julia"), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
         }
     });
     assert_eq!(html.matches(r#"class="forward""#).count(), 1, "{html}");
@@ -169,8 +170,8 @@ fn a_forwarded_bubble_shows_the_card() {
 fn outgoing_bubbles_use_the_accent_class() {
     let html = render(|| {
         rsx! {
-            Bubble { bubble: bubble(true), onreply: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
-            Bubble { bubble: bubble(false), onreply: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: bubble(true), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: bubble(false), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
         }
     });
     assert!(html.contains(r#"class="bubble out""#), "{html}");
@@ -184,7 +185,7 @@ fn a_failed_send_offers_try_again() {
         let mut failed = bubble(true);
         failed.problem = Some(SendProblem::Failed(OutboxJobId::new()));
         rsx! {
-            Bubble { bubble: failed, onreply: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: failed, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
         }
     });
     assert!(html.contains("Not sent"), "{html}");
@@ -202,7 +203,7 @@ fn an_uncertain_send_asks_before_sending_again() {
         let mut uncertain = bubble(true);
         uncertain.problem = Some(SendProblem::Uncertain(OutboxJobId::new()));
         rsx! {
-            Bubble { bubble: uncertain, onreply: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: uncertain, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
         }
     });
     assert!(html.contains("Status unknown"), "{html}");
@@ -222,7 +223,7 @@ fn a_reply_shows_its_quote() {
             text: "It is bright".into(),
         });
         rsx! {
-            Bubble { bubble: reply, onreply: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: reply, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
         }
     });
     assert!(html.contains(r#"class="quote on-accent""#), "{html}");

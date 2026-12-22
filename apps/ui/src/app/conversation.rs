@@ -13,6 +13,7 @@ use super::chat_search;
 use super::composer::{Change, ComposerContainer, Owner, edit_draft, save_now};
 use super::env::{AppEnv, SaveDownload};
 use super::files;
+use super::forward;
 use super::original::{self, OriginalContainer};
 use super::state::AppState;
 use crate::components::FileRequest;
@@ -88,6 +89,7 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
             onsearch: on.search,
             onmore: on.more,
             onreply: on.reply,
+            onforward: on.forward,
             onshow_original: on.show_original,
             onsave_original: on.save_original,
             ondelete: on.delete,
@@ -144,6 +146,7 @@ struct PaneHandlers {
     search: EventHandler<ChatSearchEvent>,
     more: EventHandler<()>,
     reply: EventHandler<MessageId>,
+    forward: EventHandler<MessageId>,
     show_original: EventHandler<MessageId>,
     save_original: EventHandler<MessageId>,
     delete: EventHandler<MessageId>,
@@ -175,6 +178,9 @@ impl PaneHandlers {
             }),
             reply: EventHandler::new(move |message| {
                 edit_draft(&env_reply, owner, state, Change::Reply(message));
+            }),
+            forward: EventHandler::new(move |message| {
+                forward::open(state, &messages.peek(), message, s);
             }),
             save_original: EventHandler::new(move |message: MessageId| {
                 let env = &env_original;

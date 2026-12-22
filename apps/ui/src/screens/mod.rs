@@ -4,6 +4,7 @@
 pub mod add_account;
 pub mod chat_list;
 pub mod conversation;
+pub mod forward;
 pub mod import;
 pub mod layout;
 pub mod new_chat;
@@ -16,6 +17,7 @@ pub mod welcome;
 pub use add_account::{AddAccountScreen, AddStep};
 pub use chat_list::{CATEGORIES, ChatListPanel, Tab};
 pub use conversation::{ConversationPane, EmptyPane};
+pub use forward::ForwardPane;
 pub use import::{ImportInput, ImportPanel};
 pub use layout::DesktopLayout;
 pub use new_chat::NewChatPane;

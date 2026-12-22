@@ -1,0 +1,106 @@
+//! P12 *Forward message*: who to, an optional message, what is forwarded.
+
+use std::rc::Rc;
+
+use dioxus::prelude::*;
+
+use super::people::PeopleList;
+use crate::components::{FieldKind, Quote, TextArea, TextButton, TextField};
+use crate::context::use_strings;
+use crate::view::people::PersonRowView;
+use crate::view::timeline::QuoteView;
+
+/// The forward pane. `to` is the field; `people` match it, and choosing
+/// one only fills it in. Mail leaves with the *Forward* button alone:
+/// Enter in the field sends nothing, since what is typed so far can be a
+/// valid address of someone else (`anna@pulse.co` on the way to `.com`).
+/// `quote` is the forwarded message, `has_files` whether it has files
+/// (they go along); `can_send` when `to` is an address; `notice` is the
+/// pane's notice line (a forward that could not be sent).
+#[component]
+pub fn ForwardPane(
+    to: String,
+    people: Vec<PersonRowView>,
+    text: String,
+    quote: QuoteView,
+    has_files: bool,
+    can_send: bool,
+    #[props(default)] busy: bool,
+    notice: Option<String>,
+    onto: EventHandler<String>,
+    ontext: EventHandler<String>,
+    onsend: EventHandler<()>,
+    oncancel: EventHandler<()>,
+) -> Element {
+    let s = use_strings();
+    let searching = !to.trim().is_empty();
+    // Offered until one is chosen; a new address needs no "nobody found".
+    let chosen = people.iter().any(|person| person.address == to.trim());
+    let offered = !chosen && !(can_send && people.is_empty());
+    let mut text_field = use_signal(|| None::<Rc<MountedData>>);
+    rsx! {
+        section { class: "conversation new-chat", "aria-label": s.forward_title,
+            header { class: "conversation-header",
+                h2 { class: "conversation-title", {s.forward_title} }
+                TextButton { label: s.cancel, disabled: busy, onclick: oncancel }
+            }
+            form {
+                class: "new-chat-body",
+                "novalidate": true,
+                onsubmit: |event| event.prevent_default(),
+                TextField {
+                    id: "forward-to",
+                    label: s.new_chat_field,
+                    value: to,
+                    kind: FieldKind::Text,
+                    disabled: busy,
+                    autofocus: true,
+                    oninput: move |to| onto.call(to),
+                }
+                if offered {
+                    PeopleList {
+                        people,
+                        searching,
+                        busy,
+                        onchoose: move |person: PersonRowView| {
+                            onto.call(person.address);
+                            // The pressed button goes away: the focus
+                            // moves on to the next field.
+                            if let Some(field) = text_field() {
+                                spawn(async move {
+                                    let _ = field.set_focus(true).await;
+                                });
+                            }
+                        },
+                    }
+                }
+                TextArea {
+                    id: "forward-text",
+                    label: s.forward_text,
+                    value: text,
+                    disabled: busy,
+                    onmounted: move |event: MountedEvent| text_field.set(Some(event.data())),
+                    oninput: move |text| ontext.call(text),
+                }
+                div { class: "forward-source",
+                    Quote { quote, on_accent: false }
+                    span { class: "field-hint", {s.forward_plain} }
+                    if has_files {
+                        span { class: "field-hint", {s.forward_files} }
+                    }
+                }
+                if let Some(notice) = notice {
+                    p { class: "notice", role: "status", {notice} }
+                }
+                button {
+                    r#type: "button",
+                    class: "btn-primary",
+                    disabled: !can_send || busy,
+                    "aria-busy": if busy { "true" },
+                    onclick: move |_| onsend.call(()),
+                    {s.forward_send}
+                }
+            }
+        }
+    }
+}

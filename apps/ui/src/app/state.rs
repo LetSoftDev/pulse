@@ -8,6 +8,7 @@ use pulse_core::model::Category;
 use pulse_core::{AttachmentId, ConversationId, MessageId};
 
 use super::chat_actions::DeleteQuestion;
+use super::forward::{Forward, Forwards};
 use super::original::ShownOriginal;
 use super::wipe::WipeStep;
 use crate::components::FileState;
@@ -15,7 +16,8 @@ use crate::view::composer::Composer;
 use crate::view::refresh::Refresh;
 use crate::view::removal::{Removal, RemovalQuestion};
 
-/// What the right pane shows. No `Debug`: *New chat* holds an address.
+/// What the right pane shows. No `Debug`: *New chat* holds an address,
+/// *Forward* a message's first line.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Pane {
     /// Nothing open.
@@ -34,6 +36,8 @@ pub enum Pane {
     },
     /// The *People* tab.
     People,
+    /// Forwarding a message.
+    Forward(Forward),
 }
 
 /// The shared UI state. Generation counters are bumped when the core
@@ -83,6 +87,8 @@ pub struct AppState {
     pub removal_question: Signal<Option<RemovalQuestion>>,
     /// The open question before deleting a message on the server.
     pub delete_question: Signal<Option<DeleteQuestion>>,
+    /// Forwards being sent, and those that failed out of sight.
+    pub forwards: Signal<Forwards>,
     /// Deleting all local data: the question, the wait, the outcome.
     pub wipe: Signal<WipeStep>,
 }
@@ -111,6 +117,7 @@ impl AppState {
             removals: Signal::new(Vec::new()),
             removal_question: Signal::new(None),
             delete_question: Signal::new(None),
+            forwards: Signal::new(Forwards::default()),
             wipe: Signal::new(WipeStep::Idle),
         }
     }

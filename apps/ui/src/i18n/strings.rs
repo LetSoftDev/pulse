@@ -221,6 +221,18 @@ strings! {
         message_actions,
         /// Action: reply.
         reply,
+        /// Action: forward the message.
+        forward,
+        /// Title of the forward pane.
+        forward_title,
+        /// Field: what the user adds above the forwarded message.
+        forward_text,
+        /// Under the forwarded message: what of it is not sent.
+        forward_plain,
+        /// Under the forwarded message: its files are sent too.
+        forward_files,
+        /// Button: send the forward.
+        forward_send,
         /// Action: save the original message.
         save_original,
         /// Action: delete the message on the server (asks first).
@@ -468,6 +480,8 @@ strings! {
         /// "Forwarded from Karol": a forwarded message's card, for screen
         /// readers.
         forwarded_from: fn(&str) -> String,
+        /// Banner: a forward to this address failed after its pane was left.
+        forward_failed: fn(&str) -> String,
         /// "Contract.pdf is larger than 25 MB".
         file_too_large: fn(&str) -> String,
         /// Banner: the account is offline.

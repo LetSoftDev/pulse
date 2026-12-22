@@ -230,6 +230,12 @@ button:disabled {
   font: var(--text-body);
 }
 
+.field-area {
+  height: auto;
+  padding-block: var(--gap-s);
+  resize: vertical;
+}
+
 .field-input[aria-invalid="true"] {
   outline: 2px solid var(--danger);
   outline-offset: 0;
@@ -1382,6 +1388,14 @@ button:disabled {
 
 .new-chat-body .btn-primary {
   align-self: flex-start;
+}
+
+/* What *Forward message* forwards: as wide as the fields. */
+.forward-source {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-xs);
+  min-width: 0;
 }
 
 .people-heading {

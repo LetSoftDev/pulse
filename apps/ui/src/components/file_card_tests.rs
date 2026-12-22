@@ -23,7 +23,7 @@ fn file_card_download_button_names_the_file() {
             opens: true,
         });
         rsx! {
-            Bubble { bubble: with_file, onreply: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: with_file, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
         }
     });
     assert!(
@@ -59,7 +59,7 @@ fn a_command_attachment_shows_no_open() {
             return rsx! {};
         };
         rsx! {
-            Bubble { bubble, onreply: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
         }
     });
     assert!(

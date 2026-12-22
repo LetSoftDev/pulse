@@ -10,7 +10,7 @@ use super::conversations::{
     conversation_original, conversation_original_text, conversation_search,
 };
 use super::fixtures::{account, chat_rows};
-use super::people::{new_chat, new_chat_accounts, people_tab};
+use super::people::{forward, forward_ready, new_chat, new_chat_accounts, people_tab};
 use crate::app::wipe::failed_text;
 use crate::components::{Banner, BannerTone, ConfirmDialog, InfoDialog, TextButton};
 use crate::context::use_strings;
@@ -40,6 +40,8 @@ pub const SCREENS: &[Screen] = &[
     ("chats-archive", chats_archive),
     ("new-chat", new_chat),
     ("new-chat-accounts", new_chat_accounts),
+    ("forward", forward),
+    ("forward-ready", forward_ready),
     ("people", people_tab),
     ("conversation", conversation),
     ("conversation-menu", conversation_menu),

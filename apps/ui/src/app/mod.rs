@@ -12,6 +12,7 @@ pub mod drafts;
 pub mod env;
 pub mod events;
 pub mod files;
+pub mod forward;
 pub mod new_chat;
 pub mod notice_clicks;
 pub mod original;
@@ -39,6 +40,8 @@ mod chat_search_tests;
 mod data_tests;
 #[cfg(test)]
 mod files_tests;
+#[cfg(test)]
+mod forward_tests;
 #[cfg(test)]
 mod harness;
 #[cfg(test)]

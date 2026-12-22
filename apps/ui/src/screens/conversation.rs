@@ -39,6 +39,7 @@ pub fn ConversationPane(
     onsearch: EventHandler<ChatSearchEvent>,
     onmore: EventHandler<()>,
     onreply: EventHandler<MessageId>,
+    onforward: EventHandler<MessageId>,
     onshow_original: EventHandler<MessageId>,
     onsave_original: EventHandler<MessageId>,
     ondelete: EventHandler<MessageId>,
@@ -60,7 +61,7 @@ pub fn ConversationPane(
                     if has_more {
                         ShowEarlier { loading_more, onmore }
                     }
-                    Timeline { items, highlighted, file_states, onreply, onshow_original, onsave_original, ondelete, onfile, onretry, onedit }
+                    Timeline { items, highlighted, file_states, onreply, onforward, onshow_original, onsave_original, ondelete, onfile, onretry, onedit }
                 }
             }
             if let Some(notice) = notice {
@@ -78,6 +79,7 @@ fn Timeline(
     highlighted: Option<MessageId>,
     file_states: HashMap<AttachmentId, FileState>,
     onreply: EventHandler<MessageId>,
+    onforward: EventHandler<MessageId>,
     onshow_original: EventHandler<MessageId>,
     onsave_original: EventHandler<MessageId>,
     ondelete: EventHandler<MessageId>,
@@ -100,6 +102,7 @@ fn Timeline(
                             highlighted: highlighted == Some(id),
                             file_states: states,
                             onreply: move |()| onreply.call(id),
+                            onforward: move |()| onforward.call(id),
                             onshow_original: move |()| onshow_original.call(id),
                             onsave_original: move |()| onsave_original.call(id),
                             ondelete: move |()| ondelete.call(id),

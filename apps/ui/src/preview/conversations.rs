@@ -110,6 +110,7 @@ fn conversation_screen(shown: Shown) -> Element {
                     onsearch: |_| {},
                     onmore: |()| {},
                     onreply: |_| {},
+                    onforward: |_| {},
                     onshow_original: |_| {},
                     onsave_original: |_| {},
                     ondelete: |_| {},

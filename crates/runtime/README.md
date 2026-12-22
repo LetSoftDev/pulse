@@ -59,5 +59,6 @@ and the background tasks. It holds no rules of its own.
   the real storage, search and MIME codec; `tests/export.rs` restores an
   export into a fresh data directory; `tests/plaintext.rs` looks for the
   user's data in the clear in every file Pulse writes, logs included (one
-  test, as in `logging.rs`); `tests/wipe.rs` wipes; `src/runtime_tests.rs` does
+  test, as in `logging.rs`); `tests/performance.rs` times the everyday
+  actions on 10 000 messages (`cargo xtask bench`); `tests/wipe.rs` wipes; `src/runtime_tests.rs` does
   too where it needs the crate-private storage opener.

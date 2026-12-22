@@ -3,9 +3,9 @@
 //! - `ci` — exactly what CI runs: format check, clippy, tests, each
 //!   library crate's tests compiled on its own, rustdoc, cargo-deny.
 //! - `test-integration` — the `#[ignore]`d tests against a GreenMail
-//!   container (Docker required), plus the performance smoke tests. Tests
-//!   that need the macOS login keychain (`real_keychain`) are skipped: run
-//!   them by hand.
+//!   container (Docker required). Tests that need the macOS login
+//!   keychain (`real_keychain`) are skipped: run them by hand.
+//! - `bench` — the everyday actions timed on 10 000 stored messages.
 //! - `preview` — every screen of the desktop client rendered to static
 //!   HTML in `target/preview/` (open `index.html`); no window is opened.
 //! - `bundle [--release] [--no-sign]` — `target/bundle/Pulse.app`, ad-hoc
@@ -31,10 +31,11 @@ fn main() -> ExitCode {
     let result = match task {
         Some("ci") => ci(),
         Some("test-integration") => test_integration(),
+        Some("bench") => bench(),
         Some("preview") => preview(),
         Some("bundle") => bundle(options),
         _ => {
-            eprintln!("usage: cargo xtask <ci|test-integration|preview|bundle>");
+            eprintln!("usage: cargo xtask <ci|test-integration|bench|preview|bundle>");
             return ExitCode::from(2);
         }
     };
@@ -89,8 +90,9 @@ fn ci() -> Result<(), String> {
     run("cargo", &["deny", "check"])
 }
 
-/// Starts GreenMail, runs every ignored test except the keychain ones,
-/// and removes the container (also when the tests fail).
+/// Starts GreenMail, runs every ignored test except the keychain and
+/// timing (`bench_`) ones, and removes the container (also when the tests
+/// fail).
 fn test_integration() -> Result<(), String> {
     let greenmail = greenmail::GreenMail::start()?;
     let env: Vec<(&str, &str)> = greenmail
@@ -108,8 +110,29 @@ fn test_integration() -> Result<(), String> {
             "--ignored",
             "--skip",
             "real_keychain",
+            "--skip",
+            "bench_",
         ],
         &env,
+    )
+}
+
+/// Times the everyday actions on 10 000 stored messages (AC-06) in an
+/// optimised build. Not part of `ci`: the result depends on the machine.
+fn bench() -> Result<(), String> {
+    run(
+        "cargo",
+        &[
+            "test",
+            "--release",
+            "-p",
+            "pulse-runtime",
+            "--test",
+            "performance",
+            "--",
+            "--ignored",
+            "--nocapture",
+        ],
     )
 }
 

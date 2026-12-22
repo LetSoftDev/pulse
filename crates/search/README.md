@@ -40,6 +40,5 @@ May depend on: `pulse-core`, `pulse-storage` (allowed edge, see
 Test: `cargo test -p pulse-search`. `tests/contract.rs` runs the shared
 search contract from `pulse-core` (the in-memory store runs it too), on
 an in-memory database and on an encrypted file (where search uses the
-reader connection). Performance checks (10 000 messages of ~300 words:
-search < 500 ms, in memory and on an encrypted file; a conversation page
-< 300 ms): `cargo test -p pulse-search --release -- --ignored`.
+reader connection). How fast search is on 10 000 messages is timed
+through the facade: `cargo xtask bench`.

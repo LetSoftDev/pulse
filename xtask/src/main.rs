@@ -75,9 +75,11 @@ fn ci() -> Result<(), String> {
     run("cargo", &["test", "--workspace", "--all-features"])?;
     // One crate at a time, default features: a feature a crate uses but
     // does not ask for is hidden by unification in the workspace build.
+    // Without the tests too: their dev-dependencies hide it as well.
     // `check` only, so it costs seconds, not another test build.
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     for name in packages::library_crates(&workspace)? {
+        run("cargo", &["check", "--quiet", "-p", &name])?;
         run("cargo", &["check", "--quiet", "--tests", "-p", &name])?;
     }
     // Broken intra-doc links and malformed doc comments are warnings in

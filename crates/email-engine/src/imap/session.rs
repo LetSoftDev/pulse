@@ -179,7 +179,13 @@ impl<S: Stream + 'static> ImapSession<S> {
     async fn search(&mut self, folder: &str, query: String) -> Result<UidSearch, EmailError> {
         let selected = self.select(folder, false).await?;
         let uids = self
-            .call(async move |session| session.uid_search(query).await.map_err(imap))
+            .call(async move |session| {
+                session.get_mut().take_reply();
+                let uids = session.uid_search(query).await.map_err(imap)?;
+                // A refused SEARCH must not read as "nothing found".
+                EmailError::check_reply(session.get_mut().take_reply())?;
+                Ok(uids)
+            })
             .await?;
         Ok(UidSearch {
             uidvalidity: selected.uidvalidity,

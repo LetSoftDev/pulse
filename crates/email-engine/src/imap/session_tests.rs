@@ -441,3 +441,30 @@ async fn a_broken_connection_closes_the_session() {
     let error = session.list_folders().await.unwrap_err();
     assert!(error.is_transient(), "{error:?}");
 }
+
+/// A refused search is not "nothing found": the history window would load
+/// no mail, and a copy in Sent would be missed.
+#[tokio::test]
+async fn a_refused_search_is_an_error() {
+    for (reply, busy) in [
+        ("{tag} NO [UNAVAILABLE] try later\r\n", true),
+        ("{tag} NO no\r\n", false),
+        ("{tag} BAD what\r\n", false),
+    ] {
+        let search = "UID SEARCH HEADER Message-ID \"<a@pulse.example>\"";
+        let (mut session, server) = scripted(FULL, vec![SELECT_INBOX, (search, reply)], None).await;
+
+        let error = session
+            .find_by_message_id("INBOX", "a@pulse.example")
+            .await
+            .unwrap_err();
+
+        let expected = if busy {
+            matches!(error, CoreError::Network(_))
+        } else {
+            matches!(error, CoreError::Protocol(_))
+        };
+        assert!(expected, "{reply}: {error:?}");
+        server.await.unwrap();
+    }
+}

@@ -111,6 +111,7 @@ pub const RU: Strings = Strings {
     delete_from_server: "Удалить с сервера…",
     delete_message_title: "Удалить сообщение с сервера?",
     delete_message_text: "Сообщение будет перемещено в Корзину на сервере и удалено из Pulse.",
+    quoted_text: "Цитата",
     show_original: "Показать оригинал",
     original_title: "Исходное письмо",
     load_remote_images: "Загрузить внешние изображения",

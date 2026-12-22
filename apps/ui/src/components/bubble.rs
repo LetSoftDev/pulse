@@ -69,6 +69,9 @@ pub fn Bubble(
                         p { {bubble.text.clone()} }
                     }
                 }
+                if let Some(text) = bubble.quoted_text.clone() {
+                    QuotedText { text }
+                }
                 MessageActions { can_reply: bubble.can_reply, onreply, onforward, onshow_original, onsave_original, ondelete }
             }
             if let Some(problem) = bubble.problem {
@@ -138,6 +141,19 @@ pub fn Quote(quote: QuoteView, on_accent: bool) -> Element {
         div { class: if on_accent { "quote on-accent" } else { "quote" },
             span { class: "quote-author", {quote.author} }
             span { class: "quote-text", {quote.text} }
+        }
+    }
+}
+
+/// The mail quoted under a message, folded until the user opens it. It is
+/// the mail's own: shown as text, never markup.
+#[component]
+fn QuotedText(text: String) -> Element {
+    let s = use_strings();
+    rsx! {
+        details { class: "quoted-text",
+            summary { {s.quoted_text} }
+            p { {text} }
         }
     }
 }

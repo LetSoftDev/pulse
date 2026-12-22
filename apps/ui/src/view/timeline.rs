@@ -37,6 +37,10 @@ pub struct BubbleView {
     pub time_line: String,
     /// The message this one replies to, when it is on the page.
     pub quote: Option<QuoteView>,
+    /// The mail quoted under the text, when nothing else shows it: the
+    /// quoted message is not on the page (`quote` is `None`), or the
+    /// message has no text of its own.
+    pub quoted_text: Option<String>,
     /// The message this one forwards inline, as a card (P12). Boxed:
     /// forwards are rare, and every timeline item would carry its size.
     pub forwarded: Option<Box<ForwardView>>,
@@ -145,12 +149,20 @@ fn bubble(view: &MessageView, page: &[MessageView], tz: &TimeZone, s: &Strings) 
     });
     let (text, forwarded) = forward::split(message.body_text.trim_end(), s);
     let forwarded = forwarded.map(Box::new);
+    let quote = quote_of(view, page, s);
+    let quoted_text = message
+        .quoted_text
+        .as_deref()
+        .map(str::trim_end)
+        .filter(|quoted| !quoted.is_empty() && (quote.is_none() || text.is_empty()))
+        .map(str::to_owned);
     BubbleView {
         id: message.id,
         outgoing,
         text,
         time_line,
-        quote: quote_of(view, page, s),
+        quote,
+        quoted_text,
         forwarded,
         files: message
             .attachments

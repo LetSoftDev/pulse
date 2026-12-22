@@ -93,6 +93,41 @@ fn a_reply_to_a_message_not_on_the_page_has_no_quote() {
 }
 
 #[test]
+fn quoted_mail_is_offered_only_when_nothing_else_shows_it() {
+    let quoting = |header: &str, parent: &str, text: &str, quoted: &str| {
+        let mut reply = message(header, at(0, 9, 0), false);
+        reply.message.in_reply_to = Some(parent.into());
+        reply.message.body_text = text.into();
+        reply.message.quoted_text = Some(quoted.into());
+        reply
+    };
+    let page = [
+        message("parent@x.example", at(0, 8, 0), true),
+        quoting("a@x.example", "parent@x.example", "Fine", "> Friday?"),
+        quoting("b@x.example", "older@x.example", "Fine", "> Monday?\n"),
+        quoting("c@x.example", "parent@x.example", "", "> Friday?"),
+        quoting("d@x.example", "older@x.example", "Fine", "\n"),
+    ];
+    let items = build(&page, None, at(0, 12, 0), &tz(), &EN);
+    let quoted: Vec<_> = bubbles(&items)
+        .iter()
+        .map(|bubble| bubble.quoted_text.as_deref())
+        .collect();
+    let shown_by_the_quote = None;
+    let blank = None;
+    assert_eq!(
+        quoted,
+        [
+            None,
+            shown_by_the_quote,
+            Some("> Monday?"),
+            Some("> Friday?"),
+            blank
+        ]
+    );
+}
+
+#[test]
 fn failed_and_uncertain_outgoing_messages_carry_their_job() {
     let failed = with_job(
         message("f@x.example", at(0, 8, 0), true),

@@ -181,7 +181,7 @@ pub fn anna_timeline(s: &Strings) -> Vec<TimelineItem> {
 /// forwarded by the user as Apple Mail writes it.
 #[must_use]
 pub fn forwarded_timeline(s: &Strings) -> Vec<TimelineItem> {
-    let messages = [
+    let mut messages = [
         message(
             "f1@pulse.example",
             "Did the owner reply?",
@@ -215,6 +215,9 @@ pub fn forwarded_timeline(s: &Strings) -> Vec<TimelineItem> {
             true,
         ),
     ];
+    // A reply to mail that is not in the chat: its quote is offered.
+    messages[2].message.quoted_text =
+        Some("On Tue, 15 Dec 2026, Karol wrote:\n> Shall we meet at the office?".into());
     build(&messages, None, NOW, &zone(), s)
 }
 

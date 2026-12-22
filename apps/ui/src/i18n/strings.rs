@@ -243,6 +243,8 @@ strings! {
         delete_message_title,
         /// What deleting a message on the server does.
         delete_message_text,
+        /// Opens the mail quoted under a message.
+        quoted_text,
         /// Action: show the message as its sender wrote it.
         show_original,
         /// Title of the original's pane, and its frame's accessible name.

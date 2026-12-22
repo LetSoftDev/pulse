@@ -39,6 +39,7 @@ pub(super) fn bubble(outgoing: bool) -> BubbleView {
         text: "Quiet is all I need".into(),
         time_line: "14:31, sent".into(),
         quote: None,
+        quoted_text: None,
         files: Vec::new(),
         problem: None,
         can_reply: true,
@@ -228,6 +229,20 @@ fn a_reply_shows_its_quote() {
     });
     assert!(html.contains(r#"class="quote on-accent""#), "{html}");
     assert!(html.contains("It is bright"), "{html}");
+}
+
+#[test]
+fn quoted_mail_is_folded_and_stays_text() {
+    let html = render(|| {
+        let mut reply = bubble(false);
+        reply.quoted_text = Some("On Monday Karol wrote:\n> <b>Keys</b>".into());
+        rsx! {
+            Bubble { bubble: reply, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+        }
+    });
+    assert!(html.contains(r#"<details class="quoted-text">"#), "{html}");
+    assert!(html.contains("<summary>Quoted text</summary>"), "{html}");
+    assert!(html.contains("&#60;b&#62;Keys"), "{html}");
 }
 
 #[test]

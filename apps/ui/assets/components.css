@@ -683,6 +683,25 @@ button:disabled {
   text-overflow: ellipsis;
 }
 
+/* The mail quoted under a message, folded. */
+
+.quoted-text {
+  padding: var(--pad-bubble-text);
+}
+
+.quoted-text summary {
+  width: fit-content;
+  font: var(--text-meta-strong);
+  cursor: pointer;
+}
+
+.quoted-text p {
+  margin: var(--gap-xs) 0 0;
+  font: var(--text-quote);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* A forwarded message (P12 Forwarded, U43). */
 
 .message.with-forward {

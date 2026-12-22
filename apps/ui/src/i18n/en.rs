@@ -110,6 +110,7 @@ pub const EN: Strings = Strings {
     delete_from_server: "Delete from server…",
     delete_message_title: "Delete this message from the server?",
     delete_message_text: "Moves this message to Trash on the server and removes it from Pulse.",
+    quoted_text: "Quoted text",
     show_original: "Show original",
     original_title: "Original message",
     load_remote_images: "Load remote images",

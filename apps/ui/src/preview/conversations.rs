@@ -4,9 +4,9 @@
 
 use dioxus::prelude::*;
 use pulse_core::model::{Category, CleanHtml, RemoteImages};
-use pulse_core::views::OriginalView;
+use pulse_core::views::{OriginalView, SenderImages};
 
-use super::fixtures::{anna_timeline, chat_rows, forwarded_timeline};
+use super::fixtures::{address, anna_timeline, chat_rows, forwarded_timeline};
 use super::gallery::list;
 use crate::components::{Composer, ComposerFile, ConfirmDialog};
 use crate::context::use_strings;
@@ -184,21 +184,44 @@ pub(super) fn conversation_original() -> Element {
         Bring the keys and the blue boxes.</p>\
         <p><a href=\"https://moving.pulse.example/plan\">The plan</a></p>";
     let clean = CleanHtml::new(html.into(), 2).with_embedded_missing(1);
-    original_of(OriginalView::Html(clean), Pictures::Failed)
+    original_of(
+        OriginalView::Html(clean),
+        Pictures::Failed,
+        RemoteImages::Blocked,
+    )
+}
+
+/// An original whose sender's remote images load without asking.
+pub(super) fn conversation_original_remembered() -> Element {
+    let html = "<p>Hi Anna,</p><p>The photos of the flat are below.</p>";
+    let clean = CleanHtml::new(html.into(), 0);
+    original_of(
+        OriginalView::Html(clean),
+        Pictures::NotAsked,
+        RemoteImages::Allowed,
+    )
 }
 
 /// A plain-text original: its new text, then its quote.
 pub(super) fn conversation_original_text() -> Element {
     let text = "Hi Anna,\n\nThe van is booked for Saturday at 9.\n\n\
         > On Tue, Anna wrote:\n> Do we have a van for the move?";
-    original_of(OriginalView::Text(text.into()), Pictures::NotAsked)
+    original_of(
+        OriginalView::Text(text.into()),
+        Pictures::NotAsked,
+        RemoteImages::Blocked,
+    )
 }
 
 /// The original's pane for `view`, with its own pictures at `pictures`,
-/// over Anna's conversation.
-fn original_of(view: OriginalView, pictures: Pictures) -> Element {
+/// over Anna's conversation, whose remote images are `remembered`.
+fn original_of(view: OriginalView, pictures: Pictures, remembered: RemoteImages) -> Element {
     let s = use_strings();
-    let screen = original_screen(&Ok(view), RemoteImages::Blocked, pictures, s);
+    let choice = SenderImages {
+        sender: address("anna@pulse.example"),
+        images: remembered,
+    };
+    let screen = original_screen(&Ok(view), remembered, Some(&choice), pictures, s);
     rsx! {
         DesktopLayout {
             pane_open: true,
@@ -207,11 +230,12 @@ fn original_of(view: OriginalView, pictures: Pictures) -> Element {
                 OriginalPane {
                     document: screen.document,
                     note: screen.note,
-                    remote_removed: screen.remote_removed,
+                    remote: screen.remote,
                     pictures: screen.pictures,
                     notice: None,
                     onback: |()| {},
                     onload_images: |()| {},
+                    onremember: |_| {},
                     onload_pictures: |()| {},
                     onsave: |()| {},
                 }

@@ -251,6 +251,16 @@ strings! {
         original_title,
         /// Button: load the original's remote images, this time only.
         load_remote_images,
+        /// The original's remote images are shown, this time only.
+        remote_images_loaded,
+        /// Button: ask again before loading this sender's remote images.
+        stop_loading_images,
+        /// The choice whose remote images load could not be saved.
+        image_choice_not_saved,
+        /// Settings group: the senders whose remote images load.
+        image_senders_title,
+        /// What the group is about.
+        image_senders_note,
         /// The pictures inside the message are being fetched.
         pictures_loading,
         /// The pictures inside the message could not be fetched.
@@ -510,7 +520,8 @@ strings! {
         account_needs_sign_in: fn(&str) -> String,
         /// Banner: the account cannot sync.
         account_failed: fn(&str) -> String,
-        /// "Remove me@example.com": the remove button's accessible name.
+        /// "Remove me@example.com": the accessible name of the *Remove*
+        /// button of an account or of a sender whose images load.
         remove_account_named: fn(&str) -> String,
         /// "Remove me@example.com?": the question's title.
         remove_account_title: fn(&str) -> String,
@@ -520,6 +531,10 @@ strings! {
         removing_progress: fn(u32, u32) -> String,
         /// "2 remote images aren't shown": above an original.
         remote_images_blocked: fn(u32) -> String,
+        /// Button: "Always load from news@example.com".
+        always_load_images_from: fn(&str) -> String,
+        /// "Remote images from news@example.com load automatically."
+        remote_images_remembered: fn(&str) -> String,
         /// Pictures inside the message that an original cannot show.
         pictures_missing: fn(u32) -> String,
         /// After a wipe: the sign-ins left in the keychain.

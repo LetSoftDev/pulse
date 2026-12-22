@@ -44,7 +44,8 @@ implement, and the services the UI calls.
   the part itself) and keeps downloads under the cache limit, least
   recently used out first. `OriginalService` fetches a message's
   original for "Save original (.eml)" and the pictures inside it for
-  "Show original". `DeleteService` moves messages to
+  "Show original", and keeps the choice whose remote images load there.
+  `DeleteService` moves messages to
   the provider's Trash and then deletes them here; it refuses while a
   send may be out, for mail not on the server yet, and without a Trash.
   For a whole conversation it refuses while any message has an outbox

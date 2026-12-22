@@ -9,7 +9,7 @@ use crate::events::{EventBus, EventStream};
 use crate::facade::{NewAccount, Pulse};
 use crate::model::{
     Attachment, Category, Contact, ConversationDeletion, Direction, Draft, DraftAttachment,
-    EmbeddedImages, OutboxJob, OutboxState, RemoteImages, Settings, UnreadableMessage,
+    EmbeddedImages, ImageSender, OutboxJob, OutboxState, RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{
     ArchiveCodec, BlobStore, Clock, MailSessions, MailTransport, MimeCodec, SearchHit, SearchIndex,
@@ -20,7 +20,7 @@ use crate::services::{
     DeleteService, DraftService, ExportService, OriginalService, SendRequest, SendService,
 };
 use crate::views::{
-    AccountView, ChatListItem, ChatListQuery, ImportReport, MessageView, OriginalView,
+    AccountView, ChatListItem, ChatListQuery, ImportReport, MessageView, OriginalView, SenderImages,
 };
 use crate::{AccountId, AttachmentId, ConversationId, CoreResult, MessageId, OutboxJobId, Secret};
 
@@ -345,6 +345,26 @@ impl Pulse for PulseCore {
         embedded: EmbeddedImages,
     ) -> CoreResult<OriginalView> {
         self.originals.view(message, remote, embedded).await
+    }
+
+    async fn sender_images(&self, message: MessageId) -> CoreResult<Option<SenderImages>> {
+        self.originals.sender_images(message).await
+    }
+
+    async fn remember_sender_images(
+        &self,
+        message: MessageId,
+        images: RemoteImages,
+    ) -> CoreResult<()> {
+        self.originals.remember_sender_images(message, images).await
+    }
+
+    async fn image_senders(&self) -> CoreResult<Vec<ImageSender>> {
+        self.originals.image_senders().await
+    }
+
+    async fn forget_image_sender(&self, sender: ImageSender) -> CoreResult<()> {
+        self.originals.forget_image_sender(&sender).await
     }
 
     async fn embedded_images(&self, message: MessageId) -> CoreResult<EmbeddedImages> {

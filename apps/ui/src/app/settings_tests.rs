@@ -2,7 +2,7 @@
 
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
-use pulse_core::model::{Category, LanguageSetting, NotificationContent};
+use pulse_core::model::{Category, LanguageSetting, NotificationContent, RemoteImages};
 use pulse_core::testing::FakeCore;
 
 use super::harness::Harness;
@@ -125,4 +125,44 @@ async fn the_platform_gets_the_notice_texts_of_the_language() {
         [EN.notice_new_message, RU.notice_new_message],
         "once per language"
     );
+}
+
+/// Settings list the senders whose remote images load; *Remove* forgets
+/// one without opening its mail.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_remembered_image_sender_can_be_removed() {
+    let fake = FakeCore::new().await;
+    let chat = fake
+        .seed_html(
+            "s1@pulse.example",
+            "news@shop.example",
+            "Sale",
+            "<p>Hi</p>",
+            1_000,
+        )
+        .await;
+    let page = fake.core.conversation_page(chat, None, 1).await;
+    let message = page.unwrap()[0].message.id;
+    fake.core
+        .remember_sender_images(message, RemoteImages::Allowed)
+        .await
+        .unwrap();
+    let mut app = Harness::running(&fake, true);
+    app.act(|state: AppState| {
+        let mut pane = state.pane;
+        pane.set(Pane::Settings);
+    });
+    let remove = r#"aria-label="Remove news@shop.example""#;
+    let html = app.until("the sender", |html| html.contains(remove)).await;
+    assert!(html.contains(EN.image_senders_note), "{html}");
+
+    let sender = fake.core.image_senders().await.unwrap().remove(0);
+    let core = fake.core.clone();
+    app.act(|state| settings::forget_sender(core, state, sender, &EN));
+
+    app.until("the group gone", |html| {
+        !html.contains(remove) && !html.contains(EN.image_senders_note)
+    })
+    .await;
+    assert_eq!(fake.core.image_senders().await.unwrap(), []);
 }

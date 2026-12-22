@@ -10,6 +10,7 @@ mod contacts;
 mod conversations;
 mod deletion;
 mod drafts;
+mod image_senders;
 mod ingest;
 mod messages;
 mod outbox;

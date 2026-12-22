@@ -7,7 +7,7 @@ use super::*;
 use crate::i18n::{EN, Language};
 use crate::preview::dom;
 use crate::preview::gallery::SCREENS;
-use crate::view::original::PicturesNote;
+use crate::view::original::{PicturesNote, RemoteNote};
 
 fn render(body: fn() -> Element) -> String {
     dioxus_ssr::render(&dom(Language::English, Theme::Light, body))
@@ -355,11 +355,12 @@ fn original(remote: u32) -> String {
                 OriginalPane {
                     document: Some("<!doctype html><p>Hi &amp; bye</p>".to_owned()),
                     note: None,
-                    remote_removed: 0,
+                    remote: None,
                     pictures: None,
                     notice: None,
                     onback: |()| {},
                     onload_images: |()| {},
+                    onremember: |_| {},
                     onload_pictures: |()| {},
                     onsave: |()| {},
                 }
@@ -370,11 +371,12 @@ fn original(remote: u32) -> String {
                 OriginalPane {
                     document: Some("<p>Hi</p>".to_owned()),
                     note: None,
-                    remote_removed: 2,
+                    remote: Some(RemoteNote::Blocked { count: 2, sender: Some("news@shop.example".into()) }),
                     pictures: None,
                     notice: None,
                     onback: |()| {},
                     onload_images: |()| {},
+                    onremember: |_| {},
                     onload_pictures: |()| {},
                     onsave: |()| {},
                 }
@@ -426,11 +428,12 @@ fn an_original_that_cannot_be_shown_says_why() {
             OriginalPane {
                 document: None,
                 note: Some(EN.original_too_complex.to_owned()),
-                remote_removed: 0,
+                remote: None,
                 pictures: None,
                 notice: None,
                 onback: |()| {},
                 onload_images: |()| {},
+                onremember: |_| {},
                 onload_pictures: |()| {},
                 onsave: |()| {},
             }
@@ -501,11 +504,12 @@ fn the_line_about_pictures_offers_a_retry_after_a_failure() {
             OriginalPane {
                 document: Some("<p>Hi</p>".to_owned()),
                 note: None,
-                remote_removed: 0,
+                remote: None,
                 pictures,
                 notice: None,
                 onback: |()| {},
                 onload_images: |()| {},
+                onremember: |_| {},
                 onload_pictures: |()| {},
                 onsave: |()| {},
             }

@@ -5,23 +5,25 @@ use dioxus::prelude::*;
 
 use crate::components::{IconButton, IconName, TextButton};
 use crate::context::use_strings;
-use crate::view::original::PicturesNote;
+use crate::view::original::{PicturesNote, RemoteNote};
 
-/// The original's pane: *Back*, *Save original*, the remote-images note
-/// with *Load remote images*, and the frame. `document` is the frame's
+/// The original's pane: *Back*, *Save original*, the line about remote
+/// images, and the frame. `document` is the frame's
 /// whole `srcdoc` (`None` while it loads, or when it cannot be shown:
-/// `note` then says why); `remote_removed` counts the remote images left
-/// out; `pictures` is the line about the message's own pictures; `notice`
+/// `note` then says why); `remote` is the line about remote images, whose
+/// choice for the sender `onremember` gets (`true`: always load);
+/// `pictures` is the line about the message's own pictures; `notice`
 /// is the conversation's notice line (*Saved to…*).
 #[component]
 pub fn OriginalPane(
     document: Option<String>,
     note: Option<String>,
-    remote_removed: u32,
+    remote: Option<RemoteNote>,
     pictures: Option<PicturesNote>,
     notice: Option<String>,
     onback: EventHandler<()>,
     onload_images: EventHandler<()>,
+    onremember: EventHandler<bool>,
     onload_pictures: EventHandler<()>,
     onsave: EventHandler<()>,
 ) -> Element {
@@ -33,11 +35,8 @@ pub fn OriginalPane(
                 h2 { class: "conversation-title", {s.original_title} }
                 TextButton { label: s.save_original, onclick: onsave }
             }
-            if remote_removed > 0 {
-                div { class: "original-images",
-                    span { class: "muted", {(s.remote_images_blocked)(remote_removed)} }
-                    TextButton { label: s.load_remote_images, onclick: onload_images }
-                }
+            if let Some(remote) = remote {
+                RemoteLine { remote, onload_images, onremember }
             }
             if let Some(pictures) = pictures {
                 div { class: "original-images",
@@ -65,6 +64,50 @@ pub fn OriginalPane(
             }
             if let Some(notice) = notice {
                 p { class: "notice", role: "status", {notice} }
+            }
+        }
+    }
+}
+
+/// The line about remote images with its buttons.
+#[component]
+fn RemoteLine(
+    remote: RemoteNote,
+    onload_images: EventHandler<()>,
+    onremember: EventHandler<bool>,
+) -> Element {
+    let s = use_strings();
+    let (text, load, always, stop) = match remote {
+        RemoteNote::Blocked { count, sender } => {
+            ((s.remote_images_blocked)(count), true, sender, false)
+        }
+        RemoteNote::Loaded { sender } => (
+            s.remote_images_loaded.to_owned(),
+            false,
+            Some(sender),
+            false,
+        ),
+        RemoteNote::Remembered { sender } => {
+            ((s.remote_images_remembered)(&sender), false, None, true)
+        }
+    };
+    rsx! {
+        div { class: "original-images",
+            span { class: "muted", role: "status", {text} }
+            if load {
+                TextButton { label: s.load_remote_images, onclick: onload_images }
+            }
+            if let Some(sender) = always {
+                TextButton {
+                    label: (s.always_load_images_from)(&sender),
+                    onclick: move |()| onremember.call(true),
+                }
+            }
+            if stop {
+                TextButton {
+                    label: s.stop_loading_images,
+                    onclick: move |()| onremember.call(false),
+                }
             }
         }
     }

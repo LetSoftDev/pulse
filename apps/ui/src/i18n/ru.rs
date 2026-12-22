@@ -115,6 +115,11 @@ pub const RU: Strings = Strings {
     show_original: "Показать оригинал",
     original_title: "Исходное письмо",
     load_remote_images: "Загрузить внешние изображения",
+    remote_images_loaded: "Внешние изображения показаны.",
+    stop_loading_images: "Больше не загружать",
+    image_choice_not_saved: "Не удалось сохранить выбор для изображений этого отправителя.",
+    image_senders_title: "Внешние изображения",
+    image_senders_note: "Изображения этих отправителей загружаются сразу, когда вы открываете исходное письмо, и отправитель узнаёт, что вы его открыли.",
     pictures_loading: "Загружаем картинки из письма…",
     pictures_failed: "Не удалось загрузить картинки из письма.",
     original_too_large: "Это письмо слишком большое, чтобы показать его здесь. Сохраните оригинал, чтобы открыть его в другой почтовой программе.",
@@ -286,6 +291,10 @@ pub const RU: Strings = Strings {
         RussianPlural::One => format!("{n} внешнее изображение не показано."),
         RussianPlural::Few => format!("{n} внешних изображения не показаны."),
         RussianPlural::Many => format!("{n} внешних изображений не показано."),
+    },
+    always_load_images_from: |address| format!("Всегда загружать от {address}"),
+    remote_images_remembered: |address| {
+        format!("Внешние изображения от {address} загружаются сразу.")
     },
     pictures_missing: |n| match russian_plural(n) {
         RussianPlural::One => format!(

@@ -11,6 +11,7 @@ mod contacts;
 mod conversations;
 mod deletion;
 mod drafts;
+mod image_senders;
 mod latin_fold;
 mod messages;
 mod outbox;
@@ -67,6 +68,11 @@ impl InMemoryStore {
     /// `None` ends the fault.
     pub fn fail_deletion_batches_after(&self, batches: Option<u32>) {
         self.lock().deletion_batches_left = batches;
+    }
+
+    /// While `on`, every call of `ImageSenderRepo` fails with `Storage`.
+    pub fn fail_image_senders(&self, on: bool) {
+        self.lock().image_senders_fail = on;
     }
 
     /// While `on`, every `SettingsRepo::settings` call reads the settings

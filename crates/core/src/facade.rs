@@ -7,12 +7,12 @@ use async_trait::async_trait;
 use crate::events::EventStream;
 use crate::model::{
     Attachment, Category, Contact, ConversationDeletion, Draft, DraftAttachment, EmbeddedImages,
-    Endpoint, ProviderKind, RemoteImages, Settings, UnreadableMessage,
+    Endpoint, ImageSender, ProviderKind, RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{SearchHit, SearchQuery};
 use crate::services::SendRequest;
 use crate::views::{
-    AccountView, ChatListItem, ChatListQuery, ImportReport, MessageView, OriginalView,
+    AccountView, ChatListItem, ChatListQuery, ImportReport, MessageView, OriginalView, SenderImages,
 };
 use crate::{AccountId, AttachmentId, ConversationId, CoreResult, MessageId, OutboxJobId, Secret};
 
@@ -224,6 +224,29 @@ pub trait Pulse: Send + Sync {
         remote: RemoteImages,
         embedded: EmbeddedImages,
     ) -> CoreResult<OriginalView>;
+    /// Whether the message's remote images load without asking, because
+    /// the user chose so for its sender: pass the answer to
+    /// [`original_message`](Self::original_message). `None` if there is
+    /// nobody to choose for: mail from the account's own address, which
+    /// only the user (or somebody posing as them) sends. `NotFound` if the
+    /// message is missing.
+    async fn sender_images(&self, message: MessageId) -> CoreResult<Option<SenderImages>>;
+    /// Remembers whether remote images load in all mail this account
+    /// receives from the sender of `message`. The sender's address is not
+    /// proven: whoever forges it learns when the mail is read, so call it
+    /// only when the user asks. `Validation` for mail from the account's
+    /// own address; `NotFound` if the message is missing.
+    async fn remember_sender_images(
+        &self,
+        message: MessageId,
+        images: RemoteImages,
+    ) -> CoreResult<()>;
+    /// Every sender whose remote images load without asking, by address:
+    /// the list in Settings.
+    async fn image_senders(&self) -> CoreResult<Vec<ImageSender>>;
+    /// Asks again before loading this sender's remote images; does nothing
+    /// if it was not remembered. `NotFound` if its account is gone.
+    async fn forget_image_sender(&self, sender: ImageSender) -> CoreResult<()>;
     /// The pictures inside the message that its HTML shows, fetched from
     /// the user's own mail server: the sender learns nothing. Call it when
     /// an original has

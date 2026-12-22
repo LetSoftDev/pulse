@@ -114,6 +114,11 @@ pub const EN: Strings = Strings {
     show_original: "Show original",
     original_title: "Original message",
     load_remote_images: "Load remote images",
+    remote_images_loaded: "Remote images are shown.",
+    stop_loading_images: "Stop loading",
+    image_choice_not_saved: "The choice for this sender’s images could not be saved.",
+    image_senders_title: "Remote images",
+    image_senders_note: "Images from these senders load as soon as you open an original message, which tells the sender you opened it.",
     pictures_loading: "Loading the pictures inside this message…",
     pictures_failed: "The pictures inside this message could not be loaded.",
     original_too_large: "This message is too large to show here. Save the original to open it in another mail app.",
@@ -272,6 +277,8 @@ pub const EN: Strings = Strings {
             format!("{n} remote images aren’t shown.")
         }
     },
+    always_load_images_from: |address| format!("Always load from {address}"),
+    remote_images_remembered: |address| format!("Remote images from {address} load automatically."),
     pictures_missing: |n| {
         if n == 1 {
             "1 picture inside this message can’t be shown here. Save the original to see it in another mail app.".to_owned()

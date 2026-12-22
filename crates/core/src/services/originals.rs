@@ -1,17 +1,18 @@
 //! A message as its sender wrote it: "Save original (.eml)" gives the
 //! bytes the server holds, "Show original" the stored HTML cleaned for
-//! showing, with the pictures the message carries.
+//! showing, with the pictures the message carries, and the choice whose
+//! remote images load.
 
 use std::sync::Arc;
 
-use crate::model::{EmbeddedImages, RemoteImages};
+use crate::model::{Direction, EmbeddedImages, ImageSender, RemoteImages};
 use crate::ports::{BlobStore, MailSessions, MimeCodec, Store, on_session};
 use crate::services::server_fetch::{MAX_FETCH_BYTES, fetch_whole};
-use crate::views::OriginalView;
+use crate::views::{OriginalView, SenderImages};
 use crate::{CoreError, CoreResult, MessageId};
 
-/// Fetches originals for saving and cleans them for showing. Stores
-/// nothing.
+/// Fetches originals for saving and cleans them for showing. Stores no
+/// mail.
 pub struct OriginalService {
     store: Arc<dyn Store>,
     blobs: Arc<dyn BlobStore>,
@@ -60,6 +61,75 @@ impl OriginalService {
                 message.quoted_text,
             ))),
         }
+    }
+
+    /// See [`Pulse::sender_images`](crate::facade::Pulse::sender_images).
+    ///
+    /// # Errors
+    ///
+    /// As the facade method says.
+    pub async fn sender_images(&self, id: MessageId) -> CoreResult<Option<SenderImages>> {
+        let Some(sender) = self.image_sender(id).await? else {
+            return Ok(None);
+        };
+        let images = if self.store.loads_images_from(&sender).await? {
+            RemoteImages::Allowed
+        } else {
+            RemoteImages::Blocked
+        };
+        Ok(Some(SenderImages {
+            sender: sender.address,
+            images,
+        }))
+    }
+
+    /// See [`Pulse::remember_sender_images`](crate::facade::Pulse::remember_sender_images).
+    ///
+    /// # Errors
+    ///
+    /// As the facade method says.
+    pub async fn remember_sender_images(
+        &self,
+        id: MessageId,
+        images: RemoteImages,
+    ) -> CoreResult<()> {
+        let sender = self
+            .image_sender(id)
+            .await?
+            .ok_or_else(|| CoreError::Validation("the message is from the user".into()))?;
+        let load = images == RemoteImages::Allowed;
+        self.store.set_loads_images_from(&sender, load).await
+    }
+
+    /// See [`Pulse::image_senders`](crate::facade::Pulse::image_senders).
+    ///
+    /// # Errors
+    ///
+    /// As the facade method says.
+    pub async fn image_senders(&self) -> CoreResult<Vec<ImageSender>> {
+        self.store.image_senders().await
+    }
+
+    /// See [`Pulse::forget_image_sender`](crate::facade::Pulse::forget_image_sender).
+    ///
+    /// # Errors
+    ///
+    /// As the facade method says.
+    pub async fn forget_image_sender(&self, sender: &ImageSender) -> CoreResult<()> {
+        self.store.set_loads_images_from(sender, false).await
+    }
+
+    /// Whose choice about remote images holds for the message; `None` for
+    /// mail from the account's own address: it is the user's own, or forged.
+    async fn image_sender(&self, id: MessageId) -> CoreResult<Option<ImageSender>> {
+        let message = self.store.message(id).await?;
+        let own = self.store.account(message.account_id).await?.address;
+        let address = message.from.address;
+        let somebody_else = message.direction == Direction::Incoming && address != own;
+        Ok(somebody_else.then_some(ImageSender {
+            account_id: message.account_id,
+            address,
+        }))
     }
 
     /// See [`Pulse::embedded_images`](crate::facade::Pulse::embedded_images).
@@ -400,5 +470,56 @@ mod tests {
 
         assert!(matches!(whole, Err(CoreError::Validation(_))), "{whole:?}");
         assert!(matches!(part, Err(CoreError::Validation(_))), "{part:?}");
+    }
+
+    #[tokio::test]
+    async fn the_choice_covers_all_mail_of_the_sender_and_nobody_else() {
+        let f = ServerFixture::new().await;
+        let mail = |id: &str, from: &str| incoming(id, from, &[OWNER], 1_000);
+        let first = stored(&f, mail("s1@pulse.example", "news@shop.example")).await;
+        let second = stored(&f, mail("s2@pulse.example", "news@shop.example")).await;
+        let bank = stored(&f, mail("s3@pulse.example", "info@bank.example")).await;
+        let service = service(&f);
+        let images = async |id| service.sender_images(id).await.unwrap().unwrap().images;
+        assert_eq!(images(first).await, RemoteImages::Blocked);
+
+        service
+            .remember_sender_images(first, RemoteImages::Allowed)
+            .await
+            .unwrap();
+        assert_eq!(images(second).await, RemoteImages::Allowed);
+        assert_eq!(images(bank).await, RemoteImages::Blocked);
+        let listed = service.image_senders().await.unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].address.as_str(), "news@shop.example");
+
+        service.forget_image_sender(&listed[0]).await.unwrap();
+        assert_eq!(images(second).await, RemoteImages::Blocked);
+        service
+            .remember_sender_images(first, RemoteImages::Allowed)
+            .await
+            .unwrap();
+
+        service
+            .remember_sender_images(second, RemoteImages::Blocked)
+            .await
+            .unwrap();
+        assert_eq!(images(first).await, RemoteImages::Blocked);
+    }
+
+    #[tokio::test]
+    async fn mail_from_the_own_address_has_no_choice() {
+        let f = ServerFixture::new().await;
+        let own = stored(&f, incoming("o1@pulse.example", OWNER, &[OWNER], 1_000)).await;
+        let service = service(&f);
+
+        assert_eq!(service.sender_images(own).await.unwrap(), None);
+        let refused = service
+            .remember_sender_images(own, RemoteImages::Allowed)
+            .await;
+        assert!(
+            matches!(refused, Err(CoreError::Validation(_))),
+            "{refused:?}"
+        );
     }
 }

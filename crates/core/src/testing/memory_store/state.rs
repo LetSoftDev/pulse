@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use crate::model::{
     Account, Attachment, Contact, Conversation, ConversationKey, Draft, Folder, FolderCursor,
-    Message, MessageLocation, OutboxJob, PendingChoice, Settings, UnreadableMessage,
+    ImageSender, Message, MessageLocation, OutboxJob, PendingChoice, Settings, UnreadableMessage,
 };
 use crate::{
     AccountId, AttachmentId, ContactId, ConversationId, CoreError, CoreResult, EmailAddress,
@@ -32,6 +32,11 @@ pub(super) struct State {
     /// Categories restored for conversations not created yet (the SQLite
     /// store's `conversation_choices`).
     pub(super) pending_choices: Vec<PendingChoice>,
+    /// Senders whose remote images load (the SQLite store's
+    /// `image_senders`).
+    pub(super) image_senders: Vec<ImageSender>,
+    /// `InMemoryStore::fail_image_senders`.
+    pub(super) image_senders_fail: bool,
     /// Messages whose reads fail (`InMemoryStore::fail_message_reads`).
     pub(super) unreadable_rows: Vec<MessageId>,
     /// Accounts whose reads find nothing

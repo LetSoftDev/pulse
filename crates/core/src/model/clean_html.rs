@@ -4,8 +4,8 @@
 use std::fmt;
 
 /// Whether remote images may load in a shown original. Blocked unless the
-/// user asks for this message, this time (they tell the sender the mail
-/// was read, and from where).
+/// user asks, for this message or for everything its sender sends (they
+/// tell the sender the mail was read, and from where).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum RemoteImages {
     /// Remote images are left out, and counted.

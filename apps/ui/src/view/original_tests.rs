@@ -2,6 +2,8 @@ use pulse_core::CoreError;
 use pulse_core::model::{CleanHtml, RemoteImages};
 use pulse_core::views::OriginalView;
 
+use pulse_core::EmailAddress;
+
 use super::*;
 use crate::i18n::EN;
 
@@ -105,6 +107,7 @@ fn the_screen_frames_html_and_counts_remote_images() {
     let screen = original_screen(
         &Ok(view.clone()),
         RemoteImages::Blocked,
+        None,
         Pictures::NotAsked,
         &EN,
     );
@@ -113,7 +116,10 @@ fn the_screen_frames_html_and_counts_remote_images() {
         screen.document,
         frame_document(&view, RemoteImages::Blocked)
     );
-    assert_eq!(screen.remote_removed, 3);
+    assert!(matches!(
+        screen.remote,
+        Some(RemoteNote::Blocked { count: 3, .. })
+    ));
     assert_eq!(screen.note, None);
 }
 
@@ -122,13 +128,20 @@ fn an_omitted_or_too_complex_original_offers_save_original() {
     let omitted = original_screen(
         &Ok(OriginalView::Omitted),
         RemoteImages::Blocked,
+        None,
         Pictures::NotAsked,
         &EN,
     );
     assert_eq!(omitted.document, None);
     assert_eq!(omitted.note.as_deref(), Some(EN.original_too_large));
     let complex = Err(CoreError::Validation("too complex".into()));
-    let complex = original_screen(&complex, RemoteImages::Blocked, Pictures::NotAsked, &EN);
+    let complex = original_screen(
+        &complex,
+        RemoteImages::Blocked,
+        None,
+        Pictures::NotAsked,
+        &EN,
+    );
     assert_eq!(complex.document, None);
     assert_eq!(complex.note.as_deref(), Some(EN.original_too_complex));
 }
@@ -136,7 +149,7 @@ fn an_omitted_or_too_complex_original_offers_save_original() {
 #[test]
 fn other_errors_say_what_went_wrong() {
     let gone = Err(CoreError::NotFound("message".into()));
-    let screen = original_screen(&gone, RemoteImages::Blocked, Pictures::NotAsked, &EN);
+    let screen = original_screen(&gone, RemoteImages::Blocked, None, Pictures::NotAsked, &EN);
     assert_eq!(screen.document, None);
     assert_eq!(
         screen.note.as_deref(),
@@ -151,8 +164,9 @@ fn the_line_about_pictures_follows_their_fetch() {
             CleanHtml::new("<p>Hi</p>".into(), 0).with_embedded_missing(n),
         ))
     };
-    let line =
-        |n, pictures| original_screen(&missing(n), RemoteImages::Blocked, pictures, &EN).pictures;
+    let line = |n, pictures| {
+        original_screen(&missing(n), RemoteImages::Blocked, None, pictures, &EN).pictures
+    };
 
     assert_eq!(line(0, Pictures::Loaded), None);
     assert_eq!(
@@ -166,4 +180,43 @@ fn the_line_about_pictures_follows_their_fetch() {
     );
     let left = line(2, Pictures::Loaded).unwrap();
     assert_eq!((left.text, left.retry), ((EN.pictures_missing)(2), false));
+}
+
+/// Each state of the remote images offers what is left to choose.
+#[test]
+fn the_remote_line_follows_the_choice_for_the_sender() {
+    let html = |removed| {
+        Ok(OriginalView::Html(CleanHtml::new(
+            "<p>Hi</p>".into(),
+            removed,
+        )))
+    };
+    let choice = |images| SenderImages {
+        sender: EmailAddress::parse("news@shop.example").unwrap(),
+        images,
+    };
+    let line = |removed, images, sender: Option<&SenderImages>| {
+        original_screen(&html(removed), images, sender, Pictures::NotAsked, &EN).remote
+    };
+    let sender = || "news@shop.example".to_owned();
+    let (ask, always) = (choice(RemoteImages::Blocked), choice(RemoteImages::Allowed));
+
+    let blocked = line(2, RemoteImages::Blocked, Some(&ask));
+    let expected = RemoteNote::Blocked {
+        count: 2,
+        sender: Some(sender()),
+    };
+    assert!(blocked == Some(expected));
+    let own = line(2, RemoteImages::Blocked, None);
+    let expected = RemoteNote::Blocked {
+        count: 2,
+        sender: None,
+    };
+    assert!(own == Some(expected));
+    assert!(line(0, RemoteImages::Blocked, Some(&ask)).is_none());
+    let loaded = line(0, RemoteImages::Allowed, Some(&ask));
+    assert!(loaded == Some(RemoteNote::Loaded { sender: sender() }));
+    let remembered = line(0, RemoteImages::Allowed, Some(&always));
+    assert!(remembered == Some(RemoteNote::Remembered { sender: sender() }));
+    assert!(line(0, RemoteImages::Allowed, None).is_none());
 }

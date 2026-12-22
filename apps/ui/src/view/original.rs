@@ -4,10 +4,10 @@
 //! the frame's empty `sandbox` (no scripts, a unique origin), and the
 //! Content-Security-Policy here, which lets nothing load but `data:`
 //! images and inline styles unless the user loads remote images for this
-//! message, this time (plan U30).
+//! message, or for everything its sender sends (plan U30).
 
 use pulse_core::model::RemoteImages;
-use pulse_core::views::OriginalView;
+use pulse_core::views::{OriginalView, SenderImages};
 use pulse_core::{CoreError, CoreResult};
 
 use crate::i18n::{Strings, error_text};
@@ -19,10 +19,34 @@ pub struct OriginalScreen {
     pub document: Option<String>,
     /// Why there is no frame: too large, too complex, or an error.
     pub note: Option<String>,
-    /// How many remote images were left out (*Load remote images*).
-    pub remote_removed: u32,
+    /// What to say about the remote images.
+    pub remote: Option<RemoteNote>,
     /// What to say about the pictures inside the message.
     pub pictures: Option<PicturesNote>,
+}
+
+/// The line about an original's remote images, and what it offers.
+/// `sender` is `None` when there is nobody to remember a choice for. No
+/// `Debug`: it holds an address.
+#[derive(Clone, PartialEq, Eq)]
+pub enum RemoteNote {
+    /// `count` were left out: *Load remote images*, *Always from …*.
+    Blocked {
+        /// How many.
+        count: u32,
+        /// Who sent the message.
+        sender: Option<String>,
+    },
+    /// Loaded for this message, this time: *Always from …*.
+    Loaded {
+        /// Who sent the message.
+        sender: String,
+    },
+    /// Loaded because the user chose so for the sender: *Stop loading*.
+    Remembered {
+        /// Who sent the message.
+        sender: String,
+    },
 }
 
 /// Where fetching the pictures inside the message (`cid:`) stands.
@@ -74,14 +98,15 @@ pub fn embedded_missing(loaded: &CoreResult<OriginalView>) -> u32 {
     }
 }
 
-/// The pane for what the core returned for `images`, while the pictures
-/// inside the message are at `pictures`. HTML too large to
-/// keep, or too complex to clean (`Validation`), gets a note that offers
-/// *Save original* instead.
+/// The pane for what the core returned for `images`, given the choice for
+/// its sender, while the pictures inside the message are at `pictures`.
+/// HTML too large to keep, or too complex to clean (`Validation`), gets a
+/// note that offers *Save original* instead.
 #[must_use]
 pub fn original_screen(
     loaded: &CoreResult<OriginalView>,
     images: RemoteImages,
+    sender: Option<&SenderImages>,
     pictures: Pictures,
     s: &Strings,
 ) -> OriginalScreen {
@@ -90,18 +115,42 @@ pub fn original_screen(
         Err(CoreError::Validation(_)) => return noted(s.original_too_complex),
         Err(error) => return noted(error_text(s, error).headline),
     };
-    let remote_removed = match view {
-        OriginalView::Html(clean) => clean.remote_images_removed(),
-        OriginalView::Text(_) | OriginalView::Omitted => 0,
+    let remote = match view {
+        OriginalView::Html(clean) => remote_note(clean.remote_images_removed(), images, sender),
+        OriginalView::Text(_) | OriginalView::Omitted => None,
     };
     match frame_document(view, images) {
         Some(document) => OriginalScreen {
             document: Some(document),
             note: None,
-            remote_removed,
+            remote,
             pictures: pictures_note(embedded_missing(loaded), pictures, s),
         },
         None => noted(s.original_too_large),
+    }
+}
+
+/// The line about remote images, `removed` of which were left out.
+fn remote_note(
+    removed: u32,
+    images: RemoteImages,
+    sender: Option<&SenderImages>,
+) -> Option<RemoteNote> {
+    let address = |choice: &SenderImages| choice.sender.as_str().to_owned();
+    match images {
+        RemoteImages::Blocked if removed == 0 => None,
+        RemoteImages::Blocked => Some(RemoteNote::Blocked {
+            count: removed,
+            sender: sender.map(address),
+        }),
+        RemoteImages::Allowed => sender.map(|choice| match choice.images {
+            RemoteImages::Allowed => RemoteNote::Remembered {
+                sender: address(choice),
+            },
+            RemoteImages::Blocked => RemoteNote::Loaded {
+                sender: address(choice),
+            },
+        }),
     }
 }
 

@@ -6,8 +6,8 @@ use async_trait::async_trait;
 
 use crate::model::{
     Account, Attachment, Category, Contact, Conversation, DeletionStep, DownloadedBlob, Draft,
-    Folder, FolderCursor, IngestBatch, IngestOutcome, Message, MessageLocation, Settings,
-    UnreadableMessage,
+    Folder, FolderCursor, ImageSender, IngestBatch, IngestOutcome, Message, MessageLocation,
+    Settings, UnreadableMessage,
 };
 use crate::ports::{ArchiveRepo, OutboxRepo};
 use crate::views::{ChatListItem, ChatListQuery};
@@ -303,6 +303,22 @@ pub trait DraftRepo: Send + Sync {
     async fn delete_draft(&self, conversation: ConversationId) -> CoreResult<Vec<BlobId>>;
 }
 
+/// The senders whose remote images load without asking (*Show original*).
+#[async_trait]
+pub trait ImageSenderRepo: Send + Sync {
+    /// Every remembered sender, by address; not those of an account being
+    /// deleted.
+    async fn image_senders(&self) -> CoreResult<Vec<ImageSender>>;
+    /// Whether the user chose to load `sender`'s remote images. Sees every
+    /// [`set_loads_images_from`](Self::set_loads_images_from) called before
+    /// it, also one still being written: a choice just taken back must not
+    /// load anything.
+    async fn loads_images_from(&self, sender: &ImageSender) -> CoreResult<bool>;
+    /// Remembers the choice, or forgets it (`load` is false). It goes with
+    /// its account. `NotFound` if the account is not stored.
+    async fn set_loads_images_from(&self, sender: &ImageSender, load: bool) -> CoreResult<()>;
+}
+
 /// Every persistence port as one trait object (`Arc<dyn Store>`). An
 /// `Arc<dyn Store>` coerces to any single repo trait object (trait
 /// upcasting), so one handle is enough.
@@ -313,6 +329,7 @@ pub trait Store:
     + ContactRepo
     + ConversationRepo
     + DraftRepo
+    + ImageSenderRepo
     + MessageRepo
     + OutboxRepo
     + SettingsRepo
@@ -327,6 +344,7 @@ impl<T> Store for T where
         + ContactRepo
         + ConversationRepo
         + DraftRepo
+        + ImageSenderRepo
         + MessageRepo
         + OutboxRepo
         + SettingsRepo

@@ -11,6 +11,7 @@ pub mod export;
 pub mod files;
 pub mod format;
 pub mod forward;
+pub mod image_senders;
 pub mod keys;
 pub mod original;
 pub mod pages;

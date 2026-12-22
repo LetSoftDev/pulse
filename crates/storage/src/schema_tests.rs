@@ -100,6 +100,23 @@ async fn deleting_an_account_removes_everything_it_owns() {
     assert_eq!(found, 0);
 }
 
+/// A remembered sender (0012) needs an account, once per address, and goes
+/// with it.
+#[tokio::test]
+async fn image_senders_are_checked_and_go_with_their_account() {
+    let db = seeded().await;
+    let row =
+        |account: &str| format!("INSERT INTO image_senders VALUES ('{account}','b@pulse.example')");
+    assert!(run(&db, &row("x")).await.is_err());
+    run(&db, &row("a")).await.unwrap();
+    assert!(run(&db, &row("a")).await.is_err());
+
+    run(&db, "DELETE FROM accounts WHERE id = 'a'")
+        .await
+        .unwrap();
+    assert_eq!(count(&db, "image_senders").await, 0);
+}
+
 /// A pending choice (0011) holds a known key kind and category, one per
 /// key and account, and goes with its account.
 #[tokio::test]

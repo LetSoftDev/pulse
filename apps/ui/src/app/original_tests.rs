@@ -1,7 +1,10 @@
 //! *Show original* over `FakeCore` (plan U30). The fake codec escapes the
 //! HTML and counts `<img` as remote images while they are blocked.
 
+use std::time::Duration;
+
 use pulse_core::facade::Pulse;
+use pulse_core::model::RemoteImages;
 use pulse_core::testing::FakeCore;
 use pulse_core::{ConversationId, MessageId};
 
@@ -87,6 +90,186 @@ async fn loading_remote_images_asks_the_core_again_with_allowed() {
         .await;
     assert!(!html.contains("remote image isn’t shown"), "{html}");
     assert!(!html.contains(EN.load_remote_images), "{html}");
+}
+
+/// *Always load* covers the sender's other mail too, until *Stop loading*.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_choice_for_a_sender_is_remembered_and_taken_back() {
+    let fake = FakeCore::new().await;
+    let html = r#"<p>Plan</p><img src="https://img.pulse.example/plan.png">"#;
+    let (chat, first) = seeded(&fake, html).await;
+    fake.seed_html(
+        "h2@pulse.example",
+        "anna@pulse.example",
+        "Another budget",
+        html,
+        2_000,
+    )
+    .await;
+    let page = fake.core.conversation_page(chat, None, 1).await;
+    let second = page.unwrap_or_else(|error| panic!("{error:?}"))[0]
+        .message
+        .id;
+    assert_ne!(first, second);
+    let allowed = |html: &str| html.contains("img-src data: http: https:");
+    let mut app = showing(&fake, chat, first).await;
+    let env = app.env();
+    let html = app
+        .until("the offer", |html| {
+            html.contains("Always load from anna@pulse.example")
+        })
+        .await;
+    assert!(!allowed(&html), "{html}");
+
+    app.act(|state| {
+        original::remember_images(&env, state, first, RemoteImages::Allowed, &EN);
+    });
+    let remembered = "Remote images from anna@pulse.example load automatically.";
+    let html = app
+        .until("the images", |html| html.contains(remembered))
+        .await;
+    assert!(allowed(&html), "{html}");
+
+    app.act(|state| original::show(state, second));
+    let html = app
+        .until("the other original", |html| html.contains(remembered))
+        .await;
+    assert!(allowed(&html), "{html}");
+
+    app.act(|state| {
+        original::remember_images(&env, state, second, RemoteImages::Blocked, &EN);
+    });
+    let html = app
+        .until("the question again", |html| {
+            html.contains("1 remote image isn’t shown.")
+        })
+        .await;
+    assert!(!allowed(&html), "{html}");
+}
+
+const WITH_IMAGE: &str = r#"<p>Plan</p><img src="https://img.pulse.example/plan.png">"#;
+
+/// Whether the frame shown lets remote images load.
+fn remote_allowed(html: &str) -> bool {
+    html.contains("img-src data: http: https:")
+}
+
+/// *Always load* that cannot be saved loads nothing and says so; the
+/// error goes when a second try works.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_choice_that_cannot_be_saved_loads_nothing() {
+    let fake = FakeCore::new().await;
+    let (chat, message) = seeded(&fake, WITH_IMAGE).await;
+    let mut app = showing(&fake, chat, message).await;
+    let env = app.env();
+    let always = |state| {
+        original::remember_images(&env, state, message, RemoteImages::Allowed, &EN);
+    };
+    app.until("the note", |html| html.contains(EN.load_remote_images))
+        .await;
+
+    fake.world.store.fail_image_senders(true);
+    app.act(always);
+    app.until("the error", |html| html.contains(EN.image_choice_not_saved))
+        .await;
+    app.run_for(Duration::from_millis(100)).await;
+    let html = app.until("no change", |_| true).await;
+    assert!(!remote_allowed(&html), "{html}");
+    assert!(html.contains(EN.load_remote_images), "{html}");
+
+    fake.world.store.fail_image_senders(false);
+    app.act(always);
+    let html = app
+        .until("the images", |html| html.contains("load automatically."))
+        .await;
+    assert!(remote_allowed(&html), "{html}");
+    assert!(!html.contains(EN.image_choice_not_saved), "{html}");
+}
+
+/// *Stop loading* blocks the original also when it cannot be saved.
+#[tokio::test(flavor = "multi_thread")]
+async fn stop_loading_blocks_at_once() {
+    let fake = FakeCore::new().await;
+    let (chat, message) = seeded(&fake, WITH_IMAGE).await;
+    fake.core
+        .remember_sender_images(message, RemoteImages::Allowed)
+        .await
+        .unwrap();
+    let mut app = showing(&fake, chat, message).await;
+    let env = app.env();
+    app.until("the images", remote_allowed).await;
+
+    fake.world.store.fail_image_senders(true);
+    app.act(|state| {
+        original::remember_images(&env, state, message, RemoteImages::Blocked, &EN);
+    });
+    let html = app
+        .until("blocked", |html| {
+            html.contains("1 remote image isn’t shown.") && html.contains(EN.image_choice_not_saved)
+        })
+        .await;
+    assert!(!remote_allowed(&html), "{html}");
+}
+
+/// A choice that cannot be read counts as "ask first".
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unreadable_choice_blocks() {
+    let fake = FakeCore::new().await;
+    let (chat, message) = seeded(&fake, WITH_IMAGE).await;
+    fake.core
+        .remember_sender_images(message, RemoteImages::Allowed)
+        .await
+        .unwrap();
+    fake.world.store.fail_image_senders(true);
+
+    let mut app = showing(&fake, chat, message).await;
+
+    let html = app
+        .until("the frame", |html| html.contains("<iframe"))
+        .await;
+    assert!(!remote_allowed(&html), "{html}");
+}
+
+/// A choice saved after another original was opened is not that one's.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_late_choice_does_not_reach_another_sender() {
+    let fake = FakeCore::new().await;
+    let (chat, message) = seeded(&fake, WITH_IMAGE).await;
+    let other_chat = fake
+        .seed_html(
+            "s1@pulse.example",
+            "news@shop.example",
+            "Sale",
+            WITH_IMAGE,
+            2_000,
+        )
+        .await;
+    let page = fake.core.conversation_page(other_chat, None, 1).await;
+    let other = page.unwrap()[0].message.id;
+    let mut app = showing(&fake, chat, message).await;
+    let env = app.env();
+    app.until("the note", |html| html.contains(EN.load_remote_images))
+        .await;
+
+    app.act(|state| {
+        original::remember_images(&env, state, message, RemoteImages::Allowed, &EN);
+        original::show(state, other);
+    });
+    app.until_core("the choice saved", || async {
+        fake.core
+            .image_senders()
+            .await
+            .is_ok_and(|senders| senders.len() == 1)
+    })
+    .await;
+
+    app.run_for(Duration::from_millis(100)).await;
+    let html = app.until("no change", |_| true).await;
+    assert!(
+        html.contains("Always load from news@shop.example"),
+        "{html}"
+    );
+    assert!(!remote_allowed(&html), "{html}");
 }
 
 #[tokio::test(flavor = "multi_thread")]

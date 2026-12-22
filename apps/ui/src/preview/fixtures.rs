@@ -33,7 +33,7 @@ pub const fn at(day: i64, hh: i64, mm: i64) -> Timestamp {
     Timestamp::from_millis((1_797_379_200 + day * 86_400 + hh * 3_600 + mm * 60 - 3_600) * 1_000)
 }
 
-fn address(text: &str) -> EmailAddress {
+pub(super) fn address(text: &str) -> EmailAddress {
     // The fixtures' addresses are constants; a typo is a bug in this file.
     EmailAddress::parse(text).unwrap_or_else(|_| panic!("bad fixture address {text}"))
 }

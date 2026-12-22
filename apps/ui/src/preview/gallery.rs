@@ -3,13 +3,14 @@
 
 use dioxus::prelude::*;
 use pulse_core::AccountId;
-use pulse_core::model::{AccountActivity, Category, ProviderKind, Settings};
+use pulse_core::model::{AccountActivity, Category, ImageSender, ProviderKind, Settings};
 
 use super::conversations::{
     conversation, conversation_delete, conversation_delete_chat, conversation_forwarded,
-    conversation_menu, conversation_original, conversation_original_text, conversation_search,
+    conversation_menu, conversation_original, conversation_original_remembered,
+    conversation_original_text, conversation_search,
 };
-use super::fixtures::{account, chat_rows};
+use super::fixtures::{account, address, chat_rows};
 use super::people::{forward, forward_ready, new_chat, new_chat_accounts, people_tab};
 use crate::app::wipe::failed_text;
 use crate::components::{Banner, BannerTone, ConfirmDialog, InfoDialog, TextButton};
@@ -22,6 +23,7 @@ use crate::screens::{
 use crate::view::account_form::{AccountForm, Field, FieldError, FieldErrors};
 use crate::view::accounts::{account_banner, account_row};
 use crate::view::export::{ExportForm, ImportForm, PassphraseProblem};
+use crate::view::image_senders::image_sender_rows;
 use crate::view::removal::Removal;
 
 /// A screen of the gallery: its file name and its body.
@@ -51,6 +53,10 @@ pub const SCREENS: &[Screen] = &[
     ("conversation-forwarded", conversation_forwarded),
     ("conversation-original", conversation_original),
     ("conversation-original-text", conversation_original_text),
+    (
+        "conversation-original-remembered",
+        conversation_original_remembered,
+    ),
     ("settings", settings),
     ("settings-remove", settings_remove),
     ("settings-export", settings_export),
@@ -279,6 +285,10 @@ fn settings_screen(removing: bool, export: ExportForm) -> Element {
         account("me@pulse.example", AccountActivity::Idle),
         account("work@company.example", AccountActivity::NeedsSignIn),
     ];
+    let senders = [ImageSender {
+        account_id: accounts[0].account.id,
+        address: address("news@shop.example"),
+    }];
     let mut removals = Vec::new();
     if removing {
         let mut removal = Removal::new(AccountId::new(), "old@mail.pulse.example".into());
@@ -294,6 +304,8 @@ fn settings_screen(removing: bool, export: ExportForm) -> Element {
                     accounts: accounts.iter().map(|a| account_row(a, s)).collect::<Vec<_>>(),
                     removals,
                     settings: Settings::default(),
+                    image_senders: image_sender_rows(&senders, &accounts),
+                    onforget: |_| {},
                     notice: None,
                     onadd: |()| {},
                     onremove: |_| {},

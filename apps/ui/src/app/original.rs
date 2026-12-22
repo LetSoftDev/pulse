@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use pulse_core::MessageId;
 use pulse_core::facade::Pulse;
@@ -11,27 +12,30 @@ use pulse_core::model::{EmbeddedImages, RemoteImages};
 use super::env::AppEnv;
 use super::state::AppState;
 use crate::context::use_strings;
+use crate::i18n::Strings;
 use crate::screens::OriginalPane;
 use crate::view::original::{OriginalScreen, Pictures, embedded_missing, original_screen};
 
 /// The original shown over the open conversation, and whether its remote
-/// images load (this message, this time: never remembered).
+/// images load.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShownOriginal {
     /// The message.
     pub message: MessageId,
-    /// Its remote images.
-    pub images: RemoteImages,
+    /// What the user chose for its remote images since it opened; `None`:
+    /// what is remembered for its sender.
+    pub images: Option<RemoteImages>,
     /// How often the user asked again for the pictures inside it.
     pub retries: u32,
 }
 
-/// The message menu's *Show original*: remote images blocked.
+/// The message menu's *Show original*: remote images blocked, unless the
+/// user chose to load them for this sender.
 pub fn show(state: AppState, message: MessageId) {
     let mut original = state.original;
     original.set(Some(ShownOriginal {
         message,
-        images: RemoteImages::Blocked,
+        images: None,
         retries: 0,
     }));
 }
@@ -40,7 +44,44 @@ pub fn show(state: AppState, message: MessageId) {
 pub fn load_images(state: AppState) {
     let mut original = state.original;
     if let Some(shown) = original.write().as_mut() {
-        shown.images = RemoteImages::Allowed;
+        shown.images = Some(RemoteImages::Allowed);
+    }
+}
+
+/// *Always load from …* and *Stop loading*: remembers the choice for the
+/// sender of `message`. *Stop loading* blocks this original at once,
+/// saved or not; *Always load* shows the images only once the choice is
+/// saved. If it cannot be saved, the notice line says so.
+pub fn remember_images(
+    env: &AppEnv,
+    state: AppState,
+    message: MessageId,
+    images: RemoteImages,
+    s: &'static Strings,
+) {
+    let pulse = env.pulse.clone();
+    let mut notice = state.notice;
+    notice.set(None);
+    if images == RemoteImages::Blocked {
+        choose(state, message, images);
+    }
+    // Not tied to the pane: leaving it must not drop the choice.
+    spawn_forever(async move {
+        match pulse.remember_sender_images(message, images).await {
+            Ok(()) => choose(state, message, images),
+            Err(_) => notice.set(Some(s.image_choice_not_saved.to_owned())),
+        }
+    });
+}
+
+/// Shows the original of `message` with `images`, unless another one is
+/// open by now.
+fn choose(state: AppState, message: MessageId, images: RemoteImages) {
+    let mut original = state.original;
+    if let Some(shown) = original.write().as_mut()
+        && shown.message == message
+    {
+        shown.images = Some(images);
     }
 }
 
@@ -86,9 +127,15 @@ fn Shown(message: MessageId, onsave: EventHandler<MessageId>) -> Element {
     let pictures = use_signal(Pictures::default);
     let pulse = env.pulse.clone();
     let loaded = use_resource(move || {
-        let images = (state.original)().map_or(RemoteImages::Blocked, |shown| shown.images);
+        let chosen = (state.original)()
+            .filter(|shown| shown.message == message)
+            .and_then(|shown| shown.images);
         let (pulse, given) = (pulse.clone(), embedded());
         async move {
+            // Unknown (an error) counts as "ask first".
+            let sender = pulse.sender_images(message).await.ok().flatten();
+            let remembered = sender.as_ref().map(|choice| choice.images);
+            let images = chosen.or(remembered).unwrap_or_default();
             // Without the pictures yet, or with them, as far as they can be
             // shown: the line about them belongs to this view.
             let with_pictures = given.is_some();
@@ -98,23 +145,33 @@ fn Shown(message: MessageId, onsave: EventHandler<MessageId>) -> Element {
             if embedded_missing(&view) > 0 && !with_pictures && !fetching {
                 spawn(fetch(pulse, message, embedded, pictures));
             }
-            (images, view, with_pictures)
+            (images, sender, view, with_pictures)
         }
     });
     let screen = match &*loaded.read() {
-        Some((images, view, true)) => original_screen(view, *images, Pictures::Loaded, s),
-        Some((images, view, false)) => original_screen(view, *images, pictures(), s),
+        Some((images, sender, view, with_pictures)) => {
+            let pictures = if *with_pictures {
+                Pictures::Loaded
+            } else {
+                pictures()
+            };
+            original_screen(view, *images, sender.as_ref(), pictures, s)
+        }
         None => OriginalScreen::default(),
     };
     rsx! {
         OriginalPane {
             document: screen.document,
             note: screen.note,
-            remote_removed: screen.remote_removed,
+            remote: screen.remote,
             pictures: screen.pictures,
             notice: (state.notice)(),
             onback: move |()| close(state),
             onload_images: move |()| load_images(state),
+            onremember: move |always| {
+                let images = if always { RemoteImages::Allowed } else { RemoteImages::Blocked };
+                remember_images(&env, state, message, images, s);
+            },
             onload_pictures: move |()| retry_pictures(state),
             onsave: move |()| onsave.call(message),
         }

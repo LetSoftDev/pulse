@@ -128,6 +128,8 @@ macro_rules! store_contract_tests {
             next_unreadable_retry_is_the_earliest_of_the_folder_after,
             seen_on_server_marks_read_once,
             settings_default_then_roundtrip,
+            image_senders_are_remembered_per_account,
+            image_senders_go_with_their_account,
         );
     };
 }
@@ -331,6 +333,7 @@ mod tests {
             include_str!("store/conversations.rs"),
             include_str!("store/deletion.rs"),
             include_str!("store/drafts.rs"),
+            include_str!("store/image_senders.rs"),
             include_str!("store/ingest.rs"),
             include_str!("store/messages.rs"),
             include_str!("store/outbox.rs"),

@@ -2,9 +2,10 @@
 
 use std::sync::Arc;
 
+use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
-use pulse_core::model::Settings;
+use pulse_core::model::{ImageSender, Settings};
 use pulse_core::views::AccountView;
 
 use super::data;
@@ -14,9 +15,11 @@ use super::state::{AppState, Pane};
 use super::wipe;
 use crate::components::ConfirmDialog;
 use crate::context::use_strings;
+use crate::i18n::Strings;
 use crate::screens::SettingsPane;
 use crate::view::accounts::account_row;
 use crate::view::export::ExportForm;
+use crate::view::image_senders::image_sender_rows;
 use crate::view::settings::SettingChange;
 
 /// The settings pane.
@@ -37,13 +40,27 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
         .and_then(|loaded| loaded.as_ref().ok())
         .copied()
         .unwrap_or_default();
+    let pulse = env.pulse.clone();
+    let image_senders = use_resource(move || {
+        let _ = (state.settings)();
+        let pulse = pulse.clone();
+        // Best effort: without the list, the group is not there.
+        async move { pulse.image_senders().await.unwrap_or_default() }
+    });
+    let sender_rows = image_senders
+        .read()
+        .as_ref()
+        .map(|senders| image_sender_rows(senders, &accounts))
+        .unwrap_or_default();
     let (remove_pulse, change_pulse) = (env.pulse.clone(), env.pulse.clone());
+    let forget_pulse = env.pulse.clone();
     let export = use_signal(ExportForm::default);
     rsx! {
         SettingsPane {
             accounts: accounts.iter().map(|account| account_row(account, s)).collect::<Vec<_>>(),
             removals: (state.removals)(),
             settings: current,
+            image_senders: sender_rows,
             notice: (state.notice)(),
             onadd: move |()| {
                 let mut pane = state.pane;
@@ -56,12 +73,32 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
                 }
             },
             onchange: move |change: SettingChange| save(change_pulse.clone(), state, change),
+            onforget: move |sender| forget_sender(forget_pulse.clone(), state, sender, s),
             export: export(),
             onexport: move |input| data::on_export(&env, export, input, s),
             onwipe: move |()| wipe::ask(state),
         }
         RemovalDialog {}
     }
+}
+
+/// *Remove* on a sender whose remote images load: Pulse asks again. The
+/// pane then reads its list again.
+pub fn forget_sender(
+    pulse: Arc<dyn Pulse>,
+    state: AppState,
+    sender: ImageSender,
+    s: &'static Strings,
+) {
+    let (mut notice, mut generation) = (state.notice, state.settings);
+    notice.set(None);
+    // Not tied to the pane: leaving it must not drop the choice.
+    spawn_forever(async move {
+        match pulse.forget_image_sender(sender).await {
+            Ok(()) => generation += 1,
+            Err(_) => notice.set(Some(s.image_choice_not_saved.to_owned())),
+        }
+    });
 }
 
 /// The question before removing an account, while one is open.

@@ -9,7 +9,6 @@ publish.workspace = true
 
 [dependencies]
 async-trait.workspace = true
-futures-util.workspace = true
 keyring-core.workspace = true
 oauth2.workspace = true
 pulse-core.workspace = true
@@ -17,7 +16,7 @@ reqwest.workspace = true
 rustls.workspace = true
 rustls-platform-verifier.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["io-util", "net", "rt", "time"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "time"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 apple-native-keyring-store.workspace = true

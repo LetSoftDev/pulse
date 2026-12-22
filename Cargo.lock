@@ -4038,7 +4038,6 @@ version = "0.1.0"
 dependencies = [
  "apple-native-keyring-store",
  "async-trait",
- "futures-util",
  "keyring-core",
  "oauth2",
  "pulse-core",

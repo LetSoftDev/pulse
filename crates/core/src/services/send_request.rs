@@ -24,7 +24,8 @@ pub struct SendRequest {
     pub attachments: Vec<DraftAttachment>,
     /// The message replied to (quote bar); must be in `conversation`.
     pub reply_to: Option<MessageId>,
-    /// The message forwarded; any message of the same account.
+    /// The message forwarded, with its files; any message of the same
+    /// account. It is content enough: the user need not type anything.
     pub forward_of: Option<MessageId>,
     /// The `updated_at` of the draft the composer showed when the user
     /// pressed Send; `None` if it showed none. That draft is deleted with
@@ -34,10 +35,12 @@ pub struct SendRequest {
 }
 
 impl SendRequest {
-    /// Whether there is something to send: text or a file.
+    /// Whether there is something to send: text, a file or a forward.
     #[must_use]
     pub fn has_content(&self) -> bool {
-        !self.body_text.trim().is_empty() || !self.attachments.is_empty()
+        !self.body_text.trim().is_empty()
+            || !self.attachments.is_empty()
+            || self.forward_of.is_some()
     }
 }
 

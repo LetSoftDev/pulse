@@ -119,6 +119,26 @@ async fn nothing_to_send_is_refused_and_stores_nothing() {
     assert!(f.workers.calls().is_empty());
 }
 
+/// A caller that forgets the original's files must not lose them silently.
+#[tokio::test]
+async fn a_forward_without_the_originals_files_is_refused() {
+    let f = fixture().await;
+    let file = attachment(&f.blobs, b"pdf").await;
+    let mut with_file = request(f.chat, "the plan");
+    with_file.attachments = vec![file];
+    f.service.send(with_file).await.unwrap();
+    let page = f.store.messages_page(f.chat, None, 1).await.unwrap();
+    let mut forward = request(f.chat, "see below");
+    forward.forward_of = Some(page[0].id);
+
+    let result = f.service.send(forward).await;
+
+    assert!(
+        matches!(result, Err(CoreError::Validation(_))),
+        "{result:?}"
+    );
+}
+
 #[tokio::test]
 async fn cancel_brings_the_text_and_files_back_as_the_draft() {
     let f = fixture().await;

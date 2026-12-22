@@ -3,11 +3,11 @@
 use std::sync::Arc;
 
 use crate::events::{CoreEvent, EventBus};
-use crate::model::{Attachment, DownloadedBlob, Message};
+use crate::model::{Attachment, DownloadedBlob, Message, OutgoingAttachment};
 use crate::ports::{BlobStore, Clock, MailSessions, MimeCodec, Store, on_session};
 use crate::services::download_locks::DownloadLocks;
 use crate::services::server_fetch::{MAX_FETCH_BYTES, fetch_part_of, fetch_whole};
-use crate::{AttachmentId, BlobId, CoreError, CoreResult};
+use crate::{AttachmentId, BlobId, CoreError, CoreResult, MessageId};
 
 /// Downloads attachments and keeps the downloads under the user's cache
 /// limit.
@@ -73,6 +73,24 @@ impl AttachmentService {
             .blob
             .ok_or_else(|| CoreError::NotFound("the attachment's file".into()))?;
         self.blobs.get(blob).await
+    }
+
+    /// Every file of `message` with its content, downloaded if needed, for
+    /// a forward to carry on.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::content`]; `NotFound` if the message is missing.
+    pub async fn contents_of(&self, message: MessageId) -> CoreResult<Vec<OutgoingAttachment>> {
+        let mut files = Vec::new();
+        for attachment in self.store.message(message).await?.attachments {
+            files.push(OutgoingAttachment {
+                content: self.content(attachment.id).await?,
+                file_name: attachment.meta.file_name,
+                mime_type: attachment.meta.mime_type,
+            });
+        }
+        Ok(files)
     }
 
     /// The attachment, downloaded if it was not yet (or marked used).

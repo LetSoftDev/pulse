@@ -14,8 +14,12 @@ use crate::{ConversationId, CoreError, CoreResult, Mailbox, Timestamp};
 /// without `reply_to` replies to the newest message, so it stays in the
 /// thread for every mail client.
 ///
-/// `Validation` if both `reply_to` and `forward_of` are set, or they name
-/// a message the conversation (the account) does not hold.
+/// `forwarded_files` are the files of the message `forward_of` names, after
+/// the user's own.
+///
+/// `Validation` if both `reply_to` and `forward_of` are set, they name a
+/// message the conversation (the account) does not hold, or the forwarded
+/// message has files `forwarded_files` lacks: they must not get lost.
 pub(super) async fn outgoing(
     store: &dyn Store,
     blobs: &dyn BlobStore,
@@ -23,6 +27,7 @@ pub(super) async fn outgoing(
     conversation: &Conversation,
     account: &Account,
     now: Timestamp,
+    forwarded_files: Vec<OutgoingAttachment>,
 ) -> CoreResult<OutgoingMessage> {
     let (composition, subject, latest) = composition(store, request, conversation).await?;
     let to = recipients(
@@ -33,7 +38,14 @@ pub(super) async fn outgoing(
         &request.bcc,
     )
     .ok_or_else(|| CoreError::Validation("the thread has no messages".into()))?;
-    let mut attachments = Vec::with_capacity(request.attachments.len());
+    if let Some(id) = request.forward_of
+        && store.message(id).await?.attachments.len() != forwarded_files.len()
+    {
+        return Err(CoreError::Validation(
+            "the forwarded message's files are missing".into(),
+        ));
+    }
+    let mut attachments = Vec::with_capacity(request.attachments.len() + forwarded_files.len());
     for attachment in &request.attachments {
         attachments.push(OutgoingAttachment {
             file_name: attachment.file_name.clone(),
@@ -41,6 +53,7 @@ pub(super) async fn outgoing(
             content: blobs.get(attachment.blob).await?,
         });
     }
+    attachments.extend(forwarded_files);
     Ok(OutgoingMessage {
         message_id: new_message_id(&account.address),
         from: Mailbox::new(account.address.clone(), account.display_name.clone()),

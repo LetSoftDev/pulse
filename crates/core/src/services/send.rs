@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::events::{CoreEvent, EventBus};
-use crate::model::{Draft, DraftAttachment, FiledMessage, OutboxJob};
+use crate::model::{Draft, DraftAttachment, FiledMessage, OutboxJob, OutgoingAttachment};
 use crate::ports::{BlobStore, Clock, MimeCodec, QueuedSend, Store, WorkerControl};
 use crate::services::SendRequest;
 use crate::services::compose::outgoing;
@@ -53,7 +53,20 @@ impl SendService {
     /// `Validation` if there is nothing to send, both `reply_to` and
     /// `forward_of` are set, or they name a message the conversation (the
     /// account) does not hold; `NotFound` if the conversation is missing.
+    /// A forward of a message with files goes through [`Self::forward`]:
+    /// here it is refused (`Validation`).
     pub async fn send(&self, request: SendRequest) -> CoreResult<OutboxJobId> {
+        self.forward(request, Vec::new()).await
+    }
+
+    /// [`Self::send`] with the `files` of the message `request.forward_of`
+    /// names
+    /// ([`AttachmentService::contents_of`](super::AttachmentService::contents_of)).
+    pub async fn forward(
+        &self,
+        request: SendRequest,
+        files: Vec<OutgoingAttachment>,
+    ) -> CoreResult<OutboxJobId> {
         if !request.has_content() {
             return Err(CoreError::Validation("there is nothing to send".into()));
         }
@@ -70,6 +83,7 @@ impl SendService {
             &conversation,
             &account,
             now,
+            files,
         )
         .await?;
         let bcc = message.bcc.clone();

@@ -159,7 +159,10 @@ pub trait Pulse: Send + Sync {
     async fn save_draft(&self, draft: Draft) -> CoreResult<()>;
     /// Deletes the conversation's draft and its files.
     async fn discard_draft(&self, conversation: ConversationId) -> CoreResult<()>;
-    /// Queues a message; the outbox sends it.
+    /// Queues a message; the outbox sends it. A forward
+    /// ([`SendRequest::forward_of`]) carries the original's files; those
+    /// not downloaded yet are downloaded first, so it can fail with
+    /// `Network` before anything is queued.
     async fn send_message(&self, request: SendRequest) -> CoreResult<OutboxJobId>;
     /// "Try again" (`Failed`) or "Send again" (`Uncertain`).
     async fn resend_outbox(&self, job: OutboxJobId) -> CoreResult<()>;

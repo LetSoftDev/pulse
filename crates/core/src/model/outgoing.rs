@@ -91,12 +91,15 @@ impl Composition {
         }
     }
 
-    /// A forward of `original`.
+    /// A forward of `original`, with the text it quoted in turn: the
+    /// recipient was not there for the earlier messages.
     #[must_use]
     pub fn forward(original: &Message) -> Self {
-        Self::Forward {
-            original: OriginalMessage::from_message(original),
+        let mut whole = OriginalMessage::from_message(original);
+        if let Some(quoted) = &original.quoted_text {
+            whole.body_text = format!("{}\n\n{quoted}", whole.body_text.trim_end());
         }
+        Self::Forward { original: whole }
     }
 }
 
@@ -123,7 +126,7 @@ pub struct OriginalMessage {
     pub date: Timestamp,
     /// Its subject.
     pub subject: Option<String>,
-    /// Its own text, without the text it quoted in turn.
+    /// Its own text; in a forward, the text it quoted in turn too.
     pub body_text: String,
 }
 
@@ -227,6 +230,21 @@ mod tests {
         };
         assert_eq!(in_reply_to, None);
         assert_eq!(references, ["root@pulse.example"]);
+    }
+
+    #[test]
+    fn a_forward_carries_the_quoted_text_and_a_reply_does_not() {
+        let mut message = original();
+        message.body_text = "Agreed, see below.\n".into();
+        message.quoted_text = Some("> The figures".into());
+        let Composition::Forward { original } = Composition::forward(&message) else {
+            panic!("not a forward");
+        };
+        assert_eq!(original.body_text, "Agreed, see below.\n\n> The figures");
+        let Composition::Reply { original, .. } = Composition::reply_to(&message) else {
+            panic!("not a reply");
+        };
+        assert_eq!(original.body_text, "Agreed, see below.\n");
     }
 
     #[test]

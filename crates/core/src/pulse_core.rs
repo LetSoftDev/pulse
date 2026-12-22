@@ -291,7 +291,12 @@ impl Pulse for PulseCore {
     }
 
     async fn send_message(&self, request: SendRequest) -> CoreResult<OutboxJobId> {
-        self.send.send(request).await
+        // A forward carries the original's files, downloaded first.
+        let files = match request.forward_of {
+            Some(original) => self.attachments.contents_of(original).await?,
+            None => Vec::new(),
+        };
+        self.send.forward(request, files).await
     }
 
     async fn resend_outbox(&self, job: OutboxJobId) -> CoreResult<()> {
@@ -353,6 +358,9 @@ impl Pulse for PulseCore {
 /// The most contacts one query returns (the composer's suggestions).
 const CONTACTS_LIMIT: u32 = 50;
 
+#[cfg(test)]
+#[path = "pulse_core_forward_tests.rs"]
+mod forward_tests;
 #[cfg(test)]
 #[path = "pulse_core_tests.rs"]
 mod tests;

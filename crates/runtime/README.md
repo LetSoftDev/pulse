@@ -57,5 +57,7 @@ and the background tasks. It holds no rules of its own.
   log file back (one test: the subscriber and the hook are per process);
   `tests/runtime.rs` starts and stops Pulse over the core's fakes, with
   the real storage, search and MIME codec; `tests/export.rs` restores an
-  export into a fresh data directory; `tests/wipe.rs` wipes; `src/runtime_tests.rs` does
+  export into a fresh data directory; `tests/plaintext.rs` looks for the
+  user's data in the clear in every file Pulse writes, logs included (one
+  test, as in `logging.rs`); `tests/wipe.rs` wipes; `src/runtime_tests.rs` does
   too where it needs the crate-private storage opener.

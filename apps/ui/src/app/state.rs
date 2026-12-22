@@ -85,7 +85,8 @@ pub struct AppState {
     pub removals: Signal<Vec<Removal>>,
     /// The open question before removing an account.
     pub removal_question: Signal<Option<RemovalQuestion>>,
-    /// The open question before deleting a message on the server.
+    /// The open question before deleting a message or a chat on the
+    /// server.
     pub delete_question: Signal<Option<DeleteQuestion>>,
     /// Forwards being sent, and those that failed out of sight.
     pub forwards: Signal<Forwards>,

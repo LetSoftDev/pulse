@@ -61,6 +61,23 @@ pub(super) fn conversation_delete() -> Element {
     }
 }
 
+/// The question before deleting a whole chat on the server.
+pub(super) fn conversation_delete_chat() -> Element {
+    let s = use_strings();
+    rsx! {
+        {conversation_screen(Shown::Plain)}
+        ConfirmDialog {
+            title: s.delete_chat_title,
+            text: s.delete_chat_text,
+            warning: s.delete_chat_warning.to_owned(),
+            confirm: s.delete,
+            danger: true,
+            onconfirm: |()| {},
+            oncancel: |()| {},
+        }
+    }
+}
+
 /// Anna's conversation as `shown` says.
 fn conversation_screen(shown: Shown) -> Element {
     let s = use_strings();
@@ -86,6 +103,7 @@ fn conversation_screen(shown: Shown) -> Element {
                         ChatAction::MoveTo(Category::OtherMail),
                         ChatAction::MoveTo(Category::Newsletter),
                         ChatAction::SortAutomatically,
+                        ChatAction::Delete,
                     ],
                     menu_open,
                     search,

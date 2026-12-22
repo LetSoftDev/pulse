@@ -93,6 +93,8 @@ macro_rules! store_contract_tests {
             a_read_message_found_again_unread_queues_its_mark,
             deleting_messages_updates_their_conversation_and_returns_blobs,
             deleting_a_message_whose_send_may_be_out_is_refused,
+            message_ids_are_listed_oldest_first,
+            only_an_empty_conversation_is_deleted,
             an_account_is_deleted_in_batches,
             an_account_being_deleted_is_hidden,
             deletion_is_refused_while_a_send_is_running,

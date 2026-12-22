@@ -20,6 +20,9 @@ pub enum ChatAction {
     MoveTo(Category),
     /// Let Pulse choose the category again.
     SortAutomatically,
+    /// Move the chat's mail to Trash on the server and delete it here
+    /// (asks first).
+    Delete,
 }
 
 impl ChatAction {
@@ -33,13 +36,20 @@ impl ChatAction {
             Self::MoveTo(Category::OtherMail) => s.move_to_other,
             Self::MoveTo(Category::Newsletter) => s.move_to_newsletters,
             Self::SortAutomatically => s.sort_automatically,
+            Self::Delete => s.delete_chat,
         }
+    }
+
+    /// Whether it deletes something (the menu colours it).
+    #[must_use]
+    pub const fn is_danger(self) -> bool {
+        matches!(self, Self::Delete)
     }
 }
 
 /// What the menu offers for `chat`: *Archive* or *Unarchive*, a move to
-/// each other category, and *Sort automatically* when the category was
-/// chosen by hand.
+/// each other category, *Sort automatically* when the category was chosen
+/// by hand, and *Delete chat from server* last.
 #[must_use]
 pub fn chat_actions(chat: &ChatListItem) -> Vec<ChatAction> {
     let mut actions = vec![if chat.archived {
@@ -56,6 +66,7 @@ pub fn chat_actions(chat: &ChatListItem) -> Vec<ChatAction> {
     if chat.manual_category {
         actions.push(ChatAction::SortAutomatically);
     }
+    actions.push(ChatAction::Delete);
     actions
 }
 
@@ -90,6 +101,7 @@ mod tests {
                 ChatAction::Archive,
                 ChatAction::MoveTo(Category::OtherMail),
                 ChatAction::MoveTo(Category::Newsletter),
+                ChatAction::Delete,
             ]
         );
     }
@@ -103,6 +115,7 @@ mod tests {
                 ChatAction::MoveTo(Category::Chat),
                 ChatAction::MoveTo(Category::OtherMail),
                 ChatAction::SortAutomatically,
+                ChatAction::Delete,
             ]
         );
     }
@@ -116,6 +129,7 @@ mod tests {
             ChatAction::MoveTo(Category::OtherMail),
             ChatAction::MoveTo(Category::Newsletter),
             ChatAction::SortAutomatically,
+            ChatAction::Delete,
         ];
         for action in all {
             assert!(!action.label(&EN).is_empty(), "{action:?}");

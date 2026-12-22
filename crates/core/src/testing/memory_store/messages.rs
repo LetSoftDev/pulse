@@ -21,6 +21,18 @@ impl MessageRepo for InMemoryStore {
         ingest(&mut self.lock(), batch)
     }
 
+    async fn message_ids(&self, conversation: ConversationId) -> CoreResult<Vec<MessageId>> {
+        let state = self.lock();
+        let mut found: Vec<&Message> = state
+            .messages
+            .iter()
+            .filter(|message| message.conversation_id == conversation)
+            .collect();
+        // Stable, so equal dates keep the storage order.
+        found.sort_by_key(|message| message.date);
+        Ok(found.into_iter().map(|message| message.id).collect())
+    }
+
     async fn messages_page(
         &self,
         conversation: ConversationId,

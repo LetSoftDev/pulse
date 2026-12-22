@@ -1,14 +1,16 @@
-//! Deletion cases of the [`Store`] contract: messages (spec §2.3).
+//! Deletion cases of the [`Store`] contract: messages and emptied
+//! conversations (spec §2.3).
 
 use super::drafts::{draft, queued};
 use super::setup;
 use crate::model::{
-    AttachmentMeta, DownloadedBlob, MessageLocation, OutboxState, ProviderKind, SendOutcome,
+    AttachmentMeta, DownloadedBlob, DraftAttachment, MessageLocation, OutboxState, ProviderKind,
+    SendOutcome,
 };
 use crate::ports::Store;
 use crate::testing::fixtures::{OWNER, batch, incoming};
 use crate::views::ChatListQuery;
-use crate::{BlobId, CoreError, MessageId, Timestamp};
+use crate::{BlobId, ConversationId, CoreError, MessageId, Timestamp};
 
 /// Deleting messages recomputes their conversation's counts and last
 /// activity, keeps the conversation, drops queued read marks and draft
@@ -167,4 +169,72 @@ pub async fn deleting_a_message_whose_send_may_be_out_is_refused(store: &dyn Sto
         store.outbox_job(failed.id).await,
         Err(CoreError::NotFound(_))
     ));
+}
+
+/// Message ids come in conversation order, of that conversation only.
+pub async fn message_ids_are_listed_oldest_first(store: &dyn Store) {
+    let account = setup(store).await;
+    let late = incoming("i2@pulse.example", "anna@pulse.example", &[OWNER], 2_000);
+    let early = incoming("i1@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+    let other = incoming("i3@pulse.example", "ben@pulse.example", &[OWNER], 1_500);
+    let stored = store
+        .ingest(&batch(&account, vec![late, early, other], None))
+        .await
+        .unwrap()
+        .inserted;
+    let chat = store.message(stored[0]).await.unwrap().conversation_id;
+
+    let ids = store.message_ids(chat).await.unwrap();
+
+    assert_eq!(ids, vec![stored[1], stored[0]]);
+    let unknown = store.message_ids(ConversationId::new()).await.unwrap();
+    assert!(unknown.is_empty());
+}
+
+/// A conversation is deleted only once it has no messages; its draft and
+/// its contact go with it, those of other conversations stay.
+pub async fn only_an_empty_conversation_is_deleted(store: &dyn Store) {
+    let account = setup(store).await;
+    let anna = incoming("e1@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+    let ben = incoming("e2@pulse.example", "ben@pulse.example", &[OWNER], 2_000);
+    let stored = store
+        .ingest(&batch(&account, vec![anna, ben], None))
+        .await
+        .unwrap()
+        .inserted;
+    let chat = store.message(stored[0]).await.unwrap().conversation_id;
+    let kept = store.message(stored[1]).await.unwrap().conversation_id;
+    let file = DraftAttachment {
+        file_name: "plan.pdf".into(),
+        mime_type: "application/pdf".into(),
+        size: 3,
+        blob: BlobId::new(),
+    };
+    let mut unsent = draft(&account, chat, "Unsent", 0);
+    unsent.attachments = vec![file.clone()];
+    store.save_draft(&unsent).await.unwrap();
+    store
+        .save_draft(&draft(&account, kept, "Kept", 0))
+        .await
+        .unwrap();
+
+    assert_eq!(store.delete_empty_conversation(chat).await.unwrap(), None);
+    assert!(store.conversation(chat).await.is_ok());
+    assert!(store.draft(chat).await.unwrap().is_some());
+
+    store.delete_messages(&[stored[0]]).await.unwrap();
+    let blobs = store.delete_empty_conversation(chat).await.unwrap();
+
+    assert_eq!(blobs, Some(vec![file.blob]));
+    for result in [
+        store.conversation(chat).await.map(|_| ()),
+        store.delete_empty_conversation(chat).await.map(|_| ()),
+    ] {
+        assert!(matches!(result, Err(CoreError::NotFound(_))), "{result:?}");
+    }
+    assert!(store.draft(chat).await.unwrap().is_none());
+    assert!(store.draft(kept).await.unwrap().is_some());
+    let people = store.contacts("", 10).await.unwrap();
+    assert_eq!(people.len(), 1);
+    assert_eq!(people[0].address.as_str(), "ben@pulse.example");
 }

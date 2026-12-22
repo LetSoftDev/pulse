@@ -7,8 +7,8 @@ use crate::context::use_strings;
 use crate::view::chat_menu::ChatAction;
 
 /// *More* in the conversation header: archive or unarchive, move to
-/// another category, sort automatically. `open` makes it start open (the
-/// preview gallery).
+/// another category, sort automatically, delete. `open` makes it start
+/// open (the preview gallery).
 #[component]
 pub fn ChatMenu(
     actions: Vec<ChatAction>,
@@ -19,7 +19,12 @@ pub fn ChatMenu(
     rsx! {
         Menu { label: s.chat_actions, class: "chat-menu", open,
             for action in actions {
-                MenuItem { key: "{action:?}", onclick: move |()| onaction.call(action), {action.label(s)} }
+                MenuItem {
+                    key: "{action:?}",
+                    danger: action.is_danger(),
+                    onclick: move |()| onaction.call(action),
+                    {action.label(s)}
+                }
             }
         }
     }

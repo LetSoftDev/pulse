@@ -8,8 +8,8 @@ use async_trait::async_trait;
 use crate::events::{EventBus, EventStream};
 use crate::facade::{NewAccount, Pulse};
 use crate::model::{
-    Attachment, Category, Contact, Direction, Draft, DraftAttachment, EmbeddedImages, OutboxJob,
-    OutboxState, RemoteImages, Settings, UnreadableMessage,
+    Attachment, Category, Contact, ConversationDeletion, Direction, Draft, DraftAttachment,
+    EmbeddedImages, OutboxJob, OutboxState, RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{
     ArchiveCodec, BlobStore, Clock, MailSessions, MailTransport, MimeCodec, SearchHit, SearchIndex,
@@ -353,6 +353,13 @@ impl Pulse for PulseCore {
 
     async fn delete_on_provider(&self, messages: Vec<MessageId>) -> CoreResult<()> {
         self.deletes.delete_on_provider(&messages).await
+    }
+
+    async fn delete_conversation_on_provider(
+        &self,
+        conversation: ConversationId,
+    ) -> CoreResult<ConversationDeletion> {
+        self.deletes.delete_conversation(conversation).await
     }
 
     fn subscribe(&self) -> EventStream {

@@ -8,7 +8,7 @@ use pulse_core::facade::Pulse;
 use pulse_core::views::{ChatListItem, MessageView};
 use pulse_core::{ConversationId, CoreResult, MessageId, OutboxJobId, Timestamp};
 
-use super::chat_actions::{DeleteQuestionDialog, ask_delete, chat_handler};
+use super::chat_actions::{DeleteQuestionDialog, DeleteTarget, ask_delete, chat_handler};
 use super::chat_search;
 use super::composer::{Change, ComposerContainer, Owner, edit_draft, save_now};
 use super::env::{AppEnv, SaveDownload};
@@ -171,7 +171,9 @@ impl PaneHandlers {
         Self {
             chat: chat_handler(env, state, id, s),
             search: chat_search::handler(state),
-            delete: EventHandler::new(move |message| ask_delete(state, message)),
+            delete: EventHandler::new(move |message| {
+                ask_delete(state, DeleteTarget::Message(message))
+            }),
             show_original: EventHandler::new(move |message| original::show(state, message)),
             more: EventHandler::new(move |()| {
                 spawn(load_older(env_more.pulse.clone(), id, pages));

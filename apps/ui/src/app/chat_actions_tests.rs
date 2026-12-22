@@ -1,16 +1,19 @@
 //! The chat menu, the archive list and *Delete from server* over
 //! `FakeCore` (plan U39, U40).
 
+use std::time::Duration;
+
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
 use pulse_core::model::{Category, FolderRole};
 use pulse_core::testing::FakeCore;
 use pulse_core::testing::fixtures::OWNER;
 
-use super::chat_actions;
+use super::chat_actions::{self, DeleteTarget};
 use super::chats;
+use super::composer::{Change, edit_draft};
 use super::harness::Harness;
-use super::state::AppState;
+use super::state::{AppState, Pane};
 use super::tests::two_chats;
 use crate::i18n::EN;
 use crate::view::chat_menu::ChatAction;
@@ -139,7 +142,7 @@ async fn delete_from_server_asks_then_deletes() {
     app.until("the message", |html| html.contains("plan.pdf"))
         .await;
 
-    app.act(|state| chat_actions::ask_delete(state, message));
+    app.act(|state| chat_actions::ask_delete(state, DeleteTarget::Message(message)));
     let html = app
         .until("the question", |html| html.contains("alertdialog"))
         .await;
@@ -149,11 +152,11 @@ async fn delete_from_server_asks_then_deletes() {
         .await;
     assert_eq!(fake.world.ids_on_server("INBOX"), ["d1@pulse.example"]);
 
-    app.act(|state| chat_actions::ask_delete(state, message));
+    app.act(|state| chat_actions::ask_delete(state, DeleteTarget::Message(message)));
     app.until("the question", |html| html.contains("alertdialog"))
         .await;
-    let core = fake.core.clone();
-    app.act(|state| chat_actions::confirm_delete(core, state, &EN));
+    let env = app.env();
+    app.act(|state| chat_actions::confirm_delete(&env, state, &EN));
     let html = app
         .until("the message gone", |html| {
             !html.contains("plan.pdf") && !html.contains("alertdialog")
@@ -161,4 +164,123 @@ async fn delete_from_server_asks_then_deletes() {
         .await;
     assert!(fake.world.ids_on_server("INBOX").is_empty(), "{html}");
     assert_eq!(fake.world.ids_on_server("Trash"), ["d1@pulse.example"]);
+}
+
+/// *Delete chat from server*: nothing happens before the answer; then the
+/// chat, its mail and its unsaved draft are gone and the pane closes.
+#[tokio::test(flavor = "multi_thread")]
+async fn deleting_a_chat_asks_then_closes_it() {
+    let fake = FakeCore::new().await;
+    fake.world
+        .server
+        .add_folder(OWNER, "Trash", Some(FolderRole::Trash));
+    fake.world.save_folders().await;
+    let (chat, _) = fake.seed_with_attachment("d1@pulse.example", b"%PDF").await;
+    let mut app = Harness::running(&fake, true);
+    app.act(|state| chats::open(state, chat));
+    app.until("the message", |html| html.contains("plan.pdf"))
+        .await;
+    app.until_state("the draft", |state| state.composer.peek().is_for(chat))
+        .await;
+    let env = app.env();
+    let account = fake.world.account.id;
+    app.act(|state| {
+        let change = Change::Text("Never mind".into());
+        edit_draft(&env, (chat, account), state, change);
+    });
+
+    let core = fake.core.clone();
+    app.act(|state| {
+        spawn(chat_actions::run(
+            core,
+            chat,
+            ChatAction::Delete,
+            state,
+            &EN,
+        ))
+    });
+    let html = app
+        .until("the question", |html| html.contains("alertdialog"))
+        .await;
+    assert!(html.contains(EN.delete_chat_title), "{html}");
+    assert!(html.contains(EN.delete_chat_warning), "{html}");
+    assert_eq!(fake.world.ids_on_server("INBOX"), ["d1@pulse.example"]);
+
+    app.act(|state| chat_actions::confirm_delete(&env, state, &EN));
+    app.until_state("the pane closed", |state| {
+        *state.pane.peek() == Pane::Empty && state.delete_question.peek().is_none()
+    })
+    .await;
+    let html = app
+        .until("the chat gone", |html| {
+            !list_of(html).contains("anna@pulse.example")
+        })
+        .await;
+    assert!(!html.contains("alertdialog"), "{html}");
+    assert_eq!(fake.world.ids_on_server("Trash"), ["d1@pulse.example"]);
+    assert!(fake.core.chat(chat).await.is_err());
+    assert!(env.drafts.pending_draft().is_none(), "nothing left to save");
+    app.act(|state| assert!(state.notice.peek().is_none()));
+}
+
+/// The core refuses (here: no Trash): the chat stays open and the notice
+/// line says why.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_that_cannot_be_deleted_says_why() {
+    let fake = FakeCore::new().await;
+    fake.world.save_folders().await;
+    let (chat, _) = fake.seed_with_attachment("d1@pulse.example", b"%PDF").await;
+    let mut app = Harness::running(&fake, true);
+    app.act(|state| chats::open(state, chat));
+    app.until("the message", |html| html.contains("plan.pdf"))
+        .await;
+
+    let env = app.env();
+    app.act(|state| {
+        chat_actions::ask_delete(state, DeleteTarget::Chat(chat));
+        chat_actions::confirm_delete(&env, state, &EN);
+    });
+    let html = app
+        .until("the reason", |html| html.contains(EN.delete_chat_refused))
+        .await;
+    assert!(html.contains("plan.pdf"), "{html}");
+    assert!(!html.contains("alertdialog"), "{html}");
+}
+
+/// New mail that comes while the chat is being deleted keeps the chat:
+/// it stays open and shows that mail.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_chat_kept_by_new_mail_stays_open() {
+    let fake = FakeCore::new().await;
+    fake.world
+        .server
+        .add_folder(OWNER, "Trash", Some(FolderRole::Trash));
+    fake.world.save_folders().await;
+    let (chat, _) = fake.seed_with_attachment("d1@pulse.example", b"%PDF").await;
+    let mut app = Harness::running(&fake, true);
+    app.act(|state| chats::open(state, chat));
+    app.until("the message", |html| html.contains("plan.pdf"))
+        .await;
+
+    let env = app.env();
+    fake.world.sessions.hold(true);
+    app.act(|state| {
+        chat_actions::ask_delete(state, DeleteTarget::Chat(chat));
+        chat_actions::confirm_delete(&env, state, &EN);
+    });
+    app.until("the wait", |html| html.contains(r#"aria-busy="true""#))
+        .await;
+    // The core has listed the chat's messages and waits for the server.
+    app.run_for(Duration::from_millis(100)).await;
+    fake.seed_incoming("d2@pulse.example", "anna@pulse.example", "One more", 3_000)
+        .await;
+    fake.world.sessions.hold(false);
+    let html = app
+        .until("only the new message", |html| {
+            !html.contains("alertdialog") && !html.contains("plan.pdf")
+        })
+        .await;
+
+    assert!(html.contains("One more"), "{html}");
+    app.act(|state| assert_eq!(state.open_conversation(), Some(chat)));
 }

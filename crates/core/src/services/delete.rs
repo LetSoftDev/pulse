@@ -1,12 +1,20 @@
-//! Deleting messages on the provider: to its Trash, then here (spec §2.3).
+//! Deleting messages and whole conversations on the provider: to its
+//! Trash, then here (spec §2.3).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::events::{CoreEvent, EventBus};
-use crate::model::{FolderRole, Message, OutboxState};
+use crate::model::{
+    Account, ConversationDeletion, Direction, Message, MessageLocation, OutboxState,
+};
 use crate::ports::{BlobStore, MailSessions, Store, on_session};
-use crate::{AccountId, ConversationId, CoreError, CoreResult, MessageId};
+use crate::{AccountId, BlobId, ConversationId, CoreError, CoreResult, MessageId};
+
+#[path = "delete_survey.rs"]
+mod survey;
+
+use survey::{Survey, trash_of};
 
 /// Moves messages to the provider's Trash and deletes them here.
 pub struct DeleteService {
@@ -16,13 +24,23 @@ pub struct DeleteService {
     events: EventBus,
 }
 
-/// The UIDs of one folder (with one UIDVALIDITY) to move, and the
-/// messages they belong to.
+/// How many messages one IMAP command moves and one transaction deletes: a
+/// longer UID list may pass a server's line limit, and a longer
+/// transaction makes sync wait.
+const BATCH: usize = 500;
+
+/// A message and where it is on the server.
+struct Located {
+    id: MessageId,
+    locations: Vec<MessageLocation>,
+}
+
+/// At most [`BATCH`] UIDs of one folder (with one UIDVALIDITY) to move,
+/// each with its message.
 struct Group {
     folder: String,
     uidvalidity: u32,
-    uids: Vec<u32>,
-    messages: Vec<MessageId>,
+    members: Vec<(u32, MessageId)>,
 }
 
 impl DeleteService {
@@ -63,24 +81,174 @@ impl DeleteService {
             return Ok(());
         };
         self.refuse_sends_in_flight(ids).await?;
-        let trash = self.trash(account).await?;
-        let groups = self.groups(ids, &trash).await?;
-        let (moved, error) = self.move_to(account, &groups, trash).await?;
-        // A message is deleted here once all of its locations moved; one
-        // already in Trash only has nothing to move.
-        let pending: Vec<MessageId> = groups[moved..]
+        let located = self.locate(ids).await?;
+        if located.iter().any(|message| message.locations.is_empty()) {
+            return Err(CoreError::Validation(
+                "the message is not on the server yet; cancel its send instead".into(),
+            ));
+        }
+        let trash = trash_of(&self.store.folders(account).await?)?;
+        let (done, error) = self.move_and_delete(account, &located, &trash).await;
+        let mut conversations: Vec<ConversationId> = messages
             .iter()
-            .flat_map(|group| group.messages.iter().copied())
+            .filter(|message| done.contains(&message.id))
+            .map(|message| message.conversation_id)
             .collect();
-        let done: Vec<MessageId> = ids
-            .iter()
-            .copied()
-            .filter(|id| !pending.contains(id))
-            .collect();
-        if !done.is_empty() {
-            self.delete_here(account, &messages, &done).await?;
+        conversations.sort_unstable();
+        conversations.dedup();
+        if !conversations.is_empty() {
+            self.publish(account, &conversations);
         }
         error.map_or(Ok(()), Err)
+    }
+
+    /// See [`Pulse::delete_conversation_on_provider`](crate::facade::Pulse::delete_conversation_on_provider).
+    ///
+    /// # Errors
+    ///
+    /// As the facade method says.
+    pub async fn delete_conversation(
+        &self,
+        id: ConversationId,
+    ) -> CoreResult<ConversationDeletion> {
+        let account = self.store.conversation(id).await?.account_id;
+        let account = self.store.account(account).await?;
+        let ids = self.store.message_ids(id).await?;
+        // Any job, not only one in flight: a queued or failed message is
+        // only here, and the user may still want it; an accepted one is
+        // about to be filed in Sent.
+        if !self.store.jobs_for_messages(&ids).await?.is_empty() {
+            return Err(CoreError::Validation(
+                "a message of the chat is not sent, or not filed in Sent yet".into(),
+            ));
+        }
+        let outcome = self.empty_and_delete(id, &account, &ids).await;
+        // Also after a failure: part of the messages may be gone.
+        self.publish(account.id, &[id]);
+        outcome
+    }
+
+    /// Deletes the conversation's messages `ids`, then the conversation,
+    /// unless mail arrived in it meanwhile.
+    async fn empty_and_delete(
+        &self,
+        id: ConversationId,
+        account: &Account,
+        ids: &[MessageId],
+    ) -> CoreResult<ConversationDeletion> {
+        if !ids.is_empty() {
+            let (located, trash) = self.locate_on_server(account, ids).await?;
+            let (done, error) = self.move_and_delete(account.id, &located, &trash).await;
+            match error {
+                None => {}
+                // `Validation` promises that nothing changed; here the
+                // account stopped half-way.
+                Some(CoreError::Validation(reason)) if !done.is_empty() => {
+                    return Err(CoreError::Network(reason));
+                }
+                Some(error) => return Err(error),
+            }
+        }
+        let Some(blobs) = self.store.delete_empty_conversation(id).await? else {
+            return Ok(ConversationDeletion::KeptNewMail);
+        };
+        self.delete_files(blobs).await;
+        Ok(ConversationDeletion::Deleted)
+    }
+
+    /// The messages where the server has them now, and its Trash: the
+    /// stored locations that still hold, and the copies found by
+    /// Message-ID of messages that may have more. A message left without
+    /// any is only here, as far as Pulse can tell.
+    async fn locate_on_server(
+        &self,
+        account: &Account,
+        ids: &[MessageId],
+    ) -> CoreResult<(Vec<Located>, String)> {
+        let mut located = self.locate(ids).await?;
+        let survey = Survey::take(&*self.sessions, account, &located).await?;
+        let mut incomplete = HashSet::new();
+        for message in &mut located {
+            let stored = message.locations.len();
+            survey.drop_stale(message);
+            if message.locations.is_empty() || message.locations.len() < stored {
+                incomplete.insert(message.id);
+            }
+        }
+        let mut wanted = Vec::new();
+        for batch in located.chunks(BATCH) {
+            let candidates: Vec<MessageId> = batch
+                .iter()
+                .filter(|m| incomplete.contains(&m.id) || survey.lacks_sent_copy(m))
+                .map(|message| message.id)
+                .collect();
+            let messages = self.store.messages(&candidates).await?;
+            let sought = messages.into_iter().filter(|message| {
+                incomplete.contains(&message.id) || message.direction == Direction::Outgoing
+            });
+            wanted.extend(sought.map(|message| (message.id, message.message_id_header)));
+        }
+        let mut found: HashMap<MessageId, Vec<MessageLocation>> = HashMap::new();
+        for (id, location) in survey.find(&*self.sessions, account, &wanted).await? {
+            found.entry(id).or_default().push(location);
+        }
+        for message in &mut located {
+            for location in found.remove(&message.id).unwrap_or_default() {
+                if !message.locations.contains(&location) {
+                    message.locations.push(location);
+                }
+            }
+        }
+        Ok((located, survey.trash))
+    }
+
+    /// Moves the messages to `trash` group by group, and deletes each here
+    /// as soon as its every location moved, so a failure (or a server that
+    /// stops answering) leaves at most one group unaccounted for. Messages
+    /// with nothing to move (in Trash already, or nowhere on the server)
+    /// are deleted last. Returns what was deleted here, and the error that
+    /// stopped the rest.
+    async fn move_and_delete(
+        &self,
+        account: AccountId,
+        located: &[Located],
+        trash: &str,
+    ) -> (Vec<MessageId>, Option<CoreError>) {
+        let groups = groups(located, trash);
+        let mut unmoved: HashMap<MessageId, usize> = HashMap::new();
+        for (_, id) in groups.iter().flat_map(|group| &group.members) {
+            *unmoved.entry(*id).or_default() += 1;
+        }
+        let nothing_to_move: Vec<MessageId> = located
+            .iter()
+            .map(|message| message.id)
+            .filter(|id| !unmoved.contains_key(id))
+            .collect();
+        let mut done = Vec::with_capacity(located.len());
+        for group in groups {
+            if let Err(error) = self.move_group(account, &group, trash).await {
+                return (done, Some(error));
+            }
+            let mut moved = Vec::with_capacity(group.members.len());
+            for (_, id) in &group.members {
+                let left = unmoved.entry(*id).or_default();
+                *left = left.saturating_sub(1);
+                if *left == 0 {
+                    moved.push(*id);
+                }
+            }
+            if let Err(error) = self.delete_here(&moved).await {
+                return (done, Some(error));
+            }
+            done.extend(moved);
+        }
+        for batch in nothing_to_move.chunks(BATCH) {
+            if let Err(error) = self.delete_here(batch).await {
+                return (done, Some(error));
+            }
+            done.extend_from_slice(batch);
+        }
+        (done, None)
     }
 
     /// `Validation` if a message is being sent or may have been: moving
@@ -105,107 +273,80 @@ impl DeleteService {
         Ok(())
     }
 
-    /// The account's Trash folder, by SPECIAL-USE or the fallback names
-    /// sync stored; `Validation` without one (U6: never a permanent
-    /// delete).
-    async fn trash(&self, account: AccountId) -> CoreResult<String> {
-        self.store
-            .folders(account)
-            .await?
-            .into_iter()
-            .find(|folder| folder.role == Some(FolderRole::Trash))
-            .map(|folder| folder.name)
-            .ok_or_else(|| {
-                CoreError::Validation("this account has no Trash folder on the server".into())
-            })
-    }
-
-    /// The messages' locations outside Trash, grouped by folder and
-    /// UIDVALIDITY. `Validation` if a message is not on the server yet.
-    async fn groups(&self, ids: &[MessageId], trash: &str) -> CoreResult<Vec<Group>> {
-        let mut groups: BTreeMap<(String, u32), Group> = BTreeMap::new();
+    /// The messages with their stored locations, in the order of `ids`.
+    async fn locate(&self, ids: &[MessageId]) -> CoreResult<Vec<Located>> {
+        let mut located = Vec::with_capacity(ids.len());
         for id in ids {
             let locations = self.store.message_locations(*id).await?;
-            if locations.is_empty() {
-                return Err(CoreError::Validation(
-                    "the message is not on the server yet; cancel its send instead".into(),
-                ));
-            }
-            for location in locations.into_iter().filter(|l| l.folder != trash) {
-                let key = (location.folder.clone(), location.uidvalidity);
-                let group = groups.entry(key).or_insert_with(|| Group {
-                    folder: location.folder,
-                    uidvalidity: location.uidvalidity,
-                    uids: Vec::new(),
-                    messages: Vec::new(),
-                });
-                group.uids.push(location.uid);
-                group.messages.push(*id);
-            }
+            located.push(Located { id: *id, locations });
         }
-        Ok(groups.into_values().collect())
+        Ok(located)
     }
 
-    /// Moves the groups in order on the on-demand session; returns how
-    /// many moved and the error that stopped the rest, if any. An error
-    /// of the session itself (the account is not running) moves nothing
-    /// and is returned as is.
-    async fn move_to(
-        &self,
-        account: AccountId,
-        groups: &[Group],
-        trash: String,
-    ) -> CoreResult<(usize, Option<CoreError>)> {
-        if groups.is_empty() {
-            return Ok((0, None));
-        }
-        let work: Vec<(String, u32, Vec<u32>)> = groups
-            .iter()
-            .map(|group| (group.folder.clone(), group.uidvalidity, group.uids.clone()))
-            .collect();
+    /// Moves one group to `trash`, as an on-demand task of its own: each
+    /// has the full time limit, and a download can run in between.
+    async fn move_group(&self, account: AccountId, group: &Group, trash: &str) -> CoreResult<()> {
+        let (folder, trash) = (group.folder.clone(), trash.to_owned());
+        let uidvalidity = group.uidvalidity;
+        let uids: Vec<u32> = group.members.iter().map(|(uid, _)| *uid).collect();
         on_session(&*self.sessions, account, move |session| {
             Box::pin(async move {
-                for (moved, (folder, uidvalidity, uids)) in work.iter().enumerate() {
-                    let result = session
-                        .move_messages(folder, *uidvalidity, uids, &trash)
-                        .await;
-                    if let Err(error) = result {
-                        return Ok((moved, Some(error)));
-                    }
-                }
-                Ok((work.len(), None))
+                session
+                    .move_messages(&folder, uidvalidity, &uids, &trash)
+                    .await
             })
         })
         .await
     }
 
-    /// Deletes `done` here, then their files, and tells the UI.
-    async fn delete_here(
-        &self,
-        account: AccountId,
-        messages: &[Message],
-        done: &[MessageId],
-    ) -> CoreResult<()> {
-        let blobs = self.store.delete_messages(done).await?;
+    /// Deletes the messages here, then their files.
+    async fn delete_here(&self, ids: &[MessageId]) -> CoreResult<()> {
+        let blobs = self.store.delete_messages(ids).await?;
+        self.delete_files(blobs).await;
+        Ok(())
+    }
+
+    /// Deletes files no row refers to any more. One left behind is
+    /// collected at the next start.
+    async fn delete_files(&self, blobs: Vec<BlobId>) {
         for blob in blobs {
-            // A file left behind is collected at the next start.
             let _ = self.blobs.delete(blob).await;
         }
-        let mut conversations: Vec<ConversationId> = messages
-            .iter()
-            .filter(|message| done.contains(&message.id))
-            .map(|message| message.conversation_id)
-            .collect();
-        conversations.sort_unstable();
-        conversations.dedup();
+    }
+
+    /// Tells the UI that messages of `conversations` are gone.
+    fn publish(&self, account: AccountId, conversations: &[ConversationId]) {
         self.events
             .publish(CoreEvent::ConversationsChanged { account });
         for conversation in conversations {
-            self.events
-                .publish(CoreEvent::MessagesChanged { conversation });
+            self.events.publish(CoreEvent::MessagesChanged {
+                conversation: *conversation,
+            });
         }
-        Ok(())
     }
+}
+
+/// The messages' locations outside Trash, by folder and UIDVALIDITY, in
+/// groups of at most [`BATCH`].
+fn groups(located: &[Located], trash: &str) -> Vec<Group> {
+    let mut folders: BTreeMap<(&str, u32), Vec<(u32, MessageId)>> = BTreeMap::new();
+    for message in located {
+        for location in message.locations.iter().filter(|l| l.folder != trash) {
+            folders
+                .entry((&location.folder, location.uidvalidity))
+                .or_default()
+                .push((location.uid, message.id));
+        }
+    }
+    let mut groups = Vec::new();
+    for ((folder, uidvalidity), members) in folders {
+        groups.extend(members.chunks(BATCH).map(|members| Group {
+            folder: folder.to_owned(),
+            uidvalidity,
+            members: members.to_vec(),
+        }));
+    }
+    groups
 }
 
 /// The account all `messages` belong to; `None` for no messages.
@@ -224,3 +365,7 @@ fn one_account(messages: &[Message]) -> CoreResult<Option<AccountId>> {
 #[cfg(test)]
 #[path = "delete_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "delete_conversation_tests.rs"]
+mod conversation_tests;

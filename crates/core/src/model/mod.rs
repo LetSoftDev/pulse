@@ -40,7 +40,7 @@ pub use conversation::{
     Category, CategorySource, Conversation, ConversationKey, ConversationStats,
 };
 pub use credentials::{Credentials, OAuthGrant, TokenResponse};
-pub use deletion::DeletionStep;
+pub use deletion::{ConversationDeletion, DeletionStep};
 pub use draft::{Draft, DraftAttachment};
 pub use embedded_images::{EmbeddedImage, EmbeddedImages, ImageFormat};
 pub use folder::{Folder, FolderRole};

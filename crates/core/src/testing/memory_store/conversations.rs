@@ -11,7 +11,7 @@ use crate::model::{
 };
 use crate::ports::ConversationRepo;
 use crate::views::{ChatListItem, ChatListQuery, preview_of};
-use crate::{AccountId, ConversationId, CoreResult, Mailbox, MessageId, Timestamp};
+use crate::{AccountId, BlobId, ConversationId, CoreResult, Mailbox, MessageId, Timestamp};
 
 #[async_trait]
 impl ConversationRepo for InMemoryStore {
@@ -82,6 +82,13 @@ impl ConversationRepo for InMemoryStore {
             .conversation_mut(id)?
             .set_manual_category(category);
         Ok(())
+    }
+
+    async fn delete_empty_conversation(
+        &self,
+        id: ConversationId,
+    ) -> CoreResult<Option<Vec<BlobId>>> {
+        super::deletion::delete_empty_conversation(&mut self.lock(), id)
     }
 
     async fn mark_read(&self, id: ConversationId) -> CoreResult<Vec<MessageId>> {

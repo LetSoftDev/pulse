@@ -1,5 +1,6 @@
-//! Deleting an account in steps (spec §3.1): each step is one short
-//! transaction, so a large account never holds the writer for long.
+//! The outcomes of deleting an account or a conversation. An account goes
+//! in steps (spec §3.1): each step is one short transaction, so a large
+//! account never holds the writer for long.
 
 use crate::BlobId;
 
@@ -13,4 +14,15 @@ pub struct DeletionStep {
     pub remaining: u32,
     /// Whether the account itself is gone.
     pub done: bool,
+}
+
+/// How deleting a conversation on the provider ended
+/// ([`Pulse::delete_conversation_on_provider`](crate::facade::Pulse::delete_conversation_on_provider)).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConversationDeletion {
+    /// The conversation is gone.
+    Deleted,
+    /// Its messages went to Trash, but a new one came meanwhile: the
+    /// conversation stays with it.
+    KeptNewMail,
 }

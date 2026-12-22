@@ -10,7 +10,7 @@ use crate::testing::server_fixture::{ServerFixture, with_file};
 use crate::testing::{FakeMimeCodec, RecordingWorkers};
 use crate::{Timestamp, testing::fixtures::OWNER};
 
-fn service(f: &ServerFixture) -> DeleteService {
+pub(super) fn service(f: &ServerFixture) -> DeleteService {
     DeleteService::new(
         f.store.clone(),
         f.blobs.clone(),
@@ -20,18 +20,18 @@ fn service(f: &ServerFixture) -> DeleteService {
 }
 
 /// A fixture whose server has a `Trash`, its folder list stored.
-async fn with_trash() -> ServerFixture {
+pub(super) async fn with_trash() -> ServerFixture {
     let f = ServerFixture::new().await;
     f.server.add_folder(OWNER, "Trash", Some(FolderRole::Trash));
     f.save_folders().await;
     f
 }
 
-fn mail(id: &str) -> Vec<u8> {
+pub(super) fn mail(id: &str) -> Vec<u8> {
     with_file(id, b"file")
 }
 
-async fn gone_here(f: &ServerFixture, id: MessageId) -> bool {
+pub(super) async fn gone_here(f: &ServerFixture, id: MessageId) -> bool {
     matches!(f.store.message(id).await, Err(CoreError::NotFound(_)))
 }
 
@@ -183,7 +183,7 @@ async fn a_send_that_may_be_out_blocks_the_delete() {
     assert_eq!(f.sessions.runs(), 0, "nothing was sent to the server");
 }
 
-fn request(chat: crate::ConversationId) -> SendRequest {
+pub(super) fn request(chat: crate::ConversationId) -> SendRequest {
     SendRequest {
         conversation: chat,
         body_text: "Hello".into(),

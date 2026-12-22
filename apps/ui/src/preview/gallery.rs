@@ -6,8 +6,8 @@ use pulse_core::AccountId;
 use pulse_core::model::{AccountActivity, Category, ProviderKind, Settings};
 
 use super::conversations::{
-    conversation, conversation_delete, conversation_forwarded, conversation_menu,
-    conversation_original, conversation_original_text, conversation_search,
+    conversation, conversation_delete, conversation_delete_chat, conversation_forwarded,
+    conversation_menu, conversation_original, conversation_original_text, conversation_search,
 };
 use super::fixtures::{account, chat_rows};
 use super::people::{forward, forward_ready, new_chat, new_chat_accounts, people_tab};
@@ -46,6 +46,7 @@ pub const SCREENS: &[Screen] = &[
     ("conversation", conversation),
     ("conversation-menu", conversation_menu),
     ("conversation-delete", conversation_delete),
+    ("conversation-delete-chat", conversation_delete_chat),
     ("conversation-search", conversation_search),
     ("conversation-forwarded", conversation_forwarded),
     ("conversation-original", conversation_original),

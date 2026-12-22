@@ -47,6 +47,10 @@ implement, and the services the UI calls.
   "Show original". `DeleteService` moves messages to
   the provider's Trash and then deletes them here; it refuses while a
   send may be out, for mail not on the server yet, and without a Trash.
+  For a whole conversation it refuses while any message has an outbox
+  job, asks the server where the messages are now (`delete_survey.rs`:
+  stale locations are dropped, the rest looked up by Message-ID), moves
+  them in batches, and deletes the conversation only once it is empty.
   `collect_orphan_blobs` deletes blob files no row refers to (at start
   only, before anything writes a blob).
 - **Notices:** `NoticeService` decides which events become desktop

@@ -10,11 +10,16 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use pulse_core::model::{AccountActivity, FetchLimits, ProviderKind};
-use pulse_core::ports::{MailSessions, WorkerControl, on_session};
+use pulse_core::events::EventBus;
+use pulse_core::model::{
+    AccountActivity, ConversationDeletion, FetchLimits, FolderRole, ProviderKind,
+};
+use pulse_core::ports::{MailSessions, MessageRepo, OutboxRepo, WorkerControl, on_session};
+use pulse_core::services::DeleteService;
+use pulse_core::testing::fixtures::OWNER;
 use pulse_core::{AccountId, CoreError, CoreResult};
 use pulse_sync::Supervisor;
-use support::{Harness, eventually};
+use support::{Harness, eventually, run_for};
 
 /// A started supervisor whose account is idling.
 async fn idling(h: &Harness) -> Arc<Supervisor> {
@@ -230,5 +235,42 @@ async fn stopping_during_a_hung_logout_ends_at_once() {
 
     let took = h.clock_elapsed() - started;
     assert!(took < Duration::from_secs(1), "{took:?}");
+    supervisor.shutdown().await;
+}
+
+/// A message just sent is in Sent on the server, but sync has not seen it
+/// there yet: deleting its chat moves that copy too, so the chat does not
+/// come back with the next sync.
+#[tokio::test(start_paused = true)]
+async fn a_chat_deleted_right_after_sending_stays_deleted() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    h.server.add_folder(OWNER, "Trash", Some(FolderRole::Trash));
+    let supervisor = idling(&h).await;
+    let chat = h.chat().await;
+    let send = h.send_service(supervisor.clone());
+    let job = send.send(Harness::request(chat, "Hi Anna")).await.unwrap();
+    eventually("the send is done", || async {
+        h.store.outbox_job(job).await.is_err()
+    })
+    .await;
+    assert_eq!(h.server.raw_messages(OWNER, "Sent").len(), 1);
+    let sent = h.messages()[0].id;
+    let known = h.store.message_locations(sent).await.unwrap();
+    assert!(known.is_empty(), "sync has not seen the copy yet");
+
+    let deletes = DeleteService::new(
+        h.store.clone(),
+        h.blobs.clone(),
+        supervisor.clone(),
+        EventBus::new(EventBus::DEFAULT_CAPACITY),
+    );
+    let outcome = deletes.delete_conversation(chat).await.unwrap();
+
+    assert_eq!(outcome, ConversationDeletion::Deleted);
+    assert!(h.server.raw_messages(OWNER, "Sent").is_empty());
+    assert_eq!(h.server.raw_messages(OWNER, "Trash").len(), 1);
+    supervisor.sync_now(None);
+    run_for(Duration::from_secs(60)).await;
+    assert!(h.messages().is_empty(), "the chat came back");
     supervisor.shutdown().await;
 }

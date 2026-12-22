@@ -2,7 +2,7 @@
 //! against GreenMail (M2.5): attachment downloads (the whole message
 //! again, or the part alone for mail stored from its structure), the
 //! original for "Save original (.eml)", read marks reaching the server
-//! and deleting on the provider (to Trash). Run with
+//! and deleting a message and a chat on the provider (to Trash). Run with
 //! `cargo xtask test-integration`.
 //!
 //! Other tests use the same GreenMail users, so this one finds its
@@ -213,6 +213,16 @@ fn server_work_on_demand_end_to_end() {
     assert_eq!(search_ben(&host, "Trash", &by_id).len(), 1);
     assert!(search_ben(&host, "INBOX", &by_id).is_empty());
     assert!(tagged(&runtime, ben, ANNA, &small_token).is_empty());
+
+    // Deleting the chat moves the rest of it and forgets the chat.
+    let large_id = large_message.message.message_id_header.clone();
+    let by_large_id = format!("HEADER Message-ID \"{large_id}\"");
+    handle
+        .block_on(pulse.delete_conversation_on_provider(ben_chat))
+        .unwrap();
+    assert_eq!(search_ben(&host, "Trash", &by_large_id).len(), 1);
+    assert!(search_ben(&host, "INBOX", &by_large_id).is_empty());
+    assert!(handle.block_on(pulse.chat(ben_chat)).is_err());
     drop(pulse);
     runtime.shutdown();
 }

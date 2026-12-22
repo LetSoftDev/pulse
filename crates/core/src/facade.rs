@@ -6,8 +6,8 @@ use async_trait::async_trait;
 
 use crate::events::EventStream;
 use crate::model::{
-    Attachment, Category, Contact, Draft, DraftAttachment, EmbeddedImages, Endpoint, ProviderKind,
-    RemoteImages, Settings, UnreadableMessage,
+    Attachment, Category, Contact, ConversationDeletion, Draft, DraftAttachment, EmbeddedImages,
+    Endpoint, ProviderKind, RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{SearchHit, SearchQuery};
 use crate::services::SendRequest;
@@ -242,6 +242,31 @@ pub trait Pulse: Send + Sync {
     /// folder. If the server fails part-way, the messages it moved are
     /// deleted here and the error is returned. Their conversations stay.
     async fn delete_on_provider(&self, messages: Vec<MessageId>) -> CoreResult<()>;
+    /// Deletes a whole conversation: moves its messages to the provider's
+    /// Trash, then deletes them, the conversation and its draft here, and
+    /// its contact if no other direct chat has that person. Call it only
+    /// after the user confirmed (spec §2.3).
+    ///
+    /// Only what Pulse has stored is moved: mail it has not synced yet
+    /// stays on the server and brings the conversation back, and so does
+    /// later mail. Mail that arrives meanwhile keeps the conversation and
+    /// its draft ([`ConversationDeletion::KeptNewMail`]). A copy whose
+    /// place on the server is unknown (just sent, or its folder was
+    /// numbered anew) is looked up by Message-ID in the synced folders. A
+    /// message not found there (or without a Message-ID to look for) is
+    /// deleted only here: for good, unless sync finds it again.
+    ///
+    /// `Validation`, changing nothing, if a message has an outbox job (it
+    /// is not sent, or not filed in Sent yet), the account has no Trash
+    /// folder, or it is not running. `Network` if the server cannot be
+    /// reached. If the server fails part-way, the messages it moved are
+    /// deleted here, except those of a last batch it did not answer for;
+    /// the conversation stays with the rest, and the error is returned:
+    /// call it again to finish. `NotFound` if missing.
+    async fn delete_conversation_on_provider(
+        &self,
+        conversation: ConversationId,
+    ) -> CoreResult<ConversationDeletion>;
 
     /// Changes to show: a new stream that gets every event from now on.
     fn subscribe(&self) -> EventStream;

@@ -6,7 +6,7 @@ use pulse_core::model::{
 };
 use pulse_core::ports::ConversationRepo;
 use pulse_core::views::{ChatListItem, ChatListQuery, preview_of};
-use pulse_core::{AccountId, ConversationId, CoreResult, Mailbox, MessageId, Timestamp};
+use pulse_core::{AccountId, BlobId, ConversationId, CoreResult, Mailbox, MessageId, Timestamp};
 use rusqlite::{Row, params};
 
 use super::SqliteStore;
@@ -14,6 +14,7 @@ use super::accounts::require_account;
 use super::choices::new_conversation;
 use super::codec::{enum_value, limit, parse, text};
 use super::contacts::upsert_contact;
+use super::deletion::delete_empty_conversation;
 use super::rows::{find_conversation, load_conversation, save_conversation};
 use crate::StorageError;
 
@@ -137,6 +138,21 @@ impl ConversationRepo for SqliteStore {
                 save_conversation(&transaction, &conversation)?;
                 transaction.commit()?;
                 Ok(())
+            })
+            .await?)
+    }
+
+    async fn delete_empty_conversation(
+        &self,
+        id: ConversationId,
+    ) -> CoreResult<Option<Vec<BlobId>>> {
+        Ok(self
+            .db
+            .call(move |conn| {
+                let transaction = conn.transaction()?;
+                let blobs = delete_empty_conversation(&transaction, id)?;
+                transaction.commit()?;
+                Ok(blobs)
             })
             .await?)
     }

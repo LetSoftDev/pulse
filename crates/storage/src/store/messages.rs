@@ -67,6 +67,21 @@ impl MessageRepo for SqliteStore {
             .await?)
     }
 
+    async fn message_ids(&self, conversation: ConversationId) -> CoreResult<Vec<MessageId>> {
+        Ok(self
+            .db
+            .read(move |conn| {
+                conn.prepare_cached(
+                    "SELECT id FROM messages WHERE conversation_id = ?1 ORDER BY date, seq",
+                )?
+                .query_and_then([conversation.to_string()], |row| {
+                    parse(&text(row, 0)?, "message id")
+                })?
+                .collect()
+            })
+            .await?)
+    }
+
     async fn messages_page(
         &self,
         conversation: ConversationId,

@@ -273,6 +273,18 @@ strings! {
         move_to_newsletters,
         /// Chat action: let Pulse choose the category again.
         sort_automatically,
+        /// Chat action: delete the whole chat on the server.
+        delete_chat,
+        /// Title of the question before deleting a chat.
+        delete_chat_title,
+        /// What deleting a chat on the server does.
+        delete_chat_text,
+        /// What of it cannot be undone.
+        delete_chat_warning,
+        /// The core refused to delete a chat: what the reason may be.
+        delete_chat_refused,
+        /// Deleting a chat failed, wholly or part-way; the error follows.
+        delete_chat_failed,
         /// Button: older messages.
         show_earlier,
         /// Button and field: search inside the open chat.

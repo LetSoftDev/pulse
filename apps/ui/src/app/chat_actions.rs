@@ -6,20 +6,33 @@ use std::sync::Arc;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
-use pulse_core::{ConversationId, CoreResult, MessageId};
+use pulse_core::model::ConversationDeletion;
+use pulse_core::{ConversationId, CoreError, CoreResult, MessageId};
 
+use super::chat_search;
 use super::env::AppEnv;
-use super::state::AppState;
+use super::original;
+use super::state::{AppState, Pane};
 use crate::components::ConfirmDialog;
 use crate::context::use_strings;
 use crate::i18n::{Strings, error_text};
 use crate::view::chat_menu::ChatAction;
+use crate::view::composer::Composer;
 
-/// The question before deleting a message on the server.
+/// What *Delete from server* deletes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeleteTarget {
+    /// One message.
+    Message(MessageId),
+    /// A whole chat.
+    Chat(ConversationId),
+}
+
+/// The question before deleting on the server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeleteQuestion {
-    /// The message.
-    pub message: MessageId,
+    /// What is deleted.
+    pub target: DeleteTarget,
     /// The deletion runs (the dialog waits).
     pub busy: bool,
 }
@@ -50,6 +63,10 @@ pub async fn run(
         ChatAction::Unarchive => pulse.unarchive(conversation).await,
         ChatAction::MoveTo(category) => pulse.classify(conversation, Some(category)).await,
         ChatAction::SortAutomatically => pulse.classify(conversation, None).await,
+        ChatAction::Delete => {
+            ask_delete(state, DeleteTarget::Chat(conversation));
+            Ok(())
+        }
     };
     if let Err(error) = outcome {
         let mut notice = state.notice;
@@ -58,10 +75,10 @@ pub async fn run(
 }
 
 /// *Delete from server…*: asks first.
-pub fn ask_delete(state: AppState, message: MessageId) {
+pub fn ask_delete(state: AppState, target: DeleteTarget) {
     let mut question = state.delete_question;
     question.set(Some(DeleteQuestion {
-        message,
+        target,
         busy: false,
     }));
 }
@@ -74,10 +91,10 @@ pub fn cancel_delete(state: AppState) {
     }
 }
 
-/// *Delete* in the question: the message goes to the server's Trash and
-/// leaves Pulse. Not tied to the pane, so leaving it cannot cut the
-/// deletion short; the question stays (busy) until it ends.
-pub fn confirm_delete(pulse: Arc<dyn Pulse>, state: AppState, s: &'static Strings) {
+/// *Delete* in the question: the message or the chat goes to the server's
+/// Trash and leaves Pulse. Not tied to the pane, so leaving it cannot cut
+/// the deletion short; the question stays (busy) until it ends.
+pub fn confirm_delete(env: &AppEnv, state: AppState, s: &'static Strings) {
     let mut question = state.delete_question;
     let Some(asked) = *question.peek() else {
         return;
@@ -89,14 +106,62 @@ pub fn confirm_delete(pulse: Arc<dyn Pulse>, state: AppState, s: &'static String
         busy: true,
         ..asked
     }));
+    let env = env.clone();
     spawn_forever(async move {
-        let outcome = pulse.delete_on_provider(vec![asked.message]).await;
+        let failure = match asked.target {
+            DeleteTarget::Message(message) => delete_message(&env, message, s).await,
+            DeleteTarget::Chat(chat) => delete_chat(&env, chat, state, s).await,
+        };
         question.set(None);
-        if let Err(error) = outcome {
+        if let Some(text) = failure {
             let mut notice = state.notice;
-            notice.set(Some(error_text(s, &error).headline.to_owned()));
+            notice.set(Some(text));
         }
     });
+}
+
+/// Deletes the message; on failure, what the notice line says.
+async fn delete_message(env: &AppEnv, message: MessageId, s: &Strings) -> Option<String> {
+    let error = env.pulse.delete_on_provider(vec![message]).await.err()?;
+    Some(error_text(s, &error).headline.to_owned())
+}
+
+/// Deletes the chat and closes it, unless new mail kept it; on failure,
+/// what the notice line says.
+async fn delete_chat(
+    env: &AppEnv,
+    chat: ConversationId,
+    state: AppState,
+    s: &Strings,
+) -> Option<String> {
+    match env.pulse.delete_conversation_on_provider(chat).await {
+        Ok(ConversationDeletion::Deleted) => {
+            env.drafts.forget(chat);
+            close_chat(state, chat);
+            None
+        }
+        Ok(ConversationDeletion::KeptNewMail) => None,
+        Err(CoreError::Validation(_)) => Some(s.delete_chat_refused.to_owned()),
+        Err(error) => {
+            let reason = error_text(s, &error).headline;
+            Some(format!("{} {reason}", s.delete_chat_failed))
+        }
+    }
+}
+
+/// Closes the pane of the deleted `chat` if it is still open, and empties
+/// the composer, so leaving the pane does not save its draft again.
+fn close_chat(state: AppState, chat: ConversationId) {
+    let (mut composer, mut pane, mut notice) = (state.composer, state.pane, state.notice);
+    if composer.peek().is_for(chat) {
+        composer.set(Composer::default());
+    }
+    if state.open_conversation() == Some(chat) {
+        notice.set(None);
+        chat_search::close(state);
+        original::close(state);
+        pane.set(Pane::Empty);
+    }
 }
 
 /// The question, while one is open.
@@ -108,14 +173,23 @@ pub fn DeleteQuestionDialog() -> Element {
     let Some(asked) = (state.delete_question)() else {
         return rsx! {};
     };
+    let (title, text, warning) = match asked.target {
+        DeleteTarget::Message(_) => (s.delete_message_title, s.delete_message_text, None),
+        DeleteTarget::Chat(_) => (
+            s.delete_chat_title,
+            s.delete_chat_text,
+            Some(s.delete_chat_warning.to_owned()),
+        ),
+    };
     rsx! {
         ConfirmDialog {
-            title: s.delete_message_title,
-            text: s.delete_message_text,
+            title,
+            text,
+            warning,
             confirm: s.delete,
             danger: true,
             busy: asked.busy,
-            onconfirm: move |()| confirm_delete(env.pulse.clone(), state, s),
+            onconfirm: move |()| confirm_delete(&env, state, s),
             oncancel: move |()| cancel_delete(state),
         }
     }

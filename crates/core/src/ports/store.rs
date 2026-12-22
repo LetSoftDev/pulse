@@ -93,6 +93,15 @@ pub trait ConversationRepo: Send + Sync {
     /// mark made offline or before a quit still reaches it. Returns the
     /// messages that were unread, oldest first. `NotFound` if missing.
     async fn mark_read(&self, id: ConversationId) -> CoreResult<Vec<MessageId>>;
+    /// Deletes the conversation if it has no messages, in one transaction:
+    /// with its draft, and with its contact if no other direct chat has
+    /// that person. Returns the draft's attachment blobs for the caller to
+    /// delete. `None`, changing nothing, while it has messages (one may
+    /// arrive while the caller deletes the others). `NotFound` if missing.
+    async fn delete_empty_conversation(
+        &self,
+        id: ConversationId,
+    ) -> CoreResult<Option<Vec<BlobId>>>;
 }
 
 /// Messages.
@@ -133,6 +142,9 @@ pub trait MessageRepo: Send + Sync {
         before: Option<MessageId>,
         limit: u32,
     ) -> CoreResult<Vec<Message>>;
+    /// The ids of all the conversation's messages, oldest first; empty for
+    /// an unknown conversation.
+    async fn message_ids(&self, conversation: ConversationId) -> CoreResult<Vec<MessageId>>;
     /// The message with attachments and recipients; `NotFound` if missing.
     async fn message(&self, id: MessageId) -> CoreResult<Message>;
     /// The messages with `ids` that exist, with attachments and

@@ -133,6 +133,7 @@ fn the_chat_menu_lists_archive_and_categories() {
                     ChatAction::MoveTo(Category::Chat),
                     ChatAction::MoveTo(Category::OtherMail),
                     ChatAction::SortAutomatically,
+                    ChatAction::Delete,
                 ],
                 open: true,
                 onaction: |_| {},
@@ -146,11 +147,12 @@ fn the_chat_menu_lists_archive_and_categories() {
         ">Move to Chats<",
         ">Move to Other mail<",
         ">Sort automatically<",
+        r#"class="danger">Delete chat from server…<"#,
     ] {
         assert!(open.contains(item), "{item}: {open}");
     }
     // Every item is a real button.
-    assert_eq!(open.matches("<button").count(), 5, "{open}");
+    assert_eq!(open.matches("<button").count(), 6, "{open}");
 
     let closed = render(|| {
         rsx! {

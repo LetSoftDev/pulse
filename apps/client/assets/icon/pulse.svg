@@ -1,0 +1,9 @@
+<!-- The app icon (design Duo-2, "Main"), 48 px and up. After a change: cargo xtask icon -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <rect x="100" y="100" width="824" height="824" rx="194" fill="#1F45F5"/>
+  <g transform="translate(256.56 256.56) scale(5.1088)">
+    <path d="M27.5 7.5a20 20 0 0 0 0 40h20V27.5a20 20 0 0 0-20-20z" fill="#FFFFFF"/>
+    <path d="M72.5 92.5a20 20 0 0 0 0-40H52.5v20a20 20 0 0 0 20 20z" fill="#FFFFFF"/>
+    <circle cx="72.5" cy="27.5" r="14" fill="#34D67F"/>
+  </g>
+</svg>

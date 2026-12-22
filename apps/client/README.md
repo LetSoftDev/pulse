@@ -39,7 +39,9 @@ closes.
   that `pulse-runtime` builds, or import protocol, SQL or crypto crates.
 - **Assets:** the window's stylesheet, with the bundled Inter font
   (OFL 1.1), comes from `pulse_ui::style::stylesheet()`; see
-  `apps/ui/README.md`.
+  `apps/ui/README.md`. The app icon is `assets/icon/pulse.icns`, drawn
+  from `pulse.svg` and, below 48 px, `pulse-small.svg` (`cargo xtask
+  icon`).
 - **Other platforms:** the binary prints that the desktop app is
   macOS-only for now; the workspace still builds and tests there.
 

@@ -17,6 +17,10 @@ const BUNDLE_ID: &str = "com.letsoft.pulse";
 /// The client's binary name (`[[bin]] name` in `apps/client/Cargo.toml`).
 const EXECUTABLE: &str = "pulse";
 
+/// The icon's file name, in `apps/client/assets/icon/` (made by `cargo
+/// xtask icon`) and in the bundle.
+const ICON: &str = "pulse.icns";
+
 /// Where the parts of `Pulse.app` go.
 #[derive(Debug, PartialEq, Eq)]
 pub struct BundlePaths {
@@ -26,8 +30,10 @@ pub struct BundlePaths {
     pub contents: PathBuf,
     /// `Contents/MacOS`, which holds the executable.
     pub macos: PathBuf,
-    /// `Contents/Resources` (empty: no icon yet).
+    /// `Contents/Resources`, which holds the icon.
     pub resources: PathBuf,
+    /// `Contents/Resources/pulse.icns`.
+    pub icon: PathBuf,
     /// `Contents/Info.plist`.
     pub plist: PathBuf,
     /// `Contents/MacOS/pulse`.
@@ -39,8 +45,10 @@ pub fn layout(target: &Path) -> BundlePaths {
     let app = target.join("bundle").join("Pulse.app");
     let contents = app.join("Contents");
     let macos = contents.join("MacOS");
+    let resources = contents.join("Resources");
     BundlePaths {
-        resources: contents.join("Resources"),
+        icon: resources.join(ICON),
+        resources,
         plist: contents.join("Info.plist"),
         binary: macos.join(EXECUTABLE),
         macos,
@@ -59,6 +67,7 @@ pub fn info_plist(version: &str) -> String {
         ("CFBundleDevelopmentRegion", "en"),
         ("CFBundleDisplayName", "Pulse"),
         ("CFBundleExecutable", EXECUTABLE),
+        ("CFBundleIconFile", ICON),
         ("CFBundleIdentifier", BUNDLE_ID),
         ("CFBundleInfoDictionaryVersion", "6.0"),
         ("CFBundleName", "Pulse"),
@@ -128,6 +137,9 @@ pub fn run(release: bool, sign: bool) -> Result<(), String> {
     std::fs::copy(&built, &paths.binary)
         .map_err(|error| format!("cannot copy {}: {error}", built.display()))?;
     make_executable(&paths.binary)?;
+    let icon = workspace.join("apps/client/assets/icon").join(ICON);
+    std::fs::copy(&icon, &paths.icon)
+        .map_err(|error| format!("cannot copy {}: {error}", icon.display()))?;
     // xtask inherits the workspace version, as `pulse-client` does (a test
     // checks the client's manifest).
     std::fs::write(&paths.plist, info_plist(env!("CARGO_PKG_VERSION")))
@@ -212,6 +224,7 @@ mod tests {
             ("CFBundleDisplayName", "Pulse"),
             ("CFBundleName", "Pulse"),
             ("CFBundleExecutable", "pulse"),
+            ("CFBundleIconFile", "pulse.icns"),
             ("CFBundleIdentifier", "com.letsoft.pulse"),
             ("CFBundleInfoDictionaryVersion", "6.0"),
             ("CFBundlePackageType", "APPL"),
@@ -255,6 +268,7 @@ mod tests {
                 contents: app.join("Contents"),
                 macos: app.join("Contents/MacOS"),
                 resources: app.join("Contents/Resources"),
+                icon: app.join("Contents/Resources/pulse.icns"),
                 plist: app.join("Contents/Info.plist"),
                 binary: app.join("Contents/MacOS/pulse"),
                 app,

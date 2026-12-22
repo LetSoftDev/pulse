@@ -10,11 +10,13 @@
 //!   HTML in `target/preview/` (open `index.html`); no window is opened.
 //! - `bundle [--release] [--no-sign]` — `target/bundle/Pulse.app`, ad-hoc
 //!   signed; it is never run (start it with `open`).
+//! - `icon` — redraws the app icon from its SVG files (macOS only).
 //!
 //! See `docs/ENGINEERING.md` §7.
 
 mod bundle;
 mod greenmail;
+mod icon;
 #[cfg(test)]
 mod lockfile;
 mod packages;
@@ -34,8 +36,9 @@ fn main() -> ExitCode {
         Some("bench") => bench(),
         Some("preview") => preview(),
         Some("bundle") => bundle(options),
+        Some("icon") => icon::run(),
         _ => {
-            eprintln!("usage: cargo xtask <ci|test-integration|bench|preview|bundle>");
+            eprintln!("usage: cargo xtask <ci|test-integration|bench|preview|bundle|icon>");
             return ExitCode::from(2);
         }
     };

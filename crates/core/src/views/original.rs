@@ -43,7 +43,7 @@ mod tests {
 
         assert_eq!(
             format!("{html:?}"),
-            "Html(CleanHtml { bytes: 22, remote_images_removed: 2 })"
+            "Html(CleanHtml { bytes: 22, remote_images_removed: 2, embedded_images_missing: 0 })"
         );
         assert_eq!(format!("{text:?}"), "Text { bytes: 15 }");
         assert_eq!(format!("{:?}", OriginalView::Omitted), "Omitted");

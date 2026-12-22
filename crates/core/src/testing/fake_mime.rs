@@ -13,15 +13,18 @@
 //! `quoted-printable` with `Protocol` (tests use `7bit`) and passes every
 //! other encoding through. `clean_html` escapes the HTML (so a test sees
 //! it was cleaned) and, with [`RemoteImages::Blocked`], counts every
-//! `<img` as a removed remote image.
+//! `<img` without a `cid:` as a removed remote image. Each `Image:
+//! <content id> <hex content>` header line is one embedded picture (a
+//! PNG); `clean_html` writes `shown:` over the `cid:` of those it is given
+//! and counts the others as missing.
 
 use std::fmt::Write as _;
 
 use async_trait::async_trait;
 
 use crate::model::{
-    AttachmentMeta, CleanHtml, HeaderFacts, IncomingMessage, OutgoingMessage, PartialMessage,
-    RemoteImages,
+    AttachmentMeta, CleanHtml, EmbeddedImage, EmbeddedImages, HeaderFacts, ImageFormat,
+    IncomingMessage, OutgoingMessage, PartialMessage, RemoteImages,
 };
 use crate::ports::MimeCodec;
 use crate::rules::normalize_message_id;
@@ -139,13 +142,40 @@ impl MimeCodec for FakeMimeCodec {
         Ok(out.into_bytes())
     }
 
-    async fn clean_html(&self, html: String, images: RemoteImages) -> CoreResult<CleanHtml> {
-        let removed = match images {
-            RemoteImages::Blocked => html.matches("<img").count(),
+    async fn clean_html(
+        &self,
+        html: String,
+        remote: RemoteImages,
+        embedded: EmbeddedImages,
+    ) -> CoreResult<CleanHtml> {
+        let count = |found: usize| u32::try_from(found).unwrap_or(u32::MAX);
+        let own = html.matches("cid:").count();
+        let removed = match remote {
+            RemoteImages::Blocked => html.matches("<img").count().saturating_sub(own),
             RemoteImages::Allowed => 0,
         };
-        let removed = u32::try_from(removed).unwrap_or(u32::MAX);
-        Ok(CleanHtml::new(escape_html(&html), removed))
+        let html = embedded.iter().fold(html, |html, image| {
+            let id = &image.content_id;
+            html.replace(&format!("cid:{id}"), &format!("shown:{id}"))
+        });
+        let missing = count(html.matches("cid:").count());
+        Ok(CleanHtml::new(escape_html(&html), count(removed)).with_embedded_missing(missing))
+    }
+
+    async fn embedded_images(&self, raw: Vec<u8>) -> CoreResult<EmbeddedImages> {
+        let text = String::from_utf8_lossy(&raw);
+        let images = header_values(&text, "Image").map(|line| {
+            let (content_id, hex) = line.split_once(' ')?;
+            Some(EmbeddedImage {
+                content_id: content_id.to_owned(),
+                format: ImageFormat::Png,
+                bytes: from_hex(hex)?,
+            })
+        });
+        images
+            .collect::<Option<Vec<_>>>()
+            .map(EmbeddedImages::new)
+            .ok_or_else(|| CoreError::Protocol("bad embedded picture".into()))
     }
 }
 
@@ -306,7 +336,11 @@ mod tests {
     async fn clean_html_escapes_the_html() {
         for images in [RemoteImages::Blocked, RemoteImages::Allowed] {
             let clean = FakeMimeCodec
-                .clean_html("<b class='x'>Tom & \"Anna\"</b>".into(), images)
+                .clean_html(
+                    "<b class='x'>Tom & \"Anna\"</b>".into(),
+                    images,
+                    EmbeddedImages::default(),
+                )
                 .await
                 .unwrap();
             assert_eq!(
@@ -321,11 +355,19 @@ mod tests {
     async fn clean_html_counts_images_only_when_blocked() {
         let html = "<img src='https://a.example/1.png'><img src='x'>";
         let blocked = FakeMimeCodec
-            .clean_html(html.into(), RemoteImages::Blocked)
+            .clean_html(
+                html.into(),
+                RemoteImages::Blocked,
+                EmbeddedImages::default(),
+            )
             .await
             .unwrap();
         let allowed = FakeMimeCodec
-            .clean_html(html.into(), RemoteImages::Allowed)
+            .clean_html(
+                html.into(),
+                RemoteImages::Allowed,
+                EmbeddedImages::default(),
+            )
             .await
             .unwrap();
         assert_eq!(blocked.remote_images_removed(), 2);

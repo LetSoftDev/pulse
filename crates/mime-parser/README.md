@@ -32,8 +32,12 @@ The MIME codec of Pulse (spec §3, §5). The crate directory is
   and `mailto` (with `rel="noopener noreferrer"`); images (`img src` and
   table `background`) only from `http` and `https`, and only when the
   user allowed remote images, otherwise removed and counted; `cid:`
-  images removed. HTML too complex for the budget is refused
-  (`Validation`).
+  images as `data:` URLs of the pictures given (`src/image_urls.rs`),
+  otherwise removed and counted apart. HTML too complex for the budget
+  is refused (`Validation`).
+- `embedded_images` — the pictures of a raw message that its HTML shows
+  through `cid:` (`src/embedded.rs`): PNG, JPEG, GIF and WebP by their
+  first bytes, at most `MAX_EMBEDDED_BYTES` and `MAX_EMBEDDED_IMAGES`.
 - `build` — `OutgoingMessage` → MIME with `mail-builder`: the typed text,
   then the quote of a reply ("On <date>, <sender> wrote:" and `> ` lines)
   or the header block of a forward; attachments with safe names and
@@ -80,10 +84,11 @@ through `spawn_blocking`. Hostile input is bounded:
   localized notice. Text parts past the structure limits are dropped, not
   read as raw MIME.
 
-May depend on: `pulse-core`, `mail-parser`, `mail-builder`, `ammonia`
-and `html5ever` (both pinned; `html5ever` is the version `ammonia` uses,
-which `cargo test -p xtask` checks in `Cargo.lock`). Must not: do
-I/O, depend on other adapter crates, or log mail content.
+May depend on: `pulse-core`, `mail-parser`, `mail-builder`, `base64`,
+`percent-encoding`, `ammonia` and `html5ever` (the last two pinned;
+`html5ever` is the version `ammonia` uses, which `cargo test -p xtask`
+checks in `Cargo.lock`). Must not: do I/O, depend on other adapter
+crates, or log mail content.
 
 Known limits:
 
@@ -94,8 +99,10 @@ Known limits:
 - File names lose zero-width joiners with every other invisible character,
   so a few Persian and Indic names and emoji sequences look slightly
   different.
-- `cid:` references are matched as written; percent-encoded ones
-  (`cid:a%40b`) are not decoded.
+- `cid:` references are read from the raw HTML: one written with character
+  references (`cid:a&#64;b`), or whose id has a quote, a bracket or a
+  space, is not matched. The picture is then listed as a file, and *Show
+  original* says it cannot show it.
 - Text from HTML has no list bullets or indentation, and images lose
   their alt text; quotes found in HTML have no `> ` prefixes.
 - An HTML quote is split only when it ends the message: replies written

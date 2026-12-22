@@ -6,8 +6,8 @@ use async_trait::async_trait;
 
 use crate::events::EventStream;
 use crate::model::{
-    Attachment, Category, Contact, Draft, DraftAttachment, Endpoint, ProviderKind, RemoteImages,
-    Settings, UnreadableMessage,
+    Attachment, Category, Contact, Draft, DraftAttachment, EmbeddedImages, Endpoint, ProviderKind,
+    RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{SearchHit, SearchQuery};
 use crate::services::SendRequest;
@@ -213,14 +213,27 @@ pub trait Pulse: Send + Sync {
     /// §3.2): its stored HTML cleaned by the codec, its text when it has
     /// no HTML, or [`OriginalView::Omitted`] when the HTML was too large
     /// to keep. Nothing is fetched from the server. Remote images stay
-    /// only with [`RemoteImages::Allowed`]. `NotFound` if the message is
-    /// missing; `Validation` if the HTML is too complex to clean (offer
-    /// *Save original*).
+    /// only with [`RemoteImages::Allowed`], and the message's own pictures
+    /// only when they are in `embedded`
+    /// ([`embedded_images`](Self::embedded_images); empty before that).
+    /// `NotFound` if the message is missing; `Validation` if the HTML is
+    /// too complex to clean (offer *Save original*).
     async fn original_message(
         &self,
         message: MessageId,
-        images: RemoteImages,
+        remote: RemoteImages,
+        embedded: EmbeddedImages,
     ) -> CoreResult<OriginalView>;
+    /// The pictures inside the message that its HTML shows, fetched from
+    /// the user's own mail server: the sender learns nothing. Call it when
+    /// an original has
+    /// [`embedded_images_missing`](crate::model::CleanHtml::embedded_images_missing),
+    /// and clean the original again with the result. Empty for a message
+    /// too large to be fetched whole (its pictures are listed as
+    /// attachments). Nothing is stored. Errors as for
+    /// [`download_attachment`](Self::download_attachment), and `Protocol`
+    /// if the server's copy cannot be read as a message.
+    async fn embedded_images(&self, message: MessageId) -> CoreResult<EmbeddedImages>;
     /// Moves the messages to the provider's Trash and deletes them here.
     /// Call it only after the user confirmed (spec §2.3). `Validation`,
     /// changing nothing, if one is being sent or may have been (`Sending`,

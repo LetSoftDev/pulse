@@ -358,7 +358,11 @@ async fn the_original_is_cleaned_by_the_codec() {
 
     let view = f
         .core
-        .original_message(stored.inserted[0], RemoteImages::Blocked)
+        .original_message(
+            stored.inserted[0],
+            RemoteImages::Blocked,
+            crate::model::EmbeddedImages::default(),
+        )
         .await
         .unwrap();
 

@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use mail_parser::{Message, MessagePart, PartFlags, PartId, PartKind, PartRole};
 use pulse_core::model::AttachmentMeta;
 
+use crate::cid::references;
 use crate::file_name::safe_file_name;
 
 /// Parts nested deeper than this get no part number, so they are not
@@ -52,7 +53,7 @@ pub(crate) fn part_numbers(message: &Message<'_>) -> HashMap<PartId, String> {
 pub(crate) fn attachments(message: &Message<'_>) -> Vec<AttachmentMeta> {
     let numbers = part_numbers(message);
     let html = html_bodies(message);
-    let shown_inline = content_id_references(&html);
+    let shown_inline = references(&html);
     message
         .root()
         .parts()
@@ -61,7 +62,7 @@ pub(crate) fn attachments(message: &Message<'_>) -> Vec<AttachmentMeta> {
         .filter_map(|part| {
             if part
                 .content_id()
-                .is_some_and(|id| shown_inline.contains(&id))
+                .is_some_and(|id| shown_inline.contains(id))
             {
                 return None;
             }
@@ -87,28 +88,13 @@ pub(crate) fn part_content(message: &Message<'_>, number: &str) -> Option<Vec<u8
     }
 }
 
-fn html_bodies(message: &Message<'_>) -> String {
+/// Every HTML body of the message, joined.
+pub(crate) fn html_bodies(message: &Message<'_>) -> String {
     message
         .root()
         .html_body()
         .filter(|part| matches!(part.kind(), PartKind::Html))
         .filter_map(|part| part.text())
-        .collect()
-}
-
-/// Every Content-ID that `html` refers to as `cid:<id>` (the scheme in any
-/// case), whole: `cid:logo2` refers to `logo2`, not to `logo`.
-fn content_id_references(html: &str) -> Vec<&str> {
-    let lowercase = html.to_ascii_lowercase();
-    lowercase
-        .match_indices("cid:")
-        .map(|(start, _)| {
-            let id = &html[start + 4..];
-            let end = id
-                .find(|c: char| matches!(c, '"' | '\'' | ')' | '>' | '<') || c.is_whitespace())
-                .unwrap_or(id.len());
-            &id[..end]
-        })
         .collect()
 }
 

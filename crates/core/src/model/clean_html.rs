@@ -24,6 +24,7 @@ pub enum RemoteImages {
 pub struct CleanHtml {
     html: String,
     remote_images_removed: u32,
+    embedded_images_missing: u32,
 }
 
 impl CleanHtml {
@@ -35,6 +36,16 @@ impl CleanHtml {
         Self {
             html,
             remote_images_removed,
+            embedded_images_missing: 0,
+        }
+    }
+
+    /// The same HTML, in which `missing` embedded pictures are not shown.
+    #[must_use]
+    pub fn with_embedded_missing(self, missing: u32) -> Self {
+        Self {
+            embedded_images_missing: missing,
+            ..self
         }
     }
 
@@ -51,6 +62,14 @@ impl CleanHtml {
     pub fn remote_images_removed(&self) -> u32 {
         self.remote_images_removed
     }
+
+    /// In how many places a picture the message carries inside itself
+    /// (`cid:`) is left out: it was not given to the codec, or cannot be
+    /// shown. A picture used twice counts twice, like a remote one.
+    #[must_use]
+    pub fn embedded_images_missing(&self) -> u32 {
+        self.embedded_images_missing
+    }
 }
 
 impl fmt::Debug for CleanHtml {
@@ -58,6 +77,7 @@ impl fmt::Debug for CleanHtml {
         f.debug_struct("CleanHtml")
             .field("bytes", &self.html.len())
             .field("remote_images_removed", &self.remote_images_removed)
+            .field("embedded_images_missing", &self.embedded_images_missing)
             .finish()
     }
 }
@@ -68,9 +88,12 @@ mod tests {
 
     #[test]
     fn debug_shows_the_length_only() {
-        let clean = CleanHtml::new("<p>Budget for Anna</p>".into(), 2);
+        let clean = CleanHtml::new("<p>Budget for Anna</p>".into(), 2).with_embedded_missing(1);
         let shown = format!("{clean:?}");
-        assert_eq!(shown, "CleanHtml { bytes: 22, remote_images_removed: 2 }");
+        assert_eq!(
+            shown,
+            "CleanHtml { bytes: 22, remote_images_removed: 2, embedded_images_missing: 1 }"
+        );
         assert!(!shown.contains("Anna"));
     }
 

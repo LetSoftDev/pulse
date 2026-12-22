@@ -241,9 +241,13 @@ impl MimeCodec for TypesDuringBuild {
     async fn clean_html(
         &self,
         html: String,
-        images: crate::model::RemoteImages,
+        remote: crate::model::RemoteImages,
+        embedded: crate::model::EmbeddedImages,
     ) -> CoreResult<crate::model::CleanHtml> {
-        FakeMimeCodec.clean_html(html, images).await
+        FakeMimeCodec.clean_html(html, remote, embedded).await
+    }
+    async fn embedded_images(&self, raw: Vec<u8>) -> CoreResult<crate::model::EmbeddedImages> {
+        FakeMimeCodec.embedded_images(raw).await
     }
 }
 

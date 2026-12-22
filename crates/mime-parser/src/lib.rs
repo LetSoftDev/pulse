@@ -6,7 +6,9 @@
 //! `pulse-mime`.
 
 mod build;
+mod cid;
 mod codec;
+mod embedded;
 mod error;
 mod file_name;
 mod headers;
@@ -21,6 +23,7 @@ mod html_tags;
 mod html_text;
 mod html_tree;
 mod html_write;
+mod image_urls;
 mod parse;
 mod parser;
 mod partial;
@@ -32,6 +35,7 @@ mod transfer;
 
 pub use build::build_message;
 pub use codec::MailCodec;
+pub use embedded::{MAX_EMBEDDED_BYTES, MAX_EMBEDDED_IMAGES, embedded_images};
 pub use error::MimeError;
 pub use file_name::{MAX_FILE_NAME_BYTES, safe_file_name};
 pub use html_budget::{

@@ -17,7 +17,7 @@ use html5ever::tokenizer::{
 };
 use pulse_core::CoreError;
 use pulse_core::model::RemoteImages::{Allowed, Blocked};
-use pulse_core::model::{CleanHtml, RemoteImages};
+use pulse_core::model::{CleanHtml, EmbeddedImages, RemoteImages};
 use pulse_core::ports::MimeCodec;
 use pulse_mime::{MailCodec, clean_html};
 
@@ -30,7 +30,7 @@ fn fixture(name: &str) -> String {
 }
 
 fn clean(html: &str, images: RemoteImages) -> CleanHtml {
-    clean_html(html, images).unwrap()
+    clean_html(html, images, EmbeddedImages::default()).unwrap()
 }
 
 /// A start tag of the cleaned HTML: its name and attributes.
@@ -194,15 +194,28 @@ fn only_safe_link_schemes_stay() {
     assert!(clean.html().contains("<blockquote>quote</blockquote>"));
 }
 
+/// Until they are fetched, the message's own pictures are left out and
+/// counted apart from remote ones.
 #[test]
-fn cid_images_are_removed() {
+fn embedded_images_not_given_are_counted() {
     let html = "<img src=\"cid:logo@news.example\" alt=\"Logo\">\
-                <td background=\"cid:back@news.example\">x</td>";
+                <table><tr><td background=\"cid:back@news.example\">x</table>";
     for images in [Blocked, Allowed] {
         let clean = clean(html, images);
         assert_eq!(urls(clean.html()), Vec::<String>::new(), "{images:?}");
         assert_eq!(clean.remote_images_removed(), 0, "{images:?}");
+        assert_eq!(clean.embedded_images_missing(), 2, "{images:?}");
     }
+}
+
+/// `cid:` is for images only: nothing else may use the scheme.
+#[test]
+fn cid_links_are_removed() {
+    let html = "<a href=\"cid:logo@news.example\">x</a>\
+                <blockquote cite=\"cid:logo@news.example\">y</blockquote>";
+    let clean = clean(html, Allowed);
+    assert_eq!(urls(clean.html()), Vec::<String>::new());
+    assert_eq!(clean.embedded_images_missing(), 0);
 }
 
 #[test]
@@ -241,7 +254,9 @@ async fn too_complex_html_is_refused() {
     let open: String = (0..2_000).map(|i| format!("<b id={i}>")).collect();
     let html = format!("<div>{open}</div>{}", "<div>x</div>".repeat(2_000));
     let codec: &dyn MimeCodec = &MailCodec;
-    let refused = codec.clean_html(html, Blocked).await;
+    let refused = codec
+        .clean_html(html, Blocked, EmbeddedImages::default())
+        .await;
     assert!(
         matches!(refused, Err(CoreError::Validation(_))),
         "{refused:?}"
@@ -252,7 +267,11 @@ async fn too_complex_html_is_refused() {
 async fn the_port_cleans_html() {
     let codec: &dyn MimeCodec = &MailCodec;
     let clean = codec
-        .clean_html("<p onclick=\"x()\">Hi</p>".into(), Blocked)
+        .clean_html(
+            "<p onclick=\"x()\">Hi</p>".into(),
+            Blocked,
+            EmbeddedImages::default(),
+        )
         .await
         .unwrap();
     assert_eq!(clean.html(), "<p>Hi</p>");
@@ -289,6 +308,6 @@ fn ordinary_newsletter_keeps_its_layout() {
     assert_eq!(images[0].attr("width"), Some("120"));
     assert_eq!(clean.remote_images_removed(), 1);
 
-    let allowed = clean_html(&html, Allowed).unwrap();
+    let allowed = clean_html(&html, Allowed, EmbeddedImages::default()).unwrap();
     assert_eq!(urls(allowed.html())[0], "https://news.example/logo.png");
 }

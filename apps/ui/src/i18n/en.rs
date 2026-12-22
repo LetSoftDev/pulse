@@ -113,6 +113,8 @@ pub const EN: Strings = Strings {
     show_original: "Show original",
     original_title: "Original message",
     load_remote_images: "Load remote images",
+    pictures_loading: "Loading the pictures inside this message…",
+    pictures_failed: "The pictures inside this message could not be loaded.",
     original_too_large: "This message is too large to show here. Save the original to open it in another mail app.",
     original_too_complex: "This message is too complex to show safely. Save the original to open it in another mail app.",
     delete: "Delete",
@@ -261,6 +263,15 @@ pub const EN: Strings = Strings {
             "1 remote image isn’t shown.".to_owned()
         } else {
             format!("{n} remote images aren’t shown.")
+        }
+    },
+    pictures_missing: |n| {
+        if n == 1 {
+            "1 picture inside this message can’t be shown here. Save the original to see it in another mail app.".to_owned()
+        } else {
+            format!(
+                "{n} pictures inside this message can’t be shown here. Save the original to see them in another mail app."
+            )
         }
     },
     notice_new_messages: |n| {

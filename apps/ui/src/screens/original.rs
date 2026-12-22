@@ -5,20 +5,24 @@ use dioxus::prelude::*;
 
 use crate::components::{IconButton, IconName, TextButton};
 use crate::context::use_strings;
+use crate::view::original::PicturesNote;
 
 /// The original's pane: *Back*, *Save original*, the remote-images note
 /// with *Load remote images*, and the frame. `document` is the frame's
 /// whole `srcdoc` (`None` while it loads, or when it cannot be shown:
 /// `note` then says why); `remote_removed` counts the remote images left
-/// out; `notice` is the conversation's notice line (*Saved to…*).
+/// out; `pictures` is the line about the message's own pictures; `notice`
+/// is the conversation's notice line (*Saved to…*).
 #[component]
 pub fn OriginalPane(
     document: Option<String>,
     note: Option<String>,
     remote_removed: u32,
+    pictures: Option<PicturesNote>,
     notice: Option<String>,
     onback: EventHandler<()>,
     onload_images: EventHandler<()>,
+    onload_pictures: EventHandler<()>,
     onsave: EventHandler<()>,
 ) -> Element {
     let s = use_strings();
@@ -33,6 +37,14 @@ pub fn OriginalPane(
                 div { class: "original-images",
                     span { class: "muted", {(s.remote_images_blocked)(remote_removed)} }
                     TextButton { label: s.load_remote_images, onclick: onload_images }
+                }
+            }
+            if let Some(pictures) = pictures {
+                div { class: "original-images",
+                    span { class: "muted", role: "status", {pictures.text} }
+                    if pictures.retry {
+                        TextButton { label: s.try_again, onclick: onload_pictures }
+                    }
                 }
             }
             if let Some(note) = note {

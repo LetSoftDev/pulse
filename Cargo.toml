@@ -37,8 +37,9 @@ argon2 = { version = "0.6", features = ["zeroize"] }
 # IMAP client; tokio runtime only.
 async-imap = { version = "0.12", default-features = false, features = ["runtime-tokio"] }
 async-trait = "0.1.92"
-# The bundled Inter font as a data: URL in pulse-ui's stylesheet, and
-# draft files inside export files (pulse-storage).
+# The bundled Inter font as a data: URL in pulse-ui's stylesheet, draft
+# files inside export files (pulse-storage), and a message's own pictures
+# in "Show original" (pulse-mime).
 base64 = "0.22"
 # Objective-C blocks for the UserNotifications callbacks (macOS only).
 block2 = { version = "0.6", default-features = false, features = ["std"] }
@@ -79,6 +80,8 @@ objc2 = { version = "0.6", default-features = false, features = ["std"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSBundle", "NSError", "NSString"] }
 objc2-user-notifications = { version = "0.3.2", default-features = false, features = ["std", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 oauth2 = { version = "5", default-features = false, features = ["reqwest"] }
+# Content-IDs in `cid:` URLs (RFC 2392).
+percent-encoding = "2.3"
 # Test certificates only.
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem", "crypto"] }
 # The token endpoint's HTTP client; TLS comes from our rustls config.

@@ -21,21 +21,22 @@
 //!   `rel="noopener noreferrer"`; relative URLs are removed (there is no
 //!   base to resolve them against);
 //! - images (`img src`, and the `background` attribute of tables): `http`
-//!   and `https` only, and only with [`RemoteImages::Allowed`]; otherwise
-//!   they are removed and counted. `cid:` images are removed (inline parts
-//!   are not loaded), and `data:` ones were never stored.
+//!   and `https` only with [`RemoteImages::Allowed`], and `cid:` as a
+//!   `data:` URL of the message's own picture when it was given
+//!   (`image_urls.rs`); otherwise they are removed and counted. The mail's
+//!   own `data:` images were never stored.
 
 use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use ammonia::{Builder, UrlRelative};
-use pulse_core::model::{CleanHtml, RemoteImages};
+use pulse_core::model::{CleanHtml, EmbeddedImages, RemoteImages};
 
 use crate::MimeError;
 use crate::html_budget::{HtmlRefused, bounded_html};
 use crate::html_limits::within_size;
+use crate::image_urls::ImageUrls;
 
 /// Tags added to `ammonia`'s defaults.
 const EXTRA_TAGS: [&str; 2] = ["font", "tfoot"];
@@ -63,8 +64,9 @@ const BACKGROUND_TAGS: [&str; 7] = ["table", "thead", "tbody", "tfoot", "tr", "t
 /// The URL schemes a link may have.
 const LINK_SCHEMES: [&str; 3] = ["http", "https", "mailto"];
 
-/// The URL schemes a remote image may have.
-const IMAGE_SCHEMES: [&str; 2] = ["http", "https"];
+/// The scheme of the message's own pictures. `ammonia` lets it through, so
+/// that [`ImageUrls`] can replace it; [`shown_value`] refuses it in links.
+const EMBEDDED_SCHEME: &str = "cid";
 
 /// The CSS properties a `style` attribute keeps. None takes a URL, so no
 /// style can load anything: `background`, `background-image`,
@@ -147,14 +149,18 @@ const STYLE_PROPERTIES: [&str; 64] = [
 ///
 /// CPU work on untrusted input that can take a second or two: run it off
 /// the async threads ([`MailCodec`](crate::MailCodec) does).
-pub fn clean_html(html: &str, images: RemoteImages) -> Result<CleanHtml, MimeError> {
-    clean_with(html, images, bounded_html)
+pub fn clean_html(
+    html: &str,
+    remote: RemoteImages,
+    embedded: EmbeddedImages,
+) -> Result<CleanHtml, MimeError> {
+    clean_with(html, ImageUrls::new(remote, embedded), bounded_html)
 }
 
 /// [`clean_html`], with `bound` building and writing out the tree.
 pub(crate) fn clean_with(
     html: &str,
-    images: RemoteImages,
+    images: ImageUrls,
     bound: impl FnOnce(&str) -> Result<String, HtmlRefused>,
 ) -> Result<CleanHtml, MimeError> {
     let html = within_size(html).ok_or(MimeError::HtmlTooComplex)?;
@@ -163,29 +169,28 @@ pub(crate) fn clean_with(
 }
 
 /// `ammonia` with Pulse's policy over HTML the budget wrote out.
-pub(crate) fn clean_written(written: &str, images: RemoteImages) -> CleanHtml {
-    let removed = Arc::new(AtomicU32::new(0));
-    let html = policy(images, Arc::clone(&removed))
-        .clean(written)
-        .to_string();
-    CleanHtml::new(html, removed.load(Ordering::Relaxed))
+pub(crate) fn clean_written(written: &str, images: ImageUrls) -> CleanHtml {
+    let images = Arc::new(images);
+    let html = policy(Arc::clone(&images)).clean(written).to_string();
+    CleanHtml::new(html, images.remote_removed()).with_embedded_missing(images.embedded_missing())
 }
 
-/// The `ammonia` policy; `removed` counts the remote images it leaves out.
-fn policy(images: RemoteImages, removed: Arc<AtomicU32>) -> Builder<'static> {
+/// The `ammonia` policy; `images` decides about each image.
+fn policy(images: Arc<ImageUrls>) -> Builder<'static> {
+    let mut schemes = HashSet::from(LINK_SCHEMES);
+    schemes.insert(EMBEDDED_SCHEME);
     let mut builder = Builder::default();
     builder
         .add_tags(&EXTRA_TAGS)
         .add_clean_content_tags(&["title", "noscript"])
         .add_generic_attributes(&PRESENTATION_ATTRIBUTES)
         .add_tag_attributes("font", &["face", "size"])
-        .url_schemes(HashSet::from(LINK_SCHEMES))
+        .url_schemes(schemes)
         .url_relative(UrlRelative::Deny)
         .link_rel(Some("noopener noreferrer"))
         .filter_style_properties(HashSet::from(STYLE_PROPERTIES))
         .attribute_filter(move |element, attribute, value| {
-            keep_attribute(element, attribute, value, images, &removed)
-                .then_some(Cow::Borrowed(value))
+            shown_value(element, attribute, value, &images)
         });
     for tag in &BACKGROUND_TAGS {
         builder.add_tag_attributes(tag, &["background"]);
@@ -193,46 +198,33 @@ fn policy(images: RemoteImages, removed: Arc<AtomicU32>) -> Builder<'static> {
     builder
 }
 
-/// Whether an attribute `ammonia` allowed stays. `ammonia` already checks
-/// the scheme of `href` and `src` (as a browser parses it); this checks
-/// again, after removing every ASCII control and space character, and
-/// checks `background`, which `ammonia` does not know as a URL. It is
-/// also called for the attributes of elements `ammonia` removes, so only
-/// allowed elements count images.
-fn keep_attribute(
+/// The value to show for an attribute `ammonia` allowed; `None` removes
+/// it. `ammonia` already checks the scheme of `href` and `src` (as a
+/// browser parses it); this checks again, after removing every ASCII
+/// control and space character, and checks `background`, which `ammonia`
+/// does not know as a URL. It is also called for the attributes of
+/// elements `ammonia` removes, so only allowed elements count images.
+fn shown_value<'v>(
     element: &str,
     attribute: &str,
-    value: &str,
-    images: RemoteImages,
-    removed: &AtomicU32,
-) -> bool {
+    value: &'v str,
+    images: &ImageUrls,
+) -> Option<Cow<'v, str>> {
     match attribute {
-        "src" if element == "img" => keep_image(value, images, removed),
-        "background" if BACKGROUND_TAGS.contains(&element) => keep_image(value, images, removed),
-        "src" | "background" => false,
-        "href" | "cite" => scheme_of(value).is_some_and(|s| LINK_SCHEMES.contains(&s.as_str())),
-        _ => true,
-    }
-}
-
-/// Whether an image URL stays; a remote one left out is counted.
-fn keep_image(url: &str, images: RemoteImages, removed: &AtomicU32) -> bool {
-    if !scheme_of(url).is_some_and(|s| IMAGE_SCHEMES.contains(&s.as_str())) {
-        return false;
-    }
-    match images {
-        RemoteImages::Allowed => true,
-        RemoteImages::Blocked => {
-            removed.fetch_add(1, Ordering::Relaxed);
-            false
-        }
+        "src" if element == "img" => images.shown(value),
+        "background" if BACKGROUND_TAGS.contains(&element) => images.shown(value),
+        "src" | "background" => None,
+        "href" | "cite" => scheme_of(value)
+            .is_some_and(|s| LINK_SCHEMES.contains(&s.as_str()))
+            .then_some(Cow::Borrowed(value)),
+        _ => Some(Cow::Borrowed(value)),
     }
 }
 
 /// The scheme of `url` in lower case, read after removing every ASCII
 /// control and space character (stricter than a browser, which removes
 /// only tabs and line breaks inside a URL); `None` for a relative URL.
-fn scheme_of(url: &str) -> Option<String> {
+pub(crate) fn scheme_of(url: &str) -> Option<String> {
     let mut scheme = String::new();
     for c in url
         .chars()
@@ -277,30 +269,15 @@ mod tests {
 
     #[test]
     fn background_on_other_elements_is_not_counted() {
-        let removed = AtomicU32::new(0);
-        let url = "https://img.example/a.png";
-        assert!(!keep_attribute(
-            "iframe",
-            "src",
-            url,
-            RemoteImages::Blocked,
-            &removed
-        ));
-        assert!(!keep_attribute(
-            "div",
-            "background",
-            url,
-            RemoteImages::Blocked,
-            &removed
-        ));
-        assert_eq!(removed.load(Ordering::Relaxed), 0);
-        assert!(!keep_attribute(
-            "td",
-            "background",
-            url,
-            RemoteImages::Blocked,
-            &removed
-        ));
-        assert_eq!(removed.load(Ordering::Relaxed), 1);
+        let images = ImageUrls::new(RemoteImages::Blocked, EmbeddedImages::default());
+        for url in ["https://img.example/a.png", "cid:a@pulse.example"] {
+            assert_eq!(shown_value("iframe", "src", url, &images), None);
+            assert_eq!(shown_value("div", "background", url, &images), None);
+        }
+        assert_eq!((images.remote_removed(), images.embedded_missing()), (0, 0));
+        for url in ["https://img.example/a.png", "cid:a@pulse.example"] {
+            assert_eq!(shown_value("td", "background", url, &images), None);
+        }
+        assert_eq!((images.remote_removed(), images.embedded_missing()), (1, 1));
     }
 }

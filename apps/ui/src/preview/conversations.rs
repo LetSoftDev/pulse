@@ -13,7 +13,7 @@ use crate::context::use_strings;
 use crate::screens::{ConversationPane, DesktopLayout, OriginalPane, Tab};
 use crate::view::chat_menu::ChatAction;
 use crate::view::chat_search::{ChatSearchView, HitRow};
-use crate::view::original::original_screen;
+use crate::view::original::{Pictures, original_screen};
 use crate::view::timeline::{QuoteView, TimelineItem};
 
 /// What a conversation screen of the gallery shows.
@@ -159,26 +159,28 @@ fn friday_search(items: &[TimelineItem]) -> ChatSearchView {
 }
 
 /// An HTML original, as the core cleaned it, with two remote images left
-/// out.
+/// out and a picture of its own that could not be fetched.
 pub(super) fn conversation_original() -> Element {
     let html = "<h2 style=\"font-family:Georgia,serif\">Moving day</h2>\
         <p>Hi Anna,</p><p>The van is booked for <b>Saturday at 9</b>. \
         Bring the keys and the blue boxes.</p>\
         <p><a href=\"https://moving.pulse.example/plan\">The plan</a></p>";
-    original_of(OriginalView::Html(CleanHtml::new(html.into(), 2)))
+    let clean = CleanHtml::new(html.into(), 2).with_embedded_missing(1);
+    original_of(OriginalView::Html(clean), Pictures::Failed)
 }
 
 /// A plain-text original: its new text, then its quote.
 pub(super) fn conversation_original_text() -> Element {
     let text = "Hi Anna,\n\nThe van is booked for Saturday at 9.\n\n\
         > On Tue, Anna wrote:\n> Do we have a van for the move?";
-    original_of(OriginalView::Text(text.into()))
+    original_of(OriginalView::Text(text.into()), Pictures::NotAsked)
 }
 
-/// The original's pane for `view`, over Anna's conversation.
-fn original_of(view: OriginalView) -> Element {
+/// The original's pane for `view`, with its own pictures at `pictures`,
+/// over Anna's conversation.
+fn original_of(view: OriginalView, pictures: Pictures) -> Element {
     let s = use_strings();
-    let screen = original_screen(&Ok(view), RemoteImages::Blocked, s);
+    let screen = original_screen(&Ok(view), RemoteImages::Blocked, pictures, s);
     rsx! {
         DesktopLayout {
             pane_open: true,
@@ -188,9 +190,11 @@ fn original_of(view: OriginalView) -> Element {
                     document: screen.document,
                     note: screen.note,
                     remote_removed: screen.remote_removed,
+                    pictures: screen.pictures,
                     notice: None,
                     onback: |()| {},
                     onload_images: |()| {},
+                    onload_pictures: |()| {},
                     onsave: |()| {},
                 }
             },

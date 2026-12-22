@@ -12,6 +12,7 @@ mod conversation;
 mod credentials;
 mod deletion;
 mod draft;
+mod embedded_images;
 mod folder;
 mod incoming;
 mod ingest;
@@ -41,6 +42,7 @@ pub use conversation::{
 pub use credentials::{Credentials, OAuthGrant, TokenResponse};
 pub use deletion::DeletionStep;
 pub use draft::{Draft, DraftAttachment};
+pub use embedded_images::{EmbeddedImage, EmbeddedImages, ImageFormat};
 pub use folder::{Folder, FolderRole};
 pub use incoming::{HeaderFacts, IncomingMessage};
 pub use ingest::{FiledMessage, IngestBatch, IngestOutcome};

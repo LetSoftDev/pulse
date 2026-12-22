@@ -14,6 +14,8 @@ End-to-end tests against a GreenMail container (ADR 0007):
   and deleting to Trash.
 - `tests/forward.rs`: a forwarded message arrives with the original's
   text and file.
+- `tests/embedded_images.rs`: *Show original* of a message that carries
+  its own picture.
 - `tests/support/`: the container's address, certificate pin and raw
   IMAP commands; `support/pulse.rs` (included by the runtime tests with
   `#[path]`) starts Pulse on GreenMail accounts. The GreenMail users are

@@ -8,8 +8,8 @@ use async_trait::async_trait;
 use crate::events::{EventBus, EventStream};
 use crate::facade::{NewAccount, Pulse};
 use crate::model::{
-    Attachment, Category, Contact, Direction, Draft, DraftAttachment, OutboxJob, OutboxState,
-    RemoteImages, Settings, UnreadableMessage,
+    Attachment, Category, Contact, Direction, Draft, DraftAttachment, EmbeddedImages, OutboxJob,
+    OutboxState, RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{
     ArchiveCodec, BlobStore, Clock, MailSessions, MailTransport, MimeCodec, SearchHit, SearchIndex,
@@ -341,9 +341,14 @@ impl Pulse for PulseCore {
     async fn original_message(
         &self,
         message: MessageId,
-        images: RemoteImages,
+        remote: RemoteImages,
+        embedded: EmbeddedImages,
     ) -> CoreResult<OriginalView> {
-        self.originals.view(message, images).await
+        self.originals.view(message, remote, embedded).await
+    }
+
+    async fn embedded_images(&self, message: MessageId) -> CoreResult<EmbeddedImages> {
+        self.originals.embedded_images(message).await
     }
 
     async fn delete_on_provider(&self, messages: Vec<MessageId>) -> CoreResult<()> {

@@ -97,7 +97,9 @@ pub async fn greenmail_certificate(host: &str, imaps: u16) -> [u8; 32] {
 
 /// Runs `commands` as `login` over plain IMAP, one tagged command each,
 /// and returns everything the server answered. GreenMail has no Sent
-/// folder until a client creates one.
+/// folder until a client creates one. A command with a literal
+/// (`APPEND INBOX {5}\r\nhello`) sends what follows its first line once
+/// the server asks for it.
 pub async fn raw_imap(host: &str, login: &str, password: &str, commands: &[&str]) -> String {
     let tcp = tokio::net::TcpStream::connect((host, port("PULSE_GREENMAIL_IMAP")))
         .await
@@ -113,8 +115,9 @@ pub async fn raw_imap(host: &str, login: &str, password: &str, commands: &[&str]
         .enumerate()
     {
         let tag = format!("t{n}");
+        let (line, literal) = command.split_once("\r\n").unwrap_or((command, ""));
         write
-            .write_all(format!("{tag} {command}\r\n").as_bytes())
+            .write_all(format!("{tag} {line}\r\n").as_bytes())
             .await
             .unwrap();
         loop {
@@ -123,6 +126,12 @@ pub async fn raw_imap(host: &str, login: &str, password: &str, commands: &[&str]
                 return answer;
             }
             answer.push_str(&line);
+            if line.starts_with('+') {
+                write
+                    .write_all(format!("{literal}\r\n").as_bytes())
+                    .await
+                    .unwrap();
+            }
             if line.starts_with(&format!("{tag} ")) {
                 break;
             }

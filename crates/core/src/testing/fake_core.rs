@@ -13,7 +13,7 @@ use crate::services::IngestService;
 use crate::testing::fixtures::{OWNER, incoming};
 use crate::testing::server_fixture::{ServerFixture, with_file};
 use crate::testing::{FakeArchiveCodec, FakeMimeCodec, RecordingWorkers};
-use crate::{AttachmentId, ConversationId, CorePorts, PulseCore, Timestamp};
+use crate::{AttachmentId, ConversationId, CorePorts, MessageId, PulseCore, Timestamp};
 
 /// A [`PulseCore`] over a [`ServerFixture`], with helpers that make mail
 /// arrive the way sync does (stored, then the events published).
@@ -113,6 +113,31 @@ impl FakeCore {
         message.body_text = text.to_owned();
         message.body_html = Some(html.to_owned());
         self.arrive(message).await
+    }
+
+    /// A message from Anna with the text `text` and the HTML `html`, on the
+    /// server's INBOX with a picture inside for each Content-ID of
+    /// `pictures`. Returns its conversation and the message.
+    pub async fn seed_with_pictures(
+        &self,
+        message_id: &str,
+        text: &str,
+        html: &str,
+        pictures: &[&str],
+    ) -> (ConversationId, MessageId) {
+        let mail = FakeMimeCodec::mail(message_id, "anna@pulse.example", &[OWNER], 1_000);
+        let mut raw: Vec<u8> = pictures
+            .iter()
+            .flat_map(|id| format!("Image: {id} 0a0b\r\n").into_bytes())
+            .collect();
+        raw.extend(mail);
+        let mut message = incoming(message_id, "anna@pulse.example", &[OWNER], 1_000);
+        message.body_text = text.to_owned();
+        message.body_html = Some(html.to_owned());
+        message.location = Some(self.world.deliver("INBOX", &raw));
+        let conversation = self.arrive(message).await;
+        let page = self.world.store.messages_page(conversation, None, 1).await;
+        (conversation, page.unwrap()[0].id)
     }
 
     /// A message from Anna with one attachment (`plan.pdf`, `content`),

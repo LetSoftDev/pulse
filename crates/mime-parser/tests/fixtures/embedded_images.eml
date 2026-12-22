@@ -1,0 +1,41 @@
+From: Anna Novak <anna@pulse.example>
+To: me@pulse.example
+Subject: The new sign
+Date: Thu, 17 Dec 2026 14:00:00 +0100
+Message-ID: <sign-1@pulse.example>
+MIME-Version: 1.0
+Content-Type: multipart/related; boundary="related"
+
+--related
+Content-Type: text/html; charset=utf-8
+
+<p>Two drafts:</p><img src="cid:one%40pulse.example" alt="One">
+<table><tr><td background="cid:two@pulse.example">Two</td></tr></table>
+<img src="cid:drawing@pulse.example" alt="Drawing">
+<img src="cid:absent@pulse.example" alt="Absent">
+--related
+Content-Type: application/octet-stream; name="one.png"
+Content-ID: <one@pulse.example>
+Content-Transfer-Encoding: base64
+
+iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9
+awAAAABJRU5ErkJggg==
+--related
+Content-Type: image/gif
+Content-ID: <two@pulse.example>
+Content-Transfer-Encoding: base64
+
+R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7
+--related
+Content-Type: image/svg+xml
+Content-ID: <drawing@pulse.example>
+
+<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>
+--related
+Content-Type: image/gif; name="unused.gif"
+Content-ID: <unused@pulse.example>
+Content-Disposition: attachment; filename="unused.gif"
+Content-Transfer-Encoding: base64
+
+R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7
+--related--

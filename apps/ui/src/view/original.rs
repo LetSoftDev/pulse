@@ -21,6 +21,31 @@ pub struct OriginalScreen {
     pub note: Option<String>,
     /// How many remote images were left out (*Load remote images*).
     pub remote_removed: u32,
+    /// What to say about the pictures inside the message.
+    pub pictures: Option<PicturesNote>,
+}
+
+/// Where fetching the pictures inside the message (`cid:`) stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Pictures {
+    /// Not started: the original may show none.
+    #[default]
+    NotAsked,
+    /// On their way from the user's mail server.
+    Loading,
+    /// Here, as far as they can be shown.
+    Loaded,
+    /// The server could not be asked.
+    Failed,
+}
+
+/// The line about the pictures inside the message.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PicturesNote {
+    /// The text.
+    pub text: String,
+    /// Whether to offer *Try again*.
+    pub retry: bool,
 }
 
 /// The frame's policy while remote images are blocked. There is no
@@ -40,13 +65,24 @@ pub fn csp(images: RemoteImages) -> &'static str {
     }
 }
 
-/// The pane for what the core returned for `images`. HTML too large to
+/// How many pictures inside the message `loaded` leaves out.
+#[must_use]
+pub fn embedded_missing(loaded: &CoreResult<OriginalView>) -> u32 {
+    match loaded {
+        Ok(OriginalView::Html(clean)) => clean.embedded_images_missing(),
+        _ => 0,
+    }
+}
+
+/// The pane for what the core returned for `images`, while the pictures
+/// inside the message are at `pictures`. HTML too large to
 /// keep, or too complex to clean (`Validation`), gets a note that offers
 /// *Save original* instead.
 #[must_use]
 pub fn original_screen(
     loaded: &CoreResult<OriginalView>,
     images: RemoteImages,
+    pictures: Pictures,
     s: &Strings,
 ) -> OriginalScreen {
     let view = match loaded {
@@ -63,9 +99,21 @@ pub fn original_screen(
             document: Some(document),
             note: None,
             remote_removed,
+            pictures: pictures_note(embedded_missing(loaded), pictures, s),
         },
         None => noted(s.original_too_large),
     }
+}
+
+/// The line for `missing` pictures; `None` when none is missing.
+fn pictures_note(missing: u32, pictures: Pictures, s: &Strings) -> Option<PicturesNote> {
+    let (text, retry) = match pictures {
+        _ if missing == 0 => return None,
+        Pictures::NotAsked | Pictures::Loading => (s.pictures_loading.to_owned(), false),
+        Pictures::Failed => (s.pictures_failed.to_owned(), true),
+        Pictures::Loaded => ((s.pictures_missing)(missing), false),
+    };
+    Some(PicturesNote { text, retry })
 }
 
 /// A pane with no frame, only `note`.

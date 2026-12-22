@@ -1,10 +1,10 @@
 //! A message as its sender wrote it: "Save original (.eml)" gives the
 //! bytes the server holds, "Show original" the stored HTML cleaned for
-//! showing.
+//! showing, with the pictures the message carries.
 
 use std::sync::Arc;
 
-use crate::model::RemoteImages;
+use crate::model::{EmbeddedImages, RemoteImages};
 use crate::ports::{BlobStore, MailSessions, MimeCodec, Store, on_session};
 use crate::services::server_fetch::{MAX_FETCH_BYTES, fetch_whole};
 use crate::views::OriginalView;
@@ -41,20 +41,40 @@ impl OriginalService {
     /// # Errors
     ///
     /// As the facade method says.
-    pub async fn view(&self, id: MessageId, images: RemoteImages) -> CoreResult<OriginalView> {
+    pub async fn view(
+        &self,
+        id: MessageId,
+        remote: RemoteImages,
+        embedded: EmbeddedImages,
+    ) -> CoreResult<OriginalView> {
         let message = self.store.message(id).await?;
         if message.html_omitted {
             return Ok(OriginalView::Omitted);
         }
         match message.body_html {
             Some(html) => Ok(OriginalView::Html(
-                self.codec.clean_html(html, images).await?,
+                self.codec.clean_html(html, remote, embedded).await?,
             )),
             None => Ok(OriginalView::Text(whole_text(
                 message.body_text,
                 message.quoted_text,
             ))),
         }
+    }
+
+    /// See [`Pulse::embedded_images`](crate::facade::Pulse::embedded_images).
+    ///
+    /// # Errors
+    ///
+    /// As the facade method says.
+    pub async fn embedded_images(&self, id: MessageId) -> CoreResult<EmbeddedImages> {
+        // Sync did not fetch a partial message because of its size; its
+        // pictures are attachments the user can download one by one.
+        if self.store.message(id).await?.partial {
+            return Ok(EmbeddedImages::default());
+        }
+        let raw = self.source(id).await?;
+        self.codec.embedded_images(raw).await
     }
 
     /// See [`Pulse::message_source`](crate::facade::Pulse::message_source).
@@ -131,7 +151,7 @@ mod tests {
         let message = stored(&f, html_mail(Some("<p>Hi & bye</p>"))).await;
 
         let view = service(&f)
-            .view(message, RemoteImages::Blocked)
+            .view(message, RemoteImages::Blocked, EmbeddedImages::default())
             .await
             .unwrap();
 
@@ -157,14 +177,18 @@ mod tests {
 
         assert_eq!(
             service
-                .view(with_quote, RemoteImages::Blocked)
+                .view(with_quote, RemoteImages::Blocked, EmbeddedImages::default())
                 .await
                 .unwrap(),
             OriginalView::Text("Sounds good\n\n> Lunch on Friday?".into())
         );
         assert_eq!(
             service
-                .view(without_quote, RemoteImages::Blocked)
+                .view(
+                    without_quote,
+                    RemoteImages::Blocked,
+                    EmbeddedImages::default()
+                )
                 .await
                 .unwrap(),
             OriginalView::Text("Just text".into())
@@ -179,7 +203,7 @@ mod tests {
         let message = stored(&f, mail).await;
 
         let view = service(&f)
-            .view(message, RemoteImages::Blocked)
+            .view(message, RemoteImages::Blocked, EmbeddedImages::default())
             .await
             .unwrap();
 
@@ -191,7 +215,11 @@ mod tests {
         let f = ServerFixture::new().await;
 
         let result = service(&f)
-            .view(MessageId::new(), RemoteImages::Blocked)
+            .view(
+                MessageId::new(),
+                RemoteImages::Blocked,
+                EmbeddedImages::default(),
+            )
             .await;
 
         assert!(matches!(result, Err(CoreError::NotFound(_))), "{result:?}");
@@ -211,10 +239,66 @@ mod tests {
 
         // The fake codec counts every `<img` as removed when images are
         // blocked, and none when they are allowed.
-        let blocked = service.view(message, RemoteImages::Blocked).await.unwrap();
-        let allowed = service.view(message, RemoteImages::Allowed).await.unwrap();
+        let blocked = service
+            .view(message, RemoteImages::Blocked, EmbeddedImages::default())
+            .await
+            .unwrap();
+        let allowed = service
+            .view(message, RemoteImages::Allowed, EmbeddedImages::default())
+            .await
+            .unwrap();
         assert_eq!(removed(blocked), 1);
         assert_eq!(removed(allowed), 0);
+    }
+
+    /// A mail in the fake codec's format whose HTML shows one picture, on
+    /// the server; stored as `partial` or whole.
+    async fn with_picture(f: &ServerFixture, partial: bool) -> MessageId {
+        let mut raw = FakeMimeCodec::mail("h1@pulse.example", "anna@pulse.example", &[OWNER], 1);
+        raw.splice(0..0, *b"Image: logo@pulse.example 0a0b\r\n");
+        let mut message = html_mail(Some(r#"<img src="cid:logo@pulse.example">"#));
+        message.location = Some(f.deliver("INBOX", &raw));
+        message.partial = partial;
+        stored(f, message).await
+    }
+
+    #[tokio::test]
+    async fn embedded_pictures_are_fetched_and_shown() {
+        let f = ServerFixture::new().await;
+        let message = with_picture(&f, false).await;
+        let service = service(&f);
+        let missing = |view: OriginalView| match view {
+            OriginalView::Html(clean) => clean.embedded_images_missing(),
+            other => panic!("not HTML: {other:?}"),
+        };
+
+        let before = service
+            .view(message, RemoteImages::Blocked, EmbeddedImages::default())
+            .await
+            .unwrap();
+        assert_eq!(missing(before), 1);
+        assert_eq!(f.sessions.runs(), 0, "showing fetches nothing");
+
+        let images = service.embedded_images(message).await.unwrap();
+        assert_eq!(images.find("logo@pulse.example").unwrap().bytes, [10, 11]);
+        let after = service
+            .view(message, RemoteImages::Blocked, images)
+            .await
+            .unwrap();
+        assert_eq!(missing(after), 0);
+        assert_eq!(f.blobs.count(), 0, "nothing stored");
+    }
+
+    /// Sync did not fetch it because of its size: showing it must not.
+    #[tokio::test]
+    async fn a_partial_message_is_not_fetched_for_its_pictures() {
+        let f = ServerFixture::new().await;
+        let message = with_picture(&f, true).await;
+
+        let images = service(&f).embedded_images(message).await.unwrap();
+
+        assert_eq!(images, EmbeddedImages::default());
+        assert_eq!(f.sessions.runs(), 0);
     }
 
     #[tokio::test]

@@ -249,6 +249,10 @@ strings! {
         original_title,
         /// Button: load the original's remote images, this time only.
         load_remote_images,
+        /// The pictures inside the message are being fetched.
+        pictures_loading,
+        /// The pictures inside the message could not be fetched.
+        pictures_failed,
         /// The original's HTML was too large to keep.
         original_too_large,
         /// The original's HTML was too complex to clean.
@@ -502,6 +506,8 @@ strings! {
         removing_progress: fn(u32, u32) -> String,
         /// "2 remote images aren't shown": above an original.
         remote_images_blocked: fn(u32) -> String,
+        /// Pictures inside the message that an original cannot show.
+        pictures_missing: fn(u32) -> String,
         /// After a wipe: the sign-ins left in the keychain.
         wipe_keychain_left: fn(u32) -> String,
         /// Title of a notice summing up several new messages.

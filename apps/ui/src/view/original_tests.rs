@@ -102,7 +102,12 @@ fn an_omitted_original_has_no_document() {
 #[test]
 fn the_screen_frames_html_and_counts_remote_images() {
     let view = OriginalView::Html(CleanHtml::new("<p>Hi</p>".into(), 3));
-    let screen = original_screen(&Ok(view.clone()), RemoteImages::Blocked, &EN);
+    let screen = original_screen(
+        &Ok(view.clone()),
+        RemoteImages::Blocked,
+        Pictures::NotAsked,
+        &EN,
+    );
     assert!(screen.document.is_some());
     assert_eq!(
         screen.document,
@@ -114,11 +119,16 @@ fn the_screen_frames_html_and_counts_remote_images() {
 
 #[test]
 fn an_omitted_or_too_complex_original_offers_save_original() {
-    let omitted = original_screen(&Ok(OriginalView::Omitted), RemoteImages::Blocked, &EN);
+    let omitted = original_screen(
+        &Ok(OriginalView::Omitted),
+        RemoteImages::Blocked,
+        Pictures::NotAsked,
+        &EN,
+    );
     assert_eq!(omitted.document, None);
     assert_eq!(omitted.note.as_deref(), Some(EN.original_too_large));
     let complex = Err(CoreError::Validation("too complex".into()));
-    let complex = original_screen(&complex, RemoteImages::Blocked, &EN);
+    let complex = original_screen(&complex, RemoteImages::Blocked, Pictures::NotAsked, &EN);
     assert_eq!(complex.document, None);
     assert_eq!(complex.note.as_deref(), Some(EN.original_too_complex));
 }
@@ -126,10 +136,34 @@ fn an_omitted_or_too_complex_original_offers_save_original() {
 #[test]
 fn other_errors_say_what_went_wrong() {
     let gone = Err(CoreError::NotFound("message".into()));
-    let screen = original_screen(&gone, RemoteImages::Blocked, &EN);
+    let screen = original_screen(&gone, RemoteImages::Blocked, Pictures::NotAsked, &EN);
     assert_eq!(screen.document, None);
     assert_eq!(
         screen.note.as_deref(),
         Some(crate::i18n::error_text(&EN, &CoreError::NotFound("message".into())).headline)
     );
+}
+
+#[test]
+fn the_line_about_pictures_follows_their_fetch() {
+    let missing = |n| {
+        Ok(OriginalView::Html(
+            CleanHtml::new("<p>Hi</p>".into(), 0).with_embedded_missing(n),
+        ))
+    };
+    let line =
+        |n, pictures| original_screen(&missing(n), RemoteImages::Blocked, pictures, &EN).pictures;
+
+    assert_eq!(line(0, Pictures::Loaded), None);
+    assert_eq!(
+        line(2, Pictures::Loading).unwrap().text,
+        EN.pictures_loading
+    );
+    let failed = line(2, Pictures::Failed).unwrap();
+    assert_eq!(
+        (failed.text.as_str(), failed.retry),
+        (EN.pictures_failed, true)
+    );
+    let left = line(2, Pictures::Loaded).unwrap();
+    assert_eq!((left.text, left.retry), ((EN.pictures_missing)(2), false));
 }

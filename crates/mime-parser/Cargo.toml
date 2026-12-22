@@ -10,9 +10,11 @@ publish.workspace = true
 [dependencies]
 ammonia.workspace = true
 async-trait.workspace = true
+base64.workspace = true
 html5ever.workspace = true
 mail-builder.workspace = true
 mail-parser.workspace = true
+percent-encoding.workspace = true
 pulse-core.workspace = true
 thiserror.workspace = true
 # `rt`: the codec runs on tokio's blocking pool.

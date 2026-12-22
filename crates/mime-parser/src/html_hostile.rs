@@ -8,9 +8,10 @@
 
 use std::time::{Duration, Instant};
 
-use pulse_core::model::RemoteImages;
+use pulse_core::model::{EmbeddedImages, RemoteImages};
 
 use crate::html_budget::{HtmlRefused, Limits, bounded_html, bounded_html_within, charged_within};
+use crate::image_urls::ImageUrls;
 use crate::sanitize::{clean_with, clean_written};
 use crate::{MAX_HTML_BYTES, MAX_HTML_MARKUP_BYTES, html_to_text};
 
@@ -22,6 +23,11 @@ mod ingest;
 /// A user-visible bound, far above what the budget allows in a release
 /// build.
 const SLOW: Duration = Duration::from_secs(20);
+
+/// The image policy for a message without pictures of its own.
+fn images(remote: RemoteImages) -> ImageUrls {
+    ImageUrls::new(remote, EmbeddedImages::default())
+}
 
 /// `unit` repeated after `head` up to `bytes`.
 fn fill(head: &str, unit: &str, bytes: usize) -> String {
@@ -185,7 +191,7 @@ fn deep_nesting_is_cleaned_without_recursion() {
     let clean = std::thread::Builder::new()
         .stack_size(2 * 1024 * 1024 / 8)
         .spawn(move || {
-            clean_with(&html, RemoteImages::Blocked, |html| {
+            clean_with(&html, images(RemoteImages::Blocked), |html| {
                 bounded_html_within(html, Limits::UNTIMED)
             })
         })
@@ -293,7 +299,7 @@ fn cleaning_takes_a_small_multiple_of_building() {
         };
         let building = started.elapsed();
         let started = Instant::now();
-        clean_written(&written, RemoteImages::Allowed);
+        clean_written(&written, images(RemoteImages::Allowed));
         let cleaning = started.elapsed();
         let bound = (building * 8).max(Duration::from_millis(50));
         assert!(

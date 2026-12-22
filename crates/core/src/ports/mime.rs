@@ -6,7 +6,9 @@
 
 use async_trait::async_trait;
 
-use crate::model::{CleanHtml, IncomingMessage, OutgoingMessage, PartialMessage, RemoteImages};
+use crate::model::{
+    CleanHtml, EmbeddedImages, IncomingMessage, OutgoingMessage, PartialMessage, RemoteImages,
+};
 use crate::{CoreResult, Timestamp};
 
 /// Parses received mail and builds outgoing mail.
@@ -63,10 +65,22 @@ pub trait MimeCodec: Send + Sync {
 
     /// Cleans a message's stored HTML for showing (ADR 0014): no scripts,
     /// event handlers, forms, frames, stylesheets or CSS that loads
-    /// anything; links only to `http`, `https` and `mailto`; images only
-    /// from `http` and `https`, and only with [`RemoteImages::Allowed`]
-    /// (otherwise they are left out and counted). `Validation` when the
-    /// HTML is too complex to clean within the codec's budget (the UI
-    /// offers the original .eml instead).
-    async fn clean_html(&self, html: String, images: RemoteImages) -> CoreResult<CleanHtml>;
+    /// anything; links only to `http`, `https` and `mailto`. Remote images
+    /// (`http`, `https`) stay only with [`RemoteImages::Allowed`]; the
+    /// message's own (`cid:`) are written into the HTML when they are in
+    /// `embedded`. Images left out are counted, each kind on its own.
+    /// `Validation` when the HTML is too complex to clean within the
+    /// codec's budget (the UI offers the original .eml instead).
+    async fn clean_html(
+        &self,
+        html: String,
+        remote: RemoteImages,
+        embedded: EmbeddedImages,
+    ) -> CoreResult<CleanHtml>;
+
+    /// The pictures of a raw message that its own HTML shows through
+    /// `cid:`, for [`Self::clean_html`]. Pictures of an unknown format, and
+    /// those past the codec's size limit, are left out. `Protocol` as in
+    /// [`Self::parse`].
+    async fn embedded_images(&self, raw: Vec<u8>) -> CoreResult<EmbeddedImages>;
 }

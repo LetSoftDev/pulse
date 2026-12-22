@@ -7,6 +7,7 @@ use super::*;
 use crate::i18n::{EN, Language};
 use crate::preview::dom;
 use crate::preview::gallery::SCREENS;
+use crate::view::original::PicturesNote;
 
 fn render(body: fn() -> Element) -> String {
     dioxus_ssr::render(&dom(Language::English, Theme::Light, body))
@@ -355,9 +356,11 @@ fn original(remote: u32) -> String {
                     document: Some("<!doctype html><p>Hi &amp; bye</p>".to_owned()),
                     note: None,
                     remote_removed: 0,
+                    pictures: None,
                     notice: None,
                     onback: |()| {},
                     onload_images: |()| {},
+                    onload_pictures: |()| {},
                     onsave: |()| {},
                 }
             }
@@ -368,9 +371,11 @@ fn original(remote: u32) -> String {
                     document: Some("<p>Hi</p>".to_owned()),
                     note: None,
                     remote_removed: 2,
+                    pictures: None,
                     notice: None,
                     onback: |()| {},
                     onload_images: |()| {},
+                    onload_pictures: |()| {},
                     onsave: |()| {},
                 }
             }
@@ -422,9 +427,11 @@ fn an_original_that_cannot_be_shown_says_why() {
                 document: None,
                 note: Some(EN.original_too_complex.to_owned()),
                 remote_removed: 0,
+                pictures: None,
                 notice: None,
                 onback: |()| {},
                 onload_images: |()| {},
+                onload_pictures: |()| {},
                 onsave: |()| {},
             }
         }
@@ -480,4 +487,31 @@ fn new_chat_has_field_hint_people_and_start() {
         html.contains(&format!(r#"aria-label="{}""#, EN.new_chat)),
         "the header's New chat button: {html}"
     );
+}
+
+/// *Try again* only when the pictures inside the message did not load.
+#[test]
+fn the_line_about_pictures_offers_a_retry_after_a_failure() {
+    let html = render(|| {
+        let pictures = PicturesNote {
+            text: EN.pictures_failed.to_owned(),
+            retry: true,
+        };
+        rsx! {
+            OriginalPane {
+                document: Some("<p>Hi</p>".to_owned()),
+                note: None,
+                remote_removed: 0,
+                pictures,
+                notice: None,
+                onback: |()| {},
+                onload_images: |()| {},
+                onload_pictures: |()| {},
+                onsave: |()| {},
+            }
+        }
+    });
+    assert!(html.contains(EN.pictures_failed), "{html}");
+    assert!(html.contains(EN.try_again), "{html}");
+    assert!(html.contains("<iframe"), "{html}");
 }

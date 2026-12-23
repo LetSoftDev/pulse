@@ -60,7 +60,7 @@ fn shown_images(message: &Message<'_>) -> Vec<EmbeddedImage> {
 /// What a picture's first bytes say it is. The part's declared type is not
 /// asked: mail programs often send `application/octet-stream`, and a wrong
 /// claim must not decide how the frame reads the bytes.
-fn image_format(bytes: &[u8]) -> Option<ImageFormat> {
+pub(crate) fn image_format(bytes: &[u8]) -> Option<ImageFormat> {
     if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
         Some(ImageFormat::Png)
     } else if bytes.starts_with(b"\xff\xd8\xff") {

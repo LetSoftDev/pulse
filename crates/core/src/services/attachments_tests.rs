@@ -19,6 +19,18 @@ fn service(f: &ServerFixture) -> AttachmentService {
     )
 }
 
+/// A message with these `image/jpeg` files.
+fn with_photos(message_id: &str, contents: &[&str]) -> Vec<u8> {
+    use std::fmt::Write as _;
+    let mut head = format!("From: anna@pulse.example\r\nMessage-ID: <{message_id}>\r\n");
+    for (index, content) in contents.iter().enumerate() {
+        let hex: String = content.bytes().map(|b| format!("{b:02x}")).collect();
+        let _ = write!(head, "Attachment: image/jpeg {hex} {index}.jpg\r\n");
+    }
+    head.push_str("\r\nLook");
+    head.into_bytes()
+}
+
 /// The first attachment of the stored message `id`.
 async fn first_attachment(f: &ServerFixture, id: crate::MessageId) -> Attachment {
     f.store.message(id).await.unwrap().attachments[0].clone()
@@ -121,7 +133,11 @@ async fn a_message_not_on_the_server_yet_takes_the_file_from_its_outbox_job() {
         .await
         .unwrap()
         .id;
-    let drafts = crate::services::DraftService::new(f.store.clone(), f.blobs.clone());
+    let drafts = crate::services::DraftService::new(
+        f.store.clone(),
+        f.blobs.clone(),
+        Arc::new(FakeMimeCodec),
+    );
     let file = drafts
         .attach("plan.pdf".into(), "application/pdf".into(), b"%PDF-1")
         .await
@@ -337,4 +353,58 @@ async fn content_is_read_before_another_download_can_evict_it() {
     });
 
     assert_eq!(bytes.unwrap(), b"aaa");
+}
+
+#[tokio::test]
+async fn photos_of_a_message_are_drawn_from_one_fetch_and_then_remembered() {
+    let f = ServerFixture::new().await;
+    let raw = with_photos(
+        "p1@pulse.example",
+        &["photo one", "photo two", "no picture"],
+    );
+    let message = f.arrive(&raw).await;
+    let files = f.store.message(message).await.unwrap().attachments;
+    let mut events = f.events.subscribe();
+    let service = service(&f);
+    let runs = f.sessions.runs();
+
+    let previews = service.photo_previews(message).await.unwrap();
+
+    assert_eq!(previews.len(), 2);
+    assert_eq!(&*previews[&files[1].id].bytes, b"photo two");
+    assert!(!previews.contains_key(&files[2].id), "it cannot be shown");
+    assert_eq!(f.sessions.runs(), runs + 1, "one fetch for all of them");
+    assert_eq!(events.try_recv(), None, "nobody asked for a download");
+
+    f.server.set_offline(true);
+    assert_eq!(service.photo_previews(message).await.unwrap(), previews);
+}
+
+#[tokio::test]
+async fn an_unreachable_server_is_an_error_to_try_again() {
+    let f = ServerFixture::new().await;
+    let message = f.arrive(&with_photos("p1@pulse.example", &["photo"])).await;
+    let service = service(&f);
+    f.server.set_offline(true);
+
+    let offline = service.photo_previews(message).await;
+    assert!(matches!(offline, Err(CoreError::Network(_))), "{offline:?}");
+
+    f.server.set_offline(false);
+    assert_eq!(service.photo_previews(message).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_photo_gone_from_the_server_and_other_files_are_left_out() {
+    let f = ServerFixture::new().await;
+    let gone = f.arrive(&with_photos("p1@pulse.example", &["photo"])).await;
+    let at = f.store.message_locations(gone).await.unwrap()[0].clone();
+    f.server.expunge(f.account.login_name(), &at.folder, at.uid);
+    let pdf = f.arrive(&with_file("f1@pulse.example", b"photo")).await;
+    let service = service(&f);
+
+    assert!(service.photo_previews(gone).await.unwrap().is_empty());
+    let runs = f.sessions.runs();
+    assert!(service.photo_previews(pdf).await.unwrap().is_empty());
+    assert_eq!(f.sessions.runs(), runs, "a PDF is not downloaded for it");
 }

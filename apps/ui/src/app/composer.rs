@@ -21,6 +21,7 @@ use pulse_core::facade::Pulse;
 use pulse_core::{AccountId, ConversationId};
 
 use super::env::AppEnv;
+use super::photos::use_draft_photos;
 use super::state::AppState;
 use crate::components::{Composer, ComposerFile};
 use crate::context::use_strings;
@@ -50,6 +51,7 @@ pub fn ComposerContainer(
     let owner = (conversation, account);
     use_draft(env.pulse.clone(), conversation, state, s);
     use_save_on_leave(env.clone(), owner, state);
+    let photos = use_draft_photos(env.pulse.clone(), state);
     let current = state.composer.read().clone();
     // Until this conversation's draft is loaded, nothing of another one
     // shows, and nothing can be typed or sent.
@@ -62,6 +64,7 @@ pub fn ComposerContainer(
             name: file.file_name.clone(),
             size: file_size(file.size, s),
             badge: type_badge(&file.file_name, s),
+            photo: photos.read().get(&file.blob).cloned().unwrap_or_default(),
         })
         .collect();
     let env_edit = env.clone();

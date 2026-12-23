@@ -7,7 +7,8 @@
 use async_trait::async_trait;
 
 use crate::model::{
-    CleanHtml, EmbeddedImages, IncomingMessage, OutgoingMessage, PartialMessage, RemoteImages,
+    CleanHtml, EmbeddedImages, IncomingMessage, OutgoingMessage, PartialMessage, PhotoPreview,
+    RemoteImages,
 };
 use crate::{CoreResult, Timestamp};
 
@@ -83,4 +84,9 @@ pub trait MimeCodec: Send + Sync {
     /// those past the codec's size limit, are left out. `Protocol` as in
     /// [`Self::parse`].
     async fn embedded_images(&self, raw: Vec<u8>) -> CoreResult<EmbeddedImages>;
+
+    /// A small copy of the picture file `content`, drawn from its pixels
+    /// and turned upright (ADR 0017). `None` if it is not a picture the
+    /// codec can read, is damaged, or has too many pixels.
+    async fn photo_preview(&self, content: Vec<u8>) -> CoreResult<Option<PhotoPreview>>;
 }

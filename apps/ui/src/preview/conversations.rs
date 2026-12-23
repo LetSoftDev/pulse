@@ -8,7 +8,8 @@ use pulse_core::views::{OriginalView, SenderImages};
 
 use super::fixtures::{address, anna_timeline, chat_rows, forwarded_timeline};
 use super::gallery::list;
-use crate::components::{Composer, ComposerFile, ConfirmDialog};
+use super::photos::{draft_files, files_timeline, table};
+use crate::components::{Composer, ConfirmDialog};
 use crate::context::use_strings;
 use crate::screens::{ConversationPane, DesktopLayout, OriginalPane, Tab};
 use crate::view::chat_menu::ChatAction;
@@ -27,6 +28,8 @@ enum Shown {
     Search,
     /// The conversation with forwarded messages instead.
     Forwarded,
+    /// The conversation with photos and files instead.
+    Files,
 }
 
 pub(super) fn conversation() -> Element {
@@ -43,6 +46,10 @@ pub(super) fn conversation_search() -> Element {
 
 pub(super) fn conversation_forwarded() -> Element {
     conversation_screen(Shown::Forwarded)
+}
+
+pub(super) fn conversation_files() -> Element {
+    conversation_screen(Shown::Files)
 }
 
 /// The question before deleting a message on the server.
@@ -82,10 +89,15 @@ pub(super) fn conversation_delete_chat() -> Element {
 fn conversation_screen(shown: Shown) -> Element {
     let s = use_strings();
     let rows = chat_rows(s);
-    let items = if shown == Shown::Forwarded {
-        forwarded_timeline(s)
+    let items = match shown {
+        Shown::Forwarded => forwarded_timeline(s),
+        Shown::Files => files_timeline(s),
+        _ => anna_timeline(s),
+    };
+    let files = if shown == Shown::Files {
+        draft_files()
     } else {
-        anna_timeline(s)
+        vec![table()]
     };
     let menu_open = shown == Shown::Menu;
     let search = (shown == Shown::Search).then(|| friday_search(&items));
@@ -115,7 +127,7 @@ fn conversation_screen(shown: Shown) -> Element {
                     composer: rsx! {
                         Composer {
                             text: "One month is fine",
-                            files: vec![ComposerFile { name: "Inventory.xlsx".into(), size: "212 KB".into(), badge: "XLSX".into() }],
+                            files,
                             reply: quote,
                             can_send: true,
                             oninput: |_| {},

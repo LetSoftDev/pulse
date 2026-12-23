@@ -15,6 +15,7 @@ mod housekeeping;
 mod ingest;
 mod notices;
 mod originals;
+mod photo_cache;
 mod send;
 mod send_request;
 mod server_fetch;

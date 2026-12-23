@@ -8,6 +8,7 @@ use pulse_core::{AttachmentId, Timestamp};
 use super::tests::{bubble, render};
 use super::*;
 use crate::i18n::EN;
+use crate::view::photos::{PhotoState, PhotoView};
 use crate::view::test_support::message;
 use crate::view::timeline::{BubbleView, FileView, TimelineItem, build};
 
@@ -21,6 +22,7 @@ fn file_card_download_button_names_the_file() {
             size: "1.1 MB".into(),
             badge: "PDF".into(),
             opens: true,
+            photo: PhotoState::None,
         });
         rsx! {
             Bubble { bubble: with_file, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
@@ -97,6 +99,7 @@ fn with_files(count: usize) -> BubbleView {
                 size: "1 KB".into(),
                 badge: "PDF".into(),
                 opens: true,
+                photo: PhotoState::None,
             })
             .collect(),
         ..bubble(false)
@@ -118,4 +121,45 @@ fn many_files_fold() {
     );
     assert!(few.contains("paper-3.pdf"), "{few}");
     assert!(!few.contains("more file"), "{few}");
+}
+
+fn with_photos(count: usize, also_a_paper: bool) -> BubbleView {
+    let mut view = with_files(count);
+    for file in &mut view.files {
+        file.photo = PhotoState::Ready(PhotoView {
+            src: "data:image/jpeg;base64,AAAA".into(),
+            width: 800,
+            height: 600,
+        });
+    }
+    if also_a_paper {
+        view.files.extend(with_files(1).files);
+    }
+    view
+}
+
+/// Photos alone are pictures; next to a paper they are cards with the
+/// picture in place of the badge (P13).
+#[test]
+fn photos_alone_are_a_grid_and_with_other_files_cards() {
+    let html = render(
+        || rsx! { Bubble { bubble: with_photos(2, false), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} } },
+    );
+    assert_eq!(html.matches("class=\"photo\"").count(), 2, "{html}");
+    assert!(!html.contains("file-card"), "{html}");
+
+    let html = render(
+        || rsx! { Bubble { bubble: with_photos(1, true), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} } },
+    );
+    assert_eq!(html.matches("file-card").count(), 2, "{html}");
+    assert_eq!(html.matches("<img").count(), 1, "{html}");
+}
+
+#[test]
+fn more_than_four_photos_fold() {
+    let html = render(
+        || rsx! { Bubble { bubble: with_photos(6, false), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} } },
+    );
+    assert_eq!(html.matches("<img").count(), 4, "{html}");
+    assert!(html.contains("Show 2 more files"), "{html}");
 }

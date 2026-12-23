@@ -63,6 +63,9 @@ html5ever = "=0.40.1"
 icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }
 # The local time zone for the client's dates (reads the OS zone database).
 jiff = "1.1"
+# Draws the small copies of photos (ADR 0017), pulse-mime only: just the four
+# formats chats show. dioxus-desktop pulls in the same crate.
+image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 keyring-core = "1.1"
 # Only to cap the level at compile time: async-imap traces every command,
 # passwords included (ADR 0007). Pulse itself logs with `tracing`.

@@ -96,6 +96,7 @@
 
   /* Sizes and spacing (the desktop reference). */
   --control: 44px;
+  --photo: 124px;
   --field: 52px;
   --button-tall: 54px;
   --button-submit: 56px;

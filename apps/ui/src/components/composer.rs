@@ -8,6 +8,7 @@ use super::file_card::{FileAction, FileCard};
 use super::icon::{Icon, IconName};
 use crate::context::use_strings;
 use crate::view::keys::{ComposerKey, composer_action};
+use crate::view::photos::PhotoState;
 use crate::view::timeline::QuoteView;
 
 /// A file attached to the draft, as the composer shows it.
@@ -19,6 +20,8 @@ pub struct ComposerFile {
     pub size: String,
     /// Its type badge.
     pub badge: String,
+    /// Its picture, when it is a photo.
+    pub photo: PhotoState,
 }
 
 /// The composer. Enter sends, Shift+Enter adds a line, nothing happens
@@ -105,6 +108,7 @@ fn AttachedFiles(files: Vec<ComposerFile>, onremove_file: EventHandler<usize>) -
                     name: file.name,
                     size: file.size,
                     badge: file.badge,
+                    photo: file.photo,
                     action: FileAction::Remove,
                     onaction: move |()| onremove_file.call(index),
                 }

@@ -2,14 +2,15 @@
 
 use async_trait::async_trait;
 use pulse_core::model::{
-    CleanHtml, EmbeddedImages, IncomingMessage, OutgoingMessage, PartialMessage, RemoteImages,
+    CleanHtml, EmbeddedImages, IncomingMessage, OutgoingMessage, PartialMessage, PhotoPreview,
+    RemoteImages,
 };
 use pulse_core::ports::MimeCodec;
 use pulse_core::{CoreError, CoreResult, Timestamp};
 
 use crate::{
     MimeError, attachment_content, build_message, clean_html, decode_transfer, embedded_images,
-    parse_message, parse_partial_message,
+    parse_message, parse_partial_message, photo_preview,
 };
 
 /// The `mail-parser`/`mail-builder` codec. Stateless: share one instance.
@@ -51,6 +52,10 @@ impl MimeCodec for MailCodec {
 
     async fn embedded_images(&self, raw: Vec<u8>) -> CoreResult<EmbeddedImages> {
         off_the_runtime(move || embedded_images(&raw)).await
+    }
+
+    async fn photo_preview(&self, content: Vec<u8>) -> CoreResult<Option<PhotoPreview>> {
+        off_the_runtime(move || Ok(photo_preview(&content))).await
     }
 }
 

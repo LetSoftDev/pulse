@@ -10,6 +10,7 @@ use crate::i18n::Language;
 use crate::preview::dom;
 use crate::view::chat_rows::{AvatarTone, ChatRowView, PreviewTone, UnreadBadge};
 use crate::view::forward::ForwardView;
+use crate::view::photos::PhotoState;
 use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 
 pub(super) fn render(body: fn() -> Element) -> String {
@@ -79,7 +80,7 @@ fn icon_buttons_have_labels() {
                     }
                     Composer {
                         text: "",
-                        files: vec![ComposerFile { name: "a.pdf".into(), size: "1 KB".into(), badge: "PDF".into() }],
+                        files: vec![ComposerFile { name: "a.pdf".into(), size: "1 KB".into(), badge: "PDF".into(), photo: PhotoState::None }],
                         reply: Some(QuoteView { author: "Anna".into(), text: "Hi".into() }),
                         can_send: false,
                         oninput: |_| {},

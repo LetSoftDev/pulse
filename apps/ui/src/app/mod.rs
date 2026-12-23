@@ -18,6 +18,7 @@ pub mod new_chat;
 pub mod notice_clicks;
 pub mod original;
 pub mod people;
+mod photos;
 pub mod removal;
 pub mod root;
 pub mod settings;
@@ -53,6 +54,8 @@ mod original_tests;
 mod pending_tests;
 #[cfg(test)]
 mod people_tests;
+#[cfg(test)]
+mod photos_tests;
 #[cfg(test)]
 mod removal_tests;
 #[cfg(test)]

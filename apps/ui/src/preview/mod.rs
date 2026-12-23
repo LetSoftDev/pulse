@@ -8,5 +8,6 @@ mod dom;
 pub mod fixtures;
 pub mod gallery;
 mod people;
+mod photos;
 
 pub use dom::dom;

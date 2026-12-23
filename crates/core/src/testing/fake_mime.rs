@@ -16,7 +16,8 @@
 //! `<img` without a `cid:` as a removed remote image. Each `Image:
 //! <content id> <hex content>` header line is one embedded picture (a
 //! PNG); `clean_html` writes `shown:` over the `cid:` of those it is given
-//! and counts the others as missing.
+//! and counts the others as missing. A file starting with `photo` is a
+//! picture of 4 by 3 pixels.
 
 use std::fmt::Write as _;
 
@@ -24,7 +25,7 @@ use async_trait::async_trait;
 
 use crate::model::{
     AttachmentMeta, CleanHtml, EmbeddedImage, EmbeddedImages, HeaderFacts, ImageFormat,
-    IncomingMessage, OutgoingMessage, PartialMessage, RemoteImages,
+    IncomingMessage, OutgoingMessage, PartialMessage, PhotoPreview, RemoteImages,
 };
 use crate::ports::MimeCodec;
 use crate::rules::normalize_message_id;
@@ -99,6 +100,15 @@ impl MimeCodec for FakeMimeCodec {
             ));
         }
         Ok(body)
+    }
+
+    async fn photo_preview(&self, content: Vec<u8>) -> CoreResult<Option<PhotoPreview>> {
+        Ok(content.starts_with(b"photo").then(|| PhotoPreview {
+            format: ImageFormat::Jpeg,
+            width: 4,
+            height: 3,
+            bytes: content.into(),
+        }))
     }
 
     async fn build(&self, message: OutgoingMessage) -> CoreResult<Vec<u8>> {

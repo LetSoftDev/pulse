@@ -6,9 +6,9 @@ use pulse_core::AccountId;
 use pulse_core::model::{AccountActivity, Category, ImageSender, ProviderKind, Settings};
 
 use super::conversations::{
-    conversation, conversation_delete, conversation_delete_chat, conversation_forwarded,
-    conversation_menu, conversation_original, conversation_original_remembered,
-    conversation_original_text, conversation_search,
+    conversation, conversation_delete, conversation_delete_chat, conversation_files,
+    conversation_forwarded, conversation_menu, conversation_original,
+    conversation_original_remembered, conversation_original_text, conversation_search,
 };
 use super::fixtures::{account, address, chat_rows};
 use super::people::{forward, forward_ready, new_chat, new_chat_accounts, people_tab};
@@ -56,6 +56,7 @@ pub const SCREENS: &[Screen] = &[
     ("conversation-delete-chat", conversation_delete_chat),
     ("conversation-search", conversation_search),
     ("conversation-forwarded", conversation_forwarded),
+    ("conversation-files", conversation_files),
     ("conversation-original", conversation_original),
     ("conversation-original-text", conversation_original_text),
     (

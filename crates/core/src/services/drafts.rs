@@ -2,21 +2,30 @@
 
 use std::sync::Arc;
 
-use crate::model::{Draft, DraftAttachment};
-use crate::ports::{BlobStore, Store};
+use crate::model::{Draft, DraftAttachment, PhotoPreview};
+use crate::ports::{BlobStore, MimeCodec, Store};
 use crate::{ConversationId, CoreResult};
 
 /// Keeps each conversation's unsent text and files.
 pub struct DraftService {
     store: Arc<dyn Store>,
     blobs: Arc<dyn BlobStore>,
+    codec: Arc<dyn MimeCodec>,
 }
 
 impl DraftService {
     /// Creates the service.
     #[must_use]
-    pub fn new(store: Arc<dyn Store>, blobs: Arc<dyn BlobStore>) -> Self {
-        Self { store, blobs }
+    pub fn new(
+        store: Arc<dyn Store>,
+        blobs: Arc<dyn BlobStore>,
+        codec: Arc<dyn MimeCodec>,
+    ) -> Self {
+        Self {
+            store,
+            blobs,
+            codec,
+        }
     }
 
     /// The conversation's draft, if any.
@@ -39,6 +48,15 @@ impl DraftService {
             size: content.len() as u64,
             blob: self.blobs.put(content).await?,
         })
+    }
+
+    /// See [`Pulse::draft_photo_preview`](crate::facade::Pulse::draft_photo_preview).
+    pub async fn photo_preview(&self, file: &DraftAttachment) -> CoreResult<Option<PhotoPreview>> {
+        if !file.is_photo() {
+            return Ok(None);
+        }
+        let content = self.blobs.get(file.blob).await?;
+        self.codec.photo_preview(content).await
     }
 
     /// Saves the composer's state; an empty draft deletes it. Files the
@@ -67,7 +85,7 @@ mod tests {
     use crate::Timestamp;
     use crate::ports::{AccountRepo, ConversationRepo};
     use crate::testing::fixtures::{account, mailbox};
-    use crate::testing::{InMemoryBlobStore, InMemoryStore};
+    use crate::testing::{FakeMimeCodec, InMemoryBlobStore, InMemoryStore};
 
     #[tokio::test]
     async fn dropped_files_are_deleted_and_discard_deletes_the_rest() {
@@ -83,7 +101,7 @@ mod tests {
             )
             .await
             .unwrap();
-        let service = DraftService::new(store, blobs.clone());
+        let service = DraftService::new(store, blobs.clone(), Arc::new(FakeMimeCodec));
         let first = service
             .attach("a.pdf".into(), "application/pdf".into(), b"a")
             .await

@@ -11,7 +11,7 @@ use crate::model::IncomingMessage;
 use crate::ports::{MessageRepo, MimeCodec};
 use crate::services::IngestService;
 use crate::testing::fixtures::{OWNER, incoming};
-use crate::testing::server_fixture::{ServerFixture, with_file};
+use crate::testing::server_fixture::{ServerFixture, with_file, with_photo};
 use crate::testing::{FakeArchiveCodec, FakeMimeCodec, RecordingWorkers};
 use crate::{AttachmentId, ConversationId, CorePorts, MessageId, PulseCore, Timestamp};
 
@@ -149,7 +149,22 @@ impl FakeCore {
         message_id: &str,
         content: &[u8],
     ) -> (ConversationId, AttachmentId) {
-        let raw = with_file(message_id, content);
+        self.seed_file(with_file(message_id, content)).await
+    }
+
+    /// Like [`seed_with_attachment`](Self::seed_with_attachment), with a
+    /// photo (`sofa.jpg`). The fake codec draws a preview when `content`
+    /// starts with `photo`.
+    pub async fn seed_with_photo(
+        &self,
+        message_id: &str,
+        content: &[u8],
+    ) -> (ConversationId, AttachmentId) {
+        self.seed_file(with_photo(message_id, content)).await
+    }
+
+    /// Delivers and stores `raw`, which has one attachment.
+    async fn seed_file(&self, raw: Vec<u8>) -> (ConversationId, AttachmentId) {
         let location = self.world.deliver("INBOX", &raw);
         let mut message = FakeMimeCodec
             .parse(raw, Timestamp::from_millis(1_000))

@@ -10,6 +10,7 @@ use crate::i18n::Strings;
 use crate::view::files::{opens_safely, type_badge};
 use crate::view::format::{bubble_time, day_label, file_size, local};
 use crate::view::forward::{self, ForwardView};
+use crate::view::photos::PhotoState;
 
 /// One line of the timeline.
 #[derive(Clone, PartialEq, Eq)]
@@ -75,6 +76,8 @@ pub struct FileView {
     pub badge: String,
     /// Whether *Open* is offered (documents and media only).
     pub opens: bool,
+    /// Its picture, when it is a photo.
+    pub photo: PhotoState,
 }
 
 /// A send that did not go through (spec §5 wording).
@@ -179,6 +182,11 @@ fn bubble(
                 size: file_size(file.meta.size, s),
                 badge: type_badge(&file.meta.file_name, s),
                 opens: opens_safely(&file.meta.file_name),
+                photo: if file.meta.is_photo() {
+                    PhotoState::Awaited
+                } else {
+                    PhotoState::None
+                },
             })
             .collect(),
         problem,

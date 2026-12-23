@@ -38,6 +38,10 @@ The MIME codec of Pulse (spec §3, §5). The crate directory is
 - `embedded_images` — the pictures of a raw message that its HTML shows
   through `cid:` (`src/embedded.rs`): PNG, JPEG, GIF and WebP by their
   first bytes, at most `MAX_EMBEDDED_BYTES` and `MAX_EMBEDDED_IMAGES`.
+- `photo_preview` — a small copy of a photo for the chat (ADR 0017,
+  `src/photo.rs`): decoded by `image` within `MAX_PHOTO_PIXEL_BYTES`,
+  turned upright, at most `PREVIEW_EDGE` pixels, encoded anew, so nothing
+  but pixels leaves the crate.
 - `build` — `OutgoingMessage` → MIME with `mail-builder`: the typed text,
   then the quote of a reply ("On <date>, <sender> wrote:" and `> ` lines)
   or the header block of a forward; attachments with safe names and

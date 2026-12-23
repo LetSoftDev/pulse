@@ -9,8 +9,8 @@ use crate::events::{EventBus, EventStream};
 use crate::facade::{NewAccount, Pulse};
 use crate::model::{
     Attachment, Category, Contact, ConversationDeletion, Direction, Draft, DraftAttachment,
-    EmbeddedImages, ImageSender, OutboxJob, OutboxState, ProviderKind, RemoteImages, Settings,
-    UnreadableMessage,
+    EmbeddedImages, ImageSender, OutboxJob, OutboxState, PhotoPreview, ProviderKind, RemoteImages,
+    Settings, UnreadableMessage,
 };
 use crate::ports::{
     ArchiveCodec, BlobStore, Clock, MailSessions, MailTransport, MimeCodec, SearchHit, SearchIndex,
@@ -123,7 +123,7 @@ impl PulseCore {
             ),
             deletes: DeleteService::new(store.clone(), blobs.clone(), sessions, events.clone()),
             conversations: ConversationService::new(store.clone(), clock.clone(), events.clone()),
-            drafts: DraftService::new(store.clone(), blobs.clone()),
+            drafts: DraftService::new(store.clone(), blobs.clone(), codec.clone()),
             send: SendService::new(
                 store.clone(),
                 blobs.clone(),
@@ -354,6 +354,17 @@ impl Pulse for PulseCore {
 
     async fn attachment_content(&self, attachment: AttachmentId) -> CoreResult<Vec<u8>> {
         self.attachments.content(attachment).await
+    }
+
+    async fn photo_previews(
+        &self,
+        message: MessageId,
+    ) -> CoreResult<HashMap<AttachmentId, PhotoPreview>> {
+        self.attachments.photo_previews(message).await
+    }
+
+    async fn draft_photo_preview(&self, file: DraftAttachment) -> CoreResult<Option<PhotoPreview>> {
+        self.drafts.photo_preview(&file).await
     }
 
     async fn message_source(&self, message: MessageId) -> CoreResult<Vec<u8>> {

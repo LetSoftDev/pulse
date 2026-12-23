@@ -214,10 +214,19 @@ impl ServerFixture {
 
 /// A fake-format message from Anna to the owner with one attachment.
 pub fn with_file(message_id: &str, content: &[u8]) -> Vec<u8> {
+    with_attachment(message_id, "application/pdf", content, "plan.pdf")
+}
+
+/// [`with_file`] with a photo.
+pub fn with_photo(message_id: &str, content: &[u8]) -> Vec<u8> {
+    with_attachment(message_id, "image/jpeg", content, "sofa.jpg")
+}
+
+fn with_attachment(message_id: &str, mime_type: &str, content: &[u8], name: &str) -> Vec<u8> {
     let hex: String = content.iter().map(|byte| format!("{byte:02x}")).collect();
     format!(
         "From: anna@pulse.example\r\nTo: {OWNER}\r\nSubject: File\r\nMessage-ID: <{message_id}>\r\n\
-         Date: 2000\r\nAttachment: application/pdf {hex} plan.pdf\r\n\r\nSee the file"
+         Date: 2000\r\nAttachment: {mime_type} {hex} {name}\r\n\r\nSee the file"
     )
     .into_bytes()
 }

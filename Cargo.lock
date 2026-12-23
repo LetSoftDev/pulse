@@ -4135,6 +4135,7 @@ dependencies = [
  "async-trait",
  "base64 0.22.1",
  "html5ever 0.40.1",
+ "image",
  "mail-builder",
  "mail-parser",
  "percent-encoding",

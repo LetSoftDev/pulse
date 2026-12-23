@@ -18,6 +18,7 @@ pub mod icon;
 pub mod logo;
 pub mod menu;
 pub mod person_row;
+mod photo_grid;
 pub mod segmented;
 pub mod select;
 pub mod switch;

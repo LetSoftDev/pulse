@@ -5,6 +5,7 @@ use pulse_core::AttachmentId;
 
 use super::icon::{Icon, IconName};
 use crate::context::use_strings;
+use crate::view::photos::PhotoState;
 
 /// Where a download of the file stands.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -40,13 +41,14 @@ pub enum FileRequest {
     Open(AttachmentId),
 }
 
-/// A file card. With `onopen`, an *Open* button stands before the action
+/// A file card; a photo's tile shows it in place of the badge. With `onopen`, an *Open* button stands before the action
 /// (offered only for documents and media).
 #[component]
 pub fn FileCard(
     #[props(into)] name: String,
     #[props(into)] size: String,
     #[props(into)] badge: String,
+    #[props(default)] photo: PhotoState,
     #[props(default)] on_accent: bool,
     #[props(default)] state: FileState,
     action: FileAction,
@@ -70,7 +72,13 @@ pub fn FileCard(
     let busy = matches!(state, FileState::Working | FileState::Opening);
     rsx! {
         div { class: if on_accent { "file-card on-accent" } else { "file-card" },
-            span { class: "file-tile", "aria-hidden": "true", {badge} }
+            span { class: "file-tile", "aria-hidden": "true",
+                if let Some(photo) = photo.ready() {
+                    img { src: "{photo.src}", alt: "" }
+                } else {
+                    {badge}
+                }
+            }
             span { class: "file-text",
                 span { class: "file-name", {name} }
                 span {

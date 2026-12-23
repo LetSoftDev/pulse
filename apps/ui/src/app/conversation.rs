@@ -16,6 +16,7 @@ use super::env::{AppEnv, SaveDownload};
 use super::files;
 use super::forward;
 use super::original::{self, OriginalContainer};
+use super::photos::use_photos;
 use super::state::AppState;
 use crate::components::FileRequest;
 use crate::context::{use_strings, use_window_focus};
@@ -26,6 +27,7 @@ use crate::view::chat_rows::row;
 use crate::view::chat_search::ChatSearchEvent;
 use crate::view::files::eml_name;
 use crate::view::pages::{PAGE_SIZE, has_more, merge_older, refresh_newest};
+use crate::view::photos::fill;
 use crate::view::read_marks::Visit;
 use crate::view::timeline::{QuoteView, build, first_unread, quote};
 
@@ -52,6 +54,7 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
     let header = use_header(env.pulse.clone(), id, state);
     let pages = use_pages(env.pulse.clone(), id, state);
     use_mark_read(env.pulse.clone(), id, (header, pages), state);
+    let photos = use_photos(env.pulse.clone(), pages.messages);
     let hits = chat_search::use_hits(env.pulse.clone(), id, state, s);
     chat_search::use_jump(env.pulse.clone(), id, pages, state);
     let reply_to = use_memo(move || state.composer.read().reply_to);
@@ -66,7 +69,8 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
     let (items, reply, has_incoming) = {
         let messages = pages.messages.read();
         let new_from = (pages.new_from)().flatten();
-        let items = build(&messages, new_from, now, tz, s);
+        let mut items = build(&messages, new_from, now, tz, s);
+        fill(&mut items, &photos.read());
         let has_incoming = messages
             .iter()
             .any(|view| view.message.direction == Direction::Incoming);

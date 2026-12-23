@@ -12,6 +12,7 @@ ammonia.workspace = true
 async-trait.workspace = true
 base64.workspace = true
 html5ever.workspace = true
+image.workspace = true
 mail-builder.workspace = true
 mail-parser.workspace = true
 percent-encoding.workspace = true

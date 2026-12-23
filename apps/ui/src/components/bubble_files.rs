@@ -1,5 +1,5 @@
-//! The files of a message bubble (P13): all of a few, the first two of
-//! many with *Show more*.
+//! The files of a message bubble (P13): photos alone as pictures, anything
+//! else as cards; all of a few, the first of many with *Show more*.
 
 use std::collections::HashMap;
 
@@ -7,15 +7,20 @@ use dioxus::prelude::*;
 use pulse_core::AttachmentId;
 
 use super::file_card::{FileAction, FileCard, FileRequest, FileState};
+use super::photo_grid::PhotoGrid;
 use crate::context::use_strings;
+use crate::view::photos::PhotoState;
 use crate::view::timeline::FileView;
 
 /// More files than this fold.
 const UNFOLDED: usize = 3;
 /// How many show while folded.
 const FOLDED: usize = 2;
+/// Photos are looked at, not read: more of them show, and as many while
+/// folded.
+const PHOTOS: usize = 4;
 
-/// The file cards, and with many of them the button that shows the rest
+/// The photos or file cards, and with many of them the button that shows the rest
 /// or hides it again (it stays, so the focus does too).
 #[component]
 pub fn BubbleFiles(
@@ -26,21 +31,33 @@ pub fn BubbleFiles(
 ) -> Element {
     let s = use_strings();
     let mut all = use_signal(|| false);
-    let folds = files.len() > UNFOLDED;
-    let shown = if folds && !all() { FOLDED } else { files.len() };
+    let photos = files.iter().all(|file| file.photo != PhotoState::None);
+    let (unfolded, folded) = if photos {
+        (PHOTOS, PHOTOS)
+    } else {
+        (UNFOLDED, FOLDED)
+    };
+    let folds = files.len() > unfolded;
+    let shown = if folds && !all() { folded } else { files.len() };
     let more = files.len() - shown;
+    let files: Vec<FileView> = files.into_iter().take(shown).collect();
     rsx! {
-        for file in files.into_iter().take(shown) {
-            FileCard {
-                key: "{file.id}",
-                name: file.name,
-                size: file.size,
-                badge: file.badge,
-                on_accent,
-                state: file_states.get(&file.id).cloned().unwrap_or_default(),
-                action: FileAction::Download,
-                onaction: move |()| onfile.call(FileRequest::Download(file.id)),
-                onopen: file.opens.then(|| EventHandler::new(move |()| onfile.call(FileRequest::Open(file.id)))),
+        if photos {
+            PhotoGrid { photos: files, file_states, onfile }
+        } else {
+            for file in files {
+                FileCard {
+                    key: "{file.id}",
+                    name: file.name,
+                    size: file.size,
+                    badge: file.badge,
+                    photo: file.photo,
+                    on_accent,
+                    state: file_states.get(&file.id).cloned().unwrap_or_default(),
+                    action: FileAction::Download,
+                    onaction: move |()| onfile.call(FileRequest::Download(file.id)),
+                    onopen: file.opens.then(|| EventHandler::new(move |()| onfile.call(FileRequest::Open(file.id)))),
+                }
             }
         }
         if folds {

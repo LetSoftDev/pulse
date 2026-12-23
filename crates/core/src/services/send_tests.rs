@@ -249,6 +249,12 @@ impl MimeCodec for TypesDuringBuild {
     async fn embedded_images(&self, raw: Vec<u8>) -> CoreResult<crate::model::EmbeddedImages> {
         FakeMimeCodec.embedded_images(raw).await
     }
+    async fn photo_preview(
+        &self,
+        content: Vec<u8>,
+    ) -> CoreResult<Option<crate::model::PhotoPreview>> {
+        FakeMimeCodec.photo_preview(content).await
+    }
 }
 
 #[tokio::test]

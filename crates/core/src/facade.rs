@@ -1,5 +1,6 @@
 //! The [`Pulse`] facade: the core as the UI sees it (spec §2.3).
 
+use std::collections::HashMap;
 use std::fmt;
 
 use async_trait::async_trait;
@@ -7,7 +8,7 @@ use async_trait::async_trait;
 use crate::events::EventStream;
 use crate::model::{
     Attachment, Category, Contact, ConversationDeletion, Draft, DraftAttachment, EmbeddedImages,
-    Endpoint, ImageSender, ProviderKind, RemoteImages, Settings, UnreadableMessage,
+    Endpoint, ImageSender, PhotoPreview, ProviderKind, RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{SearchHit, SearchQuery};
 use crate::services::SendRequest;
@@ -217,6 +218,21 @@ pub trait Pulse: Send + Sync {
     /// any other download can evict it. Errors as for
     /// `download_attachment`.
     async fn attachment_content(&self, attachment: AttachmentId) -> CoreResult<Vec<u8>>;
+    /// Small copies of the message's photos
+    /// ([`AttachmentMeta::is_photo`](crate::model::AttachmentMeta::is_photo))
+    /// for the chat to show (ADR 0017). Photos not here yet are downloaded
+    /// as by [`download_attachment`](Self::download_attachment), from the
+    /// user's own mail server, without an event. A photo missing from the
+    /// result cannot be shown: offer it as a file. `Network`, `Auth` or
+    /// `Storage` if trying again later may work; `NotFound` if the message
+    /// is missing.
+    async fn photo_previews(
+        &self,
+        message: MessageId,
+    ) -> CoreResult<HashMap<AttachmentId, PhotoPreview>>;
+    /// The same small copy for a file of a draft; `None` if it is no photo
+    /// Pulse can show.
+    async fn draft_photo_preview(&self, file: DraftAttachment) -> CoreResult<Option<PhotoPreview>>;
     /// The message as the server holds it (RFC 5322 bytes), for "Save
     /// original (.eml)"; a message not sent yet gives the bytes Pulse will
     /// send. The UI writes the file. Errors as for

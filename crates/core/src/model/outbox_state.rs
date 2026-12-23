@@ -182,7 +182,7 @@ mod tests {
             .unwrap();
         moves.push((Sending, last_try.state));
         let mut job = job_in(Sending);
-        job.release(at(9)).unwrap();
+        job.release(at(9), "offline".into()).unwrap();
         moves.push((Sending, job.state));
         let mut job = job_in(Sending);
         job.recover_interrupted(at(1), ProviderKind::Gmail).unwrap();

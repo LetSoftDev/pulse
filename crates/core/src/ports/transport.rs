@@ -60,6 +60,11 @@ pub trait MailTransport: Send + Sync {
         credentials: &Credentials,
     ) -> CoreResult<Box<dyn MailSession>>;
 
+    /// Connects and signs in to `account.smtp` and leaves, sending nothing:
+    /// whether [`Self::send`] would get as far as the message. Its errors are
+    /// those of `send` before the transaction.
+    async fn check_sending(&self, account: &Account, credentials: &Credentials) -> CoreResult<()>;
+
     /// Submits `mime` over a new SMTP connection to `account.smtp`.
     ///
     /// `mime` must already use CRLF line ends only (`MimeCodec::build`

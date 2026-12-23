@@ -43,6 +43,11 @@ impl MailTransport for EmailTransport {
         Ok(Box::new(session))
     }
 
+    async fn check_sending(&self, account: &Account, credentials: &Credentials) -> CoreResult<()> {
+        let login = account.login_name();
+        Ok(smtp::check(&account.smtp, login, credentials, &self.config).await?)
+    }
+
     async fn send(
         &self,
         account: &Account,

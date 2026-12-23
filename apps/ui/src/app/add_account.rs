@@ -293,7 +293,8 @@ impl Adding {
     fn fail(&mut self, failure: &CoreError, s: &'static Strings) {
         self.busy.set(false);
         let with_password = *self.step.peek() == AddStep::Form;
-        if matches!(failure, CoreError::Auth(_)) {
+        let outgoing = failure.is_from_outgoing_server();
+        if matches!(failure, CoreError::Auth(_)) && !outgoing {
             if with_password {
                 self.errors
                     .set(FieldErrors::from([(Field::Password, FieldError::Refused)]));
@@ -305,7 +306,8 @@ impl Adding {
             }
             return;
         }
-        if with_password && matches!(failure, CoreError::Network(_) | CoreError::Protocol(_)) {
+        let servers = matches!(failure, CoreError::Network(_) | CoreError::Protocol(_));
+        if with_password && (servers || outgoing) {
             self.show_servers.set(true);
         }
         self.error.set(Some(error_text(s, failure)));

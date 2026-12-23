@@ -69,7 +69,7 @@ pub fn Bubble(
                 MessageActions { can_reply: bubble.can_reply, onreply, onforward, onshow_original, onsave_original, ondelete }
             }
             if let Some(problem) = bubble.problem {
-                Problem { problem, onretry, onedit }
+                Problem { problem, reason: bubble.problem_reason.clone(), onretry, onedit }
             } else {
                 span { class: "time-line", {bubble.time_line.clone()} }
             }
@@ -178,6 +178,7 @@ pub fn Forwarded(forward: ForwardView, on_accent: bool) -> Element {
 #[component]
 fn Problem(
     problem: SendProblem,
+    reason: Option<String>,
     onretry: EventHandler<OutboxJobId>,
     onedit: EventHandler<OutboxJobId>,
 ) -> Element {
@@ -189,6 +190,9 @@ fn Problem(
                 span { class: "problem-text", {s.not_sent} }
                 button { r#type: "button", class: "btn-link", onclick: move |_| onretry.call(job), {s.try_again} }
                 button { r#type: "button", class: "btn-link", onclick: move |_| onedit.call(job), {s.edit} }
+                if let Some(reason) = reason {
+                    p { class: "problem-reason", {(s.not_sent_reason)(&reason)} }
+                }
             }
         },
         SendProblem::Uncertain(job) => rsx! {

@@ -5,7 +5,7 @@ use jiff::tz::{Offset, TimeZone};
 use pulse_core::model::{
     Account, AccountActivity, Attachment, AttachmentMeta, AuthMethod, Category, Contact, Direction,
     Endpoint, Message, MessageKind, MessageStatus, OutboxJob, OutboxState, ProviderKind, SecretRef,
-    Security,
+    Security, SendingState,
 };
 use pulse_core::views::{AccountView, ChatListItem, MessageView, preview_of};
 use pulse_core::{
@@ -324,6 +324,7 @@ pub fn account(email: &str, activity: AccountActivity) -> AccountView {
             login: None,
         },
         activity,
+        sending: SendingState::Ready,
     }
 }
 

@@ -26,6 +26,17 @@ pub fn error_text(s: &Strings, error: &CoreError) -> ErrorText {
             detail: None,
         };
     }
+    if error.is_from_outgoing_server() {
+        let headline = match error {
+            CoreError::Network(_) => s.error_outgoing_network,
+            CoreError::Auth(_) => s.error_outgoing_auth,
+            _ => s.error_outgoing_protocol,
+        };
+        return ErrorText {
+            headline,
+            detail: None,
+        };
+    }
     let (headline, detail) = match error {
         CoreError::Network(_) => (s.error_network, None),
         CoreError::Auth(_) => (s.error_auth, None),

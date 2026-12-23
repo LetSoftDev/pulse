@@ -40,6 +40,9 @@ pub(super) struct State {
     pub(super) users: HashMap<String, User>,
     pub(super) send_outcomes: VecDeque<SendOutcome>,
     pub(super) connect_errors: VecDeque<CoreError>,
+    /// While set, SMTP fails with it before a transaction
+    /// ([`InMemoryMailServer::set_smtp_error`]).
+    pub(super) smtp_error: Option<CoreError>,
     sent: Vec<SentMail>,
     /// Successful `connect` calls so far.
     connections: u32,
@@ -291,6 +294,14 @@ impl InMemoryMailServer {
     }
 
     /// Checks the host, the next scripted failure and the credentials.
+    fn log_in_to_smtp(&self, account: &Account, credentials: &Credentials) -> CoreResult<()> {
+        if let Some(error) = self.state().smtp_error.clone() {
+            return Err(error);
+        }
+        self.log_in(&account.smtp.host, account, credentials)
+            .map(|_| ())
+    }
+
     fn log_in(
         &self,
         host: &str,
@@ -382,6 +393,10 @@ impl MailTransport for InMemoryMailServer {
         Ok(Box::new(MemorySession::new(self.clone(), login, outages)))
     }
 
+    async fn check_sending(&self, account: &Account, credentials: &Credentials) -> CoreResult<()> {
+        self.log_in_to_smtp(account, credentials)
+    }
+
     async fn send(
         &self,
         account: &Account,
@@ -402,7 +417,7 @@ impl MailTransport for InMemoryMailServer {
         if std::mem::take(&mut self.state().panic_on_send) {
             panic!("the in-memory server was told to panic on send");
         }
-        self.log_in(&account.smtp.host, account, credentials)?;
+        self.log_in_to_smtp(account, credentials)?;
         attempt.advance(mime.len() as u64 / 2);
         if !attempt.commit() {
             return Ok(SendOutcome::Stopped);

@@ -155,6 +155,36 @@ fn failed_and_uncertain_outgoing_messages_carry_their_job() {
     assert!(!bubbles[0].can_reply);
 }
 
+/// A failure without a reason leaves the user guessing, and "sending" for
+/// hours is no answer (FR-04).
+#[test]
+fn a_message_that_did_not_go_out_says_why() {
+    let mut failed = with_job(
+        message("f@x.example", at(0, 8, 0), true),
+        OutboxState::Failed,
+    );
+    let mut waiting = with_job(
+        message("w@x.example", at(0, 9, 0), true),
+        OutboxState::Queued,
+    );
+    let says = |view: &mut MessageView, text: &str| {
+        view.outbox.as_mut().unwrap().last_error = Some(text.to_owned());
+    };
+    says(&mut failed, "552 message too big");
+    says(&mut waiting, "network error: timeout");
+    let items = build(&[failed, waiting], None, at(0, 12, 0), &tz(), &EN);
+    let bubbles = bubbles(&items);
+    assert_eq!(
+        bubbles[0].problem_reason.as_deref(),
+        Some("552 message too big")
+    );
+    assert_eq!(
+        bubbles[1].time_line,
+        format!("09:00, {}", EN.status_waiting)
+    );
+    assert_eq!(bubbles[1].problem_reason, None);
+}
+
 #[test]
 fn sent_and_sending_time_lines() {
     let sending = with_job(

@@ -217,6 +217,7 @@ impl AccountService {
             .into_iter()
             .map(|account| AccountView {
                 activity: self.ports.workers.activity(account.id),
+                sending: self.ports.workers.sending(account.id),
                 account,
             })
             .collect())
@@ -279,8 +280,10 @@ impl AccountService {
         })
     }
 
-    /// One IMAP login with the stored secret: wrong credentials or
-    /// servers are found before anything is saved. A server that does
+    /// One IMAP and one SMTP login with the stored secret: wrong credentials
+    /// or servers are found before anything is saved. An account that reads
+    /// but cannot send would only show it with the first message; the error
+    /// says so (`CoreError::is_from_outgoing_server`). A server that does
     /// not answer is left as soon as `cancelled` finishes (`Auth`): its
     /// timeouts are minutes long, and the secret is stored meanwhile.
     async fn check_sign_in(
@@ -290,10 +293,14 @@ impl AccountService {
     ) -> CoreResult<()> {
         let credentials = self.ports.credentials.credentials(account).await?;
         let login = async {
-            let mut session = self.ports.transport.connect(account, &credentials).await?;
+            let transport = &self.ports.transport;
+            let mut session = transport.connect(account, &credentials).await?;
             // The login worked; a failing goodbye changes nothing.
             let _ = session.logout().await;
-            Ok(())
+            transport
+                .check_sending(account, &credentials)
+                .await
+                .map_err(CoreError::from_outgoing_server)
         };
         unless(cancelled, login)
             .await

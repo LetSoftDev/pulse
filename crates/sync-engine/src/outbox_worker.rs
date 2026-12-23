@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use pulse_core::model::{OutboxJob, OutboxState};
+use pulse_core::model::{OutboxJob, OutboxState, SendingState};
 use pulse_core::{AccountId, CoreError, OutboxJobId, Timestamp};
 use tokio_util::sync::CancellationToken;
 
@@ -154,13 +154,17 @@ impl OutboxWorker {
     /// moved on: then more may be due at once. Without progress the worker
     /// sleeps, so it can never spin.
     async fn pass(&mut self, now: Timestamp) -> Result<bool, CoreError> {
+        for account in self.shared.take_resumed() {
+            self.paused.remove(&account);
+        }
         self.retry_unsaved().await;
         self.forget_removed_jobs().await;
+        let accepted = self.ctx.store.jobs_in_state(OutboxState::Accepted).await?;
+        self.forget_settled_accounts(&accepted).await;
         let accounts = self.workable_accounts();
         if accounts.is_empty() {
             return Ok(false);
         }
-        let accepted = self.ctx.store.jobs_in_state(OutboxState::Accepted).await?;
         // A job gone with its account keeps no copy schedule (and no wake).
         self.copy_failures
             .retain(|id, _| accepted.iter().any(|job| job.id == *id));
@@ -217,6 +221,7 @@ impl OutboxWorker {
             Ok(step) => {
                 if step == Step::Progress {
                     self.paused.remove(&account_id);
+                    self.shared.state.set(account_id, SendingState::Ready);
                     self.stuck.remove(&job.id);
                 }
                 step
@@ -325,6 +330,18 @@ impl OutboxWorker {
         }
     }
 
+    /// An account with nothing left to send has nothing that waits: the
+    /// user hears no more of a server that refused it.
+    async fn forget_settled_accounts(&self, accepted: &[OutboxJob]) {
+        for account in self.shared.state.not_default() {
+            let waits = accepted.iter().any(|job| job.account_id == account)
+                || !matches!(self.ctx.store.next_attempt_at(&[account]).await, Ok(None));
+            if !waits {
+                self.shared.state.set(account, SendingState::Ready);
+            }
+        }
+    }
+
     /// Started accounts whose pause (if any) has ended.
     fn workable_accounts(&self) -> Vec<AccountId> {
         let mut accounts = self.shared.enabled();
@@ -341,7 +358,8 @@ impl OutboxWorker {
     /// Pauses the account's outbox: with backoff while its server cannot
     /// be reached, for `retry_max` when it refused the sign-in, as the
     /// sync worker does: retrying refused credentials every few seconds
-    /// can get the account locked by its provider.
+    /// can get the account locked by its provider. The account list shows
+    /// why.
     fn pause(&mut self, account: AccountId, error: &CoreError) {
         let settings = &self.ctx.settings;
         let now = self.ctx.clock.now();
@@ -356,6 +374,12 @@ impl OutboxWorker {
             _ => backoff.next_delay(),
         };
         *until = now.plus(delay);
+        let state = match error {
+            CoreError::Auth(_) => SendingState::NeedsSignIn,
+            CoreError::Network(_) => SendingState::Offline,
+            _ => SendingState::Failed,
+        };
+        self.shared.state.set(account, state);
     }
 
     /// How long to sleep after the pass that started at `pass_start`:

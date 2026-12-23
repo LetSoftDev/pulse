@@ -139,7 +139,8 @@ pub async fn deletion_is_refused_while_a_send_is_running(store: &dyn Store) {
     assert_eq!(store.accounts().await.unwrap(), vec![account.clone()]);
     assert!(store.accounts_being_deleted().await.unwrap().is_empty());
 
-    job.release(Timestamp::from_millis(9_000)).unwrap();
+    job.release(Timestamp::from_millis(9_000), "offline".into())
+        .unwrap();
     store.save_job(&job, OutboxState::Sending).await.unwrap();
     assert_eq!(store.begin_account_deletion(account.id).await.unwrap(), 1);
 }

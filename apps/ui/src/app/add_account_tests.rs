@@ -213,6 +213,27 @@ async fn an_unreachable_server_opens_the_server_settings() {
     });
 }
 
+/// The password is right (the incoming server took it): the user is told
+/// about the outgoing server and sees its settings.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_outgoing_server_that_refuses_opens_the_server_settings() {
+    let fake = FakeCore::empty();
+    let refusal = CoreError::Auth("refused".into());
+    fake.world.server.set_smtp_error(Some(refusal));
+    let (mut app, mut adding) = adding(&fake, ProviderKind::Generic);
+    app.act(|_| adding.typed(Input::Password, "owner-pw".into()));
+    sign_in(&app, &fake, adding);
+    app.until_state("the answer", |_| !*adding.busy.peek())
+        .await;
+
+    app.act(|_| {
+        assert!(*adding.show_servers.peek());
+        assert!(adding.errors.peek().is_empty(), "not the password's fault");
+        let shown = adding.error.peek().as_ref().map(|error| error.headline);
+        assert_eq!(shown, Some(EN.error_outgoing_auth));
+    });
+}
+
 /// The form of `fake`'s account with its password, and *Connect* pressed.
 fn connect(app: &Harness, fake: &FakeCore, mut adding: Adding) {
     let pulse: Arc<dyn Pulse> = fake.core.clone();

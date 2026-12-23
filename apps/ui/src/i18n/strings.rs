@@ -167,6 +167,12 @@ strings! {
         error_password_refused,
         /// The browser sign-in was refused or not finished.
         error_browser_sign_in,
+        /// The outgoing server could not be reached; the incoming one works.
+        error_outgoing_network,
+        /// The outgoing server refused the sign-in the incoming one took.
+        error_outgoing_auth,
+        /// The outgoing server cannot be used (certificate, STARTTLS).
+        error_outgoing_protocol,
 
         // Chats (P09).
         /// The chat list's title and nav item.
@@ -247,6 +253,8 @@ strings! {
         unknown_sender,
         /// Status: queued or being sent.
         status_sending,
+        /// Status: an attempt failed, the next one comes by itself.
+        status_waiting,
         /// Status: accepted by the server.
         status_sent,
         /// Button: retry a failed send.
@@ -500,6 +508,8 @@ strings! {
         activity_needs_sign_in,
         /// Account state: failing.
         activity_failed,
+        /// Account state: mail comes in but does not go out.
+        cannot_send,
 
         // Notifications (plan U44): the client hands these to the
         // notifier whenever the app's language changes.
@@ -574,6 +584,14 @@ strings! {
         account_needs_sign_in: fn(&str) -> String,
         /// Banner: the account cannot sync.
         account_failed: fn(&str) -> String,
+        /// Banner: the account's outgoing server cannot be reached.
+        sending_offline: fn(&str) -> String,
+        /// Banner: the outgoing server refuses the sign-in.
+        sending_refused: fn(&str) -> String,
+        /// Banner: the outgoing mail waits for another reason.
+        sending_failed: fn(&str) -> String,
+        /// Under a failed send: the mail server's reason.
+        not_sent_reason: fn(&str) -> String,
         /// "Remove me@example.com": the accessible name of the *Remove*
         /// button of an account or of a sender whose images load.
         remove_account_named: fn(&str) -> String,

@@ -12,7 +12,7 @@ use std::time::Duration;
 use pulse_core::events::CoreEvent;
 use pulse_core::model::{
     FolderRole, MessageStatus, Notice, OutboxJob, OutboxState, ProviderKind, SendOutcome,
-    SendProblem,
+    SendProblem, SendingState,
 };
 use pulse_core::ports::{
     AccountRepo, DraftRepo, MessageRepo, OutboxRepo, SyncStateRepo, WorkerControl,
@@ -624,6 +624,62 @@ async fn refused_credentials_pause_sending_for_long() {
     let workers = h.start().await;
     run_for(h.ctx.settings.retry_max / 2).await;
     assert_eq!(h.server.send_attempts(), 1);
+    workers.shutdown().await;
+}
+
+/// IMAP works, SMTP refuses: the account says so while its mail waits, and
+/// signing in again (`sync_now`) sends it at once instead of after
+/// `retry_max` (audit 2026-12-23, item 1).
+#[tokio::test(start_paused = true)]
+async fn mail_that_cannot_go_out_shows_on_the_account_until_it_does() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    h.server
+        .set_smtp_error(Some(CoreError::Auth("refused".into())));
+    let id = queue(&h).await;
+    let workers = h.start().await;
+    let account = h.account.id;
+    assert_eq!(workers.sending(account), SendingState::Ready);
+    let mut events = h.events.subscribe();
+    eventually("refused", || async {
+        workers.sending(account) == SendingState::NeedsSignIn
+    })
+    .await;
+    let mut announced = false;
+    while let Some(event) = events.try_recv() {
+        announced |= event == CoreEvent::AccountStateChanged { account };
+    }
+    assert!(announced);
+    let waiting = job(&h, id).await.unwrap();
+    assert_eq!(waiting.state, OutboxState::Queued);
+    assert!(waiting.last_error.is_some(), "the message says it waits");
+
+    h.server.set_smtp_error(None);
+    workers.wake_outbox();
+    run_for(Duration::from_secs(1)).await;
+    assert!(job(&h, id).await.is_ok(), "the pause protects the account");
+    workers.sync_now(Some(account));
+    run_for(h.ctx.settings.retry_first * 2).await;
+    assert!(job(&h, id).await.is_err(), "sent without waiting it out");
+    assert_eq!(workers.sending(account), SendingState::Ready);
+    workers.shutdown().await;
+}
+
+/// The user takes back the only message that waited: nothing waits.
+#[tokio::test(start_paused = true)]
+async fn an_account_with_nothing_to_send_shows_no_sending_problem() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    h.server
+        .set_smtp_error(Some(CoreError::Network("no answer".into())));
+    let id = queue(&h).await;
+    let workers = h.start().await;
+    let account = h.account.id;
+    eventually("offline", || async {
+        workers.sending(account) == SendingState::Offline
+    })
+    .await;
+    h.send_service(workers.clone()).cancel(id).await.unwrap();
+    run_for(Duration::from_secs(1)).await;
+    assert_eq!(workers.sending(account), SendingState::Ready);
     workers.shutdown().await;
 }
 

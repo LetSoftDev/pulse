@@ -4,9 +4,13 @@
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use pulse_core::events::EventBus;
+use pulse_core::model::SendingState;
 use pulse_core::ports::SendAttempt;
 use pulse_core::{AccountId, OutboxJobId};
 use tokio::sync::{Notify, watch};
+
+use crate::activity::SendingBoard;
 
 /// What the supervisor and the worker share.
 #[derive(Debug)]
@@ -17,16 +21,22 @@ pub(crate) struct OutboxShared {
     pub(crate) busy: watch::Sender<Option<AccountId>>,
     /// The submission in flight, for whoever wants to stop it.
     sending: watch::Sender<Option<(OutboxJobId, Arc<SendAttempt>)>>,
+    /// Paused accounts whose pause is to end now ([`Self::resume`]).
+    resumed: Mutex<HashSet<AccountId>>,
+    /// Why an account's mail waits, for the account list.
+    pub(crate) state: SendingBoard,
     /// Wakes the worker: new job, account started, user's retry.
     pub(crate) wake: Notify,
 }
 
 impl OutboxShared {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(events: EventBus) -> Self {
         Self {
             accounts: Mutex::default(),
             busy: watch::Sender::new(None),
             sending: watch::Sender::new(None),
+            resumed: Mutex::default(),
+            state: SendingBoard::new(events),
             wake: Notify::new(),
         }
     }
@@ -37,7 +47,23 @@ impl OutboxShared {
             accounts.insert(account);
         } else {
             accounts.remove(&account);
+            self.state.set(account, SendingState::Ready);
         }
+    }
+
+    /// Ends the pause of `account`, if it has one, and wakes the worker: the
+    /// user signed in again or asked for a sync.
+    pub(crate) fn resume(&self, account: AccountId) {
+        self.resumed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(account);
+        self.wake.notify_one();
+    }
+
+    /// The accounts [`Self::resume`] named since the last call.
+    pub(crate) fn take_resumed(&self) -> HashSet<AccountId> {
+        std::mem::take(&mut *self.resumed.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
     /// Whether `account`'s jobs may be worked on.

@@ -2,7 +2,7 @@
 //! U19).
 
 use pulse_core::AccountId;
-use pulse_core::model::{AccountActivity, AuthMethod};
+use pulse_core::model::{AccountActivity, AuthMethod, SendingState};
 use pulse_core::views::AccountView;
 
 use crate::i18n::Strings;
@@ -47,6 +47,7 @@ pub struct AccountBanner {
 #[must_use]
 pub fn account_row(view: &AccountView, s: &Strings) -> AccountRowView {
     let state = match view.activity {
+        _ if cannot_only_send(view) => s.cannot_send,
         AccountActivity::Stopped => s.activity_stopped,
         AccountActivity::Connecting => s.activity_connecting,
         AccountActivity::Syncing => s.activity_syncing,
@@ -62,8 +63,18 @@ pub fn account_row(view: &AccountView, s: &Strings) -> AccountRowView {
         needs_attention: matches!(
             view.activity,
             AccountActivity::NeedsSignIn | AccountActivity::Failed
-        ),
+        ) || cannot_only_send(view),
     }
+}
+
+/// Whether mail comes in but does not go out. While the account cannot
+/// sync either, that says enough.
+fn cannot_only_send(view: &AccountView) -> bool {
+    let receives = matches!(
+        view.activity,
+        AccountActivity::Connecting | AccountActivity::Syncing | AccountActivity::Idle
+    );
+    receives && view.sending != SendingState::Ready
 }
 
 /// The banner for `view`, if its state needs one.
@@ -72,18 +83,26 @@ pub fn account_banner(view: &AccountView, s: &Strings) -> Option<AccountBanner> 
     let address = view.account.address.as_str();
     let (text, danger, sign_in) = match view.activity {
         AccountActivity::Offline => ((s.account_offline)(address), false, None),
-        AccountActivity::NeedsSignIn => {
-            let how = match view.account.auth {
-                AuthMethod::OAuth2(_) => SignInAgain::OAuth,
-                AuthMethod::Password(_) => SignInAgain::Password,
-            };
-            ((s.account_needs_sign_in)(address), true, Some(how))
-        }
+        AccountActivity::NeedsSignIn => (
+            (s.account_needs_sign_in)(address),
+            true,
+            Some(sign_in_again(view)),
+        ),
         AccountActivity::Failed => ((s.account_failed)(address), true, None),
         AccountActivity::Stopped
         | AccountActivity::Connecting
         | AccountActivity::Syncing
-        | AccountActivity::Idle => return None,
+        | AccountActivity::Idle => match view.sending {
+            _ if !cannot_only_send(view) => return None,
+            SendingState::Ready => return None,
+            SendingState::Offline => ((s.sending_offline)(address), false, None),
+            SendingState::NeedsSignIn => (
+                (s.sending_refused)(address),
+                true,
+                Some(sign_in_again(view)),
+            ),
+            SendingState::Failed => ((s.sending_failed)(address), true, None),
+        },
     };
     Some(AccountBanner {
         account: view.account.id,
@@ -91,6 +110,13 @@ pub fn account_banner(view: &AccountView, s: &Strings) -> Option<AccountBanner> 
         danger,
         sign_in,
     })
+}
+
+const fn sign_in_again(view: &AccountView) -> SignInAgain {
+    match view.account.auth {
+        AuthMethod::OAuth2(_) => SignInAgain::OAuth,
+        AuthMethod::Password(_) => SignInAgain::Password,
+    }
 }
 
 #[cfg(test)]
@@ -105,7 +131,30 @@ mod tests {
         AccountView {
             account: account(),
             activity,
+            sending: SendingState::Ready,
         }
+    }
+
+    #[test]
+    fn an_account_that_reads_but_cannot_send_says_so() {
+        let mut idle = view(AccountActivity::Idle);
+        for (sending, danger, sign_in) in [
+            (SendingState::Offline, false, None),
+            (SendingState::NeedsSignIn, true, Some(SignInAgain::Password)),
+            (SendingState::Failed, true, None),
+        ] {
+            idle.sending = sending;
+            let row = account_row(&idle, &EN);
+            assert_eq!((row.state, row.needs_attention), (EN.cannot_send, true));
+            let banner = account_banner(&idle, &EN).unwrap();
+            assert_eq!((banner.danger, banner.sign_in), (danger, sign_in));
+        }
+        // Offline says it all already.
+        let mut offline = view(AccountActivity::Offline);
+        offline.sending = SendingState::Offline;
+        assert_eq!(account_row(&offline, &EN).state, EN.activity_offline);
+        let text = account_banner(&offline, &EN).map(|b| b.text);
+        assert_eq!(text, Some((EN.account_offline)("me@pulse.example")));
     }
 
     #[test]

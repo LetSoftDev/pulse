@@ -73,6 +73,9 @@ pub const RU: Strings = Strings {
     error_host: "Введите имя сервера вида mail.example.com",
     error_port: "От 1 до 65535",
     error_browser_sign_in: "Вход в браузере не завершён. Попробуйте ещё раз.",
+    error_outgoing_network: "Входящая почта работает, но сервер отправки (SMTP) недоступен. Проверьте его имя и порт.",
+    error_outgoing_auth: "Входящая почта работает, но сервер отправки (SMTP) не принял вход. Проверьте сервер и логин.",
+    error_outgoing_protocol: "Входящая почта работает, но с сервером отправки (SMTP) нет безопасного соединения. Проверьте порт и защиту.",
     error_password_refused: "Не удалось войти с этим паролем. Проверьте его или создайте пароль приложения у своего провайдера.",
 
     chats: "Чаты",
@@ -114,6 +117,7 @@ pub const RU: Strings = Strings {
     you: "Вы",
     unknown_sender: "Неизвестный отправитель",
     status_sending: "отправляется",
+    status_waiting: "ещё не отправлено, повторим",
     check_servers: "Ваша почта работает через эти серверы. Они принадлежат другой компании. Если она вам знакома, нажмите «Подключить».",
     cancel_sending: "Отменить отправку",
     too_late_to_cancel: "Отменить уже нельзя: письмо могло уйти",
@@ -238,6 +242,7 @@ pub const RU: Strings = Strings {
     activity_offline: "Нет связи",
     activity_needs_sign_in: "Нужно войти",
     activity_failed: "Ошибка синхронизации",
+    cannot_send: "Не отправляет",
 
     notice_new_message: "Новое сообщение",
     notice_not_sent: "Не отправлено",
@@ -306,6 +311,12 @@ pub const RU: Strings = Strings {
     account_offline: |address| format!("{address}: нет связи, показана сохранённая почта"),
     account_needs_sign_in: |address| format!("{address}: войдите снова"),
     account_failed: |address| format!("{address}: не удаётся синхронизировать"),
+    sending_offline: |address| {
+        format!("{address}: сервер отправки недоступен. Сообщения ждут и уйдут сами")
+    },
+    sending_refused: |address| format!("{address}: сервер отправки не принял вход. Сообщения ждут"),
+    sending_failed: |address| format!("{address}: не удаётся отправить. Сообщения ждут"),
+    not_sent_reason: |reason| format!("Причина: {reason}"),
     remove_account_named: |address| format!("Удалить {address}"),
     remove_account_title: |address| format!("Удалить {address}?"),
     uncertain_sends_warning: |n| match russian_plural(n) {

@@ -267,7 +267,8 @@ pub async fn delete_account_waits_for_sending_and_returns_draft_blobs(store: &dy
         delete_whole(store, account.id, 2).await,
         Err(CoreError::Validation(_))
     ));
-    job.release(Timestamp::from_millis(9_000)).unwrap();
+    job.release(Timestamp::from_millis(9_000), "offline".into())
+        .unwrap();
     store.save_job(&job, OutboxState::Sending).await.unwrap();
     let blobs = delete_whole(store, account.id, 2).await.unwrap();
     assert!(blobs.contains(&saved.attachments[0].blob));

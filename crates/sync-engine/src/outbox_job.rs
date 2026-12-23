@@ -77,7 +77,8 @@ impl OutboxWorker {
                         error
                         @ (CoreError::Network(_) | CoreError::Auth(_) | CoreError::Storage(_)),
                     ) => {
-                        if job.release(now.plus(self.ctx.settings.retry_first)).is_ok() {
+                        let retry_at = now.plus(self.ctx.settings.retry_first);
+                        if job.release(retry_at, error.to_string()).is_ok() {
                             self.save(&job, OutboxState::Sending).await;
                         }
                         return Err(AccountDown(error));

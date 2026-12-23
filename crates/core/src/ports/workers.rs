@@ -2,7 +2,7 @@
 
 use async_trait::async_trait;
 
-use crate::model::AccountActivity;
+use crate::model::{AccountActivity, SendingState};
 use crate::{AccountId, CoreResult, OutboxJobId};
 
 /// The core's handle to the background workers: implemented by the
@@ -24,7 +24,9 @@ pub trait WorkerControl: Send + Sync {
     /// `begin_account_deletion` refuses). Call it before deleting the
     /// account. Stopping a stopped account does nothing.
     async fn stop_account(&self, account: AccountId) -> CoreResult<()>;
-    /// Asks for a sync now: one account, or every running one.
+    /// Asks for a sync now: one account, or every running one. An outbox
+    /// that waits because the server refused or did not answer tries again
+    /// too.
     fn sync_now(&self, account: Option<AccountId>);
     /// Tells the outbox worker to look at the queue now.
     fn wake_outbox(&self);
@@ -35,4 +37,6 @@ pub trait WorkerControl: Send + Sync {
     async fn stop_send(&self, job: OutboxJobId);
     /// What the account's sync worker is doing now.
     fn activity(&self, account: AccountId) -> AccountActivity;
+    /// Whether the outbox can send the account's mail now.
+    fn sending(&self, account: AccountId) -> SendingState;
 }

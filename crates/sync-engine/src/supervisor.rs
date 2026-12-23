@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
-use pulse_core::model::AccountActivity;
+use pulse_core::model::{AccountActivity, SendingState};
 use pulse_core::ports::{MailSessions, SessionTask, WorkerControl};
 use pulse_core::{AccountId, CoreError, CoreResult, OutboxJobId};
 use tokio::runtime::Handle;
@@ -74,7 +74,7 @@ impl Supervisor {
         let supervisor = Arc::new(Self {
             runtime: Handle::current(),
             activity: Arc::new(ActivityBoard::new(ctx.events.clone())),
-            outbox: Arc::new(OutboxShared::new()),
+            outbox: Arc::new(OutboxShared::new(ctx.events.clone())),
             tasks: Mutex::default(),
             ctx,
         });
@@ -275,6 +275,7 @@ impl WorkerControl for Supervisor {
         for (id, running) in &tasks.accounts {
             if account.is_none_or(|wanted| wanted == *id) {
                 running.wake.notify_one();
+                self.outbox.resume(*id);
             }
         }
     }
@@ -289,6 +290,10 @@ impl WorkerControl for Supervisor {
 
     fn activity(&self, account: AccountId) -> AccountActivity {
         self.activity.get(account)
+    }
+
+    fn sending(&self, account: AccountId) -> SendingState {
+        self.outbox.state.get(account)
     }
 }
 

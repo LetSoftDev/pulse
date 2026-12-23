@@ -34,7 +34,37 @@ impl CoreError {
     pub const fn is_transient(&self) -> bool {
         matches!(self, Self::Network(_))
     }
+
+    /// The same error, marked as the outgoing (SMTP) server's: an account has
+    /// two servers, and the user must know which one to look at. Only the
+    /// categories a mail server causes are marked.
+    #[must_use]
+    pub fn from_outgoing_server(self) -> Self {
+        let mark = |detail: String| format!("{OUTGOING_SERVER}{detail}");
+        match self {
+            Self::Network(detail) => Self::Network(mark(detail)),
+            Self::Auth(detail) => Self::Auth(mark(detail)),
+            Self::Protocol(detail) => Self::Protocol(mark(detail)),
+            other => other,
+        }
+    }
+
+    /// Whether [`Self::from_outgoing_server`] marked the error. Read back
+    /// from the message, as [`ExportFileError::of`] does: the categories are
+    /// the facade's contract.
+    #[must_use]
+    pub fn is_from_outgoing_server(&self) -> bool {
+        match self {
+            Self::Network(detail) | Self::Auth(detail) | Self::Protocol(detail) => {
+                detail.starts_with(OUTGOING_SERVER)
+            }
+            Self::Storage(_) | Self::Validation(_) | Self::NotFound(_) => false,
+        }
+    }
 }
+
+/// What [`CoreError::from_outgoing_server`] puts before the message.
+const OUTGOING_SERVER: &str = "outgoing server: ";
 
 /// Result alias used throughout the core and its ports.
 pub type CoreResult<T> = Result<T, CoreError>;
@@ -128,6 +158,25 @@ mod tests {
         ] {
             assert!(!error.is_transient(), "{error:?}");
         }
+    }
+
+    #[test]
+    fn errors_of_the_outgoing_server_keep_their_category() {
+        for error in [
+            CoreError::Network("timeout".into()),
+            CoreError::Auth("refused".into()),
+            CoreError::Protocol("certificate".into()),
+        ] {
+            assert!(!error.is_from_outgoing_server(), "{error:?}");
+            let marked = error.clone().from_outgoing_server();
+            assert!(marked.is_from_outgoing_server(), "{marked:?}");
+            assert_eq!(
+                std::mem::discriminant(&marked),
+                std::mem::discriminant(&error)
+            );
+        }
+        let storage = CoreError::Storage("keychain".into());
+        assert_eq!(storage.clone().from_outgoing_server(), storage);
     }
 
     #[test]

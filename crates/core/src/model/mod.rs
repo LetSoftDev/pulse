@@ -32,7 +32,7 @@ mod sync_state;
 mod unreadable;
 
 pub use account::{Account, AuthMethod, Endpoint, ProviderKind, SecretRef, Security};
-pub use activity::AccountActivity;
+pub use activity::{AccountActivity, SendingState};
 pub use archive::{
     Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft, ArchivedFile,
     PendingChoice, SignInKind,

@@ -4,7 +4,7 @@ use std::sync::{Mutex, PoisonError};
 
 use async_trait::async_trait;
 
-use crate::model::AccountActivity;
+use crate::model::{AccountActivity, SendingState};
 use crate::ports::WorkerControl;
 use crate::{AccountId, CoreError, CoreResult, OutboxJobId};
 
@@ -94,5 +94,9 @@ impl WorkerControl for RecordingWorkers {
 
     fn activity(&self, _account: AccountId) -> AccountActivity {
         AccountActivity::Stopped
+    }
+
+    fn sending(&self, _account: AccountId) -> SendingState {
+        SendingState::Ready
     }
 }

@@ -198,6 +198,8 @@ impl SendService {
             }
         }
         self.publish(&job);
+        // Nothing may be left that waits for a server which refused.
+        self.workers.wake_outbox();
         Ok(())
     }
 

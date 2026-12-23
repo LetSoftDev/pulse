@@ -1,6 +1,6 @@
 //! An account as the account list and settings show it.
 
-use crate::model::{Account, AccountActivity};
+use crate::model::{Account, AccountActivity, SendingState};
 
 /// An account in the account list and settings.
 ///
@@ -11,4 +11,6 @@ pub struct AccountView {
     pub account: Account,
     /// What its sync worker is doing.
     pub activity: AccountActivity,
+    /// Whether its mail can go out.
+    pub sending: SendingState,
 }

@@ -69,7 +69,8 @@ pub struct OutboxJob {
     pub next_attempt_at: Option<Timestamp>,
     /// Sent-folder checks done while uncertain.
     pub reconcile_checks: u8,
-    /// Server reply text; may contain addresses — never log it.
+    /// Why the last attempt did not go through; a server's reply text may
+    /// contain addresses — never log it.
     pub last_error: Option<String>,
     /// When the job was created.
     pub created_at: Timestamp,
@@ -188,9 +189,10 @@ impl OutboxJob {
     /// failed (`MailTransport::send` returned an error, spec §5), so
     /// nothing was sent. The job is queued again for `retry_at` without
     /// counting an attempt: a laptop offline for a day must not use up
-    /// the automatic attempts.
-    pub fn release(&mut self, retry_at: Timestamp) -> Result<(), InvalidTransition> {
+    /// the automatic attempts. `error` says what it waits for.
+    pub fn release(&mut self, retry_at: Timestamp, error: String) -> Result<(), InvalidTransition> {
         self.require(&RELEASE)?;
+        self.last_error = Some(error);
         self.state = OutboxState::Queued;
         self.next_attempt_at = Some(retry_at);
         Ok(())

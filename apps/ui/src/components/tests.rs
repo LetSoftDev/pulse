@@ -43,6 +43,7 @@ pub(super) fn bubble(outgoing: bool) -> BubbleView {
         quoted_text: None,
         files: Vec::new(),
         problem: None,
+        problem_reason: None,
         can_reply: true,
         forwarded: None,
     }

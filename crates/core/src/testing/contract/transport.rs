@@ -140,6 +140,27 @@ pub async fn wrong_credentials_are_refused(fixture: &TransportFixture) {
     assert!(matches!(outcome, Err(CoreError::Auth(_))), "{outcome:?}");
 }
 
+/// `check_sending` gets exactly as far as `send` before its message: it
+/// signs in, and fails as `send` does.
+pub async fn sending_is_checked_without_a_message(fixture: &TransportFixture) {
+    let transport = &fixture.transport;
+    let right = &fixture.sender_credentials;
+    transport
+        .check_sending(&fixture.sender, right)
+        .await
+        .unwrap();
+
+    let refused = transport
+        .check_sending(&fixture.sender, &fixture.wrong_credentials)
+        .await;
+    assert!(matches!(refused, Err(CoreError::Auth(_))), "{refused:?}");
+
+    let mut unreachable = fixture.sender.clone();
+    unreachable.smtp.host = "mail.pulse.invalid".into();
+    let lost = transport.check_sending(&unreachable, right).await;
+    assert!(matches!(lost, Err(CoreError::Network(_))), "{lost:?}");
+}
+
 /// A server that cannot be reached is `Network` (transient), for IMAP and
 /// for SMTP. `.invalid` never resolves (RFC 2606).
 pub async fn unreachable_server_is_a_network_error(fixture: &TransportFixture) {

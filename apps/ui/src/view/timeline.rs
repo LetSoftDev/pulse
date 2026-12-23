@@ -2,7 +2,7 @@
 //! bubbles (P10).
 
 use jiff::tz::TimeZone;
-use pulse_core::model::{Direction, MessageStatus};
+use pulse_core::model::{Direction, MessageStatus, OutboxState};
 use pulse_core::views::{MessageView, preview_of};
 use pulse_core::{AttachmentId, MessageId, OutboxJobId, Timestamp};
 
@@ -50,6 +50,8 @@ pub struct BubbleView {
     pub files: Vec<FileView>,
     /// A send that needs the user.
     pub problem: Option<SendProblem>,
+    /// Why it failed: the mail server's own words.
+    pub problem_reason: Option<String>,
     /// Whether *Reply* and *Delete from server* are offered (not while
     /// the message is unsent: it is not on the server).
     pub can_reply: bool,
@@ -150,6 +152,7 @@ fn bubble(
     let status = status_of(view);
     let time = bubble_time(message.date, tz);
     let time_line = match (outgoing, status) {
+        (true, MessageStatus::Sending) if waits(view) => format!("{time}, {}", s.status_waiting),
         (true, MessageStatus::Sending) => format!("{time}, {}", s.status_sending),
         (true, MessageStatus::Sent) => format!("{time}, {}", s.status_sent),
         _ => time,
@@ -194,8 +197,21 @@ fn bubble(
             })
             .collect(),
         problem,
+        problem_reason: view
+            .outbox
+            .as_ref()
+            .filter(|job| job.state == OutboxState::Failed)
+            .and_then(|job| job.last_error.clone()),
         can_reply: matches!(status, MessageStatus::Received | MessageStatus::Sent),
     }
+}
+
+/// Whether an attempt failed and the next one is yet to come: "sending"
+/// would promise too much.
+fn waits(view: &MessageView) -> bool {
+    view.outbox
+        .as_ref()
+        .is_some_and(|job| job.state == OutboxState::Queued && job.last_error.is_some())
 }
 
 /// The message on `page` that `view` replies to, as a quote.

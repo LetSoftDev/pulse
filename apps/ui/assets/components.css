@@ -713,6 +713,14 @@ button:disabled {
   color: var(--danger);
 }
 
+.problem-reason {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
 .problem .btn-link {
   color: var(--ink);
   font: var(--text-label);

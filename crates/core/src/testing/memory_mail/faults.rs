@@ -13,6 +13,12 @@ impl InMemoryMailServer {
         self.state().connect_errors.push_back(error);
     }
 
+    /// While `error` is set, the SMTP side fails with it at sign-in; IMAP
+    /// works as before.
+    pub fn set_smtp_error(&self, error: Option<CoreError>) {
+        self.state().smtp_error = error;
+    }
+
     /// The next `connect` panics, as a bug in an adapter would: for the
     /// tests of restarting a worker after a panic.
     pub fn panic_next_connection(&self) {

@@ -72,6 +72,9 @@ pub const EN: Strings = Strings {
     error_host: "Enter a server name like mail.example.com",
     error_port: "Use 1 to 65535",
     error_browser_sign_in: "You didn’t finish signing in in the browser. Try again.",
+    error_outgoing_network: "Incoming mail works, but the outgoing (SMTP) server can’t be reached. Check its name and port.",
+    error_outgoing_auth: "Incoming mail works, but the outgoing (SMTP) server refused to sign in. Check the server and the login.",
+    error_outgoing_protocol: "Incoming mail works, but the outgoing (SMTP) server can’t be used securely. Check its port and security.",
     error_password_refused: "Couldn’t sign in with this password. Check it, or create an app password at your provider.",
 
     chats: "Chats",
@@ -113,6 +116,7 @@ pub const EN: Strings = Strings {
     you: "You",
     unknown_sender: "Unknown sender",
     status_sending: "sending",
+    status_waiting: "not sent yet, will try again",
     check_servers: "Your mail goes through these servers. They belong to another company. If you recognise it, press Connect.",
     cancel_sending: "Cancel sending",
     too_late_to_cancel: "Too late to cancel: the message may already be on its way",
@@ -237,6 +241,7 @@ pub const EN: Strings = Strings {
     activity_offline: "Offline",
     activity_needs_sign_in: "Needs sign-in",
     activity_failed: "Can’t sync",
+    cannot_send: "Can’t send",
 
     notice_new_message: "New message",
     notice_not_sent: "Not sent",
@@ -290,6 +295,16 @@ pub const EN: Strings = Strings {
     account_offline: |address| format!("{address}: offline, showing saved mail"),
     account_needs_sign_in: |address| format!("{address}: sign in again"),
     account_failed: |address| format!("{address}: can’t sync"),
+    sending_offline: |address| {
+        format!(
+            "{address}: the outgoing server can’t be reached. Your messages wait and go out by themselves"
+        )
+    },
+    sending_refused: |address| {
+        format!("{address}: the outgoing server refused to sign in. Your messages wait")
+    },
+    sending_failed: |address| format!("{address}: can’t send. Your messages wait"),
+    not_sent_reason: |reason| format!("Reason: {reason}"),
     remove_account_named: |address| format!("Remove {address}"),
     remove_account_title: |address| format!("Remove {address}?"),
     uncertain_sends_warning: |n| {

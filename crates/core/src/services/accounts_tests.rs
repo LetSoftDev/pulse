@@ -151,6 +151,27 @@ async fn a_wrong_password_saves_nothing() {
     assert!(f.workers.calls().is_empty());
 }
 
+/// Found before the first message, not after it "sends" for days: IMAP
+/// works, and the user hears that it is the other server (FR-04).
+#[tokio::test]
+async fn an_account_that_cannot_send_is_not_added() {
+    let f = fixture();
+    let refusals = [
+        CoreError::Auth("refused".into()),
+        CoreError::Network("no answer".into()),
+        CoreError::Protocol("certificate".into()),
+    ];
+    for refusal in refusals {
+        f.server.set_smtp_error(Some(refusal.clone()));
+        let error = f.service.add(generic("anna-pw")).await.unwrap_err();
+        assert_eq!(error, refusal.from_outgoing_server());
+        assert!(f.store.accounts().await.unwrap().is_empty());
+        assert!(f.secrets.is_empty());
+    }
+    f.server.set_smtp_error(None);
+    f.service.add(generic("anna-pw")).await.unwrap();
+}
+
 #[tokio::test]
 async fn a_generic_account_needs_both_servers() {
     let f = fixture();

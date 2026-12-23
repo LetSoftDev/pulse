@@ -2,7 +2,8 @@
 //! against GreenMail (M2.5): attachment downloads (the whole message
 //! again, or the part alone for mail stored from its structure), the
 //! original for "Save original (.eml)", read marks reaching the server
-//! and deleting a message and a chat on the provider (to Trash). Run with
+//! and deleting a message and a chat on the provider (to Trash). All of it
+//! connects to the mail server only (spec AC-02). Run with
 //! `cargo xtask test-integration`.
 //!
 //! Other tests use the same GreenMail users, so this one finds its
@@ -21,10 +22,13 @@ use pulse_core::{BlobId, ConversationId};
 use pulse_runtime::PulseRuntime;
 use pulse_storage::{MasterKey, lock_data_dir, open_data_dir};
 use pulse_support::{ANNA, BEN, Machine, all_idle, greenmail_account, tagged, wait_for};
-use support::{env, raw_imap};
+use socket_watch::SocketWatch;
+use support::{env, port, raw_imap};
 
 #[path = "support/pulse.rs"]
 mod pulse_support;
+#[path = "support/sockets.rs"]
+mod socket_watch;
 mod support;
 
 /// Above the runtime's whole-message limit (2 MiB) once encoded, so
@@ -127,6 +131,7 @@ fn server_work_on_demand_end_to_end() {
     let small = file_of(3_000);
     let large = file_of(LARGE);
 
+    let watch = SocketWatch::start();
     let runtime = machine.start(dir.path());
     let pulse = runtime.pulse();
     let handle = runtime.handle();
@@ -236,4 +241,34 @@ fn server_work_on_demand_end_to_end() {
     assert!(handle.block_on(pulse.chat(ben_chat)).is_err());
     drop(pulse);
     runtime.shutdown();
+    if let Some(watch) = watch {
+        check_peers(watch);
+    }
+}
+
+/// All of the above, start to end, talked to the mail server only: its
+/// IMAP and SMTP ports, and the plain one the test itself uses.
+fn check_peers(watch: SocketWatch) {
+    let [imaps, smtps, test] = [
+        "PULSE_GREENMAIL_IMAPS",
+        "PULSE_GREENMAIL_SMTPS",
+        "PULSE_GREENMAIL_IMAP",
+    ]
+    .map(|name| format!(":{}", port(name)));
+    let peers = watch.peers();
+    let strange: Vec<&String> = peers
+        .iter()
+        .filter(|peer| {
+            ![&imaps, &smtps, &test]
+                .iter()
+                .any(|port| peer.ends_with(*port))
+        })
+        .collect();
+    assert!(strange.is_empty(), "{strange:?}");
+    for port in [&imaps, &smtps] {
+        assert!(
+            peers.iter().any(|peer| peer.ends_with(port)),
+            "the watch works: {peers:?}"
+        );
+    }
 }

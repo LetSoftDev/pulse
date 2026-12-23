@@ -15,24 +15,26 @@ use crate::components::{FileRequest, FileState};
 use crate::i18n::{Strings, error_text};
 use crate::view::files::opens_safely;
 
-/// What a file card's buttons do in the conversation showing `messages`.
+/// What a file card's buttons do; `name_of` finds an attachment's
+/// (sanitized) name among those the pane shows.
 pub(super) fn handler(
     env: &AppEnv,
     state: AppState,
-    messages: Signal<Vec<MessageView>>,
+    name_of: impl Fn(AttachmentId) -> Option<String> + 'static,
     s: &'static Strings,
 ) -> EventHandler<FileRequest> {
     let env = env.clone();
+    let name_of = move |id| name_of(id).unwrap_or_else(|| "file".to_owned());
     EventHandler::new(move |request| {
         let pulse = env.pulse.clone();
         match request {
             FileRequest::Download(attachment) => {
-                let name = file_name(&messages.peek(), attachment);
+                let name = name_of(attachment);
                 let save = env.platform.save_download.clone();
                 spawn(save_attachment(pulse, save, attachment, name, state, s));
             }
             FileRequest::Open(attachment) => {
-                let name = file_name(&messages.peek(), attachment);
+                let name = name_of(attachment);
                 let open = env.platform.open_file.clone();
                 spawn(open_attachment(pulse, open, attachment, name, state, s));
             }
@@ -100,11 +102,11 @@ pub async fn open_attachment(
     }
 }
 
-/// The attachment's (sanitized) name, `file` when it is not on the page.
-fn file_name(messages: &[MessageView], attachment: AttachmentId) -> String {
+/// The attachment's name, if it is on the page.
+pub(super) fn file_name(messages: &[MessageView], attachment: AttachmentId) -> Option<String> {
     messages
         .iter()
         .flat_map(|view| &view.message.attachments)
         .find(|file| file.id == attachment)
-        .map_or_else(|| "file".to_owned(), |file| file.meta.file_name.clone())
+        .map(|file| file.meta.file_name.clone())
 }

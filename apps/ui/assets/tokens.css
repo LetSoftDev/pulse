@@ -67,6 +67,8 @@
   --text-button-row: 600 16px/22px var(--font);
   --text-paragraph: 400 16px/1.5 var(--font);
   --text-pane-title: 700 30px/44px var(--font);
+  --text-people-title: 700 34px/44px var(--font);
+  --text-person: 700 24px/30px var(--font);
   --text-address: 500 19px/26px var(--font);
   --text-label-soft: 400 16px/22px var(--font);
   --text-list-title: 700 28px/44px var(--font);
@@ -86,6 +88,7 @@
   --tracking-welcome: -0.045em;
   --tracking-hero: -0.04em;
   --tracking-title: -0.035em;
+  --tracking-person: -0.02em;
   --tracking-header: -0.015em;
 
   /* Radii. */
@@ -120,7 +123,6 @@
   --spinner: 28px;
   --nav-item: 52px;
   --avatar-row: 50px;
-  --avatar-person: 46px;
   --avatar-header: 44px;
   --avatar-small: 40px;
   --avatar-large: 88px;
@@ -133,6 +135,8 @@
   --bubble-max: 400px;
   --welcome-max: 1200px;
   --settings-max: 680px;
+  --people-max: 1040px;
+  --person-card: 340px;
   --segmented: 320px;
   --form-max: 440px;
   --connect-max: 480px;

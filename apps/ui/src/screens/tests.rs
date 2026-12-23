@@ -545,6 +545,32 @@ fn new_chat_has_field_hint_people_and_start() {
     );
 }
 
+/// People by letter with the chosen one's card; services have no button.
+#[test]
+fn people_has_letters_services_and_a_card() {
+    let html = gallery("people");
+    for text in [
+        EN.search_people,
+        EN.services,
+        EN.services_note,
+        EN.write_to_person,
+        EN.copy_address,
+        EN.files,
+        "Contract.pdf",
+        "Messages since 11 Mar",
+        "orders@shop.example",
+    ] {
+        assert!(html.contains(text), "{text}: {html}");
+    }
+    let rows = html.matches(r#"class="person-row""#).count();
+    let letters = html.matches("people-letter").count();
+    assert_eq!((rows, letters), (5, 4), "Marek and Mira share M: {html}");
+    let current = r#"class="person-row" aria-current="true""#;
+    assert_eq!(html.matches(current).count(), 1, "{html}");
+    assert!(!html.contains("data-chosen"), "{html}");
+    assert!(gallery("people-card").contains(r#"data-chosen="true""#));
+}
+
 /// *Try again* only when the pictures inside the message did not load.
 #[test]
 fn the_line_about_pictures_offers_a_retry_after_a_failure() {

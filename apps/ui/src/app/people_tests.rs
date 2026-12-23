@@ -103,6 +103,65 @@ async fn people_lists_contacts_and_opens_their_chat() {
     .await;
 }
 
+/// The *People* pane of `app`, once it shows `text`.
+async fn people_pane(app: &mut Harness, text: &str) -> String {
+    app.act(|state: AppState| {
+        let mut pane = state.pane;
+        pane.set(Pane::People);
+    });
+    app.until(text, |html| html.contains(text)).await
+}
+
+/// Programs are listed apart, and the first person's card shows.
+#[tokio::test(flavor = "multi_thread")]
+async fn people_shows_services_apart_and_a_card() {
+    let fake = FakeCore::new().await;
+    fake.seed_with_attachment("f1@pulse.example", b"content")
+        .await;
+    fake.seed_incoming("s1@pulse.example", "no-reply@shop.example", "Sale", 2_000)
+        .await;
+    let mut app = running(&fake).await;
+    let html = people_pane(&mut app, "person-files").await;
+    assert!(html.contains("Messages since 1 Jan"), "{html}");
+    assert!(html.contains("plan.pdf"), "{html}");
+    assert!(html.contains(EN.services_note), "{html}");
+    assert_eq!(html.matches("service-row").count(), 1, "{html}");
+    assert_eq!(html.matches("person-row").count(), 1, "{html}");
+    assert!(!html.contains("data-chosen"), "nobody was clicked: {html}");
+}
+
+/// A person who writes while the list is open appears in it.
+#[tokio::test(flavor = "multi_thread")]
+async fn people_follows_new_mail() {
+    let fake = FakeCore::new().await;
+    anna_wrote(&fake).await;
+    let mut app = running(&fake).await;
+    let html = people_pane(&mut app, "anna@pulse.example").await;
+    assert!(!html.contains("marek@pulse.example"), "{html}");
+    fake.seed_incoming("m2@pulse.example", "marek@pulse.example", "Hello", 2_000)
+        .await;
+    app.until("Marek's row", |html| {
+        html.matches("person-row").count() == 2
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_address_is_copied() {
+    let fake = FakeCore::new().await;
+    let mut app = running(&fake).await;
+    let copy = app.env().platform.copy_text;
+    let copied = app.act(|state| {
+        let copied = Signal::new(None);
+        people::copy_address(&copy, state, "anna@pulse.example".into(), copied, &EN);
+        copied
+    });
+    app.until_state("the address copied", |_| copied.peek().is_some())
+        .await;
+    let clipboard = app.copied.lock().map(|texts| texts.clone());
+    assert_eq!(clipboard.ok(), Some(vec!["anna@pulse.example".to_owned()]));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn with_two_accounts_new_chat_asks_which() {
     let fake = FakeCore::new().await;

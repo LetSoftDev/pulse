@@ -27,6 +27,9 @@ pub type SaveDownload =
 pub type OpenFile =
     Arc<dyn Fn(String, Vec<u8>) -> BoxFuture<'static, io::Result<()>> + Send + Sync>;
 
+/// Puts text on the clipboard.
+pub type CopyText = Arc<dyn Fn(String) -> BoxFuture<'static, io::Result<()>> + Send + Sync>;
+
 /// Closes the app.
 pub type Quit = Arc<dyn Fn() + Send + Sync>;
 
@@ -62,6 +65,8 @@ pub struct Platform {
     pub save_download: SaveDownload,
     /// Opening a file in another app.
     pub open_file: OpenFile,
+    /// Copying an address.
+    pub copy_text: CopyText,
     /// Deleting all local data.
     pub wipe: Wipe,
     /// Closing the window (after a wipe).

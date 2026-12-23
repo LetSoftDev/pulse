@@ -17,7 +17,7 @@ use super::conversations::{
     conversation_thread,
 };
 use super::fixtures::{account, address, chat_rows};
-use super::people::{forward, forward_ready, new_chat, new_chat_accounts, people_tab};
+use super::people::{forward, forward_ready, new_chat, new_chat_accounts, people_card, people_tab};
 use crate::app::wipe::failed_text;
 use crate::components::{Banner, BannerTone, ConfirmDialog, InfoDialog, TextButton};
 use crate::context::use_strings;
@@ -56,6 +56,7 @@ pub const SCREENS: &[Screen] = &[
     ("forward", forward),
     ("forward-ready", forward_ready),
     ("people", people_tab),
+    ("people-card", people_card),
     ("conversation", conversation),
     ("conversation-menu", conversation_menu),
     ("conversation-delete", conversation_delete),

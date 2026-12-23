@@ -6,8 +6,9 @@ it builds and tests headless on every platform; `pulse-client` puts it in
 a window.
 
 - **Layout:** `assets/` (the design tokens in `tokens.css`, the
-  component styles in `components.css`, the Inter font in `fonts/`), `src/i18n/` (typed strings,
-  English and Russian), `src/view/` (plain functions: formatting, the
+  styles of shared components in `components.css`, one more file for each
+  screen that needs its own, the Inter font in `fonts/`), `src/i18n/`
+  (typed strings, English and Russian), `src/view/` (plain functions: formatting, the
   conversation timeline, form validation, the composer, event refresh
   rules), `src/components/` (small presentational components),
   `src/screens/` (screens composed of components, props in and events

@@ -1914,16 +1914,14 @@ button:disabled {
   opacity: 0.35;
 }
 
-/* P11 New chat and the People tab (U38). */
+/* P11 New chat (U38). */
 
-.new-chat,
-.people {
+.new-chat {
   align-items: stretch;
   overflow-y: auto;
 }
 
-.new-chat-body,
-.people-body {
+.new-chat-body {
   width: 100%;
   max-width: var(--form-max);
   display: flex;
@@ -1983,56 +1981,6 @@ button:disabled {
 .people-heading {
   margin: var(--gap-s) 0 0;
   font: var(--text-row-title);
-}
-
-.people-list {
-  margin: 0;
-  padding: 6px;
-  list-style: none;
-  border-radius: var(--radius-nav);
-  background: var(--surface);
-  box-shadow: var(--shadow-raised);
-}
-
-.person-row {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: var(--gap-row);
-  padding: var(--pad-row);
-  border: 0;
-  border-radius: var(--radius-row);
-  background: transparent;
-  color: var(--ink);
-  text-align: left;
-}
-
-.person-row:hover {
-  background: var(--surface-2);
-}
-
-.person-text {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.person-name {
-  font: var(--text-row-title);
-}
-
-.person-row .avatar {
-  width: var(--avatar-person);
-  height: var(--avatar-person);
-  font-size: 18px;
-}
-
-.person-address {
-  font: var(--text-quote);
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 /* Export and import (Settings, welcome screen). */

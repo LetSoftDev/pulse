@@ -54,6 +54,10 @@ implement, and the services the UI calls.
   them in batches, and deletes the conversation only once it is empty.
   `collect_orphan_blobs` deletes blob files no row refers to (at start
   only, before anything writes a blob).
+- **People:** `services::people` lists everyone the user has a direct
+  conversation with and marks the *services*: addresses whose
+  conversations hold only automatic mail, never got an answer and were
+  not moved to Chats (`Conversation::is_with_a_service`).
 - **Notices:** `NoticeService` decides which events become desktop
   notifications (mail that arrived, sends that failed or may have) and
   narrows each `Notice` to the user's content setting before any

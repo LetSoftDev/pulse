@@ -15,9 +15,13 @@ use crate::ports::{SearchHit, SearchQuery};
 use crate::rules::Recipients;
 use crate::services::SendRequest;
 use crate::views::{
-    AccountView, ChatListItem, ChatListQuery, ImportReport, MessageView, OriginalView, SenderImages,
+    AccountView, ChatListItem, ChatListQuery, Correspondence, ImportReport, MessageView,
+    OriginalView, PersonView, SenderImages,
 };
-use crate::{AccountId, AttachmentId, ConversationId, CoreResult, MessageId, OutboxJobId, Secret};
+use crate::{
+    AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, MessageId, OutboxJobId,
+    Secret,
+};
 
 /// How a new account signs in.
 pub enum SignIn {
@@ -208,6 +212,13 @@ pub trait Pulse: Send + Sync {
     ) -> CoreResult<()>;
     /// Contacts whose name or address contains `query`.
     async fn contacts(&self, query: String) -> CoreResult<Vec<Contact>>;
+    /// Everyone the user has a direct conversation with whose name or
+    /// address contains `query`, by name; programs that send mail are
+    /// marked ([`PersonView::kind`]).
+    async fn people(&self, query: String) -> CoreResult<Vec<PersonView>>;
+    /// Since when Pulse has mail with `address`, and the newest files in
+    /// it.
+    async fn correspondence(&self, address: EmailAddress) -> CoreResult<Correspondence>;
     /// Full-text search.
     async fn search(&self, query: SearchQuery) -> CoreResult<Vec<SearchHit>>;
 

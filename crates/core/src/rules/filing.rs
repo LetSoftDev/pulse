@@ -91,8 +91,7 @@ pub fn auto_category(key: &ConversationKey, stats: &ConversationStats) -> Catego
     match key {
         ConversationKey::Thread { .. } => Category::OtherMail,
         ConversationKey::Direct { .. } => {
-            let only_bulk = stats.message_count > 0 && !stats.has_direct && !stats.user_sent;
-            if only_bulk {
+            if stats.only_bulk() {
                 Category::Newsletter
             } else {
                 Category::Chat

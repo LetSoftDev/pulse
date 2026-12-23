@@ -4,8 +4,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 
-use super::people::PeopleList;
-use crate::components::{FieldKind, Quote, TextArea, TextButton, TextField};
+use crate::components::{FieldKind, PeopleList, Quote, TextArea, TextButton, TextField};
 use crate::context::use_strings;
 use crate::view::people::PersonRowView;
 use crate::view::timeline::QuoteView;

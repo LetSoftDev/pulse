@@ -39,7 +39,7 @@ pub use file_card::{FileAction, FileCard, FileRequest, FileState};
 pub use icon::{Icon, IconName};
 pub use logo::Logo;
 pub use menu::{Menu, MenuItem};
-pub use person_row::PersonRow;
+pub use person_row::{NoPeople, PeopleList, PersonRow};
 pub use segmented::Segmented;
 pub use select::{PillSelect, Select};
 pub use setting_row::{SettingRow, SettingsGroup};

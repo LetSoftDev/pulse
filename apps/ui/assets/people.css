@@ -1,0 +1,315 @@
+/* People (U38): lists of people, also in New chat and Forward, and the
+   People tab with a person's card next to the list. */
+
+.people-list {
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: var(--radius-group);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.people-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.person-row,
+.service-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-row);
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--radius-row);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+}
+
+.person-row:hover {
+  background: var(--surface-2);
+}
+
+.person-row[aria-current="true"] {
+  background: var(--surface-2);
+  box-shadow: var(--shadow-inset);
+}
+
+.person-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.person-text > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-name {
+  font: var(--text-button-row);
+}
+
+.person-address {
+  font: var(--text-hint);
+  color: var(--muted);
+}
+
+.person-last {
+  flex: none;
+  font: var(--text-meta);
+  color: var(--muted);
+}
+
+/* The tab: the list and the card, each scrolling with the pane. */
+
+.people {
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: safe center;
+  gap: var(--gap-xl);
+  overflow-y: auto;
+  padding: var(--gap-xl) 32px 40px;
+}
+
+.people-main {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: calc(var(--people-max) - var(--person-card) - var(--gap-xl));
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-l);
+}
+
+.people-title {
+  margin: 0;
+  padding-left: var(--gap-m);
+  font: var(--text-people-title);
+  letter-spacing: var(--tracking-title);
+}
+
+.people-main .notice {
+  margin: 0;
+}
+
+.people-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-m);
+}
+
+.people-section + .people-section {
+  margin-top: var(--gap-s);
+}
+
+.people-count {
+  margin: 0;
+  padding: 0 var(--gap-m);
+  font: var(--text-label);
+  color: var(--muted);
+}
+
+.people-count span {
+  margin-left: 4px;
+  font-weight: 500;
+}
+
+.people-letter {
+  margin: 0;
+  padding: var(--gap-m) var(--gap-m) 4px;
+  font: var(--text-meta-strong);
+  color: var(--muted);
+}
+
+.people-note {
+  margin: 0;
+  padding: 0 var(--gap-m);
+  font: var(--text-hint);
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.service-tile {
+  width: var(--control);
+  height: var(--control);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-chip);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-inset);
+}
+
+.service-name {
+  font: var(--text-body);
+  font-weight: 500;
+}
+
+/* The card of the chosen person. It stays while the list scrolls, and
+   scrolls by itself when it is taller than the window; the padding at
+   its sides leaves room for the shadows. */
+
+.person-aside {
+  position: sticky;
+  top: 0;
+  flex: 0 1 calc(var(--person-card) + 2 * var(--gap-m));
+  min-width: 280px;
+  max-height: calc(100vh - var(--gap-xl) - 40px);
+  overflow-y: auto;
+  margin: 0 calc(-1 * var(--gap-m));
+  padding: 62px var(--gap-m) var(--gap-m);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.people-back,
+.people-back-notice {
+  display: none;
+}
+
+.person-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--gap-row);
+  padding: var(--gap-xl) 20px var(--gap-section);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.person-who {
+  max-width: 100%;
+  text-align: center;
+}
+
+.person-who h3 {
+  margin: 0;
+  font: var(--text-person);
+  letter-spacing: var(--tracking-person);
+  overflow-wrap: anywhere;
+}
+
+.person-who p {
+  margin: 0;
+  font: var(--text-note);
+  color: var(--muted);
+}
+
+.person-message {
+  gap: var(--gap-s);
+  height: var(--button-soft);
+  padding: 0 var(--gap-section);
+  border-radius: calc(var(--button-soft) / 2);
+  font: var(--text-pill);
+}
+
+.person-contact {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-m);
+  padding: var(--gap-m) var(--gap-m) var(--gap-m) 18px;
+  border-radius: var(--radius-group);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.person-label {
+  font: var(--text-meta);
+  color: var(--muted);
+}
+
+.person-text .person-email {
+  font: var(--text-body);
+  font-weight: 500;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.person-copy {
+  width: var(--control-small);
+  height: var(--control-small);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.person-files {
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  border-radius: var(--radius-group);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.person-files .file-card {
+  background: transparent;
+  box-shadow: none;
+}
+
+.person-files .file-tile {
+  background: var(--surface-2);
+  box-shadow: none;
+}
+
+.person-files .file-name {
+  font: var(--text-label);
+}
+
+/* Room for one of the two: the list, or the card of whom the user chose. */
+
+@media (max-width: 1080px) {
+  .people-main {
+    max-width: var(--connect-form-max);
+  }
+
+  .people:not([data-chosen]) .person-aside,
+  .people[data-chosen] .people-main {
+    display: none;
+  }
+
+  /* Nobody's card shows, so no row is the current one. */
+  .person-row[aria-current="true"]:not(:hover) {
+    background: transparent;
+  }
+
+  .person-row[aria-current="true"] {
+    box-shadow: none;
+  }
+
+  .person-aside {
+    position: static;
+    flex: 0 1 var(--form-max);
+    max-height: none;
+    overflow: visible;
+    margin: 0;
+    padding: 0;
+  }
+
+  .people-back {
+    display: flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 4px;
+  }
+
+  .people-back-notice {
+    display: block;
+    margin: 0;
+  }
+}

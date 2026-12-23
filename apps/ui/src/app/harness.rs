@@ -74,6 +74,8 @@ pub struct Harness {
     pub saved: Saved,
     /// What the platform was asked to open in another app.
     pub opened: Saved,
+    /// What the platform was asked to put on the clipboard.
+    pub copied: Arc<Mutex<Vec<String>>>,
     /// Whether the window has focus.
     pub focus: Signal<bool>,
     /// What a running app was given (its platform, its drafts).
@@ -102,6 +104,8 @@ impl Harness {
     fn started(fake: &FakeCore, focused: bool, clicked: Option<ConversationId>) -> Self {
         let (saved, opened) = (Saved::default(), Saved::default());
         let (sink, opened_sink) = (saved.clone(), opened.clone());
+        let copied = Arc::new(Mutex::new(Vec::new()));
+        let copied_sink = copied.clone();
         let wipes = Wipes::default();
         let (wipe, quit) = wipes.platform();
         let notice_texts = Arc::new(Mutex::new(Vec::new()));
@@ -129,6 +133,13 @@ impl Harness {
                         .push((name, bytes));
                     async { Ok(()) }.boxed()
                 }),
+                copy_text: Arc::new(move |text| {
+                    copied_sink
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .push(text);
+                    async { Ok(()) }.boxed()
+                }),
                 wipe,
                 quit,
                 notice_texts: Arc::new(move |strings| {
@@ -144,6 +155,7 @@ impl Harness {
         let mut harness = Self::launch(Launch::Running(env.clone()), saved, focused);
         harness.env = Some(env);
         harness.opened = opened;
+        harness.copied = copied;
         harness.wipes = wipes;
         harness.notice_texts = notice_texts;
         harness.notice_clicks = notice_clicks;
@@ -163,6 +175,7 @@ impl Harness {
             dom,
             saved,
             opened: Saved::default(),
+            copied: Arc::default(),
             focus,
             env: None,
             wipes: Wipes::default(),

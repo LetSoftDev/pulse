@@ -3,8 +3,7 @@
 
 use dioxus::prelude::*;
 
-use super::people::PeopleList;
-use crate::components::{FieldKind, Select, TextButton, TextField};
+use crate::components::{FieldKind, PeopleList, Select, TextButton, TextField};
 use crate::context::use_strings;
 use crate::view::people::PersonRowView;
 

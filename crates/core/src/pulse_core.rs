@@ -20,12 +20,16 @@ use crate::rules::Recipients;
 use crate::services::{
     AccountPorts, AccountService, AttachmentService, ConversationService, CredentialService,
     DeleteService, DraftService, ExportService, OriginalService, SendRequest, SendService,
-    find_servers,
+    find_servers, people,
 };
 use crate::views::{
-    AccountView, ChatListItem, ChatListQuery, ImportReport, MessageView, OriginalView, SenderImages,
+    AccountView, ChatListItem, ChatListQuery, Correspondence, ImportReport, MessageView,
+    OriginalView, PersonView, SenderImages,
 };
-use crate::{AccountId, AttachmentId, ConversationId, CoreResult, MessageId, OutboxJobId, Secret};
+use crate::{
+    AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, MessageId, OutboxJobId,
+    Secret,
+};
 
 /// Everything [`PulseCore`] is built from: the runtime fills it once.
 pub struct CorePorts {
@@ -306,6 +310,14 @@ impl Pulse for PulseCore {
         self.store.contacts(&query, CONTACTS_LIMIT).await
     }
 
+    async fn people(&self, query: String) -> CoreResult<Vec<PersonView>> {
+        people(&*self.store, &query).await
+    }
+
+    async fn correspondence(&self, address: EmailAddress) -> CoreResult<Correspondence> {
+        self.store.correspondence(&address, SHARED_FILES).await
+    }
+
     async fn search(&self, query: SearchQuery) -> CoreResult<Vec<SearchHit>> {
         self.search.search(&query).await
     }
@@ -449,6 +461,9 @@ impl Pulse for PulseCore {
 
 /// The most contacts one query returns (the composer's suggestions).
 const CONTACTS_LIMIT: u32 = 50;
+
+/// The files a person's card lists.
+const SHARED_FILES: u32 = 10;
 
 #[cfg(test)]
 #[path = "pulse_core_forward_tests.rs"]

@@ -10,9 +10,10 @@ use crate::model::{
     Settings, UnreadableMessage,
 };
 use crate::ports::{ArchiveRepo, OutboxRepo, ReadMarkRepo};
-use crate::views::{ChatListItem, ChatListQuery};
+use crate::views::{ChatListItem, ChatListQuery, Correspondence};
 use crate::{
-    AccountId, AttachmentId, BlobId, ConversationId, CoreResult, Mailbox, MessageId, Timestamp,
+    AccountId, AttachmentId, BlobId, ConversationId, CoreResult, EmailAddress, Mailbox, MessageId,
+    Timestamp,
 };
 
 /// Accounts.
@@ -64,6 +65,14 @@ pub trait ContactRepo: Send + Sync {
     /// (`Анна` matches `АННА`); SQL `lower()`/`LIKE` are ASCII-only, so
     /// adapters filter with [`Contact::matches`] in Rust.
     async fn contacts(&self, query: &str, limit: u32) -> CoreResult<Vec<Contact>>;
+    /// The oldest message and the newest `files` files of the direct
+    /// conversations with `address`, on every account not being deleted.
+    /// Empty for an unknown address.
+    async fn correspondence(
+        &self,
+        address: &EmailAddress,
+        files: u32,
+    ) -> CoreResult<Correspondence>;
 }
 
 /// Conversations and the chat list.
@@ -80,6 +89,9 @@ pub trait ConversationRepo: Send + Sync {
     ) -> CoreResult<Conversation>;
     /// The conversation; `NotFound` if missing.
     async fn conversation(&self, id: ConversationId) -> CoreResult<Conversation>;
+    /// Every direct conversation, archived ones too, except those of
+    /// accounts being deleted; in no particular order.
+    async fn direct_conversations(&self) -> CoreResult<Vec<Conversation>>;
     /// Rows matching `query`, newest activity first (`last_message_at`, or
     /// `created_at` for empty conversations). Rows with equal
     /// activity time are in unspecified order: callers and contract tests must

@@ -1,10 +1,10 @@
 //! The platform services the UI asks the client for: saving to
 //! Downloads (plan decision 10) and opening a file in another app (plan
-//! U33, U48), both tagging what they write as downloaded; the words of
-//! system notifications in the app's language (U44), and the clicks on
-//! them.
+//! U33, U48), both tagging what they write as downloaded; the clipboard;
+//! the words of system notifications in the app's language (U44), and the
+//! clicks on them.
 
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
@@ -12,7 +12,7 @@ use std::sync::Arc;
 use futures_util::FutureExt as _;
 use pulse_core::ports::Clock;
 use pulse_runtime::{NoticeTexts, OnNoticeClick, SharedNoticeTexts};
-use pulse_ui::app::{NoticeClicks, OpenFile, SaveDownload, SetNoticeTexts};
+use pulse_ui::app::{CopyText, NoticeClicks, OpenFile, SaveDownload, SetNoticeTexts};
 use tokio::sync::watch;
 
 use crate::files::save_and_tag;
@@ -66,6 +66,41 @@ pub fn open_file(files: Option<Arc<OpenFiles>>, clock: Arc<dyn Clock>) -> OpenFi
     })
 }
 
+/// Puts text on the clipboard with macOS's `pbcopy`.
+pub fn copy_text() -> CopyText {
+    Arc::new(|text| {
+        async move {
+            tokio::task::spawn_blocking(move || pipe_into("/usr/bin/pbcopy", &text))
+                .await
+                .map_err(io::Error::other)?
+        }
+        .boxed()
+    })
+}
+
+/// Runs `program` with `text` as its input: not as an argument, which
+/// other programs could read in the process list.
+fn pipe_into(program: &str, text: &str) -> io::Result<()> {
+    let mut child = Command::new(program)
+        // The app has no locale of its own: read the input as UTF-8.
+        .env("LC_CTYPE", "UTF-8")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let written = child
+        .stdin
+        .take()
+        .map_or(Ok(()), |mut input| input.write_all(text.as_bytes()));
+    let status = child.wait()?;
+    written?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other("the program failed"))
+    }
+}
+
 /// Copies the notice words of the app's language into the notifier's
 /// shared table: the next notice uses them.
 pub fn notice_texts(shared: SharedNoticeTexts) -> SetNoticeTexts {
@@ -109,4 +144,16 @@ fn launch(path: &Path) -> io::Result<()> {
 /// The clock's "now" in whole seconds since 1970 (0 before it).
 fn unix_seconds(clock: &dyn Clock) -> u64 {
     u64::try_from(clock.now().as_millis() / 1_000).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_goes_to_the_program_and_its_failure_comes_back() {
+        assert!(pipe_into("/bin/cat", "anna@pulse.example").is_ok());
+        assert!(pipe_into("/usr/bin/false", "").is_err());
+        assert!(pipe_into("/nowhere/pbcopy", "").is_err());
+    }
 }

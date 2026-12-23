@@ -33,6 +33,22 @@ pub fn list_time(at: Timestamp, now: Timestamp, tz: &TimeZone, s: &Strings) -> S
     }
 }
 
+/// The day of something recent: *Today*, else as [`list_time`].
+#[must_use]
+pub fn recent_day(at: Timestamp, now: Timestamp, tz: &TimeZone, s: &Strings) -> String {
+    if local(at, tz).date() == local(now, tz).date() {
+        s.today.to_owned()
+    } else {
+        list_time(at, now, tz, s)
+    }
+}
+
+/// The date: `2 Dec`, with the year when it is not this year's.
+#[must_use]
+pub fn date(at: Timestamp, now: Timestamp, tz: &TimeZone, s: &Strings) -> String {
+    date_text(local(at, tz).date(), local(now, tz).date(), s)
+}
+
 /// The time under a bubble: `14:52`.
 #[must_use]
 pub fn bubble_time(at: Timestamp, tz: &TimeZone) -> String {

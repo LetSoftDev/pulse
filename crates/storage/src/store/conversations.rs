@@ -15,7 +15,10 @@ use super::choices::new_conversation;
 use super::codec::{enum_value, limit, parse, text};
 use super::contacts::upsert_contact;
 use super::deletion::delete_empty_conversation;
-use super::rows::{find_conversation, load_conversation, save_conversation};
+use super::rows::{
+    CONVERSATION_COLUMNS, conversation_from_row, find_conversation, load_conversation,
+    save_conversation,
+};
 use crate::StorageError;
 
 /// Newest activity first; the newest message (by date, then storage order)
@@ -69,6 +72,22 @@ impl ConversationRepo for SqliteStore {
         Ok(self
             .db
             .read(move |conn| load_conversation(conn, id))
+            .await?)
+    }
+
+    async fn direct_conversations(&self) -> CoreResult<Vec<Conversation>> {
+        Ok(self
+            .db
+            .read(|conn| {
+                let sql = format!(
+                    "SELECT {CONVERSATION_COLUMNS} FROM conversations
+                     WHERE key_kind = 'direct'
+                       AND account_id IN (SELECT id FROM accounts WHERE deleting = 0)"
+                );
+                conn.prepare_cached(&sql)?
+                    .query_and_then([], conversation_from_row)?
+                    .collect()
+            })
             .await?)
     }
 

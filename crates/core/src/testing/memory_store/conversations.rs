@@ -36,6 +36,16 @@ impl ConversationRepo for InMemoryStore {
         self.lock().conversation(id).cloned()
     }
 
+    async fn direct_conversations(&self) -> CoreResult<Vec<Conversation>> {
+        let state = self.lock();
+        Ok(state
+            .conversations
+            .iter()
+            .filter(|c| c.key.peer().is_some() && !state.deleting.contains(&c.account_id))
+            .cloned()
+            .collect())
+    }
+
     async fn chat_list(&self, query: &ChatListQuery) -> CoreResult<Vec<ChatListItem>> {
         let state = self.lock();
         let mut rows: Vec<(Timestamp, ChatListItem)> = state

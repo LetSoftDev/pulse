@@ -30,8 +30,8 @@ pub mod wipe;
 
 pub use drafts::DraftKeeper;
 pub use env::{
-    AppEnv, Launch, NoticeClicks, OpenFile, Platform, Quit, SaveDownload, SetNoticeTexts, Wipe,
-    WipeOutcome,
+    AppEnv, CopyText, Launch, NoticeClicks, OpenFile, Platform, Quit, SaveDownload, SetNoticeTexts,
+    Wipe, WipeOutcome,
 };
 pub use root::App;
 pub use state::{AppState, Pane};

@@ -19,6 +19,8 @@ const TOKENS_AND_COMPONENTS: &str = concat!(
     include_str!("../assets/welcome.css"),
     "\n",
     include_str!("../assets/settings.css"),
+    "\n",
+    include_str!("../assets/people.css"),
 );
 
 /// Built once: the WebView has no asset server, so the font travels

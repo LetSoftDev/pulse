@@ -214,7 +214,12 @@ impl PaneHandlers {
                 let (pulse, save) = (env.pulse.clone(), env.platform.save_download.clone());
                 spawn(save_original(pulse, save, message, name, state, s));
             }),
-            file: files::handler(env, state, messages, s),
+            file: files::handler(
+                env,
+                state,
+                move |file| files::file_name(&messages.peek(), file),
+                s,
+            ),
             retry: EventHandler::new(move |job| {
                 spawn(retry(env_retry.pulse.clone(), job, state, s));
             }),

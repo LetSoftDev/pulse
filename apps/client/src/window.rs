@@ -61,6 +61,7 @@ pub fn run() -> ExitCode {
                 platform: Platform {
                     save_download: platform::save_download(home.clone(), clock.clone()),
                     open_file: platform::open_file(open_files.clone(), clock),
+                    copy_text: platform::copy_text(),
                     wipe: wipe::wipe(live.clone(), open_files.clone(), log_dir, scope()),
                     quit: Arc::new(|| dioxus_desktop::window().close()),
                     notice_texts: platform::notice_texts(notice_texts.clone()),

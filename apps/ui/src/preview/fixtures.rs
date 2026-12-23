@@ -7,9 +7,13 @@ use pulse_core::model::{
     Endpoint, Message, MessageKind, MessageStatus, OutboxJob, OutboxState, ProviderKind, SecretRef,
     Security, SendingState,
 };
-use pulse_core::views::{AccountView, ChatListItem, MessageView, preview_of};
+use pulse_core::views::{
+    AccountView, ChatListItem, ContactKind, Correspondence, MessageView, PersonView, SharedFile,
+    preview_of,
+};
 use pulse_core::{
-    AccountId, BlobId, ContactId, ConversationId, EmailAddress, Mailbox, MessageId, Timestamp,
+    AccountId, AttachmentId, BlobId, ContactId, ConversationId, EmailAddress, Mailbox, MessageId,
+    Timestamp,
 };
 
 use crate::i18n::Strings;
@@ -337,24 +341,54 @@ pub fn account(email: &str, activity: AccountActivity) -> AccountView {
     }
 }
 
-/// The people of P11's reference: Anna, Daniel, Julia, Marek, and one
-/// without a name.
-#[must_use]
-pub fn people() -> Vec<PersonRowView> {
+/// The people of the People tab, by name, and two programs.
+pub fn people_views() -> Vec<PersonView> {
+    use ContactKind::{Person, Service};
     [
-        ("anna@northfold.example", Some("Anna")),
-        ("daniel@workshop.example", Some("Daniel")),
-        ("julia@nowak.example", Some("Julia")),
-        ("marek@zielinski.example", Some("Marek")),
-        ("orders@shop.example", None),
+        ("anna@northfold.example", Some("Anna"), Person, 0),
+        ("daniel@workshop.example", Some("Daniel"), Person, -3),
+        ("julia@nowak.example", Some("Julia"), Person, -2),
+        ("marek@zielinski.example", Some("Marek"), Person, 0),
+        ("mira@studio.example", Some("Mira"), Person, -14),
+        ("no-reply@calendar.example", None, Service, -1),
+        ("orders@shop.example", Some("Shop"), Service, -5),
     ]
     .into_iter()
-    .map(|(email, name)| {
-        person_row(&Contact {
+    .map(|(email, name, kind, day)| PersonView {
+        contact: Contact {
             id: ContactId::new(),
             address: address(email),
             name: name.map(str::to_owned),
-        })
+        },
+        kind,
+        last_message_at: Some(at(day, 10, 0)),
     })
     .collect()
+}
+
+/// The same people, as New chat suggests them.
+pub fn people() -> Vec<PersonRowView> {
+    let views = people_views();
+    views.iter().map(|view| person_row(&view.contact)).collect()
+}
+
+/// What Anna and the user sent each other.
+pub fn letters_with_anna() -> Correspondence {
+    let file = |name: &str, size, date| SharedFile {
+        id: AttachmentId::new(),
+        meta: AttachmentMeta {
+            part_path: "2".into(),
+            file_name: name.to_owned(),
+            mime_type: "application/octet-stream".into(),
+            size,
+        },
+        date,
+    };
+    Correspondence {
+        first_message_at: Some(at(-280, 9, 0)),
+        files: vec![
+            file("Contract.pdf", 1_100_000, at(0, 12, 0)),
+            file("Site plan.png", 2_400_000, at(-14, 9, 30)),
+        ],
+    }
 }

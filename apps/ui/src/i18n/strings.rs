@@ -275,6 +275,24 @@ strings! {
         from_account,
         /// An empty people list.
         no_people,
+        /// The *People* tab's search field.
+        search_people,
+        /// People tab: the programs that send mail.
+        services,
+        /// Under them: what they are and where their mail goes.
+        services_note,
+        /// Button on a person's card: write to them.
+        write_to_person,
+        /// Label of a person's address.
+        email_label,
+        /// Button: copy the address.
+        copy_address,
+        /// The address was copied.
+        copied,
+        /// The clipboard did not take the address.
+        copy_failed,
+        /// The files a person and the user sent each other.
+        files,
 
         // Conversation (P10).
         /// The empty right pane.
@@ -624,6 +642,11 @@ strings! {
         message_goes_to: fn(&str, u32) -> String,
         /// "ben@example.com (hidden copy)": a Bcc recipient.
         hidden_copy: fn(&str) -> String,
+        /// "Messages since 2 Dec": the oldest message Pulse has with a
+        /// person.
+        messages_since: fn(&str) -> String,
+        /// That a list shows only its first rows.
+        first_shown: fn(usize) -> String,
         /// "Download Contract.pdf".
         download_file: fn(&str) -> String,
         /// "Open Contract.pdf": in the app macOS chooses for it.

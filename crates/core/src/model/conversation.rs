@@ -111,6 +111,12 @@ pub struct ConversationStats {
 }
 
 impl ConversationStats {
+    /// Whether there is nothing but automatic mail in it.
+    #[must_use]
+    pub const fn only_bulk(&self) -> bool {
+        self.message_count > 0 && !self.has_direct && !self.user_sent
+    }
+
     /// Counts one newly stored message.
     pub fn record(&mut self, direction: Direction, kind: MessageKind) {
         self.message_count = self.message_count.saturating_add(1);
@@ -147,6 +153,13 @@ pub struct Conversation {
 }
 
 impl Conversation {
+    /// Whether a program is at the other end: all the mail is automatic,
+    /// and the user has not moved the conversation to Chats.
+    #[must_use]
+    pub fn is_with_a_service(&self) -> bool {
+        self.stats.only_bulk() && self.category != Category::Chat
+    }
+
     /// A new, empty conversation with an automatic category.
     #[must_use]
     pub fn new(

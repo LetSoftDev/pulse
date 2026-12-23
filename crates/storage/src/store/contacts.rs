@@ -3,11 +3,13 @@
 use async_trait::async_trait;
 use pulse_core::model::Contact;
 use pulse_core::ports::ContactRepo;
-use pulse_core::{ContactId, CoreResult, Mailbox};
-use rusqlite::{Connection, params};
+use pulse_core::views::{Correspondence, SharedFile};
+use pulse_core::{ContactId, CoreResult, EmailAddress, Mailbox, Timestamp};
+use rusqlite::{Connection, Row, params};
 
 use super::SqliteStore;
-use super::rows::contact_from_row;
+use super::codec::{parse, text};
+use super::rows::{attachment_from_row, contact_from_row};
 use crate::StorageError;
 
 #[async_trait]
@@ -31,6 +33,54 @@ impl ContactRepo for SqliteStore {
             })
             .await?)
     }
+
+    async fn correspondence(
+        &self,
+        address: &EmailAddress,
+        files: u32,
+    ) -> CoreResult<Correspondence> {
+        let address = address.as_str().to_owned();
+        Ok(self
+            .db
+            .read(move |conn| {
+                let first: Option<i64> = conn
+                    .prepare_cached(FIRST_MESSAGE_SQL)?
+                    .query_row([&address], |row| row.get(0))?;
+                Ok(Correspondence {
+                    first_message_at: first.map(Timestamp::from_millis),
+                    files: conn
+                        .prepare_cached(SHARED_FILES_SQL)?
+                        .query_and_then(params![address, i64::from(files)], shared_file)?
+                        .collect::<Result<_, _>>()?,
+                })
+            })
+            .await?)
+    }
+}
+
+const FIRST_MESSAGE_SQL: &str = "\
+    SELECT min(m.date) FROM conversations c
+    JOIN messages m ON m.conversation_id = c.id
+    WHERE c.key_kind = 'direct' AND c.key_value = ?1
+      AND c.account_id IN (SELECT id FROM accounts WHERE deleting = 0)";
+
+/// The columns `attachment_from_row` reads, then the message's id and date.
+const SHARED_FILES_SQL: &str = "\
+    SELECT a.id, a.part_path, a.file_name, a.mime_type, a.size, a.blob_id, m.id, m.date
+    FROM conversations c
+    JOIN messages m ON m.conversation_id = c.id
+    JOIN attachments a ON a.message_seq = m.seq
+    WHERE c.key_kind = 'direct' AND c.key_value = ?1
+      AND c.account_id IN (SELECT id FROM accounts WHERE deleting = 0)
+    ORDER BY m.date DESC, m.seq DESC, a.position LIMIT ?2";
+
+fn shared_file(row: &Row<'_>) -> Result<SharedFile, StorageError> {
+    let file = attachment_from_row(row, parse(&text(row, 6)?, "message id")?)?;
+    Ok(SharedFile {
+        id: file.id,
+        meta: file.meta,
+        date: Timestamp::from_millis(row.get(7)?),
+    })
 }
 
 /// Creates the contact for `peer` or refreshes its name (a missing name never

@@ -4,10 +4,11 @@
 use dioxus::prelude::*;
 use pulse_core::model::AccountActivity;
 
-use super::fixtures::{account, people};
+use super::fixtures::{NOW, account, letters_with_anna, people, people_views, zone};
 use super::gallery::list;
+use crate::context::use_strings;
 use crate::screens::{DesktopLayout, ForwardPane, NewChatPane, PeoplePane, Tab};
-use crate::view::people::new_chat_target;
+use crate::view::people::{new_chat_target, people_sections, person_card};
 use crate::view::timeline::QuoteView;
 
 pub(super) fn new_chat() -> Element {
@@ -92,7 +93,23 @@ fn forward_screen(to: &'static str, text: &'static str) -> Element {
     }
 }
 
+/// The *People* tab: the list, with Anna's card.
 pub(super) fn people_tab() -> Element {
+    people_screen(false)
+}
+
+/// The same after a click on Anna: a narrow window shows just the card.
+pub(super) fn people_card() -> Element {
+    people_screen(true)
+}
+
+fn people_screen(chosen: bool) -> Element {
+    let s = use_strings();
+    let sections = people_sections(&people_views(), NOW, &zone(), s);
+    let card = sections
+        .first()
+        .cloned()
+        .map(|anna| person_card(anna, &letters_with_anna(), NOW, &zone(), s));
     rsx! {
         DesktopLayout {
             pane_open: true,
@@ -100,10 +117,16 @@ pub(super) fn people_tab() -> Element {
             pane: rsx! {
                 PeoplePane {
                     search: "",
-                    people: people(),
+                    sections,
+                    card,
+                    chosen,
                     notice: None,
                     onsearch: |_| {},
                     onchoose: |_| {},
+                    onback: |()| {},
+                    onmessage: |_| {},
+                    oncopy: |_| {},
+                    onfile: |_| {},
                 }
             },
         }

@@ -2,6 +2,8 @@
 
 use dioxus::prelude::*;
 
+use super::icon::{Icon, IconName};
+
 /// The list: `options` are the labels, `selected` the chosen index;
 /// `onselect` gets the index the user picks.
 #[component]
@@ -15,16 +17,19 @@ pub fn Select(
     rsx! {
         label { class: "field",
             span { class: "field-label", {label} }
-            select {
-                disabled,
-                onchange: move |event| {
-                    if let Ok(index) = event.value().parse::<usize>() {
-                        onselect.call(index);
+            span { class: "select",
+                select {
+                    disabled,
+                    onchange: move |event| {
+                        if let Ok(index) = event.value().parse::<usize>() {
+                            onselect.call(index);
+                        }
+                    },
+                    for (index, option) in options.into_iter().enumerate() {
+                        option { key: "{index}", value: "{index}", selected: index == selected, {option} }
                     }
-                },
-                for (index, option) in options.into_iter().enumerate() {
-                    option { key: "{index}", value: "{index}", selected: index == selected, {option} }
                 }
+                Icon { name: IconName::Down, size: 22 }
             }
         }
     }

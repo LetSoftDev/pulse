@@ -108,7 +108,7 @@ pub fn build(
         if new_from == Some(view.message.id) {
             items.push(TimelineItem::New);
         }
-        items.push(TimelineItem::Message(bubble(view, messages, tz, s)));
+        items.push(TimelineItem::Message(bubble(view, messages, now, tz, s)));
     }
     items
 }
@@ -132,7 +132,13 @@ pub fn status_of(view: &MessageView) -> MessageStatus {
     )
 }
 
-fn bubble(view: &MessageView, page: &[MessageView], tz: &TimeZone, s: &Strings) -> BubbleView {
+fn bubble(
+    view: &MessageView,
+    page: &[MessageView],
+    now: Timestamp,
+    tz: &TimeZone,
+    s: &Strings,
+) -> BubbleView {
     let message = &view.message;
     let outgoing = message.direction == Direction::Outgoing;
     let status = status_of(view);
@@ -147,7 +153,7 @@ fn bubble(view: &MessageView, page: &[MessageView], tz: &TimeZone, s: &Strings) 
         MessageStatus::Uncertain => Some(SendProblem::Uncertain(job.id)),
         _ => None,
     });
-    let (text, forwarded) = forward::split(message.body_text.trim_end(), s);
+    let (text, forwarded) = forward::split(message.body_text.trim_end(), now, tz, s);
     let forwarded = forwarded.map(Box::new);
     let quote = quote_of(view, page, s);
     let quoted_text = message

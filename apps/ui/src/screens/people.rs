@@ -23,7 +23,7 @@ pub fn PeoplePane(
     rsx! {
         section { class: "conversation people", "aria-label": s.people,
             header { class: "conversation-header",
-                h2 { class: "conversation-title", {s.people} }
+                h2 { class: "pane-title", {s.people} }
             }
             div { class: "people-body",
                 SearchField { value: search, label: s.search, oninput: move |text| onsearch.call(text) }

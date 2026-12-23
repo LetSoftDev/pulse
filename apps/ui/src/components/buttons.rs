@@ -47,6 +47,20 @@ pub fn IconButton(
     }
 }
 
+/// The raised *Back* pill in a screen's top left corner.
+#[component]
+pub fn BackButton(#[props(into)] label: String, onclick: EventHandler<()>) -> Element {
+    rsx! {
+        button {
+            r#type: "button",
+            class: "btn-back",
+            onclick: move |_| onclick.call(()),
+            Icon { name: IconName::Back, size: 22 }
+            {label}
+        }
+    }
+}
+
 /// A text-only button (*How your data is stored*, *Try again*).
 #[component]
 pub fn TextButton(

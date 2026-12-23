@@ -14,7 +14,7 @@ pub mod settings;
 pub mod start_error;
 pub mod welcome;
 
-pub use add_account::{AddAccountScreen, AddStep};
+pub use add_account::{AddAccountScreen, AddStep, BrowserSignIn};
 pub use chat_list::{CATEGORIES, ChatListPanel, Tab};
 pub use conversation::{ConversationPane, EmptyPane};
 pub use forward::ForwardPane;

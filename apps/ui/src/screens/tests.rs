@@ -60,15 +60,33 @@ fn welcome_offers_connect_and_data_info() {
 
 #[test]
 fn add_account_shows_field_errors() {
-    let html = gallery("add-account-form");
-    assert!(html.contains(EN.error_required), "{html}");
+    let html = gallery("add-account-servers");
     assert!(html.contains(EN.error_port), "{html}");
-    assert!(html.contains(r#"id="password-error""#), "{html}");
-    assert!(html.contains("imap.mail.pulse.example"), "{html}");
+    assert!(html.contains(r#"id="imap-port-error""#), "{html}");
+    assert!(html.contains("imap.studio.example"), "{html}");
     assert!(
-        html.contains(r#"role="alert""#),
-        "the auth error is announced"
+        html.contains(r#"class="form-error" role="alert""#),
+        "the network error is announced: {html}"
     );
+}
+
+#[test]
+fn a_refused_password_is_marked_at_the_field() {
+    let html = gallery("add-account-refused");
+    assert!(html.contains(r#"id="password-error""#), "{html}");
+    assert!(html.contains(EN.error_password_refused), "{html}");
+}
+
+/// Closed, the server settings name the servers *Connect* will use.
+#[test]
+fn the_password_form_names_its_servers() {
+    let html = gallery("add-account-form");
+    assert!(
+        html.contains("imap.studio.example, smtp.studio.example"),
+        "{html}"
+    );
+    assert!(html.contains(r#"aria-expanded="false""#), "{html}");
+    assert!(!html.contains(r#"id="imap-host""#), "{html}");
 }
 
 #[test]
@@ -77,6 +95,20 @@ fn the_provider_step_offers_three_providers() {
     for provider in ["Gmail", "Outlook", "Other mail"] {
         assert!(html.contains(provider), "{provider}: {html}");
     }
+    assert!(html.contains(EN.provider_gmail_hint), "{html}");
+    assert!(html.contains(EN.browser_note), "{html}");
+}
+
+/// Such a build must not promise a browser sign-in it cannot do.
+#[test]
+fn without_browser_sign_in_only_password_providers_are_offered() {
+    let html = gallery("add-account-no-browser");
+    assert!(html.contains(EN.provider_app_password_hint), "{html}");
+    assert!(html.contains(EN.password_note), "{html}");
+    assert!(!html.contains(EN.provider_gmail_hint), "{html}");
+    // Microsoft takes no app passwords, so Outlook cannot be chosen.
+    assert!(html.contains(EN.provider_unavailable_hint), "{html}");
+    assert_eq!(html.matches("disabled").count(), 1, "{html}");
 }
 
 #[test]
@@ -84,6 +116,15 @@ fn oauth_step_offers_a_password_instead() {
     let html = gallery("add-account-oauth");
     assert!(html.contains("Continue in browser"), "{html}");
     assert!(html.contains("Use a password instead"), "{html}");
+}
+
+#[test]
+fn waiting_for_the_browser_can_be_repeated_or_cancelled() {
+    let html = gallery("add-account-waiting");
+    for text in [EN.finish_in_browser, EN.open_browser_again, EN.cancel] {
+        assert!(html.contains(text), "{text}: {html}");
+    }
+    assert!(!html.contains("<form"), "{html}");
 }
 
 #[test]

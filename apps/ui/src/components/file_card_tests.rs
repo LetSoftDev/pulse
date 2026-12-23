@@ -9,7 +9,7 @@ use super::tests::{bubble, render};
 use super::*;
 use crate::i18n::EN;
 use crate::view::test_support::message;
-use crate::view::timeline::{FileView, TimelineItem, build};
+use crate::view::timeline::{BubbleView, FileView, TimelineItem, build};
 
 #[test]
 fn file_card_download_button_names_the_file() {
@@ -86,4 +86,36 @@ fn a_saved_file_says_so() {
     });
     assert!(html.contains(">Saved<"), "{html}");
     assert!(html.contains(r#"role="status""#), "{html}");
+}
+
+fn with_files(count: usize) -> BubbleView {
+    BubbleView {
+        files: (1..=count)
+            .map(|n| FileView {
+                id: pulse_core::AttachmentId::new(),
+                name: format!("paper-{n}.pdf"),
+                size: "1 KB".into(),
+                badge: "PDF".into(),
+                opens: true,
+            })
+            .collect(),
+        ..bubble(false)
+    }
+}
+
+/// Many files fold to the first two; three still show whole (P13).
+#[test]
+fn many_files_fold() {
+    let many = render(
+        || rsx! { Bubble { bubble: with_files(7), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} } },
+    );
+    assert!(many.contains("paper-2.pdf"), "{many}");
+    assert!(!many.contains("paper-3.pdf"), "{many}");
+    assert!(many.contains("Show 5 more files"), "{many}");
+
+    let few = render(
+        || rsx! { Bubble { bubble: with_files(3), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} } },
+    );
+    assert!(few.contains("paper-3.pdf"), "{few}");
+    assert!(!few.contains("more file"), "{few}");
 }

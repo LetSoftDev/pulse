@@ -3,6 +3,7 @@
 use dioxus::prelude::*;
 
 use super::icon::{Icon, IconName};
+use crate::context::use_strings;
 
 /// What an input holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,8 +41,9 @@ impl FieldKind {
 }
 
 /// A labelled field. `id` must be unique on the screen: it links the
-/// error line to the input (`aria-describedby`). `autofocus` as in
-/// [`SearchField`].
+/// error line to the input (`aria-describedby`). `optional` says so next
+/// to the label; `announce` reads the error out as it appears (one that
+/// comes later than the click). `autofocus` as in [`SearchField`].
 #[component]
 pub fn TextField(
     #[props(into)] id: String,
@@ -51,9 +53,13 @@ pub fn TextField(
     oninput: EventHandler<String>,
     #[props(into)] error: Option<String>,
     #[props(into)] hint: Option<String>,
+    #[props(into)] placeholder: Option<String>,
+    #[props(default)] optional: bool,
+    #[props(default)] announce: bool,
     #[props(default)] disabled: bool,
     #[props(default)] autofocus: bool,
 ) -> Element {
+    let s = use_strings();
     let error_id = format!("{id}-error");
     let hint_id = format!("{id}-hint");
     let invalid = error.is_some();
@@ -64,7 +70,13 @@ pub fn TextField(
     };
     rsx! {
         div { class: "field",
-            label { class: "field-label", r#for: "{id}", {label} }
+            label { class: "field-label", r#for: "{id}",
+                {label}
+                if optional {
+                    " "
+                    span { class: "field-optional", {s.optional} }
+                }
+            }
             input {
                 id: "{id}",
                 class: "field-input",
@@ -73,6 +85,7 @@ pub fn TextField(
                 autocomplete: kind.autocomplete(),
                 spellcheck: "false",
                 value: "{value}",
+                placeholder,
                 disabled,
                 "aria-invalid": if invalid { "true" },
                 "aria-describedby": described,
@@ -84,7 +97,10 @@ pub fn TextField(
                 oninput: move |event| oninput.call(event.value()),
             }
             if let Some(error) = error {
-                span { id: "{error_id}", class: "field-error", {error} }
+                span { id: "{error_id}", class: "field-error", role: if announce { "alert" },
+                    Icon { name: IconName::Alert, size: 20 }
+                    span { {error} }
+                }
             } else if let Some(hint) = hint {
                 span { id: "{hint_id}", class: "field-hint", {hint} }
             }

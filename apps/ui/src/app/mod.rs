@@ -2,6 +2,7 @@
 //! decision 4). One per area; the event loop refreshes them.
 
 pub mod accounts;
+pub mod add_account;
 pub mod chat_actions;
 pub mod chat_search;
 pub mod chats;

@@ -410,3 +410,21 @@ async fn search_lists_the_matching_chats() {
         "search results never showed during refreshes: {html}"
     );
 }
+
+/// The dot on the *Chats* tab: there while a chat is unread, whichever
+/// category is shown (P09).
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unread_chat_puts_a_dot_on_the_chats_tab() {
+    let fake = FakeCore::new().await;
+    let id = fake
+        .seed_incoming("m1@pulse.example", "anna@pulse.example", "Hi", 1_000)
+        .await;
+    let mut app = Harness::running(&fake, true);
+    app.until("the dot", |html| html.contains(r#"class="tab-dot""#))
+        .await;
+    app.act(|state| chats::open(state, id));
+    app.until("no dot once read", |html| {
+        !html.contains(r#"class="tab-dot""#)
+    })
+    .await;
+}

@@ -7,7 +7,8 @@ use dioxus::html::{ScrollBehavior, ScrollLogicalPosition, ScrollToOptions};
 use dioxus::prelude::*;
 use pulse_core::{AttachmentId, OutboxJobId};
 
-use super::file_card::{FileAction, FileCard, FileRequest, FileState};
+use super::bubble_files::BubbleFiles;
+use super::file_card::{FileRequest, FileState};
 use super::menu::{Menu, MenuItem};
 use crate::context::use_strings;
 use crate::view::forward::ForwardView;
@@ -18,11 +19,12 @@ use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 /// *Show original*, *Save original* and *Delete from server…*; a failed send
 /// offers *Try again* and *Edit*, an uncertain one *Send again* after a
 /// warning. A `highlighted` bubble (a chosen search hit) is marked and scrolls
-/// itself into view.
+/// itself into view; a `replying` one (the composer answers it) is marked.
 #[component]
 pub fn Bubble(
     bubble: BubbleView,
     #[props(default)] highlighted: bool,
+    #[props(default)] replying: bool,
     #[props(default)] file_states: HashMap<AttachmentId, FileState>,
     onreply: EventHandler<()>,
     onforward: EventHandler<()>,
@@ -43,6 +45,7 @@ pub fn Bubble(
             class: if has_files { "with-files" },
             class: if has_forward { "with-forward" },
             "data-highlight": if highlighted { "true" },
+            "data-replying": if replying { "true" },
             onmounted,
             div { class: "bubble {side}",
                 if let Some(quote) = bubble.quote.clone() {
@@ -51,18 +54,8 @@ pub fn Bubble(
                 if let Some(forward) = bubble.forwarded.clone() {
                     Forwarded { forward: *forward, on_accent: bubble.outgoing }
                 }
-                for file in bubble.files.clone() {
-                    FileCard {
-                        key: "{file.id}",
-                        name: file.name,
-                        size: file.size,
-                        badge: file.badge,
-                        on_accent: bubble.outgoing,
-                        state: file_states.get(&file.id).cloned().unwrap_or_default(),
-                        action: FileAction::Download,
-                        onaction: move |()| onfile.call(FileRequest::Download(file.id)),
-                        onopen: file.opens.then(|| EventHandler::new(move |()| onfile.call(FileRequest::Open(file.id)))),
-                    }
+                if has_files {
+                    BubbleFiles { files: bubble.files.clone(), on_accent: bubble.outgoing, file_states, onfile }
                 }
                 if !bubble.text.is_empty() {
                     div { class: "bubble-text",

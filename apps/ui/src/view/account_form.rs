@@ -36,6 +36,8 @@ pub enum FieldError {
     BadHost,
     /// Not a port from 1 to 65535.
     BadPort,
+    /// The server refused it (the password).
+    Refused,
 }
 
 /// A field the user types into, for [`AccountForm::set`].
@@ -61,6 +63,33 @@ pub enum Input {
     SmtpPort,
     /// The SMTP security (`tls` or `starttls`).
     SmtpSecurity,
+}
+
+impl Field {
+    /// Whether the field is under *Server settings*.
+    #[must_use]
+    pub const fn is_server(self) -> bool {
+        match self {
+            Self::Address | Self::Password => false,
+            Self::ImapHost | Self::ImapPort | Self::SmtpHost | Self::SmtpPort => true,
+        }
+    }
+}
+
+impl Input {
+    /// The field whose error typing here answers.
+    #[must_use]
+    pub const fn field(self) -> Option<Field> {
+        match self {
+            Self::Address => Some(Field::Address),
+            Self::Password => Some(Field::Password),
+            Self::ImapHost => Some(Field::ImapHost),
+            Self::ImapPort => Some(Field::ImapPort),
+            Self::SmtpHost => Some(Field::SmtpHost),
+            Self::SmtpPort => Some(Field::SmtpPort),
+            Self::Name | Self::Login | Self::ImapSecurity | Self::SmtpSecurity => None,
+        }
+    }
 }
 
 /// The errors of a form, by field.
@@ -128,7 +157,7 @@ impl AccountForm {
     pub fn set(&mut self, input: Input, value: String) {
         let security = || Security::parse(&value);
         match input {
-            Input::Address => self.address = value,
+            Input::Address => self.set_address(value),
             Input::Name => self.name = value,
             Input::Password => self.password = value,
             Input::Login => self.login = value,
@@ -141,23 +170,53 @@ impl AccountForm {
         }
     }
 
+    /// Changes the address. Hosts suggested for the old one are emptied,
+    /// so the new one gets its own; hosts the user typed stay.
+    fn set_address(&mut self, value: String) {
+        if let Some((imap, smtp)) = self.suggested_hosts() {
+            if self.imap_host == imap {
+                self.imap_host.clear();
+            }
+            if self.smtp_host == smtp {
+                self.smtp_host.clear();
+            }
+        }
+        self.address = value;
+    }
+
     /// Fills empty host fields from the address's domain for another
     /// server (`imap.<domain>`, `smtp.<domain>`); never overwrites what
     /// the user typed.
     pub fn suggest_servers(&mut self) {
-        let Ok(address) = EmailAddress::parse(self.address.trim()) else {
+        let Some((imap, smtp)) = self.suggested_hosts() else {
             return;
         };
-        if self.provider != ProviderKind::Generic {
-            return;
-        }
-        let domain = address.domain();
         if self.imap_host.trim().is_empty() {
-            self.imap_host = format!("imap.{domain}");
+            self.imap_host = imap;
         }
         if self.smtp_host.trim().is_empty() {
-            self.smtp_host = format!("smtp.{domain}");
+            self.smtp_host = smtp;
         }
+    }
+
+    fn suggested_hosts(&self) -> Option<(String, String)> {
+        if self.provider != ProviderKind::Generic {
+            return None;
+        }
+        let address = EmailAddress::parse(self.address.trim()).ok()?;
+        let domain = address.domain();
+        Some((format!("imap.{domain}"), format!("smtp.{domain}")))
+    }
+
+    /// The IMAP and SMTP hosts signing in would use now, suggested ones
+    /// included; `None` while one is missing.
+    #[must_use]
+    pub fn servers(&self) -> Option<(String, String)> {
+        let mut form = self.clone();
+        form.suggest_servers();
+        let hosts = (form.imap_host.trim(), form.smtp_host.trim());
+        (!hosts.0.is_empty() && !hosts.1.is_empty())
+            .then(|| (hosts.0.to_owned(), hosts.1.to_owned()))
     }
 
     /// The account to add, or what is wrong with the form.

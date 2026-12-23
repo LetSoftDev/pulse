@@ -83,6 +83,7 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
             chat_actions: chat_actions(&item, has_incoming),
             search,
             highlighted: (state.highlight)(),
+            replying_to: reply_to(),
             items,
             has_more: (pages.more)(),
             loading_more: (pages.loading)(),

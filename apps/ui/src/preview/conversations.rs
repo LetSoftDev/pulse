@@ -90,7 +90,7 @@ fn conversation_screen(shown: Shown) -> Element {
     let menu_open = shown == Shown::Menu;
     let search = (shown == Shown::Search).then(|| friday_search(&items));
     let highlighted = search.as_ref().map(|search| search.hits[0].id);
-    let quote = anna_quote(&items);
+    let (replying_to, quote) = anna_quote(&items).unzip();
     rsx! {
         DesktopLayout {
             pane_open: true,
@@ -108,6 +108,7 @@ fn conversation_screen(shown: Shown) -> Element {
                     menu_open,
                     search,
                     highlighted,
+                    replying_to,
                     items,
                     has_more: true,
                     notice: Some((s.saved_to)("Contract.pdf")),
@@ -142,13 +143,14 @@ fn conversation_screen(shown: Shown) -> Element {
 }
 
 /// The reply the composer shows: Anna's first message without files.
-fn anna_quote(items: &[TimelineItem]) -> Option<QuoteView> {
+fn anna_quote(items: &[TimelineItem]) -> Option<(pulse_core::MessageId, QuoteView)> {
     items.iter().find_map(|item| match item {
         TimelineItem::Message(bubble) if !bubble.outgoing && bubble.files.is_empty() => {
-            Some(QuoteView {
+            let quote = QuoteView {
                 author: "Anna".into(),
                 text: bubble.text.clone(),
-            })
+            };
+            Some((bubble.id, quote))
         }
         _ => None,
     })

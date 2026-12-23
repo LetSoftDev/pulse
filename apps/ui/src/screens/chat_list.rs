@@ -39,7 +39,7 @@ pub fn ChatListPanel(
     searching: bool,
     #[props(default)] archive: bool,
     tab: Tab,
-    #[props(default)] unread_elsewhere: bool,
+    #[props(default)] unread: bool,
     banners: Element,
     oncategory: EventHandler<Category>,
     onsearch: EventHandler<String>,
@@ -56,7 +56,7 @@ pub fn ChatListPanel(
             ListHeader { category, search, searching, oncategory, onsearch, onnew_chat }
             {banners}
             ChatRows { rows, selected, searching, archive, onopen, onarchive }
-            BottomTabs { tab, unread_elsewhere, ontab }
+            BottomTabs { tab, unread, ontab }
         }
     }
 }
@@ -182,9 +182,9 @@ const fn empty_text(searching: bool, archive: bool, s: &Strings) -> &'static str
     }
 }
 
-/// The bottom navigation; a dot on *Chats* when a chat elsewhere is unread.
+/// The bottom navigation; a dot on *Chats* while a chat is unread.
 #[component]
-fn BottomTabs(tab: Tab, unread_elsewhere: bool, ontab: EventHandler<Tab>) -> Element {
+fn BottomTabs(tab: Tab, unread: bool, ontab: EventHandler<Tab>) -> Element {
     let s = use_strings();
     rsx! {
         nav { class: "tabs", "aria-label": s.nav_label,
@@ -194,8 +194,9 @@ fn BottomTabs(tab: Tab, unread_elsewhere: bool, ontab: EventHandler<Tab>) -> Ele
                 onclick: move |_| ontab.call(Tab::Chats),
                 span { class: "tab-icon",
                     Icon { name: IconName::Chats }
-                    if unread_elsewhere {
+                    if unread {
                         span { class: "tab-dot", "aria-hidden": "true" }
+                        span { class: "visually-hidden", {s.unread_chats} }
                     }
                 }
                 {s.chats}

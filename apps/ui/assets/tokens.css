@@ -46,6 +46,22 @@
   /* Type: Inter, bundled (assets/fonts, OFL 1.1); the system font as fallback. */
   --font: Inter, system-ui, -apple-system, sans-serif;
   --text-hero: 700 44px/1.06 var(--font);
+  --text-connect: 700 36px/1.1 var(--font);
+  --text-connect-form: 700 34px/1.1 var(--font);
+  --text-connect-lead: 400 17px/1.5 var(--font);
+  --text-subtitle: 600 20px/26px var(--font);
+  --text-provider: 600 18px/24px var(--font);
+  --text-provider-mark: 700 20px/1 var(--font);
+  --text-field: 400 17px/24px var(--font);
+  --text-label: 600 15px/20px var(--font);
+  --text-hint: 400 14px/20px var(--font);
+  --text-hint-strong: 500 14px/20px var(--font);
+  --text-note: 400 15px/21px var(--font);
+  --text-pill: 600 16px/24px var(--font);
+  --text-paragraph: 400 16px/1.5 var(--font);
+  --text-pane-title: 700 30px/44px var(--font);
+  --text-address: 500 19px/26px var(--font);
+  --text-label-soft: 400 16px/22px var(--font);
   --text-list-title: 700 28px/44px var(--font);
   --text-header: 600 20px/28px var(--font);
   --text-lead: 400 20px/1.4 var(--font);
@@ -65,10 +81,12 @@
   --tracking-header: -0.015em;
 
   /* Radii. */
+  --radius-card: 30px;
   --radius-panel: 28px;
   --radius-nav: 26px;
   --radius-bubble: 22px;
-  --radius-field: 22px;
+  --radius-search: 22px;
+  --radius-field: 16px;
   --radius-nav-item: 20px;
   --radius-row: 18px;
   --radius-chip: 14px;
@@ -78,9 +96,17 @@
 
   /* Sizes and spacing (the desktop reference). */
   --control: 44px;
+  --field: 52px;
   --button-tall: 54px;
+  --button-submit: 56px;
+  --address-field: 56px;
+  --button-soft: 48px;
+  --provider: 76px;
+  --provider-mark: 48px;
+  --spinner: 28px;
   --nav-item: 52px;
   --avatar-row: 50px;
+  --avatar-person: 46px;
   --avatar-header: 44px;
   --avatar-forward: 28px;
   --badge: 22px;
@@ -90,6 +116,8 @@
   --composer-max: 720px;
   --bubble-max: 400px;
   --form-max: 440px;
+  --connect-max: 480px;
+  --connect-form-max: 520px;
   --gap-2xs: 2px;
   --gap-xs: 5px;
   --gap-s: 8px;

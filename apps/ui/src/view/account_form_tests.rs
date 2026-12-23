@@ -160,3 +160,25 @@ fn typed_values_land_in_their_fields() {
     );
     assert_eq!(form.login, "anna");
 }
+
+#[test]
+fn suggested_servers_follow_the_address_and_typed_ones_stay() {
+    let mut form = AccountForm::for_provider(ProviderKind::Generic);
+    assert_eq!(form.servers(), None);
+    form.set(Input::Address, "anna@pulse.example".into());
+    let hosts = |imap: &str, smtp: &str| Some((imap.to_owned(), smtp.to_owned()));
+    assert_eq!(
+        form.servers(),
+        hosts("imap.pulse.example", "smtp.pulse.example")
+    );
+    assert_eq!(form.imap_host, "", "only shown, not filled in yet");
+
+    form.suggest_servers();
+    form.set(Input::SmtpHost, "mx.pulse.example".into());
+    form.set(Input::Address, "anna@studio.example".into());
+
+    assert_eq!(
+        form.servers(),
+        hosts("imap.studio.example", "mx.pulse.example")
+    );
+}

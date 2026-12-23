@@ -41,21 +41,23 @@ pub fn ForwardPane(
     rsx! {
         section { class: "conversation new-chat", "aria-label": s.forward_title,
             header { class: "conversation-header",
-                h2 { class: "conversation-title", {s.forward_title} }
+                h2 { class: "pane-title", {s.forward_title} }
                 TextButton { label: s.cancel, disabled: busy, onclick: oncancel }
             }
             form {
                 class: "new-chat-body",
                 "novalidate": true,
                 onsubmit: |event| event.prevent_default(),
-                TextField {
-                    id: "forward-to",
-                    label: s.new_chat_field,
-                    value: to,
-                    kind: FieldKind::Text,
-                    disabled: busy,
-                    autofocus: true,
-                    oninput: move |to| onto.call(to),
+                div { class: "address-field",
+                    TextField {
+                        id: "forward-to",
+                        label: s.new_chat_field,
+                        value: to,
+                        kind: FieldKind::Text,
+                        disabled: busy,
+                        autofocus: true,
+                        oninput: move |to| onto.call(to),
+                    }
                 }
                 if offered {
                     PeopleList {

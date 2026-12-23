@@ -130,6 +130,9 @@ mod tests {
         assert_eq!((RU.unread)(1), "1 новое");
         assert_eq!((RU.unread)(3), "3 новых");
         assert_eq!((RU.unread)(11), "11 новых");
+        assert_eq!((EN.show_more_files)(1), "Show 1 more file");
+        assert_eq!((RU.show_more_files)(2), "Показать ещё 2 файла");
+        assert_eq!((RU.show_more_files)(5), "Показать ещё 5 файлов");
         assert_eq!((EN.reply_to)("Anna"), "Reply to Anna");
         assert_eq!(EN.weekdays[0], "Mon");
         assert_eq!(RU.months[4], "мая");

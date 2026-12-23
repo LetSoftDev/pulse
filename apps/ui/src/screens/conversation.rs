@@ -19,7 +19,8 @@ use crate::view::timeline::{BubbleView, TimelineItem};
 /// container owns the draft). `chat_actions` fill the header's chat
 /// menu (`menu_open`: it starts open, for the preview gallery). `search`
 /// is the search inside the chat while it is open; `highlighted`, the
-/// message a chosen hit points to. `hidden` keeps it mounted (the
+/// message a chosen hit points to; `replying_to`, the one the composer
+/// answers. `hidden` keeps it mounted (the
 /// composer keeps what was typed) under an original (plan U30).
 #[component]
 pub fn ConversationPane(
@@ -29,6 +30,7 @@ pub fn ConversationPane(
     #[props(default)] menu_open: bool,
     #[props(default)] search: Option<ChatSearchView>,
     #[props(default)] highlighted: Option<MessageId>,
+    #[props(default)] replying_to: Option<MessageId>,
     items: Vec<TimelineItem>,
     has_more: bool,
     #[props(default)] loading_more: bool,
@@ -61,7 +63,7 @@ pub fn ConversationPane(
                     if has_more {
                         ShowEarlier { loading_more, onmore }
                     }
-                    Timeline { items, highlighted, file_states, onreply, onforward, onshow_original, onsave_original, ondelete, onfile, onretry, onedit }
+                    Timeline { items, highlighted, replying_to, file_states, onreply, onforward, onshow_original, onsave_original, ondelete, onfile, onretry, onedit }
                 }
             }
             if let Some(notice) = notice {
@@ -77,6 +79,7 @@ pub fn ConversationPane(
 fn Timeline(
     items: Vec<TimelineItem>,
     highlighted: Option<MessageId>,
+    replying_to: Option<MessageId>,
     file_states: HashMap<AttachmentId, FileState>,
     onreply: EventHandler<MessageId>,
     onforward: EventHandler<MessageId>,
@@ -100,6 +103,7 @@ fn Timeline(
                             key: "{id}",
                             bubble,
                             highlighted: highlighted == Some(id),
+                            replying: replying_to == Some(id),
                             file_states: states,
                             onreply: move |()| onreply.call(id),
                             onforward: move |()| onforward.call(id),

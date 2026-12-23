@@ -30,6 +30,18 @@ pub enum IconName {
     Back,
     /// Arrow out of a box: open in another app.
     Open,
+    /// Chevron right: leads to another screen.
+    Next,
+    /// Chevron down: closed, opens below.
+    Down,
+    /// Chevron up: open, closes.
+    Up,
+    /// At sign: any mail provider.
+    At,
+    /// Padlock: kept private.
+    Lock,
+    /// Exclamation mark in a circle: a problem.
+    Alert,
 }
 
 /// An icon, `size` pixels square.
@@ -81,6 +93,21 @@ fn shape(name: IconName) -> Element {
         IconName::Download => rsx! { path { d: "M12 4v11M6.5 10l5.5 5.5 5.5-5.5M5 20h14" } },
         IconName::Check => rsx! { path { d: "m5 12.5 4.5 4.5L19 7.5" } },
         IconName::Back => rsx! { path { d: "M15 5l-7 7 7 7" } },
+        IconName::Next => rsx! { path { d: "m9.5 6 6 6-6 6" } },
+        IconName::Down => rsx! { path { d: "m6 9.5 6 6 6-6" } },
+        IconName::Up => rsx! { path { d: "m6 14.5 6-6 6 6" } },
+        IconName::At => rsx! {
+            circle { cx: "12", cy: "12", r: "3.6" }
+            path { d: "M15.6 9v4.2a2.4 2.4 0 0 0 4.8 0V12a8.4 8.4 0 1 0-3.3 6.7" }
+        },
+        IconName::Lock => rsx! {
+            rect { x: "5", y: "10.5", width: "14", height: "10", rx: "3" }
+            path { d: "M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" }
+        },
+        IconName::Alert => rsx! {
+            circle { cx: "12", cy: "12", r: "9" }
+            path { d: "M12 7.5V13M12 16.3v.2" }
+        },
         IconName::Open => rsx! {
             path { d: "M13.5 4.5H19.5V10.5M19.5 4.5l-8 8" }
             path { d: "M17.5 13.5v5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1h5" }

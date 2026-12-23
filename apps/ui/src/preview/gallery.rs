@@ -17,8 +17,8 @@ use crate::components::{Banner, BannerTone, ConfirmDialog, InfoDialog, TextButto
 use crate::context::use_strings;
 use crate::i18n::error_text;
 use crate::screens::{
-    AddAccountScreen, AddStep, ChatListPanel, DesktopLayout, EmptyPane, ImportPanel, SettingsPane,
-    StartErrorScreen, StartProblem, Tab, WelcomeScreen,
+    AddAccountScreen, AddStep, BrowserSignIn, ChatListPanel, DesktopLayout, EmptyPane, ImportPanel,
+    SettingsPane, StartErrorScreen, StartProblem, Tab, WelcomeScreen,
 };
 use crate::view::account_form::{AccountForm, Field, FieldError, FieldErrors};
 use crate::view::accounts::{account_banner, account_row};
@@ -36,8 +36,13 @@ pub const SCREENS: &[Screen] = &[
     ("welcome-data", welcome_data),
     ("welcome-import", welcome_import),
     ("add-account", add_account),
+    ("add-account-no-browser", add_account_no_browser),
+    ("add-account-second", add_account_second),
     ("add-account-form", add_account_form),
+    ("add-account-refused", add_account_refused),
+    ("add-account-servers", add_account_servers),
     ("add-account-oauth", add_account_oauth),
+    ("add-account-waiting", add_account_waiting),
     ("chats", chats),
     ("chats-archive", chats_archive),
     ("new-chat", new_chat),
@@ -100,61 +105,103 @@ fn welcome_import() -> Element {
     welcome_screen(false, import)
 }
 
-fn add_account_screen(
+/// The add-account screen at `step`; `browser`: this build signs in to
+/// Google and Microsoft in the browser.
+fn add_account_at(step: AddStep, form: AccountForm, busy: bool, browser: bool) -> Element {
+    add_account_with(step, form, FieldErrors::new(), busy, browser)
+}
+
+fn add_account_with(
     step: AddStep,
     form: AccountForm,
     errors: FieldErrors,
-    show_servers: bool,
+    busy: bool,
+    browser: bool,
 ) -> Element {
     let s = use_strings();
-    let error = (step == AddStep::Form)
-        .then(|| error_text(s, &pulse_core::CoreError::Auth("refused".into())));
+    let failed = errors.contains_key(&Field::ImapPort);
+    let error = failed.then(|| error_text(s, &pulse_core::CoreError::Network("down".into())));
     rsx! {
         AddAccountScreen {
             step,
             form,
+            show_servers: failed,
             errors,
-            show_servers,
-            busy: false,
+            busy,
             error,
-            can_cancel: false,
+            browser_sign_in: BrowserSignIn { gmail: browser, outlook: browser },
+            about_open: false,
             onprovider: |_| {},
+            onabout: |()| {},
             oninput: |_| {},
             ontoggle_servers: |()| {},
             onsubmit: |()| {},
             onoauth: |()| {},
+            oncancel_oauth: |()| {},
             onpassword_instead: |()| {},
             onback: |()| {},
-            oncancel: |()| {},
         }
     }
 }
 
 fn add_account() -> Element {
-    add_account_screen(
-        AddStep::Provider,
-        AccountForm::for_provider(ProviderKind::Generic),
-        FieldErrors::new(),
-        false,
-    )
+    let form = AccountForm::for_provider(ProviderKind::Generic);
+    add_account_at(AddStep::Provider, form, false, true)
+}
+
+/// A build without OAuth clients: app passwords.
+fn add_account_no_browser() -> Element {
+    let form = AccountForm::for_provider(ProviderKind::Generic);
+    add_account_at(AddStep::Provider, form, false, false)
+}
+
+/// Adding another account: next to the chat list.
+fn add_account_second() -> Element {
+    rsx! {
+        DesktopLayout {
+            pane_open: true,
+            list: list(false, Tab::Settings),
+            pane: add_account_servers(),
+        }
+    }
+}
+
+fn typed_form() -> AccountForm {
+    let mut form = AccountForm::for_provider(ProviderKind::Generic);
+    form.address = "anna@studio.example".into();
+    form.password = "synthetic-password".into();
+    form
 }
 
 fn add_account_form() -> Element {
-    let mut form = AccountForm::for_provider(ProviderKind::Generic);
-    form.address = "anna@mail.pulse.example".into();
+    add_account_at(AddStep::Form, typed_form(), false, true)
+}
+
+fn add_account_refused() -> Element {
+    let errors = FieldErrors::from([(Field::Password, FieldError::Refused)]);
+    add_account_with(AddStep::Form, typed_form(), errors, false, true)
+}
+
+fn add_account_servers() -> Element {
+    let mut form = typed_form();
     form.suggest_servers();
     form.imap_port = "99999".into();
-    let errors = FieldErrors::from([
-        (Field::Password, FieldError::Required),
-        (Field::ImapPort, FieldError::BadPort),
-    ]);
-    add_account_screen(AddStep::Form, form, errors, true)
+    let errors = FieldErrors::from([(Field::ImapPort, FieldError::BadPort)]);
+    add_account_with(AddStep::Form, form, errors, false, true)
+}
+
+fn gmail_form() -> AccountForm {
+    let mut form = AccountForm::for_provider(ProviderKind::Gmail);
+    form.address = "anna@gmail.example".into();
+    form
 }
 
 fn add_account_oauth() -> Element {
-    let mut form = AccountForm::for_provider(ProviderKind::Gmail);
-    form.address = "anna@gmail.example".into();
-    add_account_screen(AddStep::OAuth, form, FieldErrors::new(), false)
+    add_account_at(AddStep::OAuth, gmail_form(), false, true)
+}
+
+fn add_account_waiting() -> Element {
+    add_account_at(AddStep::OAuth, gmail_form(), true, true)
 }
 
 /// The chat list, `selected` with its first row open.
@@ -181,6 +228,7 @@ fn list_of(selected: bool, tab: Tab, archive: bool) -> Element {
             searching: false,
             archive,
             tab,
+            unread: true,
             banners: rsx! {
                 if let Some(banner) = banner {
                     Banner { text: banner.text, tone: BannerTone::Danger,

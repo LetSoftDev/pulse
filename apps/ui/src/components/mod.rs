@@ -4,6 +4,7 @@
 pub mod avatar;
 pub mod banner;
 pub mod bubble;
+mod bubble_files;
 pub mod buttons;
 pub mod chat_menu;
 pub mod chat_row;
@@ -24,7 +25,7 @@ pub mod switch;
 pub use avatar::{Avatar, AvatarSize};
 pub use banner::{Banner, BannerTone};
 pub use bubble::{Bubble, Quote};
-pub use buttons::{IconButton, PrimaryButton, TextButton};
+pub use buttons::{BackButton, IconButton, PrimaryButton, TextButton};
 pub use chat_menu::ChatMenu;
 pub use chat_row::ChatRow;
 pub use chat_search::ChatSearchPanel;

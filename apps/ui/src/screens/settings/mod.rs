@@ -45,7 +45,7 @@ pub fn SettingsPane(
     let s = use_strings();
     rsx! {
         section { class: "conversation settings", "aria-label": s.settings,
-            h2 { class: "conversation-title", {s.settings} }
+            h2 { class: "pane-title", {s.settings} }
             if let Some(notice) = notice {
                 p { class: "notice settings-notice", role: "status", {notice} }
             }

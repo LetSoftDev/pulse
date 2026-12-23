@@ -66,8 +66,7 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
             searching: !(state.search)().trim().is_empty(),
             archive: (state.archive)(),
             tab,
-            unread_elsewhere: (state.category)() != Category::Chat
-                && unread_chats.read().as_ref().is_some_and(|unread| *unread),
+            unread: unread_chats.read().unwrap_or_default(),
             banners: rsx! {
                 AccountBanners { accounts: accounts.clone() }
                 ForwardBanners { accounts }
@@ -198,7 +197,7 @@ fn use_unread_chats(pulse: Arc<dyn Pulse>, state: AppState) -> Resource<bool> {
 }
 
 /// Whether a chat (not other mail) has unread messages: the dot on the
-/// Chats tab while another category is shown.
+/// Chats tab.
 async fn any_unread_chat(pulse: Arc<dyn Pulse>) -> bool {
     pulse
         .chat_list(ChatListQuery::new(Category::Chat))

@@ -7,7 +7,7 @@ use dioxus::prelude::*;
 use pulse_core::CoreResult;
 use pulse_core::model::{LanguageSetting, Settings, Theme};
 
-use super::accounts::AddAccountContainer;
+use super::add_account::AddAccountContainer;
 use super::chats::ChatsContainer;
 use super::conversation::ConversationContainer;
 use super::env::{AppEnv, Launch};
@@ -149,7 +149,7 @@ fn Main() -> Element {
         }
         Some(Ok(accounts)) if accounts.is_empty() => {
             if pane() == Pane::AddAccount {
-                rsx! { AddAccountContainer { can_cancel: false } }
+                rsx! { AddAccountContainer {} }
             } else {
                 rsx! { WelcomeContainer {} }
             }
@@ -164,7 +164,7 @@ fn Main() -> Element {
                         Pane::Empty => rsx! { EmptyPane {} },
                         Pane::Conversation(id) => rsx! { ConversationContainer { key: "{id}", id } },
                         Pane::Settings => rsx! { SettingsContainer { accounts } },
-                        Pane::AddAccount => rsx! { AddAccountContainer { can_cancel: true } },
+                        Pane::AddAccount => rsx! { AddAccountContainer {} },
                         Pane::NewChat { address } => rsx! { NewChatContainer { key: "{address}", address, accounts } },
                         Pane::People => rsx! { PeopleContainer { accounts } },
                         Pane::Forward(forward) => rsx! { ForwardContainer { key: "{forward.opening}", forward } },

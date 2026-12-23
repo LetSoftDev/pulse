@@ -68,19 +68,37 @@ strings! {
         /// What happens to the data.
         data_info_text,
 
-        // Add account.
-        /// Title of the add-account screen.
-        add_account_title,
+        // Connect email (P02–P04).
+        /// Title of the provider and browser steps.
+        connect_title,
+        /// Under that title.
+        connect_lead,
         /// Provider: Gmail.
         provider_gmail,
         /// Provider: Outlook.
         provider_outlook,
         /// Provider: any other server.
         provider_other,
-        /// Under Gmail and Outlook.
-        provider_oauth_hint,
+        /// Under Gmail, signed in to in the browser.
+        provider_gmail_hint,
+        /// Under Outlook, signed in to in the browser.
+        provider_outlook_hint,
+        /// Under Outlook in a build that cannot sign in to it.
+        provider_unavailable_hint,
+        /// Under Gmail in a build without its browser sign-in.
+        provider_app_password_hint,
         /// Under "Other mail".
         provider_other_hint,
+        /// Under the providers: browser sign-in hides the password.
+        browser_note,
+        /// Under the providers, without browser sign-in: where passwords go.
+        password_note,
+        /// Under the password form's title.
+        password_lead,
+        /// The same for a provider that needs an app password.
+        app_password_lead,
+        /// Next to the label of a field that may stay empty.
+        optional,
         /// Field: address.
         field_address,
         /// Field: the name on sent mail.
@@ -91,10 +109,16 @@ strings! {
         field_password,
         /// Hint under the password field.
         field_password_hint,
+        /// The same for a provider that needs an app password.
+        field_app_password_hint,
         /// Field: login name.
         field_login,
+        /// Hint under the login field.
+        field_login_hint,
         /// Disclosure: the server fields.
         server_settings,
+        /// Under it while the address does not tell the servers yet.
+        servers_from_address,
         /// Group: IMAP.
         imap_server,
         /// Group: SMTP.
@@ -111,8 +135,16 @@ strings! {
         security_starttls,
         /// Button: OAuth in the browser.
         continue_in_browser,
-        /// Text while the browser sign-in runs.
-        oauth_waiting,
+        /// Title while the browser sign-in runs.
+        finish_in_browser,
+        /// Name of the spinner next to it.
+        waiting_label,
+        /// Text while signing in to Google.
+        waiting_google,
+        /// Text while signing in to Microsoft.
+        waiting_microsoft,
+        /// Button: start the browser sign-in once more.
+        open_browser_again,
         /// Button: the password form instead of OAuth.
         use_password_instead,
         /// Button: add the account.
@@ -131,6 +163,10 @@ strings! {
         error_host,
         /// Field error: not a port.
         error_port,
+        /// Field error: the server refused the password.
+        error_password_refused,
+        /// The browser sign-in was refused or not finished.
+        error_browser_sign_in,
 
         // Chats (P09).
         /// The chat list's title and nav item.
@@ -151,6 +187,10 @@ strings! {
         no_chats,
         /// Button under the chat list: open the archive.
         show_archive,
+        /// For screen readers: the dot on the Chats tab.
+        unread_chats,
+        /// Button under a message's files: hide all but the first two.
+        show_fewer_files,
         /// Button in the archive: back to the main list.
         back_to_chats,
         /// An empty archive.
@@ -500,6 +540,8 @@ strings! {
         weekdays_long: [&'static str; 7],
         /// Short month names, January first.
         months: [&'static str; 12],
+        /// "Show 5 more files": the rest of a message's files.
+        show_more_files: fn(usize) -> String,
         /// "2 new": the unread badge's label.
         unread: fn(u32) -> String,
         /// "Reply to Anna".

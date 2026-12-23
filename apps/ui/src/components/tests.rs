@@ -362,3 +362,14 @@ fn the_logo_is_an_image_only_with_a_label() {
         "{decorative}"
     );
 }
+
+#[test]
+fn the_message_being_answered_is_marked() {
+    let html = render(|| {
+        rsx! {
+            Bubble { bubble: bubble(false), replying: true, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: bubble(false), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+        }
+    });
+    assert_eq!(html.matches(r#"data-replying="true""#).count(), 1, "{html}");
+}

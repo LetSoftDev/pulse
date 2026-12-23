@@ -34,7 +34,7 @@ pub fn NewChatPane(
     rsx! {
         section { class: "conversation new-chat", "aria-label": s.new_chat,
             header { class: "conversation-header",
-                h2 { class: "conversation-title", {s.new_chat} }
+                h2 { class: "pane-title", {s.new_chat} }
                 TextButton { label: s.cancel, disabled: busy, onclick: oncancel }
             }
             form {
@@ -46,14 +46,16 @@ pub fn NewChatPane(
                         onstart.call(());
                     }
                 },
-                TextField {
-                    id: "new-chat-to",
-                    label: s.new_chat_field,
-                    value: text,
-                    kind: FieldKind::Text,
-                    hint: s.new_chat_hint,
-                    disabled: busy,
-                    oninput: move |text| oninput.call(text),
+                div { class: "address-field",
+                    TextField {
+                        id: "new-chat-to",
+                        label: s.new_chat_field,
+                        value: text,
+                        kind: FieldKind::Text,
+                        hint: s.new_chat_hint,
+                        disabled: busy,
+                        oninput: move |text| oninput.call(text),
+                    }
                 }
                 if accounts.len() > 1 {
                     Select {

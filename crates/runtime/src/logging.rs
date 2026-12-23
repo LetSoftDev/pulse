@@ -57,12 +57,12 @@ impl std::fmt::Debug for LogGuard {
 /// Unix). Call it once per process, before starting Pulse; a second call
 /// fails with `Logging`.
 ///
-/// Pulse's own crates log at `info`. Every other crate logs only
-/// warnings: `async_imap` and `mail_send` log protocol commands,
-/// credentials included, at lower levels (ADR 0007), and other crates
-/// are not reviewed for what they log. The window crates (Dioxus, `wry`,
-/// `tao`) log nothing at all. `log` records (async-imap uses
-/// `log`) go through the same filter.
+/// Only Pulse's own crates log, at `info`. Nobody reviews what the others
+/// write, at any level: the TLS verifier names the mail server in a
+/// warning, `async_imap` and `mail_send` log commands with credentials
+/// (ADR 0007), and `dioxus-desktop` writes a whole IPC event (a typed
+/// password) at `error` (ADR 0012). What Pulse needs of their errors it
+/// logs itself, redacted. `log` records go through the same filter.
 pub fn init_logging(dir: &Path) -> Result<LogGuard, StartError> {
     make_private_dir(dir).map_err(|error| StartError::Logging(error.to_string()))?;
     let appender = Builder::new()
@@ -74,20 +74,9 @@ pub fn init_logging(dir: &Path) -> Result<LogGuard, StartError> {
         .map_err(|error| StartError::Logging(error.to_string()))?;
     let (writer, guard) = tracing_appender::non_blocking(appender);
     let filter = Targets::new()
-        .with_default(LevelFilter::WARN)
+        .with_default(LevelFilter::OFF)
         // A prefix: every `pulse_*` crate.
-        .with_target("pulse", LevelFilter::INFO)
-        // Already below `pulse`'s level by default; named so that a
-        // change of the default cannot let their commands through.
-        .with_target("async_imap", LevelFilter::WARN)
-        .with_target("mail_send", LevelFilter::WARN)
-        // The window crates log nothing: dioxus-desktop writes a whole
-        // IPC event (a typed password, the composer's text) at `error`
-        // when it cannot parse it (ADR 0012).
-        // A prefix: every `dioxus_*` crate, today's and future ones.
-        .with_target("dioxus", LevelFilter::OFF)
-        .with_target("wry", LevelFilter::OFF)
-        .with_target("tao", LevelFilter::OFF);
+        .with_target("pulse", LevelFilter::INFO);
     let layer = tracing_subscriber::fmt::layer()
         .with_writer(writer)
         .with_ansi(false)

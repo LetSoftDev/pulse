@@ -5,10 +5,9 @@
 
 use std::path::Path;
 
-/// The log file gets Pulse's `info` records and everyone's warnings,
-/// never other crates' lower levels (the IMAP and SMTP crates log
-/// commands, credentials included) nor anything from the window crates,
-/// and a panic logs where it happened, never its payload.
+/// The log file gets Pulse's `info` records and nothing of other crates:
+/// they log commands with credentials, server names and window events. A
+/// panic logs where it happened, never its payload.
 #[test]
 fn the_log_file_keeps_what_is_safe() {
     let dir = tempfile::tempdir().unwrap();
@@ -17,7 +16,10 @@ fn the_log_file_keeps_what_is_safe() {
     pulse_runtime::install_panic_hook();
 
     log::info!(target: "async_imap::client", "a LOGIN SECRET-IMAP");
-    log::warn!(target: "async_imap::client", "imap warning kept");
+    log::error!(target: "async_imap::client", "SECRET-IMAP");
+    // The TLS verifier names the server in a warning.
+    log::warn!(target: "rustls_platform_verifier::verification", "SECRET-HOST");
+    tracing::error!(target: "a_crate_added_later", "SECRET-NEW");
     tracing::info!(target: "mail_send", "AUTH SECRET-SMTP");
     tracing::info!(target: "hyper", "SECRET-THIRD-PARTY");
     tracing::info!(target: "pulse_runtime", "pulse info kept");
@@ -34,7 +36,7 @@ fn the_log_file_keeps_what_is_safe() {
 
     let text = read_logs(&logs);
     assert!(!text.contains("SECRET"), "{text}");
-    for kept in ["imap warning kept", "pulse info kept", "logging.rs:"] {
+    for kept in ["pulse info kept", "logging.rs:"] {
         assert!(text.contains(kept), "{kept} missing: {text}");
     }
     // The wipe deletes the files this rule names, and only those.

@@ -19,7 +19,7 @@ use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 /// *Show original*, *Save original* and *Delete from server…*; a failed send
 /// offers *Try again* and *Edit*, one being sent *Cancel sending* on its
 /// files (`onedit` too: the message goes back to the composer), an uncertain one *Send again* after a
-/// warning. A `highlighted` bubble (a chosen search hit) is marked and scrolls
+/// warning, and *It arrived*. A `highlighted` bubble (a chosen search hit) is marked and scrolls
 /// itself into view; a `replying` one (the composer answers it) is marked.
 #[component]
 pub fn Bubble(
@@ -35,6 +35,7 @@ pub fn Bubble(
     onfile: EventHandler<FileRequest>,
     onretry: EventHandler<OutboxJobId>,
     onedit: EventHandler<OutboxJobId>,
+    onconfirm: EventHandler<OutboxJobId>,
 ) -> Element {
     let side = if bubble.outgoing { "out" } else { "in" };
     let has_files = !bubble.files.is_empty();
@@ -77,7 +78,7 @@ pub fn Bubble(
                 MessageActions { can_reply: bubble.can_reply, onreply, onforward, onshow_original, onsave_original, ondelete }
             }
             if let Some(problem) = bubble.problem {
-                Problem { problem, reason: bubble.problem_reason.clone(), onretry, onedit }
+                Problem { problem, reason: bubble.problem_reason.clone(), onretry, onedit, onconfirm }
             } else {
                 span { class: "time-line", {bubble.time_line.clone()} }
             }
@@ -189,6 +190,7 @@ fn Problem(
     reason: Option<String>,
     onretry: EventHandler<OutboxJobId>,
     onedit: EventHandler<OutboxJobId>,
+    onconfirm: EventHandler<OutboxJobId>,
 ) -> Element {
     let s = use_strings();
     let mut confirming = use_signal(|| false);
@@ -220,6 +222,7 @@ fn Problem(
                     button { r#type: "button", class: "btn-link", onclick: move |_| confirming.set(false), {s.cancel} }
                 } else {
                     button { r#type: "button", class: "btn-link", onclick: move |_| confirming.set(true), {s.send_again} }
+                    button { r#type: "button", class: "btn-link", onclick: move |_| onconfirm.call(job), {s.it_arrived} }
                 }
             }
         },

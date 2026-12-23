@@ -26,6 +26,9 @@ pub(super) fn AccountsGroup(
                 for account in accounts {
                     li { key: "{account.id}", class: "account-row",
                         span { class: "account-address", {account.address.clone()} }
+                        if let Some(unreadable) = account.unreadable {
+                            p { class: "account-note", {unreadable} }
+                        }
                         span {
                             class: if account.needs_attention { "account-state danger" } else { "account-state" },
                             {account.state}

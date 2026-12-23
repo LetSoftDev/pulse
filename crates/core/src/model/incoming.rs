@@ -20,6 +20,9 @@ pub struct HeaderFacts {
     pub precedence: Option<String>,
     /// The `Auto-Submitted` header.
     pub auto_submitted: Option<String>,
+    /// Whether it is a delivery report (RFC 3464): a server says what
+    /// became of a message the user sent.
+    pub delivery_report: bool,
 }
 
 /// A parsed message from the server (or a local outgoing one).
@@ -81,6 +84,7 @@ impl fmt::Debug for HeaderFacts {
             .field("list_unsubscribe", &self.list_unsubscribe)
             .field("has_precedence", &self.precedence.is_some())
             .field("has_auto_submitted", &self.auto_submitted.is_some())
+            .field("delivery_report", &self.delivery_report)
             .finish_non_exhaustive()
     }
 }
@@ -105,6 +109,7 @@ mod tests {
             list_unsubscribe: true,
             precedence: Some("bulk".into()),
             auto_submitted: Some("auto-generated".into()),
+            delivery_report: false,
         };
         let debug = format!("{facts:?}");
         assert!(!debug.contains("shop.example"), "{debug}");

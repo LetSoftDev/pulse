@@ -164,6 +164,7 @@ fn conversation_screen(shown: Shown) -> Element {
                     onfile: |_| {},
                     onretry: |_| {},
                     onedit: |_| {},
+                    onconfirm: |_| {},
                 }
             },
         }

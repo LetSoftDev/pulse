@@ -80,6 +80,7 @@ fn icon_buttons_have_labels() {
                         onfile: |_| {},
                         onretry: |_| {},
                         onedit: |_| {},
+                        onconfirm: |_| {},
                     }
                     Composer {
                         text: "",
@@ -147,8 +148,8 @@ fn forwarded(outgoing: bool, author: &str) -> BubbleView {
 fn a_forwarded_bubble_shows_the_card() {
     let html = render(|| {
         rsx! {
-            Bubble { bubble: forwarded(false, "<b>Karol</b>"), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
-            Bubble { bubble: forwarded(true, "Julia"), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: forwarded(false, "<b>Karol</b>"), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {}, onconfirm: |_| {} }
+            Bubble { bubble: forwarded(true, "Julia"), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {}, onconfirm: |_| {} }
         }
     });
     assert_eq!(html.matches(r#"class="forward""#).count(), 1, "{html}");
@@ -175,8 +176,8 @@ fn a_forwarded_bubble_shows_the_card() {
 fn outgoing_bubbles_use_the_accent_class() {
     let html = render(|| {
         rsx! {
-            Bubble { bubble: bubble(true), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
-            Bubble { bubble: bubble(false), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: bubble(true), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {}, onconfirm: |_| {} }
+            Bubble { bubble: bubble(false), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {}, onconfirm: |_| {} }
         }
     });
     assert!(html.contains(r#"class="bubble out""#), "{html}");
@@ -190,7 +191,7 @@ fn a_failed_send_offers_try_again() {
         let mut failed = bubble(true);
         failed.problem = Some(SendProblem::Failed(OutboxJobId::new()));
         rsx! {
-            Bubble { bubble: failed, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: failed, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {}, onconfirm: |_| {} }
         }
     });
     assert!(html.contains("Not sent"), "{html}");
@@ -208,10 +209,11 @@ fn an_uncertain_send_asks_before_sending_again() {
         let mut uncertain = bubble(true);
         uncertain.problem = Some(SendProblem::Uncertain(OutboxJobId::new()));
         rsx! {
-            Bubble { bubble: uncertain, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: uncertain, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {}, onconfirm: |_| {} }
         }
     });
     assert!(html.contains("Status unknown"), "{html}");
+    assert!(html.contains("It arrived"), "{html}");
     assert!(html.contains("Send again"), "{html}");
     assert!(
         !html.contains("may arrive twice"),
@@ -228,7 +230,7 @@ fn a_reply_shows_its_quote() {
             text: "It is bright".into(),
         });
         rsx! {
-            Bubble { bubble: reply, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: reply, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {}, onconfirm: |_| {} }
         }
     });
     assert!(html.contains(r#"class="quote on-accent""#), "{html}");
@@ -241,7 +243,7 @@ fn quoted_mail_is_folded_and_stays_text() {
         let mut reply = bubble(false);
         reply.quoted_text = Some("On Monday Karol wrote:\n> <b>Keys</b>".into());
         rsx! {
-            Bubble { bubble: reply, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: reply, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {}, onconfirm: |_| {} }
         }
     });
     assert!(html.contains(r#"<details class="quoted-text">"#), "{html}");
@@ -371,8 +373,8 @@ fn the_logo_is_an_image_only_with_a_label() {
 fn the_message_being_answered_is_marked() {
     let html = render(|| {
         rsx! {
-            Bubble { bubble: bubble(false), replying: true, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
-            Bubble { bubble: bubble(false), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: bubble(false), replying: true, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {}, onconfirm: |_| {} }
+            Bubble { bubble: bubble(false), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {}, onconfirm: |_| {} }
         }
     });
     assert_eq!(html.matches(r#"data-replying="true""#).count(), 1, "{html}");

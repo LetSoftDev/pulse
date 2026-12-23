@@ -348,6 +348,10 @@ impl Pulse for PulseCore {
         self.send.retry(job).await
     }
 
+    async fn confirm_outbox(&self, job: OutboxJobId) -> CoreResult<()> {
+        self.send.confirm(job).await
+    }
+
     async fn cancel_outbox(&self, job: OutboxJobId) -> CoreResult<()> {
         self.send.cancel(job).await
     }

@@ -93,7 +93,7 @@ pub struct FileView {
 pub enum SendProblem {
     /// *Not sent · Try again · Edit*.
     Failed(OutboxJobId),
-    /// *Status unknown · Send again*: the mail may have arrived.
+    /// *Status unknown · Send again · It arrived*: the mail may have arrived.
     Uncertain(OutboxJobId),
 }
 

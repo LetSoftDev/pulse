@@ -14,7 +14,7 @@ use crate::services::SendRequest;
 use crate::services::compose::{outgoing, recipients_of};
 use crate::{BlobId, ConversationId, CoreError, CoreResult, OutboxJobId};
 
-/// `send_message`, `resend_outbox` and `cancel_outbox` of the facade.
+/// `send_message`, `resend_outbox`, `confirm_outbox` and `cancel_outbox` of the facade.
 pub struct SendService {
     store: Arc<dyn Store>,
     blobs: Arc<dyn BlobStore>,
@@ -131,6 +131,18 @@ impl SendService {
         let mut job = self.store.outbox_job(id).await?;
         let expected = job.state;
         job.retry_by_user(self.clock.now())?;
+        self.store.save_job(&job, expected).await?;
+        self.publish(&job);
+        self.workers.wake_outbox();
+        Ok(())
+    }
+
+    /// The user's "It arrived" on an `Uncertain` message: it counts as sent,
+    /// and the worker files it as such. `Validation` in any other state.
+    pub async fn confirm(&self, id: OutboxJobId) -> CoreResult<()> {
+        let mut job = self.store.outbox_job(id).await?;
+        let expected = job.state;
+        job.confirm_by_user()?;
         self.store.save_job(&job, expected).await?;
         self.publish(&job);
         self.workers.wake_outbox();

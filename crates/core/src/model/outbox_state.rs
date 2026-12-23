@@ -107,8 +107,15 @@ pub(super) const RETRY: Operation = Operation {
     to: &[OutboxState::Queued],
 };
 
+/// [`OutboxJob::confirm_by_user`](super::OutboxJob::confirm_by_user).
+pub(super) const CONFIRM: Operation = Operation {
+    action: "confirm",
+    from: &[OutboxState::Uncertain],
+    to: &[OutboxState::Accepted],
+};
+
 /// Every operation, for [`OutboxState::may_become`].
-const OPERATIONS: [&Operation; 8] = [
+const OPERATIONS: [&Operation; 9] = [
     &START_SENDING,
     &RECORD_OUTCOME,
     &RELEASE,
@@ -117,6 +124,7 @@ const OPERATIONS: [&Operation; 8] = [
     &POSTPONE_QUEUED,
     &POSTPONE_UNCERTAIN,
     &RETRY,
+    &CONFIRM,
 ];
 
 #[cfg(test)]
@@ -197,6 +205,9 @@ mod tests {
             job.retry_by_user(at(1)).unwrap();
             moves.push((state, job.state));
         }
+        let mut job = job_in(Uncertain);
+        job.confirm_by_user().unwrap();
+        moves.push((Uncertain, job.state));
         for state in [Queued, Uncertain] {
             let mut job = job_in(state);
             job.postpone(at(60)).unwrap();

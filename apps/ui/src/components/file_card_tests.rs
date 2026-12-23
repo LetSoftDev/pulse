@@ -26,7 +26,7 @@ fn file_card_download_button_names_the_file() {
             upload: None,
         });
         rsx! {
-            Bubble { bubble: with_file, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: with_file, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {}, onconfirm: |_| {} }
         }
     });
     assert!(
@@ -62,7 +62,7 @@ fn a_command_attachment_shows_no_open() {
             return rsx! {};
         };
         rsx! {
-            Bubble { bubble: *bubble, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: *bubble, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {}, onconfirm: |_| {} }
         }
     });
     assert!(
@@ -112,14 +112,14 @@ fn with_files(count: usize) -> BubbleView {
 #[test]
 fn many_files_fold() {
     let many = render(
-        || rsx! { Bubble { bubble: with_files(7), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} } },
+        || rsx! { Bubble { bubble: with_files(7), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {}, onconfirm: |_| {} } },
     );
     assert!(many.contains("paper-2.pdf"), "{many}");
     assert!(!many.contains("paper-3.pdf"), "{many}");
     assert!(many.contains("Show 5 more files"), "{many}");
 
     let few = render(
-        || rsx! { Bubble { bubble: with_files(3), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} } },
+        || rsx! { Bubble { bubble: with_files(3), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {}, onconfirm: |_| {} } },
     );
     assert!(few.contains("paper-3.pdf"), "{few}");
     assert!(!few.contains("more file"), "{few}");
@@ -145,13 +145,13 @@ fn with_photos(count: usize, also_a_paper: bool) -> BubbleView {
 #[test]
 fn photos_alone_are_a_grid_and_with_other_files_cards() {
     let html = render(
-        || rsx! { Bubble { bubble: with_photos(2, false), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} } },
+        || rsx! { Bubble { bubble: with_photos(2, false), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {}, onconfirm: |_| {} } },
     );
     assert_eq!(html.matches("class=\"photo\"").count(), 2, "{html}");
     assert!(!html.contains("file-card"), "{html}");
 
     let html = render(
-        || rsx! { Bubble { bubble: with_photos(1, true), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} } },
+        || rsx! { Bubble { bubble: with_photos(1, true), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {}, onconfirm: |_| {} } },
     );
     assert_eq!(html.matches("file-card").count(), 2, "{html}");
     assert_eq!(html.matches("<img").count(), 1, "{html}");
@@ -160,7 +160,7 @@ fn photos_alone_are_a_grid_and_with_other_files_cards() {
 #[test]
 fn more_than_four_photos_fold() {
     let html = render(
-        || rsx! { Bubble { bubble: with_photos(6, false), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} } },
+        || rsx! { Bubble { bubble: with_photos(6, false), onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {}, onconfirm: |_| {} } },
     );
     assert_eq!(html.matches("<img").count(), 4, "{html}");
     assert!(html.contains("Show 2 more files"), "{html}");

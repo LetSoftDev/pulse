@@ -137,6 +137,7 @@ pub const RU: Strings = Strings {
     edit: "Изменить",
     send_again: "Отправить снова",
     may_arrive_twice: "Письмо может прийти дважды. Отправить снова?",
+    it_arrived: "Дошло",
     message_actions: "Действия с сообщением",
     reply: "Ответить",
     forward: "Переслать…",
@@ -336,6 +337,14 @@ pub const RU: Strings = Strings {
     edit_account_named: |address| format!("Изменить {address}"),
     remove_account_named: |address| format!("Удалить {address}"),
     remove_account_title: |address| format!("Удалить {address}?"),
+    unreadable_messages: |n| {
+        let messages = match russian_plural(n) {
+            RussianPlural::One => "письмо",
+            RussianPlural::Few => "письма",
+            RussianPlural::Many => "писем",
+        };
+        format!("Не удалось прочитать {n} {messages}. Откройте их на сайте почтовой службы.")
+    },
     uncertain_sends_warning: |n| match russian_plural(n) {
         RussianPlural::One => format!(
             "Неизвестно, ушло ли {n} сообщение. После удаления аккаунта Pulse не сможет его проверить или отправить снова."

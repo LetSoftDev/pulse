@@ -113,6 +113,7 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
             onfile: on.file,
             onretry: on.retry,
             onedit: on.edit,
+            onconfirm: on.confirm,
         }
         if shown {
             OriginalContainer { onsave: on.save_original }
@@ -170,6 +171,7 @@ struct PaneHandlers {
     file: EventHandler<FileRequest>,
     retry: EventHandler<OutboxJobId>,
     edit: EventHandler<OutboxJobId>,
+    confirm: EventHandler<OutboxJobId>,
 }
 
 impl PaneHandlers {
@@ -184,7 +186,7 @@ impl PaneHandlers {
     ) -> Self {
         let (id, messages) = (owner.0, pages.messages);
         let (env_more, env_reply, env_original) = (env.clone(), env.clone(), env.clone());
-        let (env_retry, env_edit) = (env.clone(), env.clone());
+        let (env_retry, env_edit, env_confirm) = (env.clone(), env.clone(), env.clone());
         Self {
             chat: chat_handler(env, state, id, s),
             search: chat_search::handler(state),
@@ -218,6 +220,9 @@ impl PaneHandlers {
             }),
             edit: EventHandler::new(move |job| {
                 spawn(take_back(env_edit.clone(), owner, job, state, s));
+            }),
+            confirm: EventHandler::new(move |job| {
+                spawn(confirm(env_confirm.pulse.clone(), job, state, s));
             }),
         }
     }
@@ -331,6 +336,19 @@ pub async fn save_original(
         Err(error) => error_text(s, &error).headline.to_owned(),
     };
     notice.set(Some(text));
+}
+
+/// *It arrived*.
+pub async fn confirm(
+    pulse: Arc<dyn Pulse>,
+    job: OutboxJobId,
+    state: AppState,
+    s: &'static Strings,
+) {
+    if let Err(error) = pulse.confirm_outbox(job).await {
+        let mut notice = state.notice;
+        notice.set(Some(error_text(s, &error).headline.to_owned()));
+    }
 }
 
 /// *Try again* and *Send again*.

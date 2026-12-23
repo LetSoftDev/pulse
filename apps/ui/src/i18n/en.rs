@@ -136,6 +136,7 @@ pub const EN: Strings = Strings {
     edit: "Edit",
     send_again: "Send again",
     may_arrive_twice: "It may arrive twice. Send again?",
+    it_arrived: "It arrived",
     message_actions: "Message actions",
     reply: "Reply",
     forward: "Forward…",
@@ -324,6 +325,10 @@ pub const EN: Strings = Strings {
     edit_account_named: |address| format!("Edit {address}"),
     remove_account_named: |address| format!("Remove {address}"),
     remove_account_title: |address| format!("Remove {address}?"),
+    unreadable_messages: |n| {
+        let messages = if n == 1 { "message" } else { "messages" };
+        format!("{n} {messages} could not be read. Open them on your mail service’s website.")
+    },
     uncertain_sends_warning: |n| {
         if n == 1 {
             "1 message may or may not have gone out. Once the account is removed, Pulse can’t check it or send it again.".to_owned()

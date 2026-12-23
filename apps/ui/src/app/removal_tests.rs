@@ -7,8 +7,9 @@ use pulse_core::ports::OutboxRepo;
 use pulse_core::services::SendRequest;
 use pulse_core::testing::FakeCore;
 use pulse_core::views::ChatListQuery;
-use pulse_core::{AccountId, Timestamp};
+use pulse_core::{AccountId, OutboxJobId, Timestamp};
 
+use super::conversation;
 use super::harness::Harness;
 use super::removal;
 use super::state::{AppState, Pane};
@@ -28,7 +29,7 @@ async fn one_chat(fake: &FakeCore) -> AccountId {
 
 /// A send in Anna's chat whose result was lost: it may or may not have
 /// gone out.
-async fn seed_uncertain_send(fake: &FakeCore) {
+async fn seed_uncertain_send(fake: &FakeCore) -> OutboxJobId {
     let anna = fake
         .core
         .chat_list(ChatListQuery::new(Category::Chat))
@@ -67,6 +68,7 @@ async fn seed_uncertain_send(fake: &FakeCore) {
             .map_err(|e| format!("{e:?}"))
     };
     steps.await.unwrap_or_else(|error| panic!("{error}"));
+    job
 }
 
 /// The app over `fake` with Settings open.
@@ -165,6 +167,40 @@ async fn a_refused_keychain_says_the_removal_finishes_later() {
     app.until_state("the notice", |state| {
         state.removals.peek().is_empty()
             && state.notice.peek().as_deref() == Some(EN.remove_finishes_later)
+    })
+    .await;
+}
+
+/// *It arrived* on an uncertain send: the question goes, nothing is sent.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_uncertain_send_can_be_confirmed_in_the_chat() {
+    let fake = FakeCore::new().await;
+    one_chat(&fake).await;
+    let job = seed_uncertain_send(&fake).await;
+    let mut app = Harness::running(&fake, true);
+    app.until("the chat", |html| html.contains("anna@pulse.example"))
+        .await;
+    let chat = fake
+        .core
+        .chat_list(ChatListQuery::new(Category::Chat))
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"))[0]
+        .conversation_id;
+    app.act(move |state: AppState| {
+        let mut pane = state.pane;
+        pane.set(Pane::Conversation(chat));
+    });
+    app.until("the problem", |html| html.contains(EN.status_unknown))
+        .await;
+    assert!(
+        app.until("the button", |html| html.contains(EN.it_arrived))
+            .await
+            .contains(EN.send_again)
+    );
+    let core = fake.core.clone();
+    app.act(|state| spawn(conversation::confirm(core, job, state, &EN)));
+    app.until("the problem gone", |html| {
+        html.contains("Maybe sent") && !html.contains(EN.status_unknown)
     })
     .await;
 }

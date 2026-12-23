@@ -5,6 +5,8 @@ use crate::{EmailAddress, Mailbox};
 
 /// Decides the kind of `message` for the account whose address is `owner`.
 ///
+/// - A delivery report is never `Bulk`, unless a list sent it: "your message
+///   was not delivered" must not hide among newsletters.
 /// - `Bulk` if any of these holds: a `List-Id` header, a `List-Unsubscribe`
 ///   header, `Precedence` of `bulk`, `list` or `junk`, `Auto-Submitted`
 ///   other than `no` (all case-insensitive), or a no-reply sender. For the
@@ -53,6 +55,9 @@ pub fn other_participants<'a>(
 }
 
 fn is_bulk(headers: &HeaderFacts, from: &EmailAddress) -> bool {
+    if headers.delivery_report && headers.list_id.is_none() {
+        return false;
+    }
     let precedence_bulk = headers.precedence.as_deref().is_some_and(|value| {
         matches!(
             value.trim().to_ascii_lowercase().as_str(),
@@ -172,6 +177,17 @@ mod tests {
 
         let mut msg = message("robot@shop.example", &["me@pulse.example"], &[]);
         msg.headers.auto_submitted = Some("auto-generated".into());
+        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Bulk);
+    }
+
+    #[test]
+    fn a_delivery_report_is_not_bulk() {
+        let mut msg = message("mailer-daemon@pulse.example", &["me@pulse.example"], &[]);
+        msg.headers.auto_submitted = Some("auto-replied".into());
+        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Bulk);
+        msg.headers.delivery_report = true;
+        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Direct);
+        msg.headers.list_id = Some("<news.shop.example>".into());
         assert_eq!(classify_kind(&msg, &owner()), MessageKind::Bulk);
     }
 

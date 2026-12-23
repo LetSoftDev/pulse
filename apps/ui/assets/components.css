@@ -2047,6 +2047,7 @@ button:disabled {
 
 .account-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--gap-m);
   min-height: 60px;
@@ -2054,6 +2055,15 @@ button:disabled {
   border-radius: var(--radius-row);
   background: var(--surface);
   box-shadow: var(--shadow-raised);
+}
+
+/* A line of its own, below the row it follows in the page. */
+.account-note {
+  order: 1;
+  flex-basis: 100%;
+  margin: 0 8px 8px 0;
+  font: var(--text-meta);
+  color: var(--muted);
 }
 
 .account-address {

@@ -333,6 +333,7 @@ pub fn account(email: &str, activity: AccountActivity) -> AccountView {
         },
         activity,
         sending: SendingState::Ready,
+        unreadable: 0,
     }
 }
 

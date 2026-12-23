@@ -70,7 +70,19 @@ pub(crate) fn header_facts(message: &Message<'_>) -> HeaderFacts {
         list_unsubscribe: raw("List-Unsubscribe").is_some(),
         precedence: raw("Precedence"),
         auto_submitted: raw("Auto-Submitted"),
+        delivery_report: is_delivery_report(message),
     }
+}
+
+/// `Content-Type: multipart/report; report-type=delivery-status`.
+fn is_delivery_report(message: &Message<'_>) -> bool {
+    message.content_type().is_some_and(|content| {
+        let is =
+            |value: Option<&str>, wanted| value.is_some_and(|v| v.eq_ignore_ascii_case(wanted));
+        is(Some(content.ctype()), "multipart")
+            && is(content.subtype(), "report")
+            && is(content.attribute("report-type"), "delivery-status")
+    })
 }
 
 #[cfg(test)]
@@ -100,6 +112,30 @@ mod tests {
             ["me@pulse.example", "bob@pulse.example", "eve@pulse.example"]
         );
         assert_eq!(mailboxes(message.cc()), []);
+    }
+
+    #[test]
+    fn a_delivery_report_is_told_from_other_reports() {
+        for (content_type, expected) in [
+            (
+                "multipart/report; report-type=delivery-status; boundary=b",
+                true,
+            ),
+            (
+                "Multipart/Report; report-type=\"Delivery-Status\"; boundary=b",
+                true,
+            ),
+            (
+                "multipart/report; report-type=disposition-notification; boundary=b",
+                false,
+            ),
+            ("multipart/mixed; boundary=b", false),
+            ("text/plain", false),
+        ] {
+            let message = parse(&format!("Content-Type: {content_type}"));
+            let facts = header_facts(&message);
+            assert_eq!(facts.delivery_report, expected, "{content_type}");
+        }
     }
 
     #[test]

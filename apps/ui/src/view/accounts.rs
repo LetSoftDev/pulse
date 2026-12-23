@@ -18,6 +18,8 @@ pub struct AccountRowView {
     pub state: &'static str,
     /// Whether the state needs the user.
     pub needs_attention: bool,
+    /// That some of its messages could not be read.
+    pub unreadable: Option<String>,
 }
 
 /// How an account signs in again.
@@ -64,6 +66,7 @@ pub fn account_row(view: &AccountView, s: &Strings) -> AccountRowView {
             view.activity,
             AccountActivity::NeedsSignIn | AccountActivity::Failed
         ) || cannot_only_send(view),
+        unreadable: (view.unreadable > 0).then(|| (s.unreadable_messages)(view.unreadable)),
     }
 }
 
@@ -132,7 +135,17 @@ mod tests {
             account: account(),
             activity,
             sending: SendingState::Ready,
+            unreadable: 0,
         }
+    }
+
+    #[test]
+    fn unreadable_mail_is_counted_in_the_row() {
+        let mut idle = view(AccountActivity::Idle);
+        assert_eq!(account_row(&idle, &EN).unreadable, None);
+        idle.unreadable = 2;
+        let text = account_row(&idle, &EN).unreadable.unwrap();
+        assert!(text.starts_with("2 messages"), "{text}");
     }
 
     #[test]

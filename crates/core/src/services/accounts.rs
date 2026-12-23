@@ -9,7 +9,7 @@ use tokio::sync::watch;
 
 use crate::events::{CoreEvent, EventBus};
 use crate::facade::{NewAccount, SignIn};
-use crate::model::{Account, AuthMethod, Credentials, ProviderKind, SecretRef};
+use crate::model::{Account, AuthMethod, Credentials, ProviderKind, SecretRef, UnreadableReason};
 use crate::ports::{BlobStore, Clock, MailTransport, Notifier, Store, WorkerControl};
 use crate::services::CredentialService;
 use crate::services::cancel::unless;
@@ -217,14 +217,20 @@ impl AccountService {
     /// See [`Pulse::accounts`](crate::facade::Pulse::accounts).
     pub async fn views(&self) -> CoreResult<Vec<AccountView>> {
         let accounts = self.ports.store.accounts().await?;
-        Ok(accounts
-            .into_iter()
-            .map(|account| AccountView {
+        let mut views = Vec::with_capacity(accounts.len());
+        for account in accounts {
+            let unreadable = self.ports.store.unreadable_messages(account.id).await?;
+            let blamed = unreadable
+                .iter()
+                .filter(|message| message.reason != UnreadableReason::Unavailable);
+            views.push(AccountView {
                 activity: self.ports.workers.activity(account.id),
                 sending: self.ports.workers.sending(account.id),
+                unreadable: u32::try_from(blamed.count()).unwrap_or(u32::MAX),
                 account,
-            })
-            .collect())
+            });
+        }
+        Ok(views)
     }
 
     /// The account `new` describes, with the provider's servers where it

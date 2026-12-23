@@ -294,6 +294,8 @@ strings! {
         send_again,
         /// Warning before sending an uncertain message again.
         may_arrive_twice,
+        /// On an uncertain send: the user knows it got through.
+        it_arrived,
         /// Button: the message's actions.
         message_actions,
         /// Action: reply.
@@ -629,6 +631,8 @@ strings! {
         remove_account_title: fn(&str) -> String,
         /// The warning about sends that may or may not have gone out.
         uncertain_sends_warning: fn(u32) -> String,
+        /// How many messages of an account could not be read.
+        unreadable_messages: fn(u32) -> String,
         /// "Removing… 120 of 500".
         removing_progress: fn(u32, u32) -> String,
         /// How much of a file is sent: `2`, `3.4 MB`.

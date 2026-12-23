@@ -48,6 +48,7 @@ pub fn ConversationPane(
     onfile: EventHandler<FileRequest>,
     onretry: EventHandler<OutboxJobId>,
     onedit: EventHandler<OutboxJobId>,
+    onconfirm: EventHandler<OutboxJobId>,
 ) -> Element {
     let title = header.title.clone();
     rsx! {
@@ -63,7 +64,7 @@ pub fn ConversationPane(
                     if has_more {
                         ShowEarlier { loading_more, onmore }
                     }
-                    Timeline { items, highlighted, replying_to, file_states, onreply, onforward, onshow_original, onsave_original, ondelete, onfile, onretry, onedit }
+                    Timeline { items, highlighted, replying_to, file_states, onreply, onforward, onshow_original, onsave_original, ondelete, onfile, onretry, onedit, onconfirm }
                 }
             }
             if let Some(notice) = notice {
@@ -89,6 +90,7 @@ fn Timeline(
     onfile: EventHandler<FileRequest>,
     onretry: EventHandler<OutboxJobId>,
     onedit: EventHandler<OutboxJobId>,
+    onconfirm: EventHandler<OutboxJobId>,
 ) -> Element {
     rsx! {
         for item in items {
@@ -113,6 +115,7 @@ fn Timeline(
                             onfile,
                             onretry,
                             onedit,
+                            onconfirm,
                         }
                     }
                 }

@@ -240,10 +240,11 @@ fn settings_wipe_failed() -> Element {
 /// the question before removing another.
 fn settings_screen(removing: bool, export: ExportForm) -> Element {
     let s = use_strings();
-    let accounts = [
+    let mut accounts = [
         account("me@pulse.example", AccountActivity::Idle),
         account("work@company.example", AccountActivity::NeedsSignIn),
     ];
+    accounts[0].unreadable = 3;
     let senders = [ImageSender {
         account_id: accounts[0].account.id,
         address: address("news@shop.example"),

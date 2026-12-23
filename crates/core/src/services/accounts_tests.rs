@@ -5,7 +5,7 @@ use crate::events::CoreEvent;
 use crate::facade::{NewAccount, SignIn};
 use crate::model::{AuthMethod, Endpoint, OutboxState, ProviderKind, Security};
 use crate::ports::{
-    AccountRepo, BlobStore, ConversationRepo, OutboxRepo, SecretStore, WorkerControl,
+    AccountRepo, BlobStore, ConversationRepo, MessageRepo, OutboxRepo, SecretStore, WorkerControl,
 };
 use crate::services::{SendRequest, SendService};
 use crate::testing::fixtures::mailbox;
@@ -488,4 +488,34 @@ async fn queue_send(f: &Fixture, account: AccountId) -> crate::OutboxJobId {
     })
     .await
     .unwrap()
+}
+
+/// Settings counts the mail Pulse could not read, not the mail the server
+/// only held back: that comes later by itself.
+#[tokio::test]
+async fn an_account_says_how_much_mail_is_unreadable() {
+    let f = fixture();
+    let account = crate::testing::fixtures::account();
+    f.store.insert_account(&account).await.unwrap();
+    let at = |uid, reason| {
+        let location = crate::model::MessageLocation {
+            folder: "INBOX".into(),
+            uidvalidity: 1,
+            uid,
+        };
+        crate::model::UnreadableMessage::new(location, reason, Timestamp::from_millis(1))
+    };
+    let batch = crate::model::IngestBatch {
+        account_id: account.id,
+        messages: Vec::new(),
+        unreadable: vec![
+            at(1, UnreadableReason::NotParseable),
+            at(2, UnreadableReason::RefusedByServer),
+            at(3, UnreadableReason::Unavailable),
+        ],
+        cursor: None,
+        received_at: Timestamp::from_millis(1),
+    };
+    f.store.ingest(&batch).await.unwrap();
+    assert_eq!(f.service.views().await.unwrap()[0].unreadable, 2);
 }

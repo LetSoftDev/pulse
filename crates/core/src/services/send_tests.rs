@@ -194,6 +194,30 @@ async fn an_uncertain_job_cannot_be_cancelled_but_can_be_sent_again() {
     );
 }
 
+/// "It arrived": the uncertain message counts as sent, and nothing goes out.
+#[tokio::test]
+async fn an_uncertain_message_can_be_confirmed() {
+    let f = fixture().await;
+    let id = f.service.send(request(f.chat, "Hi")).await.unwrap();
+    assert!(matches!(
+        f.service.confirm(id).await,
+        Err(CoreError::Validation(_))
+    ));
+    let mut job = f.store.outbox_job(id).await.unwrap();
+    job.start_sending().unwrap();
+    f.store.save_job(&job, OutboxState::Queued).await.unwrap();
+    let now = Timestamp::from_millis(6_000);
+    let unknown = SendOutcome::Unknown("eof".into());
+    job.record_outcome(unknown, now, ProviderKind::Generic)
+        .unwrap();
+    f.store.save_job(&job, OutboxState::Sending).await.unwrap();
+
+    f.service.confirm(id).await.unwrap();
+    let job = f.store.outbox_job(id).await.unwrap();
+    assert_eq!(job.state, OutboxState::Accepted);
+    assert_eq!(job.last_error, None);
+}
+
 /// A message being sent is taken back only after its attempt has ended:
 /// here the workers cannot stop it, so nothing changes.
 #[tokio::test]

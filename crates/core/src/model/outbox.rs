@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use super::outbox_state::{
-    Operation, OutboxState, POSTPONE_QUEUED, POSTPONE_UNCERTAIN, RECONCILE, RECORD_OUTCOME,
-    RECOVER, RELEASE, RETRY, START_SENDING,
+    CONFIRM, Operation, OutboxState, POSTPONE_QUEUED, POSTPONE_UNCERTAIN, RECONCILE,
+    RECORD_OUTCOME, RECOVER, RELEASE, RETRY, START_SENDING,
 };
 use crate::model::{MessageStatus, ProviderKind};
 use crate::{AccountId, BlobId, ConversationId, MessageId, OutboxJobId, Timestamp};
@@ -262,6 +262,16 @@ impl OutboxJob {
         self.state = OutboxState::Queued;
         self.attempts = 0;
         self.next_attempt_at = Some(now);
+        self.last_error = None;
+        Ok(())
+    }
+
+    /// The user's "It arrived": they know that the uncertain message got
+    /// through (the other person answered, say).
+    pub fn confirm_by_user(&mut self) -> Result<(), InvalidTransition> {
+        self.require(&CONFIRM)?;
+        self.state = OutboxState::Accepted;
+        self.next_attempt_at = None;
         self.last_error = None;
         Ok(())
     }
@@ -559,7 +569,7 @@ mod tests {
     fn every_operation_is_allowed_only_in_its_states() {
         use OutboxState::{Accepted, Failed, Queued, Sending, Uncertain};
         let all = [Queued, Sending, Uncertain, Failed, Accepted];
-        let table: [Row; 5] = [
+        let table: [Row; 6] = [
             ("start_sending", &[Queued], |j| j.start_sending().is_ok()),
             ("record_outcome", &[Sending], |j| {
                 j.record_outcome(SendOutcome::Accepted, at(1), ProviderKind::Generic)
@@ -570,6 +580,9 @@ mod tests {
             }),
             ("retry_by_user", &[Failed, Uncertain], |j| {
                 j.retry_by_user(at(1)).is_ok()
+            }),
+            ("confirm_by_user", &[Uncertain], |j| {
+                j.confirm_by_user().is_ok()
             }),
             ("recover_interrupted", &[Sending], |j| {
                 j.recover_interrupted(at(1), ProviderKind::Generic).is_ok()

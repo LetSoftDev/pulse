@@ -16,6 +16,7 @@ pub mod keys;
 pub mod original;
 pub mod pages;
 pub mod people;
+pub mod read_marks;
 pub mod refresh;
 pub mod removal;
 pub mod settings;

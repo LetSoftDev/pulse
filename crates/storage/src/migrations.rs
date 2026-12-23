@@ -27,6 +27,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0010_account_deletion.sql"),
     include_str!("../migrations/0011_pending_choices.sql"),
     include_str!("../migrations/0012_image_senders.sql"),
+    include_str!("../migrations/0013_server_seen.sql"),
 ];
 
 /// Brings the schema up to date, one transaction per migration.
@@ -263,6 +264,43 @@ mod tests {
             )
             .unwrap();
         assert_eq!(row, ("b".into(), 0, None));
+    }
+
+    /// Locations of schema version 12 survive 0013 with the server's flag
+    /// not known, queued marks included, and the folder's flags are read
+    /// again (its HIGHESTMODSEQ is forgotten).
+    #[test]
+    fn a_version_12_database_keeps_its_read_marks_when_upgraded() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        register_search_fold(&connection).unwrap();
+        apply(&mut connection, &MIGRATIONS[..12]).unwrap();
+        connection
+            .execute_batch(&format!(
+                "{ACCOUNT}; {CONVERSATION}; {};
+                 INSERT INTO message_locations VALUES ('a', 'INBOX', 3, 7, 1, 1);
+                 INSERT INTO folder_cursors VALUES ('a', 'INBOX', 3, 7, 1, 1, 42);",
+                message(1, "m", "m1@pulse.example", "Plan", "See")
+            ))
+            .unwrap();
+
+        migrate(&mut connection).unwrap();
+
+        let location: (i64, Option<i64>) = connection
+            .query_row(
+                "SELECT seen_pending, server_seen FROM message_locations",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(location, (1, None));
+        let cursor: (i64, Option<i64>) = connection
+            .query_row(
+                "SELECT high_uid, highest_modseq FROM folder_cursors",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(cursor, (7, None));
     }
 
     #[test]

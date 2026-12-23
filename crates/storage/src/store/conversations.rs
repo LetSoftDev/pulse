@@ -6,7 +6,7 @@ use pulse_core::model::{
 };
 use pulse_core::ports::ConversationRepo;
 use pulse_core::views::{ChatListItem, ChatListQuery, preview_of};
-use pulse_core::{AccountId, BlobId, ConversationId, CoreResult, Mailbox, MessageId, Timestamp};
+use pulse_core::{AccountId, BlobId, ConversationId, CoreResult, Mailbox, Timestamp};
 use rusqlite::{Row, params};
 
 use super::SqliteStore;
@@ -30,26 +30,6 @@ const CHAT_LIST_SQL: &str = "
       AND c.account_id IN (SELECT id FROM accounts WHERE deleting = 0)
     ORDER BY COALESCE(c.last_message_at, c.created_at) DESC
     LIMIT ?4";
-
-/// Unread incoming messages, oldest first. `?2` is the incoming direction.
-const SELECT_UNREAD_SQL: &str = "\
-    SELECT id FROM messages
-    WHERE conversation_id = ?1 AND direction = ?2 AND seen = 0
-    ORDER BY date, seq";
-
-/// Queues `\Seen` for the server on the locations of the messages
-/// `MARK_SEEN_SQL` is about to mark; runs first, while they are unread.
-const QUEUE_SEEN_SQL: &str = "\
-    UPDATE message_locations SET seen_pending = 1
-    WHERE message_seq IN (
-        SELECT seq FROM messages
-        WHERE conversation_id = ?1 AND direction = ?2 AND seen = 0)";
-
-const MARK_SEEN_SQL: &str = "\
-    UPDATE messages SET seen = 1
-    WHERE conversation_id = ?1 AND direction = ?2 AND seen = 0";
-
-const RESET_UNREAD_SQL: &str = "UPDATE conversations SET unread_count = 0 WHERE id = ?1";
 
 #[async_trait]
 impl ConversationRepo for SqliteStore {
@@ -153,28 +133,6 @@ impl ConversationRepo for SqliteStore {
                 let blobs = delete_empty_conversation(&transaction, id)?;
                 transaction.commit()?;
                 Ok(blobs)
-            })
-            .await?)
-    }
-
-    async fn mark_read(&self, id: ConversationId) -> CoreResult<Vec<MessageId>> {
-        Ok(self
-            .db
-            .call(move |conn| {
-                let transaction = conn.transaction()?;
-                load_conversation(&transaction, id)?;
-                let (id_text, incoming) = (id.to_string(), Direction::Incoming.as_str());
-                let unread: Vec<MessageId> = transaction
-                    .prepare_cached(SELECT_UNREAD_SQL)?
-                    .query_and_then(params![id_text, incoming], |row| {
-                        parse(&text(row, 0)?, "message id")
-                    })?
-                    .collect::<Result<_, StorageError>>()?;
-                transaction.execute(QUEUE_SEEN_SQL, params![id_text, incoming])?;
-                transaction.execute(MARK_SEEN_SQL, params![id_text, incoming])?;
-                transaction.execute(RESET_UNREAD_SQL, [&id_text])?;
-                transaction.commit()?;
-                Ok(unread)
             })
             .await?)
     }

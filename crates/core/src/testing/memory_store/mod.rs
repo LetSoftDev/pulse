@@ -15,6 +15,7 @@ mod image_senders;
 mod latin_fold;
 mod messages;
 mod outbox;
+mod read_marks;
 mod search;
 mod settings;
 mod state;

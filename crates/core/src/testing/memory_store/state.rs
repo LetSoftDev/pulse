@@ -49,6 +49,9 @@ pub(super) struct State {
     /// `message_locations.seen_pending`). Only those still in `locations`
     /// count.
     pub(super) seen_pending: Vec<(AccountId, MessageLocation)>,
+    /// The `\Seen` flag the server last had at a location (the SQLite
+    /// store's `message_locations.server_seen`); absent: not known.
+    pub(super) server_seen: HashMap<(AccountId, MessageLocation), bool>,
     /// Accounts whose deletion was begun (the SQLite store's
     /// `accounts.deleting`).
     pub(super) deleting: Vec<AccountId>,

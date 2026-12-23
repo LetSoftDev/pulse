@@ -92,6 +92,11 @@ pub(super) struct MemoryFolder {
     pub(super) parts_refused: Vec<u32>,
     /// While set, moving messages out fails with `Protocol`.
     pub(super) moves_refused: bool,
+    /// While set, changing flags fails with `Protocol` (a read-only
+    /// folder).
+    pub(super) flags_refused: bool,
+    /// The folder has mod-sequences (`InMemoryMailServer::use_condstore`).
+    pub(super) condstore: bool,
 }
 
 #[derive(Clone)]
@@ -99,6 +104,8 @@ pub(super) struct MemoryMessage {
     pub(super) flags: MessageFlags,
     pub(super) internal_date: Option<Timestamp>,
     pub(super) raw: Vec<u8>,
+    /// The folder's `changes` after this message last changed.
+    pub(super) modseq: u64,
 }
 
 /// A message the server accepted, as the test sees it.
@@ -177,6 +184,7 @@ impl InMemoryMailServer {
                 flags: MessageFlags::default(),
                 internal_date,
                 raw: raw.to_vec(),
+                modseq: 0,
             });
         self.shared.changed.notify_waiters();
         Some(uid)
@@ -312,14 +320,21 @@ impl MemoryFolder {
             omitted: Vec::new(),
             parts_refused: Vec::new(),
             moves_refused: false,
+            flags_refused: false,
+            condstore: false,
         }
     }
 
-    pub(super) fn add(&mut self, message: MemoryMessage) -> u32 {
+    pub(super) fn highest_modseq(&self) -> Option<u64> {
+        self.condstore.then_some(self.changes)
+    }
+
+    pub(super) fn add(&mut self, mut message: MemoryMessage) -> u32 {
         let uid = self.uid_next;
         self.uid_next += 1;
-        self.messages.insert(uid, message);
         self.changes += 1;
+        message.modseq = self.changes;
+        self.messages.insert(uid, message);
         uid
     }
 }
@@ -379,6 +394,7 @@ impl MailTransport for InMemoryMailServer {
                     flags: MessageFlags::default(),
                     internal_date: None,
                     raw: mime.to_vec(),
+                    modseq: 0,
                 });
             }
         }

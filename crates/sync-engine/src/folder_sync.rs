@@ -4,6 +4,7 @@
 use std::ops::RangeInclusive;
 use std::time::Duration;
 
+use pulse_core::events::CoreEvent;
 use pulse_core::model::{
     Account, FolderCursor, FolderStatus, IdleBaseline, IncomingMessage, UnreadableMessage,
 };
@@ -37,6 +38,18 @@ pub(crate) struct PassOutcome {
 pub(crate) struct FolderMemory {
     /// When flags were last re-read without CONDSTORE.
     pub(crate) flags_read_at: Option<Timestamp>,
+    /// The folder has no CONDSTORE: its flags are re-read every
+    /// `flag_refresh`.
+    polled: bool,
+}
+
+impl FolderMemory {
+    /// When the flags are to be re-read next, if that goes by the clock.
+    pub(crate) fn flags_due(&self, refresh: Duration) -> Option<Timestamp> {
+        self.flags_read_at
+            .filter(|_| self.polled)
+            .map(|at| at.plus(refresh))
+    }
 }
 
 /// Syncs `folder` once. A UIDVALIDITY change found on the way resets
@@ -259,7 +272,8 @@ async fn history_floor(
     Ok(search.uids.first().copied().unwrap_or(status.uid_next))
 }
 
-/// Applies `\Seen` set on the server (another client read the mail).
+/// Takes over `\Seen` set or removed on the server (another client read
+/// the mail, or marked it unread; ADR 0016).
 /// With CONDSTORE only changes since the stored HIGHESTMODSEQ are read;
 /// without it, the newest `flag_window` UIDs every `flag_refresh`.
 async fn refresh_flags(
@@ -270,6 +284,7 @@ async fn refresh_flags(
     cursor: &mut FolderCursor,
     memory: &mut FolderMemory,
 ) -> CoreResult<()> {
+    memory.polled = status.highest_modseq.is_none();
     if cursor.high_uid == 0 {
         return Ok(());
     }
@@ -301,23 +316,23 @@ async fn refresh_flags(
     if batch.uidvalidity != cursor.uidvalidity {
         return Err(uidvalidity_changed());
     }
-    let seen: Vec<u32> = batch
+    let flags: Vec<(u32, bool)> = batch
         .flags
         .iter()
-        .filter(|(_, flags)| flags.seen)
-        .map(|(uid, _)| *uid)
+        .map(|(uid, flags)| (*uid, flags.seen))
         .collect();
-    if !seen.is_empty() {
-        let changed = ctx
-            .store
-            .mark_seen_on_server(cursor.account_id, folder, cursor.uidvalidity, &seen)
-            .await?;
-        if !changed.is_empty() {
-            ctx.events
-                .publish(pulse_core::events::CoreEvent::ConversationsChanged {
-                    account: cursor.account_id,
-                });
-        }
+    let changed = ctx
+        .store
+        .apply_server_seen(cursor.account_id, folder, cursor.uidvalidity, &flags)
+        .await?;
+    if !changed.is_empty() {
+        ctx.events.publish(CoreEvent::ConversationsChanged {
+            account: cursor.account_id,
+        });
+    }
+    for conversation in changed {
+        ctx.events
+            .publish(CoreEvent::MessagesChanged { conversation });
     }
     cursor.highest_modseq = batch.highest_modseq.or(status.highest_modseq);
     memory.flags_read_at = Some(now);

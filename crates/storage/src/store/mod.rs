@@ -14,6 +14,7 @@ mod image_senders;
 mod ingest;
 mod messages;
 mod outbox;
+mod read_marks;
 mod rows;
 mod settings;
 mod sync_state;

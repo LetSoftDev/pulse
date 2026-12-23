@@ -96,6 +96,9 @@ pub struct IngestOutcome {
     pub duplicates: u32,
     /// Conversations that received new messages, in first-touched order.
     pub conversations: Vec<ConversationId>,
+    /// Conversations whose unread count changed because a known message
+    /// was found at a new place, read or unread there.
+    pub remarked: Vec<ConversationId>,
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
-//! What a test can make the in-memory server do wrong: refused
-//! connections and sends, a server that does not answer, refused or
-//! missing message data, and outages.
+//! What a test can make the in-memory server do differently: offer
+//! CONDSTORE, and go wrong with refused connections and sends, a server
+//! that does not answer, refused or missing message data, and outages.
 
 use super::server::{InMemoryMailServer, MemoryFolder};
 use crate::CoreError;
@@ -121,6 +121,18 @@ impl InMemoryMailServer {
     /// (a `NO`), the session staying usable.
     pub fn refuse_move(&self, login: &str, folder: &str) {
         self.with_folder_mut(login, folder, |folder| folder.moves_refused = true);
+    }
+
+    /// From now on, `folder` has mod-sequences, as on a server with
+    /// CONDSTORE.
+    pub fn use_condstore(&self, login: &str, folder: &str) {
+        self.with_folder_mut(login, folder, |folder| folder.condstore = true);
+    }
+
+    /// From now on, changing flags in `folder` fails with `Protocol` (a
+    /// read-only folder), the session staying usable.
+    pub fn refuse_flags(&self, login: &str, folder: &str) {
+        self.with_folder_mut(login, folder, |folder| folder.flags_refused = true);
     }
 
     fn with_folder_mut(&self, login: &str, folder: &str, change: impl FnOnce(&mut MemoryFolder)) {

@@ -4,6 +4,7 @@
 use std::time::Duration;
 
 use dioxus::prelude::*;
+use pulse_core::ConversationId;
 use pulse_core::facade::Pulse;
 use pulse_core::model::{Category, FolderRole};
 use pulse_core::testing::FakeCore;
@@ -14,7 +15,7 @@ use super::chats;
 use super::composer::{Change, edit_draft};
 use super::harness::Harness;
 use super::state::{AppState, Pane};
-use super::tests::two_chats;
+use super::tests::{open_with_composer, two_chats};
 use crate::i18n::EN;
 use crate::view::chat_menu::ChatAction;
 
@@ -283,4 +284,68 @@ async fn a_chat_kept_by_new_mail_stays_open() {
 
     assert!(html.contains("One more"), "{html}");
     app.act(|state| assert_eq!(state.open_conversation(), Some(chat)));
+}
+
+/// *Mark as unread* closes the chat, which would otherwise read it again.
+#[tokio::test(flavor = "multi_thread")]
+async fn mark_as_unread_closes_the_chat_and_it_stays_unread() {
+    let fake = FakeCore::new().await;
+    let ((anna, _), _) = two_chats(&fake).await;
+    let mut app = Harness::running(&fake, true);
+    open_with_composer(&mut app, anna).await;
+    app.until_core("read", || async { unread(&fake, anna).await == 0 })
+        .await;
+
+    let core = fake.core.clone();
+    let action = ChatAction::MarkUnread;
+    app.act(|state| spawn(chat_actions::run(core, anna, action, state, &EN)));
+
+    app.until_state("closed", |state| state.open_conversation().is_none())
+        .await;
+    app.run_for(Duration::from_millis(100)).await;
+    assert_eq!(unread(&fake, anna).await, 1);
+}
+
+/// Marked unread in another client while it is open here: Pulse leaves it
+/// so, and *Mark as read* reads it; new mail is read as it arrives.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_open_chat_marked_unread_elsewhere_stays_unread() {
+    let fake = FakeCore::new().await;
+    let ((anna, _), _) = two_chats(&fake).await;
+    let mut app = Harness::running(&fake, true);
+    open_with_composer(&mut app, anna).await;
+    app.until_core("read", || async { unread(&fake, anna).await == 0 })
+        .await;
+    app.run_for(Duration::from_millis(100)).await;
+
+    fake.core.mark_unread(anna).await.unwrap();
+    app.run_for(Duration::from_millis(300)).await;
+    assert_eq!(unread(&fake, anna).await, 1);
+
+    let core = fake.core.clone();
+    app.act(|state| {
+        spawn(chat_actions::run(
+            core,
+            anna,
+            ChatAction::MarkRead,
+            state,
+            &EN,
+        ))
+    });
+    app.until_core("read", || async { unread(&fake, anna).await == 0 })
+        .await;
+
+    fake.core.mark_unread(anna).await.unwrap();
+    app.run_for(Duration::from_millis(100)).await;
+    assert_eq!(unread(&fake, anna).await, 1);
+    fake.seed_incoming("new@pulse.example", "anna@pulse.example", "One more", 9_000)
+        .await;
+    app.until_core("the new mail read", || async {
+        unread(&fake, anna).await == 0
+    })
+    .await;
+}
+
+async fn unread(fake: &FakeCore, chat: ConversationId) -> u32 {
+    fake.core.chat(chat).await.unwrap().unread_count
 }

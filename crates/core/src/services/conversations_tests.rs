@@ -89,6 +89,29 @@ async fn mark_read_notifies_only_when_something_changed() {
     assert!(s.receiver.try_recv().is_none());
 }
 
+#[tokio::test]
+async fn mark_unread_notifies_only_when_something_changed() {
+    let mut s = setup().await;
+    let id = chat_with_one_message(&s).await;
+    assert_eq!(s.service.mark_unread(id).await.unwrap(), None);
+    assert!(s.receiver.try_recv().is_none(), "it was unread already");
+    let read = s.service.mark_read(id).await.unwrap();
+    while s.receiver.try_recv().is_some() {}
+
+    assert_eq!(s.service.mark_unread(id).await.unwrap(), Some(read[0]));
+
+    assert_eq!(
+        s.receiver.try_recv().unwrap(),
+        CoreEvent::ConversationsChanged {
+            account: s.account.id
+        }
+    );
+    assert_eq!(
+        s.receiver.try_recv().unwrap(),
+        CoreEvent::MessagesChanged { conversation: id }
+    );
+}
+
 async fn chat_with_one_message(s: &Setup) -> ConversationId {
     let message = incoming("a1@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
     s.store
@@ -247,6 +270,10 @@ async fn unknown_ids_are_not_found_and_publish_nothing() {
     let missing = ConversationId::new();
     assert!(matches!(
         s.service.mark_read(missing).await,
+        Err(CoreError::NotFound(_))
+    ));
+    assert!(matches!(
+        s.service.mark_unread(missing).await,
         Err(CoreError::NotFound(_))
     ));
     assert!(matches!(

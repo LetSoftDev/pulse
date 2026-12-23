@@ -17,7 +17,7 @@ use crate::activity::ActivityBoard;
 use crate::backoff::Backoff;
 use crate::connection::Connection;
 use crate::folder_sync::{FolderMemory, sync_folder};
-use crate::seen_push::push_seen;
+use crate::read_marks::push_read_marks;
 use crate::{SyncContext, SyncSettings};
 
 /// Runs until `cancel` fires. Errors never end the worker: they set the
@@ -107,7 +107,7 @@ impl AccountWorker {
         loop {
             self.activity.set(self.account, AccountActivity::Syncing);
             let pass_started = self.ctx.clock.now();
-            if let Err(error) = push_seen(conn, &self.ctx, self.account).await {
+            if let Err(error) = push_read_marks(conn, &self.ctx, self.account).await {
                 return error;
             }
             let mut backfill_pending = false;
@@ -140,7 +140,7 @@ impl AccountWorker {
             let Some(synced) = synced else {
                 return CoreError::Protocol("the watched folder was not synced".into());
             };
-            let wait = match self.idle_wait(plan, pass_started).await {
+            let wait = match self.idle_wait(plan, &memory, pass_started).await {
                 Ok(wait) => wait,
                 Err(error) => return error,
             };
@@ -158,21 +158,28 @@ impl AccountWorker {
 
 impl AccountWorker {
     /// How long to wait in IDLE: until the next unreadable record of a
-    /// synced folder is due, at most `idle_wait`. Records due before the
+    /// synced folder is due, or its flags are to be read again (without
+    /// CONDSTORE), at most `idle_wait`. Records due before the
     /// pass began were retried by it (or are past `RETRIES_PER_PASS`, and
     /// wait one `idle_wait` per ten, as before), so they do not count; a
     /// record that fell due during the pass waits at least
     /// [`UNAVAILABLE_RETRY_FIRST`], so the worker never spins.
-    async fn idle_wait(&self, plan: &SyncPlan, pass_started: Timestamp) -> CoreResult<Duration> {
+    async fn idle_wait(
+        &self,
+        plan: &SyncPlan,
+        memory: &[FolderMemory],
+        pass_started: Timestamp,
+    ) -> CoreResult<Duration> {
         let mut wait = self.ctx.settings.idle_wait;
         let now = self.ctx.clock.now();
-        for folder in &plan.folders {
+        for (folder, memory) in plan.folders.iter().zip(memory) {
             let next = self
                 .ctx
                 .store
                 .next_unreadable_retry(self.account, folder, pass_started)
                 .await?;
-            if let Some(next) = next {
+            let flags = memory.flags_due(self.ctx.settings.flag_refresh);
+            for next in next.into_iter().chain(flags) {
                 wait = wait.min(next.duration_since(now).max(UNAVAILABLE_RETRY_FIRST));
             }
         }

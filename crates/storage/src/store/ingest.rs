@@ -13,6 +13,7 @@ use super::accounts::require_account;
 use super::choices::new_conversation;
 use super::codec::first_row;
 use super::contacts::upsert_contact;
+use super::read_marks::meet_copy;
 use super::rows::{find_conversation, insert_message, save_conversation};
 use super::sync_state::{forget_unreadable, save_cursor, save_unreadable};
 use crate::StorageError;
@@ -43,8 +44,14 @@ pub(super) fn ingest(
             }
         };
         if let Some(location) = &filed.incoming.location {
-            let unread_there = existing.is_some() && !filed.incoming.seen;
-            save_location(conn, batch.account_id, location, seq, unread_there)?;
+            let seen = filed.incoming.seen;
+            let new = save_location(conn, batch.account_id, location, seq, seen)?;
+            if new && existing.is_some() {
+                let changed = meet_copy(conn, batch.account_id, location, seq, seen)?;
+                outcome
+                    .remarked
+                    .extend(changed.filter(|id| !outcome.remarked.contains(id)));
+            }
             forget_unreadable(conn, batch.account_id, location)?;
         }
     }
@@ -108,31 +115,27 @@ pub(super) fn insert_new(
     Ok((seq, message.id, conversation.id))
 }
 
-/// A new location of message `?5`. Its read mark is queued when `?6`
-/// (the server copy there is unread) and the message is an incoming one
-/// read here: a mark a folder reset dropped.
 const SAVE_LOCATION_SQL: &str = "\
     INSERT OR IGNORE INTO message_locations
-        (account_id, folder, uidvalidity, uid, message_seq, seen_pending)
-    SELECT ?1, ?2, ?3, ?4, seq, (?6 AND direction = 'in' AND seen = 1)
-    FROM messages WHERE seq = ?5";
+        (account_id, folder, uidvalidity, uid, message_seq, server_seen)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
 
-/// Records `location` of message `seq`; `unread_there`: the message was
-/// stored before and the server copy at `location` is unread.
+/// Records `location` of message `seq`, where the server's flag is `seen`;
+/// whether it was new.
 fn save_location(
     conn: &Connection,
     account: AccountId,
     location: &MessageLocation,
     seq: i64,
-    unread_there: bool,
-) -> Result<(), StorageError> {
-    conn.prepare_cached(SAVE_LOCATION_SQL)?.execute(params![
+    seen: bool,
+) -> Result<bool, StorageError> {
+    let added = conn.prepare_cached(SAVE_LOCATION_SQL)?.execute(params![
         account.to_string(),
         location.folder,
         location.uidvalidity,
         location.uid,
         seq,
-        unread_there
+        seen
     ])?;
-    Ok(())
+    Ok(added > 0)
 }

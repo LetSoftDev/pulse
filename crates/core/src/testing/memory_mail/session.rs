@@ -132,7 +132,7 @@ impl MailSession for MemorySession {
             Ok(FolderStatus {
                 uidvalidity: folder.uidvalidity,
                 uid_next: folder.uid_next,
-                highest_modseq: None,
+                highest_modseq: folder.highest_modseq(),
                 messages: u32::try_from(folder.messages.len()).unwrap_or(u32::MAX),
             })
         })
@@ -151,7 +151,7 @@ impl MailSession for MemorySession {
         &mut self,
         folder: &str,
         uids: RangeInclusive<u32>,
-        _changed_since: Option<u64>,
+        changed_since: Option<u64>,
     ) -> CoreResult<FlagBatch> {
         self.with_folder(folder, None, |folder| {
             if folder.outage {
@@ -162,11 +162,12 @@ impl MailSession for MemorySession {
             let flags = folder
                 .messages
                 .range(nonempty(uids))
+                .filter(|(_, message)| changed_since.is_none_or(|since| message.modseq > since))
                 .map(|(uid, message)| (*uid, message.flags))
                 .collect();
             Ok(FlagBatch {
                 uidvalidity: folder.uidvalidity,
-                highest_modseq: None,
+                highest_modseq: folder.highest_modseq(),
                 flags,
             })
         })
@@ -227,15 +228,19 @@ impl MailSession for MemorySession {
             return Err(CoreError::Validation("no messages given".into()));
         }
         self.with_folder(folder, Some(uidvalidity), |folder| {
+            if folder.flags_refused {
+                return Err(CoreError::Protocol("the folder is read-only".into()));
+            }
+            folder.changes += 1;
             for uid in uids {
                 if let Some(message) = folder.messages.get_mut(uid) {
+                    message.modseq = folder.changes;
                     match change {
                         FlagChange::Add(flag) => set(&mut message.flags, flag, true),
                         FlagChange::Remove(flag) => set(&mut message.flags, flag, false),
                     }
                 }
             }
-            folder.changes += 1;
             Ok(())
         })?;
         self.server.shared.changed.notify_waiters();
@@ -315,6 +320,7 @@ impl MailSession for MemorySession {
                 flags,
                 internal_date: None,
                 raw: mime.to_vec(),
+                modseq: 0,
             });
             Ok(())
         })?;

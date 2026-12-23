@@ -125,6 +125,8 @@ pub const EN: Strings = Strings {
     original_too_complex: "This message is too complex to show safely. Save the original to open it in another mail app.",
     delete: "Delete",
     chat_actions: "Chat actions",
+    mark_read: "Mark as read",
+    mark_unread: "Mark as unread",
     archive: "Archive",
     unarchive: "Unarchive",
     move_to_chats: "Move to Chats",

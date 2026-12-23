@@ -245,6 +245,19 @@ impl Pulse for PulseCore {
         Ok(())
     }
 
+    async fn mark_unread(&self, conversation: ConversationId) -> CoreResult<()> {
+        if self
+            .conversations
+            .mark_unread(conversation)
+            .await?
+            .is_some()
+        {
+            let account = self.store.conversation(conversation).await?.account_id;
+            self.workers.sync_now(Some(account));
+        }
+        Ok(())
+    }
+
     async fn archive(&self, conversation: ConversationId) -> CoreResult<()> {
         self.conversations.archive(conversation).await
     }

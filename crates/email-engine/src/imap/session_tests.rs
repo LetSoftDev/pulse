@@ -468,3 +468,38 @@ async fn a_refused_search_is_an_error() {
         server.await.unwrap();
     }
 }
+
+/// A folder whose `PERMANENTFLAGS` leaves `\Seen` out would drop the mark
+/// without a word, and the next flag refresh would undo it here: it counts
+/// as refused, and nothing is sent.
+#[tokio::test]
+async fn a_seen_mark_the_folder_does_not_keep_is_refused() {
+    let (mut session, server) = scripted(
+        FULL,
+        vec![
+            (
+                "SELECT \"INBOX\"",
+                "* 3 EXISTS\r\n* OK [PERMANENTFLAGS (\\Flagged \\*)] ok\r\n* OK [UIDVALIDITY 7] ok\r\n{tag} OK [READ-WRITE] done\r\n",
+            ),
+            (
+                "UID STORE 5 +FLAGS.SILENT (\\Flagged)",
+                "{tag} OK done\r\n",
+            ),
+        ],
+        None,
+    )
+    .await;
+
+    for change in [FlagChange::Add(Flag::Seen), FlagChange::Remove(Flag::Seen)] {
+        let refused = session
+            .store_flags("INBOX", 7, &[5], change)
+            .await
+            .unwrap_err();
+        assert!(matches!(refused, CoreError::Protocol(_)), "{refused:?}");
+    }
+    session
+        .store_flags("INBOX", 7, &[5], FlagChange::Add(Flag::Flagged))
+        .await
+        .unwrap();
+    server.await.unwrap();
+}

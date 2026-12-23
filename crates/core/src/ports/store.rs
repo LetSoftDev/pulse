@@ -9,7 +9,7 @@ use crate::model::{
     Folder, FolderCursor, ImageSender, IngestBatch, IngestOutcome, Message, MessageLocation,
     Settings, UnreadableMessage,
 };
-use crate::ports::{ArchiveRepo, OutboxRepo};
+use crate::ports::{ArchiveRepo, OutboxRepo, ReadMarkRepo};
 use crate::views::{ChatListItem, ChatListQuery};
 use crate::{
     AccountId, AttachmentId, BlobId, ConversationId, CoreResult, Mailbox, MessageId, Timestamp,
@@ -87,12 +87,6 @@ pub trait ConversationRepo: Send + Sync {
     async fn set_archived(&self, id: ConversationId, archived: bool) -> CoreResult<()>;
     /// Applies [`Conversation::set_manual_category`]. `NotFound` if missing.
     async fn set_category(&self, id: ConversationId, category: Option<Category>) -> CoreResult<()>;
-    /// Marks every incoming message read and resets the unread count. In
-    /// the same transaction, queues `\Seen` for the server on every
-    /// location of those messages ([`SyncStateRepo::seen_to_push`]), so a
-    /// mark made offline or before a quit still reaches it. Returns the
-    /// messages that were unread, oldest first. `NotFound` if missing.
-    async fn mark_read(&self, id: ConversationId) -> CoreResult<Vec<MessageId>>;
     /// Deletes the conversation if it has no messages, in one transaction:
     /// with its draft, and with its contact if no other direct chat has
     /// that person. Returns the draft's attachment blobs for the caller to
@@ -119,11 +113,9 @@ pub trait MessageRepo: Send + Sync {
     ///    is refreshed from the peer, [`Conversation::record_message`] is
     ///    applied, and [`Message::from_filed`] is inserted.
     /// 4. Locations already known are ignored. A stored message's
-    ///    location also ends any unreadable record there: it was read. A
-    ///    new location of a duplicate that is an incoming message read
-    ///    here but unread on the server there gets its read mark queued
-    ///    ([`SyncStateRepo::seen_to_push`]): a mark a folder reset
-    ///    dropped is pushed after all.
+    ///    location also ends any unreadable record there: it was read.
+    ///    new location of a duplicate brings its read state: see
+    ///    [`ReadMarkRepo`].
     /// 5. The unreadable messages are recorded, replacing a record at the
     ///    same location (a retry that failed again) unless the stored one
     ///    has more tries. The record keeps the earliest `found_at` and
@@ -158,19 +150,6 @@ pub trait MessageRepo: Send + Sync {
     async fn message_locations(&self, id: MessageId) -> CoreResult<Vec<MessageLocation>>;
     /// The attachment; `NotFound` if missing.
     async fn attachment(&self, id: AttachmentId) -> CoreResult<Attachment>;
-    /// Marks read the incoming messages stored at `uids` of `folder` (with
-    /// `uidvalidity`): the server says they are `\Seen`, so they were read
-    /// elsewhere. Unknown UIDs are ignored. Only ever marks read: an unread
-    /// flag there may be a mark Pulse has not pushed yet, and two-way flags
-    /// need conflict rules (M2.5 plan, U4). Returns the conversations whose
-    /// unread count went down, in no particular order.
-    async fn mark_seen_on_server(
-        &self,
-        account: AccountId,
-        folder: &str,
-        uidvalidity: u32,
-        uids: &[u32],
-    ) -> CoreResult<Vec<ConversationId>>;
     /// Records the attachment's downloaded content (`Some`), used at
     /// `now`, or that it is gone (`None`). Returns the blob it replaces,
     /// which the caller deletes from the
@@ -262,17 +241,6 @@ pub trait SyncStateRepo: Send + Sync {
         account: AccountId,
         location: &MessageLocation,
     ) -> CoreResult<()>;
-    /// Locations of `account` whose `\Seen` mark Pulse has not pushed yet
-    /// (queued by [`ConversationRepo::mark_read`]), by folder, then
-    /// UIDVALIDITY, then UID.
-    async fn seen_to_push(&self, account: AccountId) -> CoreResult<Vec<MessageLocation>>;
-    /// Clears the queued marks at `locations` (pushed, or impossible to
-    /// push). Locations not queued are ignored.
-    async fn seen_pushed(
-        &self,
-        account: AccountId,
-        locations: &[MessageLocation],
-    ) -> CoreResult<()>;
 }
 
 /// The user's settings.
@@ -332,6 +300,7 @@ pub trait Store:
     + ImageSenderRepo
     + MessageRepo
     + OutboxRepo
+    + ReadMarkRepo
     + SettingsRepo
     + SyncStateRepo
 {
@@ -347,6 +316,7 @@ impl<T> Store for T where
         + ImageSenderRepo
         + MessageRepo
         + OutboxRepo
+        + ReadMarkRepo
         + SettingsRepo
         + SyncStateRepo
 {

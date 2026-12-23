@@ -130,6 +130,10 @@ pub trait Pulse: Send + Sync {
     /// sync pass, on the server (`\Seen`), also if that pass comes after
     /// a restart.
     async fn mark_read(&self, conversation: ConversationId) -> CoreResult<()>;
+    /// Marks the conversation's newest incoming message unread, here and
+    /// on the server like [`Self::mark_read`]. Nothing happens if it is
+    /// unread already or there is no incoming message.
+    async fn mark_unread(&self, conversation: ConversationId) -> CoreResult<()>;
     /// Moves the conversation to the archive.
     async fn archive(&self, conversation: ConversationId) -> CoreResult<()>;
     /// Brings the conversation back from the archive.

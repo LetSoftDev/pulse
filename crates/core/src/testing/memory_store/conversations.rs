@@ -6,12 +6,10 @@ use async_trait::async_trait;
 
 use super::InMemoryStore;
 use super::state::to_usize;
-use crate::model::{
-    Category, CategorySource, Conversation, ConversationKey, Direction, Message, MessageLocation,
-};
+use crate::model::{Category, CategorySource, Conversation, ConversationKey};
 use crate::ports::ConversationRepo;
 use crate::views::{ChatListItem, ChatListQuery, preview_of};
-use crate::{AccountId, BlobId, ConversationId, CoreResult, Mailbox, MessageId, Timestamp};
+use crate::{AccountId, BlobId, ConversationId, CoreResult, Mailbox, Timestamp};
 
 #[async_trait]
 impl ConversationRepo for InMemoryStore {
@@ -89,35 +87,5 @@ impl ConversationRepo for InMemoryStore {
         id: ConversationId,
     ) -> CoreResult<Option<Vec<BlobId>>> {
         super::deletion::delete_empty_conversation(&mut self.lock(), id)
-    }
-
-    async fn mark_read(&self, id: ConversationId) -> CoreResult<Vec<MessageId>> {
-        let mut state = self.lock();
-        state.conversation_mut(id)?.unread_count = 0;
-        let mut unread: Vec<&mut Message> = state
-            .messages
-            .iter_mut()
-            .filter(|m| m.conversation_id == id && m.direction == Direction::Incoming && !m.seen)
-            .collect();
-        unread.sort_by_key(|message| message.date);
-        let marked: Vec<MessageId> = unread
-            .into_iter()
-            .map(|message| {
-                message.seen = true;
-                message.id
-            })
-            .collect();
-        let queued: Vec<(AccountId, MessageLocation)> = state
-            .locations
-            .iter()
-            .filter(|(_, _, message)| marked.contains(message))
-            .map(|(account, location, _)| (*account, location.clone()))
-            .collect();
-        for entry in queued {
-            if !state.seen_pending.contains(&entry) {
-                state.seen_pending.push(entry);
-            }
-        }
-        Ok(marked)
     }
 }

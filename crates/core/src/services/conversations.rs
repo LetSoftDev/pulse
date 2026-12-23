@@ -118,6 +118,21 @@ impl ConversationService {
         Ok(marked)
     }
 
+    /// Marks the newest incoming message unread (the store queues the mark
+    /// for the server); returns it, or `None` if it was unread already or
+    /// there is no incoming message.
+    pub async fn mark_unread(&self, id: ConversationId) -> CoreResult<Option<MessageId>> {
+        let account = self.account_of(id).await?;
+        let marked = self.store.mark_unread(id).await?;
+        if marked.is_some() {
+            self.events
+                .publish(CoreEvent::ConversationsChanged { account });
+            self.events
+                .publish(CoreEvent::MessagesChanged { conversation: id });
+        }
+        Ok(marked)
+    }
+
     /// Hides the conversation from the main list (local only).
     /// Publishes `ConversationsChanged` even if nothing changed.
     pub async fn archive(&self, id: ConversationId) -> CoreResult<()> {

@@ -122,35 +122,4 @@ impl SyncStateRepo for InMemoryStore {
             .retain(|(owner, u)| !(*owner == account && u.location == *location));
         Ok(())
     }
-
-    async fn seen_to_push(&self, account: AccountId) -> CoreResult<Vec<MessageLocation>> {
-        let state = self.lock();
-        let mut queued: Vec<MessageLocation> = state
-            .seen_pending
-            .iter()
-            .filter(|(owner, location)| {
-                *owner == account
-                    && state
-                        .locations
-                        .iter()
-                        .any(|(a, stored, _)| *a == account && stored == location)
-            })
-            .map(|(_, location)| location.clone())
-            .collect();
-        queued.sort_by(|a, b| {
-            (&a.folder, a.uidvalidity, a.uid).cmp(&(&b.folder, b.uidvalidity, b.uid))
-        });
-        Ok(queued)
-    }
-
-    async fn seen_pushed(
-        &self,
-        account: AccountId,
-        locations: &[MessageLocation],
-    ) -> CoreResult<()> {
-        self.lock()
-            .seen_pending
-            .retain(|(owner, location)| !(*owner == account && locations.contains(location)));
-        Ok(())
-    }
 }

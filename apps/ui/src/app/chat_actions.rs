@@ -45,8 +45,10 @@ pub fn chat_handler(
     s: &'static Strings,
 ) -> EventHandler<ChatAction> {
     let pulse = env.pulse.clone();
+    // Not tied to the pane: *Mark as unread* closes it, and leaving it must
+    // not cut an action short.
     EventHandler::new(move |action| {
-        spawn(run(pulse.clone(), conversation, action, state, s));
+        spawn_forever(run(pulse.clone(), conversation, action, state, s));
     })
 }
 
@@ -59,6 +61,14 @@ pub async fn run(
     s: &'static Strings,
 ) {
     let outcome: CoreResult<()> = match action {
+        ChatAction::MarkRead => pulse.mark_read(conversation).await,
+        ChatAction::MarkUnread => {
+            let marked = pulse.mark_unread(conversation).await;
+            if marked.is_ok() {
+                leave_chat(state, conversation);
+            }
+            marked
+        }
         ChatAction::Archive => pulse.archive(conversation).await,
         ChatAction::Unarchive => pulse.unarchive(conversation).await,
         ChatAction::MoveTo(category) => pulse.classify(conversation, Some(category)).await,
@@ -152,10 +162,16 @@ async fn delete_chat(
 /// Closes the pane of the deleted `chat` if it is still open, and empties
 /// the composer, so leaving the pane does not save its draft again.
 fn close_chat(state: AppState, chat: ConversationId) {
-    let (mut composer, mut pane, mut notice) = (state.composer, state.pane, state.notice);
+    let mut composer = state.composer;
     if composer.peek().is_for(chat) {
         composer.set(Composer::default());
     }
+    leave_chat(state, chat);
+}
+
+/// Closes the pane of `chat` if it is open.
+fn leave_chat(state: AppState, chat: ConversationId) {
+    let (mut pane, mut notice) = (state.pane, state.notice);
     if state.open_conversation() == Some(chat) {
         notice.set(None);
         chat_search::close(state);

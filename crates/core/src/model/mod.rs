@@ -23,6 +23,7 @@ mod outbox;
 mod outbox_state;
 mod outgoing;
 mod presets;
+mod read_mark;
 mod remote;
 mod settings;
 mod sync_state;
@@ -54,6 +55,7 @@ pub use outbox::{InvalidTransition, OutboxJob, SendOutcome, retry_delay};
 pub use outbox_state::OutboxState;
 pub use outgoing::{Composition, OriginalMessage, OutgoingAttachment, OutgoingMessage};
 pub use presets::ServerPreset;
+pub use read_mark::ReadMark;
 pub use remote::{
     Envelope, FetchLimits, FetchedBatch, FetchedContent, FetchedMessage, Flag, FlagBatch,
     FlagChange, FolderStatus, IdleBaseline, IdleOutcome, MessageFlags, PartialMessage, RemotePart,

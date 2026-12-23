@@ -273,6 +273,11 @@ strings! {
         delete,
         /// Button: the chat's actions.
         chat_actions,
+        /// Chat action: mark every message read.
+        mark_read,
+        /// Chat action: mark the newest incoming message unread and close
+        /// the chat.
+        mark_unread,
         /// Chat action: archive.
         archive,
         /// Chat action: bring back from the archive.

@@ -12,6 +12,11 @@ pub const CATEGORIES: [Category; 3] = [Category::Chat, Category::OtherMail, Cate
 /// An action of the chat menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChatAction {
+    /// Mark every message read (one was marked unread elsewhere while the
+    /// chat was open).
+    MarkRead,
+    /// Mark the newest incoming message unread and close the chat.
+    MarkUnread,
     /// Hide the chat in the archive.
     Archive,
     /// Bring it back from the archive.
@@ -30,6 +35,8 @@ impl ChatAction {
     #[must_use]
     pub const fn label(self, s: &Strings) -> &'static str {
         match self {
+            Self::MarkRead => s.mark_read,
+            Self::MarkUnread => s.mark_unread,
             Self::Archive => s.archive,
             Self::Unarchive => s.unarchive,
             Self::MoveTo(Category::Chat) => s.move_to_chats,
@@ -47,16 +54,24 @@ impl ChatAction {
     }
 }
 
-/// What the menu offers for `chat`: *Archive* or *Unarchive*, a move to
-/// each other category, *Sort automatically* when the category was chosen
-/// by hand, and *Delete chat from server* last.
+/// What the menu offers for `chat`: *Mark as read* while it has unread
+/// mail, else *Mark as unread* if it has incoming mail (`has_incoming`);
+/// *Archive* or *Unarchive*, a move to each other category, *Sort
+/// automatically* when the category was chosen by hand, and *Delete chat
+/// from server* last.
 #[must_use]
-pub fn chat_actions(chat: &ChatListItem) -> Vec<ChatAction> {
-    let mut actions = vec![if chat.archived {
+pub fn chat_actions(chat: &ChatListItem, has_incoming: bool) -> Vec<ChatAction> {
+    let mut actions = Vec::new();
+    if chat.unread_count > 0 {
+        actions.push(ChatAction::MarkRead);
+    } else if has_incoming {
+        actions.push(ChatAction::MarkUnread);
+    }
+    actions.push(if chat.archived {
         ChatAction::Unarchive
     } else {
         ChatAction::Archive
-    }];
+    });
     actions.extend(
         CATEGORIES
             .into_iter()
@@ -96,7 +111,7 @@ mod tests {
     #[test]
     fn a_sorted_chat_offers_archive_and_the_other_categories() {
         assert_eq!(
-            chat_actions(&chat(Category::Chat, false, false)),
+            chat_actions(&chat(Category::Chat, false, false), false),
             [
                 ChatAction::Archive,
                 ChatAction::MoveTo(Category::OtherMail),
@@ -109,7 +124,7 @@ mod tests {
     #[test]
     fn an_archived_chat_sorted_by_hand_offers_unarchive_and_sort_automatically() {
         assert_eq!(
-            chat_actions(&chat(Category::Newsletter, true, true)),
+            chat_actions(&chat(Category::Newsletter, true, true), false),
             [
                 ChatAction::Unarchive,
                 ChatAction::MoveTo(Category::Chat),
@@ -121,8 +136,23 @@ mod tests {
     }
 
     #[test]
+    fn a_chat_offers_the_read_mark_it_does_not_have() {
+        let read = chat(Category::Chat, false, false);
+        assert_eq!(chat_actions(&read, true)[0], ChatAction::MarkUnread);
+        assert_eq!(chat_actions(&read, false)[0], ChatAction::Archive);
+        let unread = ChatListItem {
+            unread_count: 2,
+            ..read
+        };
+        let actions = chat_actions(&unread, true);
+        assert_eq!(actions[..2], [ChatAction::MarkRead, ChatAction::Archive]);
+    }
+
+    #[test]
     fn every_action_has_a_label_in_both_languages() {
         let all = [
+            ChatAction::MarkRead,
+            ChatAction::MarkUnread,
             ChatAction::Archive,
             ChatAction::Unarchive,
             ChatAction::MoveTo(Category::Chat),

@@ -4,11 +4,11 @@ use std::ops::RangeInclusive;
 use std::time::Duration;
 
 use async_imap::Session;
-use async_imap::types::Name;
+use async_imap::types::{Flag as ImapFlag, Name};
 use async_trait::async_trait;
 use futures_util::TryStreamExt;
 use pulse_core::model::{
-    FetchLimits, FetchedBatch, FlagBatch, FlagChange, Folder, FolderStatus, IdleBaseline,
+    FetchLimits, FetchedBatch, Flag, FlagBatch, FlagChange, Folder, FolderStatus, IdleBaseline,
     IdleOutcome, UidSearch,
 };
 use pulse_core::ports::MailSession;
@@ -43,6 +43,9 @@ pub(super) struct Selected {
     pub(super) uid_next: u32,
     messages: u32,
     highest_modseq: Option<u64>,
+    /// `PERMANENTFLAGS` names flags, and `\Seen` is not one of them: the
+    /// server would drop a change of it without a word (RFC 3501 §7.1).
+    seen_is_lost: bool,
 }
 
 pub(super) fn imap(error: async_imap::error::Error) -> EmailError {
@@ -162,6 +165,8 @@ impl<S: Stream + 'static> ImapSession<S> {
             uid_next: mailbox.uid_next.unwrap_or(1),
             messages: mailbox.exists,
             highest_modseq: mailbox.highest_modseq,
+            seen_is_lost: !mailbox.permanent_flags.is_empty()
+                && !mailbox.permanent_flags.contains(&ImapFlag::Seen),
         };
         self.selected = Some(selected.clone());
         Ok(selected)
@@ -329,6 +334,13 @@ impl<S: Stream + 'static> MailSession for ImapSession<S> {
     ) -> CoreResult<()> {
         uid_list(uids)?;
         self.select_checked(folder, uidvalidity).await?;
+        let seen = matches!(
+            change,
+            FlagChange::Add(Flag::Seen) | FlagChange::Remove(Flag::Seen)
+        );
+        if seen && self.selected.as_ref().is_some_and(|s| s.seen_is_lost) {
+            return Err(EmailError::Refused.into());
+        }
         self.call(async |session| fetch::store(session, uids, change).await)
             .await?;
         Ok(())

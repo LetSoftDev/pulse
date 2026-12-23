@@ -206,6 +206,17 @@ fn server_work_on_demand_end_to_end() {
         search_ben(&host, "INBOX", &format!("SEEN {by_id}")).len() == 1
     });
 
+    // So does an unread mark, on the chat's newest message only.
+    let large_id = &large_message.message.message_id_header;
+    let marked = |flag: &str| {
+        let large = format!("{flag} HEADER Message-ID \"{large_id}\"");
+        search_ben(&host, "INBOX", &format!("{flag} {by_id}")).len()
+            + search_ben(&host, "INBOX", &large).len()
+    };
+    wait_for("both are seen", || marked("SEEN") == 2);
+    handle.block_on(pulse.mark_unread(ben_chat)).unwrap();
+    wait_for("\\Seen removed from one", || marked("UNSEEN") == 1);
+
     // Deleting moves the message to Trash.
     handle
         .block_on(pulse.delete_on_provider(vec![small_message.message.id]))

@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
+use pulse_core::model::Direction;
 use pulse_core::views::{ChatListItem, MessageView};
 use pulse_core::{ConversationId, CoreResult, MessageId, OutboxJobId, Timestamp};
 
@@ -25,7 +26,7 @@ use crate::view::chat_rows::row;
 use crate::view::chat_search::ChatSearchEvent;
 use crate::view::files::eml_name;
 use crate::view::pages::{PAGE_SIZE, has_more, merge_older, refresh_newest};
-use crate::view::refresh::should_mark_read;
+use crate::view::read_marks::Visit;
 use crate::view::timeline::{QuoteView, build, first_unread, quote};
 
 /// The loaded part of a conversation.
@@ -50,7 +51,7 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
     let s = use_strings();
     let header = use_header(env.pulse.clone(), id, state);
     let pages = use_pages(env.pulse.clone(), id, state);
-    use_mark_read(env.pulse.clone(), id, header, state);
+    use_mark_read(env.pulse.clone(), id, (header, pages), state);
     let hits = chat_search::use_hits(env.pulse.clone(), id, state, s);
     chat_search::use_jump(env.pulse.clone(), id, pages, state);
     let reply_to = use_memo(move || state.composer.read().reply_to);
@@ -62,11 +63,14 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
         None => return rsx! { section { class: "conversation" } },
     };
     let (now, tz) = (env.clock.now(), &env.time_zone);
-    let (items, reply) = {
+    let (items, reply, has_incoming) = {
         let messages = pages.messages.read();
         let new_from = (pages.new_from)().flatten();
         let items = build(&messages, new_from, now, tz, s);
-        (items, reply_quote(&messages, reply_to(), s))
+        let has_incoming = messages
+            .iter()
+            .any(|view| view.message.direction == Direction::Incoming);
+        (items, reply_quote(&messages, reply_to(), s), has_incoming)
     };
     let found = hits.read().clone().flatten();
     let search = chat_search::view(state, found.as_deref(), now, tz, s);
@@ -76,7 +80,7 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
         ConversationPane {
             hidden: shown,
             header: row(&item, now, tz, s),
-            chat_actions: chat_actions(&item),
+            chat_actions: chat_actions(&item, has_incoming),
             search,
             highlighted: (state.highlight)(),
             items,
@@ -265,21 +269,24 @@ pub(super) async fn load_older(pulse: Arc<dyn Pulse>, id: ConversationId, pages:
     loading.set(false);
 }
 
-/// Marks the conversation read while it shows unread messages and the
-/// window has focus (plan U11, I5); runs again when either changes.
+/// Marks the conversation read when it shows new unread messages and the
+/// window has focus ([`Visit::should_mark_read`]); runs again when either
+/// changes.
 fn use_mark_read(
     pulse: Arc<dyn Pulse>,
     id: ConversationId,
-    header: Resource<CoreResult<ChatListItem>>,
+    (header, pages): (Resource<CoreResult<ChatListItem>>, Pages),
     state: AppState,
 ) {
     let focus = use_window_focus();
+    let mut visit = use_hook(|| CopyValue::new(Visit::default()));
     use_effect(move || {
         let focused = focus.is_none_or(|focused| focused());
         let Some(Ok(item)) = &*header.read() else {
             return;
         };
-        if should_mark_read(Some(id), item, focused) {
+        let messages = pages.messages.read();
+        if visit.write().should_mark_read(item, &messages, focused) {
             let pulse = pulse.clone();
             let mut chats = state.chats;
             // Not tied to the effect: it finishes even if the

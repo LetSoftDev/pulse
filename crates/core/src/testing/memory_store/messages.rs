@@ -5,9 +5,10 @@ use std::cmp::Reverse;
 use async_trait::async_trait;
 
 use super::InMemoryStore;
+use super::read_marks::{meet_copy, push_new};
 use super::state::{State, to_usize};
 use crate::model::{
-    Attachment, Direction, DownloadedBlob, IngestBatch, IngestOutcome, Message, MessageLocation,
+    Attachment, DownloadedBlob, IngestBatch, IngestOutcome, Message, MessageLocation,
 };
 use crate::ports::MessageRepo;
 use crate::rules::conversation_title;
@@ -128,44 +129,6 @@ impl MessageRepo for InMemoryStore {
             .ok_or_else(|| CoreError::NotFound("attachment".into()))
     }
 
-    async fn mark_seen_on_server(
-        &self,
-        account: AccountId,
-        folder: &str,
-        uidvalidity: u32,
-        uids: &[u32],
-    ) -> CoreResult<Vec<ConversationId>> {
-        let mut state = self.lock();
-        let ids: Vec<MessageId> = state
-            .locations
-            .iter()
-            .filter(|(owner, location, _)| {
-                *owner == account
-                    && location.folder == folder
-                    && location.uidvalidity == uidvalidity
-                    && uids.contains(&location.uid)
-            })
-            .map(|(_, _, id)| *id)
-            .collect();
-        let mut changed = Vec::new();
-        for message in &mut state.messages {
-            if ids.contains(&message.id)
-                && message.direction == Direction::Incoming
-                && !message.seen
-            {
-                message.seen = true;
-                changed.push(message.conversation_id);
-            }
-        }
-        for id in &changed {
-            let conversation = state.conversation_mut(*id)?;
-            conversation.unread_count = conversation.unread_count.saturating_sub(1);
-        }
-        changed.sort_unstable_by_key(ToString::to_string);
-        changed.dedup();
-        Ok(changed)
-    }
-
     async fn set_attachment_blob(
         &self,
         id: AttachmentId,
@@ -218,16 +181,8 @@ pub(super) fn ingest(state: &mut State, batch: &IngestBatch) -> CoreResult<Inges
             .find(|m| {
                 m.account_id == batch.account_id && m.message_id_header == filed.message_id_header
             })
-            .map(|message| {
-                (
-                    message.id,
-                    message.seen && message.direction == Direction::Incoming,
-                )
-            });
-        // Read here but not on the server at this new location: a read
-        // mark a folder reset dropped. It is queued again.
-        let requeue = existing.is_some_and(|(_, read)| read) && !filed.incoming.seen;
-        let message_id = if let Some((id, _)) = existing {
+            .map(|message| message.id);
+        let message_id = if let Some(id) = existing {
             outcome.duplicates += 1;
             id
         } else {
@@ -271,10 +226,13 @@ pub(super) fn ingest(state: &mut State, batch: &IngestBatch) -> CoreResult<Inges
                 state
                     .locations
                     .push((batch.account_id, location.clone(), message_id));
-                if requeue {
-                    state
-                        .seen_pending
-                        .push((batch.account_id, location.clone()));
+                let seen = filed.incoming.seen;
+                state
+                    .server_seen
+                    .insert((batch.account_id, location.clone()), seen);
+                if existing.is_some() {
+                    let changed = meet_copy(state, batch.account_id, location, message_id, seen)?;
+                    push_new(&mut outcome.remarked, changed);
                 }
             }
             state.unreadable.retain(|(account, known)| {

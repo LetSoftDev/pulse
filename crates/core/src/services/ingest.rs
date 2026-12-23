@@ -68,11 +68,11 @@ impl IngestService {
             received_at: self.clock.now(),
         };
         let outcome = self.store.ingest(&batch).await?;
-        if !outcome.inserted.is_empty() {
+        if !outcome.inserted.is_empty() || !outcome.remarked.is_empty() {
             self.events.publish(CoreEvent::ConversationsChanged {
                 account: account.id,
             });
-            for conversation in &outcome.conversations {
+            for conversation in outcome.conversations.iter().chain(&outcome.remarked) {
                 self.events.publish(CoreEvent::MessagesChanged {
                     conversation: *conversation,
                 });
@@ -295,6 +295,45 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(outcome.inserted.len(), 2);
+    }
+
+    /// A known message found read at a second place becomes read, and the
+    /// open conversation is told.
+    #[tokio::test]
+    async fn a_read_state_taken_over_is_published() {
+        let store = Arc::new(InMemoryStore::new());
+        let account = account();
+        store.insert_account(&account).await.unwrap();
+        let events = EventBus::default();
+        let mut receiver = events.subscribe();
+        let clock = Arc::new(FixedClock::new(Timestamp::from_millis(50)));
+        let service = IngestService::new(store.clone(), clock, events);
+        let copy = |uid, seen| {
+            let mut message = incoming("m@pulse.example", "anna@pulse.example", &[OWNER], 1);
+            message.seen = seen;
+            message.location = Some(MessageLocation {
+                folder: "INBOX".into(),
+                uidvalidity: 7,
+                uid,
+            });
+            vec![message]
+        };
+        let first = service.ingest(&account, copy(1, false), None).await;
+        let conversation = first.unwrap().conversations[0];
+        while receiver.try_recv().is_some() {}
+
+        let outcome = service.ingest(&account, copy(2, true), None).await.unwrap();
+
+        assert_eq!(outcome.remarked, [conversation]);
+        let account = account.id;
+        assert_eq!(
+            receiver.try_recv(),
+            Some(CoreEvent::ConversationsChanged { account })
+        );
+        assert_eq!(
+            receiver.try_recv(),
+            Some(CoreEvent::MessagesChanged { conversation })
+        );
     }
 
     #[tokio::test]

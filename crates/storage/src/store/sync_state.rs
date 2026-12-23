@@ -184,58 +184,6 @@ impl SyncStateRepo for SqliteStore {
             .call(move |conn| forget_unreadable(conn, account, &location))
             .await?)
     }
-
-    async fn seen_to_push(&self, account: AccountId) -> CoreResult<Vec<MessageLocation>> {
-        Ok(self
-            .db
-            .read(move |conn| {
-                conn.prepare_cached(
-                    "SELECT folder, uidvalidity, uid FROM message_locations
-                     WHERE account_id = ?1 AND seen_pending = 1
-                     ORDER BY folder, uidvalidity, uid",
-                )?
-                .query_map([account.to_string()], |row| {
-                    Ok(MessageLocation {
-                        folder: row.get(0)?,
-                        uidvalidity: row.get(1)?,
-                        uid: row.get(2)?,
-                    })
-                })?
-                .collect::<Result<_, _>>()
-                .map_err(StorageError::from)
-            })
-            .await?)
-    }
-
-    async fn seen_pushed(
-        &self,
-        account: AccountId,
-        locations: &[MessageLocation],
-    ) -> CoreResult<()> {
-        let locations = locations.to_vec();
-        Ok(self
-            .db
-            .call(move |conn| {
-                let transaction = conn.transaction()?;
-                {
-                    let mut clear = transaction.prepare_cached(
-                        "UPDATE message_locations SET seen_pending = 0
-                         WHERE account_id = ?1 AND folder = ?2 AND uidvalidity = ?3 AND uid = ?4",
-                    )?;
-                    for location in &locations {
-                        clear.execute(params![
-                            account.to_string(),
-                            location.folder,
-                            location.uidvalidity,
-                            location.uid
-                        ])?;
-                    }
-                }
-                transaction.commit()?;
-                Ok(())
-            })
-            .await?)
-    }
 }
 
 const UNREADABLE_COLUMNS: &str =

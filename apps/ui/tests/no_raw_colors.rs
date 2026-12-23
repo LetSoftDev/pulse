@@ -49,7 +49,10 @@ fn raw_colors(text: &str) -> Vec<String> {
 
 #[test]
 fn colors_live_only_in_tokens_css() {
-    let mut checked = vec![root().join("assets/components.css")];
+    let mut checked = Vec::new();
+    files(&root().join("assets"), "css", &mut checked);
+    checked.retain(|path| !path.ends_with("tokens.css"));
+    assert!(checked.len() > 1, "the stylesheets: {checked:?}");
     files(&root().join("src"), "rs", &mut checked);
     files(&root().join("examples"), "rs", &mut checked);
     for path in checked {

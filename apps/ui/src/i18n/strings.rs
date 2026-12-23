@@ -65,6 +65,22 @@ strings! {
         app_name,
         /// The tagline under the name.
         welcome_tagline,
+        /// Welcome: the headline.
+        welcome_title,
+        /// Welcome: what the picture of a chat is, for screen readers.
+        welcome_example,
+        /// The picture: the first message.
+        welcome_example_photos,
+        /// Who sent it.
+        welcome_example_photos_from,
+        /// The picture: the user's answer.
+        welcome_example_friday,
+        /// When it was sent.
+        welcome_example_friday_sent,
+        /// The picture: the new message.
+        welcome_example_works,
+        /// Who sent it.
+        welcome_example_works_from,
         /// Primary button: add the first account.
         connect_email,
         /// Text button: what happens to the data.

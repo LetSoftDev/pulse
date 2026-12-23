@@ -21,7 +21,7 @@ pub use chat_list::{CATEGORIES, ChatListPanel, Tab};
 pub use conversation::{ConversationPane, EmptyPane};
 pub use edit_account::EditAccountPane;
 pub use forward::ForwardPane;
-pub use import::{ImportInput, ImportPanel};
+pub use import::ImportInput;
 pub use layout::DesktopLayout;
 pub use new_chat::NewChatPane;
 pub use original::OriginalPane;

@@ -7,7 +7,7 @@ use super::data::{ImportState, on_import};
 use super::env::AppEnv;
 use super::state::{AppState, Pane};
 use crate::context::use_strings;
-use crate::screens::{ImportPanel, WelcomeScreen};
+use crate::screens::WelcomeScreen;
 
 /// The welcome screen, shown while Pulse has no account.
 #[component]
@@ -24,12 +24,8 @@ pub fn WelcomeContainer() -> Element {
             notice: (state.notice)(),
             onconnect: move |()| pane.set(Pane::AddAccount),
             onabout: move |()| about_open.toggle(),
-            import: rsx! {
-                ImportPanel {
-                    import: (import.form)(),
-                    onimport: move |input| on_import(&env.pulse, state, import, input, s),
-                }
-            },
+            import: (import.form)(),
+            onimport: move |input| on_import(&env.pulse, state, import, input, s),
         }
     }
 }

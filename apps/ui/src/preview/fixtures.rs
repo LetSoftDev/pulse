@@ -271,7 +271,7 @@ pub fn chat_rows(s: &Strings) -> Vec<ChatRowView> {
         item(
             2,
             "Marek",
-            "Friday works for me",
+            "Friday is fine for me",
             at(0, 13, 20),
             1,
             received,

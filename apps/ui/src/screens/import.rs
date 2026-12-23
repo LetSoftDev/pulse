@@ -4,7 +4,7 @@
 use dioxus::html::FileData;
 use dioxus::prelude::*;
 
-use crate::components::{FieldKind, TextButton, TextField};
+use crate::components::{FieldKind, TextField};
 use crate::context::use_strings;
 use crate::view::export::ImportForm;
 
@@ -23,27 +23,9 @@ pub enum ImportInput {
     Submit,
 }
 
-/// The button that opens the form, and the form.
-#[component]
-pub fn ImportPanel(import: ImportForm, onimport: EventHandler<ImportInput>) -> Element {
-    let s = use_strings();
-    rsx! {
-        TextButton {
-            label: s.import_open,
-            expanded: Some(import.open),
-            disabled: import.busy,
-            controls: "import-form",
-            onclick: move |()| onimport.call(ImportInput::Toggle),
-        }
-        if import.open {
-            ImportFields { import, onimport }
-        }
-    }
-}
-
 /// The file picker, the passphrase and *Import*.
 #[component]
-fn ImportFields(import: ImportForm, onimport: EventHandler<ImportInput>) -> Element {
+pub(super) fn ImportFields(import: ImportForm, onimport: EventHandler<ImportInput>) -> Element {
     let s = use_strings();
     let busy = import.busy;
     rsx! {

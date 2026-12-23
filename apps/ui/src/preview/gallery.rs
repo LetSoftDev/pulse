@@ -23,8 +23,8 @@ use crate::components::{Banner, BannerTone, ConfirmDialog, InfoDialog, TextButto
 use crate::context::use_strings;
 use crate::i18n::error_text;
 use crate::screens::{
-    ChatListPanel, DesktopLayout, EmptyPane, ImportPanel, SettingsPane, StartErrorScreen,
-    StartProblem, Tab, WelcomeScreen,
+    ChatListPanel, DesktopLayout, EmptyPane, SettingsPane, StartErrorScreen, StartProblem, Tab,
+    WelcomeScreen,
 };
 use crate::view::accounts::{account_banner, account_row};
 use crate::view::export::{ExportForm, ImportForm, PassphraseProblem};
@@ -90,7 +90,8 @@ fn welcome_screen(about_open: bool, import: ImportForm) -> Element {
             about_open,
             onconnect: |()| {},
             onabout: |()| {},
-            import: rsx! { ImportPanel { import, onimport: |_| {} } },
+            import,
+            onimport: |_| {},
         }
     }
 }

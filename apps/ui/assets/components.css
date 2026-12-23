@@ -147,6 +147,18 @@ button:disabled {
   opacity: 0.55;
 }
 
+/* The second choice next to a primary button. */
+.btn-raised {
+  height: var(--button-submit);
+  padding: 0 var(--gap-xl);
+  border: 0;
+  border-radius: calc(var(--button-submit) / 2);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--ink);
+  font: var(--text-button);
+}
+
 .btn-icon {
   width: var(--control);
   height: var(--control);
@@ -1148,12 +1160,6 @@ button:disabled {
   color: var(--muted);
 }
 
-.hero {
-  margin: 0;
-  font: var(--text-hero);
-  letter-spacing: var(--tracking-hero);
-}
-
 .screen-title {
   margin: 0;
   font: var(--text-list-title);
@@ -1204,45 +1210,6 @@ button:disabled {
 
 .form-error .muted {
   margin-top: var(--gap-2xs);
-}
-
-/* P01 Welcome. */
-
-.welcome {
-  height: 100%;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--gap-xl);
-  padding: var(--gap-xl);
-}
-
-.welcome-text {
-  width: 100%;
-  max-width: var(--form-max);
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.welcome-text .lead {
-  margin-bottom: var(--gap-l);
-}
-
-.welcome-text .btn-primary {
-  width: 100%;
-}
-
-.data-info {
-  margin: 0;
-  padding: var(--pad-chip);
-  border-radius: var(--radius-chip);
-  background: var(--surface);
-  box-shadow: var(--shadow-raised);
-  font: var(--text-body);
-  color: var(--ink);
 }
 
 /* P02-P04 Connect email. */
@@ -2127,10 +2094,6 @@ button:disabled {
   align-self: flex-start;
 }
 
-.welcome-text .data-form .btn-primary {
-  align-self: stretch;
-}
-
 .field-file {
   font: var(--text-hint);
   color: var(--ink);
@@ -2151,10 +2114,6 @@ button:disabled {
 .field-file:focus-visible {
   outline: var(--focus-ring);
   outline-offset: 2px;
-}
-
-.welcome-text .notice {
-  margin: 0;
 }
 
 /* The on/off switch: a checkbox drawn as a track and a knob. The knob

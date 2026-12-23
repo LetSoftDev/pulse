@@ -46,7 +46,11 @@
 
   /* Type: Inter, bundled (assets/fonts, OFL 1.1); the system font as fallback. */
   --font: Inter, system-ui, -apple-system, sans-serif;
-  --text-hero: 700 44px/1.06 var(--font);
+  --text-welcome: 700 64px/1.02 var(--font);
+  --text-welcome-narrow: 700 38px/1.05 var(--font);
+  --text-welcome-lead: 400 19px/1.5 var(--font);
+  --text-brand: 700 25px/1 var(--font);
+  --text-control: 500 15px/20px var(--font);
   --text-connect: 700 36px/1.1 var(--font);
   --text-connect-form: 700 34px/1.1 var(--font);
   --text-connect-lead: 400 17px/1.5 var(--font);
@@ -77,11 +81,13 @@
   --text-meta: 400 13px/18px var(--font);
   --text-meta-strong: 600 13px/18px var(--font);
   --text-tile: 700 12px/1 var(--font);
+  --tracking-welcome: -0.045em;
   --tracking-hero: -0.04em;
   --tracking-title: -0.035em;
   --tracking-header: -0.015em;
 
   /* Radii. */
+  --radius-example: 36px;
   --radius-card: 30px;
   --radius-panel: 28px;
   --radius-nav: 26px;
@@ -119,6 +125,7 @@
   --timeline-max: 760px;
   --composer-max: 720px;
   --bubble-max: 400px;
+  --welcome-max: 1200px;
   --form-max: 440px;
   --connect-max: 480px;
   --connect-form-max: 520px;
@@ -129,6 +136,7 @@
   --gap-row: 14px;
   --gap-timeline: 13px;
   --gap-l: 18px;
+  --gap-section: 24px;
   --gap-xl: 28px;
   --pad-row: 9px 12px;
   --pad-bubble: 10px;

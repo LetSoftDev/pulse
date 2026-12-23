@@ -1,0 +1,177 @@
+/* P01 Welcome: what Pulse is on the left, a picture of a chat on the
+   right; one column, the picture first, in a narrow window. */
+
+.welcome {
+  height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 32px 48px var(--gap-xl);
+}
+
+.welcome-brand {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: var(--text-brand);
+  letter-spacing: var(--tracking-hero);
+}
+
+/* The mark is small here, next to the name: no shadow. */
+.welcome-brand .logo {
+  filter: none;
+}
+
+.welcome-main {
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: var(--welcome-max);
+  margin: 0 auto;
+  padding: var(--gap-section) 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-section) 64px;
+}
+
+.welcome-text {
+  flex: 1 1 460px;
+  min-width: 0;
+  max-width: 560px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-section);
+}
+
+.welcome-title {
+  margin: 0;
+  font: var(--text-welcome);
+  letter-spacing: var(--tracking-welcome);
+  text-wrap: balance;
+}
+
+.welcome-lead {
+  margin: 0;
+  max-width: 480px;
+  font: var(--text-welcome-lead);
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-m);
+  padding-top: var(--gap-s);
+}
+
+.welcome-actions .btn-primary {
+  height: var(--button-submit);
+  padding: 0 32px;
+  border-radius: calc(var(--button-submit) / 2);
+}
+
+.welcome-text .data-form {
+  max-width: var(--form-max);
+}
+
+.welcome-text .notice {
+  margin: 0;
+}
+
+.welcome-example {
+  flex: 1 1 380px;
+  min-width: 0;
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-timeline);
+  padding: var(--gap-xl) var(--gap-section);
+  border-radius: var(--radius-example);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-inset);
+}
+
+.welcome-example .message {
+  max-width: 84%;
+}
+
+.welcome-footer {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--gap-s);
+}
+
+.welcome-about {
+  min-height: var(--control);
+  padding: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-s);
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: var(--text-control);
+}
+
+.welcome-about span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.data-info {
+  max-width: 560px;
+  margin: 0;
+  padding: var(--pad-chip);
+  border-radius: var(--radius-chip);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+  font: var(--text-body);
+  color: var(--ink);
+}
+
+@media (max-width: 1000px) {
+  .welcome {
+    padding: var(--gap-xl) 20px var(--gap-section);
+  }
+
+  .welcome-main {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: center;
+  }
+
+  .welcome-text,
+  .welcome-example {
+    flex: none;
+    width: 100%;
+    max-width: 520px;
+  }
+
+  .welcome-example {
+    order: -1;
+    padding: 20px 16px;
+    border-radius: var(--radius-card);
+  }
+
+  .welcome-title {
+    font: var(--text-welcome-narrow);
+    letter-spacing: var(--tracking-hero);
+  }
+
+  .welcome-lead {
+    font: var(--text-connect-lead);
+  }
+
+  .welcome-actions > button {
+    width: 100%;
+  }
+
+  .welcome-footer {
+    align-items: center;
+  }
+}

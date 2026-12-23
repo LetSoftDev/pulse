@@ -9,11 +9,14 @@ use pulse_core::model::Theme;
 /// OFL 1.1, see `assets/fonts/OFL.txt`.
 const INTER: &[u8] = include_bytes!("../assets/fonts/InterVariable.woff2");
 
-/// The design tokens and the component styles, in that order.
+/// The design tokens, the component styles and those of single screens,
+/// in that order.
 const TOKENS_AND_COMPONENTS: &str = concat!(
     include_str!("../assets/tokens.css"),
     "\n",
     include_str!("../assets/components.css"),
+    "\n",
+    include_str!("../assets/welcome.css"),
 );
 
 /// Built once: the WebView has no asset server, so the font travels
@@ -29,7 +32,7 @@ static STYLESHEET: LazyLock<String> = LazyLock::new(|| {
 });
 
 /// The whole stylesheet: the Inter font face, the design tokens and the
-/// component styles, in that order; the client puts it in the window's
+/// component and screen styles, in that order; the client puts it in the window's
 /// head, the preview in each page.
 #[must_use]
 pub fn stylesheet() -> &'static str {

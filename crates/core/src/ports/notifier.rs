@@ -15,6 +15,7 @@ pub trait Notifier: Send + Sync {
     async fn notify(&self, notice: Notice) -> CoreResult<()>;
     /// Removes every notice Pulse handed to the system, shown or still
     /// pending: they quote senders and mail. The wipe (spec §6, U34)
-    /// calls it so nothing of the deleted mail stays on screen.
+    /// and the removal of an account call it so nothing of the deleted mail
+    /// stays on screen.
     async fn withdraw_all(&self) -> CoreResult<()>;
 }

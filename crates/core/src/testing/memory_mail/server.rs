@@ -58,6 +58,8 @@ pub(super) struct State {
     pub(super) answers_held: bool,
     /// `connect` waits while set.
     pub(super) connects_held: bool,
+    /// Whether a `connect` has waited for that.
+    pub(super) connect_waited: bool,
     /// Armed by `panic_next_connection` / `panic_next_send`.
     pub(super) panic_on_connect: bool,
     pub(super) panic_on_send: bool,
@@ -379,6 +381,7 @@ impl MailTransport for InMemoryMailServer {
             if !self.state().connects_held {
                 break;
             }
+            self.state().connect_waited = true;
             released.await;
         }
         if std::mem::take(&mut self.state().panic_on_connect) {

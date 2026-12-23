@@ -58,6 +58,14 @@ impl InMemoryMailServer {
         self.shared.changed.notify_waiters();
     }
 
+    /// Waits until a `connect` waits for
+    /// [`hold_connections`](Self::hold_connections) to end.
+    pub async fn connection_held(&self) {
+        while !self.state().connect_waited {
+            tokio::task::yield_now().await;
+        }
+    }
+
     /// Starts or ends an outage of the whole server: while it lasts,
     /// `connect` and `send` fail with `Network`, and so does every call of
     /// a session opened before it (an idling one returns at once). Those

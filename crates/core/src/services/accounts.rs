@@ -6,10 +6,11 @@ use tokio::sync::watch;
 
 use crate::events::{CoreEvent, EventBus};
 use crate::facade::{NewAccount, SignIn};
-use crate::model::{Account, AuthMethod, ProviderKind, SecretRef};
-use crate::ports::{BlobStore, Clock, MailTransport, Store, WorkerControl};
+use crate::model::{Account, AuthMethod, Credentials, ProviderKind, SecretRef};
+use crate::ports::{BlobStore, Clock, MailTransport, Notifier, Store, WorkerControl};
 use crate::services::CredentialService;
 use crate::services::cancel::unless;
+use crate::services::credentials::FreshSignIn;
 use crate::views::AccountView;
 use crate::{AccountId, CoreError, CoreResult, EmailAddress, Secret};
 
@@ -34,6 +35,8 @@ pub struct AccountPorts {
     pub clock: Arc<dyn Clock>,
     /// Where changes are announced.
     pub events: EventBus,
+    /// Shows the notices a removed account leaves behind.
+    pub notifier: Arc<dyn Notifier>,
 }
 
 /// Account use cases: add, remove, sign in again, list.
@@ -58,30 +61,25 @@ impl AccountService {
         let mut cancels = self.cancels.subscribe();
         let account = self.build(&new).await?;
         let ports = &self.ports;
-        // The secret is stored first: the sign-in check connects with it.
-        match &new.sign_in {
-            SignIn::Password(password) => {
-                ports.credentials.save_password(&account, password).await?;
-            }
+        let sign_in = match &new.sign_in {
+            SignIn::Password(password) => FreshSignIn::with_password(&account, password)?,
             SignIn::OAuth => {
                 let cancelled = changed(&mut cancels);
-                ports.credentials.authorize(&account, cancelled).await?;
+                ports.credentials.sign_in(&account, cancelled).await?
             }
-        }
-        // Only waiting for the browser and for the server is cut short:
-        // a secret stored half-way would stay in the keychain.
-        let checked = self.check_sign_in(&account, changed(&mut cancels)).await;
-        // A cancel in the moment the check ended counts too.
-        let checked = match cancels.has_changed() {
-            Ok(false) => checked,
-            _ => Err(cancelled_error()),
         };
-        if let Err(error) = checked {
-            self.forget_secret(&account).await;
-            return Err(error);
+        self.check_sign_in(&account, sign_in.credentials(), changed(&mut cancels))
+            .await?;
+        // A cancel in the moment the check ended counts too.
+        if !matches!(cancels.has_changed(), Ok(false)) {
+            return Err(cancelled_error());
         }
-        if let Err(error) = ports.store.insert_account(&account).await {
-            self.forget_secret(&account).await;
+        // The account first, then its secret: if Pulse stops in between, the
+        // account asks to sign in again. The other way round the keychain
+        // would keep a secret that no account names, and nothing finds it.
+        ports.store.insert_account(&account).await?;
+        if let Err(error) = ports.credentials.store(&account, &sign_in).await {
+            self.take_back(account.id).await;
             return Err(error);
         }
         // The account is saved: a worker that does not start now (Pulse
@@ -125,6 +123,9 @@ impl AccountService {
             }
         };
         self.announce(id);
+        // Notices quote mail, and a summary may be of several accounts, so
+        // all of them go. One that stays is the system's to clear.
+        let _ = ports.notifier.withdraw_all().await;
         // The secret goes first, while the hidden account still names it:
         // the last batch deletes the row, and after a crash past that point
         // nothing would find the secret again. A hidden account never
@@ -280,25 +281,25 @@ impl AccountService {
         })
     }
 
-    /// One IMAP and one SMTP login with the stored secret: wrong credentials
-    /// or servers are found before anything is saved. An account that reads
+    /// One IMAP and one SMTP login with `credentials`: wrong credentials or
+    /// servers are found before anything is saved. An account that reads
     /// but cannot send would only show it with the first message; the error
     /// says so (`CoreError::is_from_outgoing_server`). A server that does
     /// not answer is left as soon as `cancelled` finishes (`Auth`): its
-    /// timeouts are minutes long, and the secret is stored meanwhile.
+    /// timeouts are minutes long.
     async fn check_sign_in(
         &self,
         account: &Account,
+        credentials: &Credentials,
         cancelled: impl Future<Output = ()> + Send,
     ) -> CoreResult<()> {
-        let credentials = self.ports.credentials.credentials(account).await?;
         let login = async {
             let transport = &self.ports.transport;
-            let mut session = transport.connect(account, &credentials).await?;
+            let mut session = transport.connect(account, credentials).await?;
             // The login worked; a failing goodbye changes nothing.
             let _ = session.logout().await;
             transport
-                .check_sending(account, &credentials)
+                .check_sending(account, credentials)
                 .await
                 .map_err(CoreError::from_outgoing_server)
         };
@@ -307,11 +308,13 @@ impl AccountService {
             .unwrap_or_else(|| Err(cancelled_error()))
     }
 
-    /// Rolls back the secret of an account that was not added. If the
-    /// keychain refuses even that, the entry is named after an account id
-    /// nothing refers to, and the sign-in error is the one to report.
-    async fn forget_secret(&self, account: &Account) {
-        let _ = self.ports.credentials.forget(account).await;
+    /// Deletes the row of an account whose secret could not be stored. If
+    /// that fails too, the account stays hidden and the next start removes
+    /// it; the keychain's error is the one to report.
+    async fn take_back(&self, id: AccountId) {
+        if let Ok(total) = self.ports.store.begin_account_deletion(id).await {
+            let _ = self.delete_in_batches(id, total).await;
+        }
     }
 
     fn wake(&self, id: AccountId) {

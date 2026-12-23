@@ -8,7 +8,7 @@ use crate::testing::fixtures::{OWNER, account, batch, incoming};
 use crate::testing::{
     DirectSessions, FakeArchiveCodec, FakeAuthenticator, FakeMimeCodec, FakeServerFinder,
     FixedClock, InMemoryBlobStore, InMemoryMailServer, InMemorySecretStore, InMemoryStore,
-    RecordingWorkers, WorkerCall,
+    RecordingNotifier, RecordingWorkers, WorkerCall,
 };
 use crate::views::ChatListQuery;
 use crate::{CoreError, Timestamp};
@@ -52,6 +52,7 @@ async fn fixture() -> Fixture {
         sessions,
         clock,
         events: EventBus::default(),
+        notifier: Arc::new(RecordingNotifier::new()),
     });
     Fixture {
         store,

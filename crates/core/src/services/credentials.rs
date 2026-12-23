@@ -28,6 +28,39 @@ pub struct CredentialService {
     locks: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
+/// A sign-in the user has just given that the keychain does not hold yet: a
+/// new account is checked with it first. No `Debug`: it is a secret.
+pub struct FreshSignIn {
+    /// What the keychain is to keep.
+    secret: Secret,
+    credentials: Credentials,
+}
+
+impl FreshSignIn {
+    /// With a password. `Validation` for an OAuth account or an empty one.
+    pub fn with_password(account: &Account, password: &Secret) -> CoreResult<Self> {
+        let AuthMethod::Password(_) = &account.auth else {
+            return Err(CoreError::Validation(
+                "this account signs in with OAuth".into(),
+            ));
+        };
+        if password.is_empty() {
+            return Err(CoreError::Validation("the password is empty".into()));
+        }
+        let copy = || Secret::new(password.expose().to_vec());
+        Ok(Self {
+            secret: copy(),
+            credentials: Credentials::Password(copy()),
+        })
+    }
+
+    /// What to connect with.
+    #[must_use]
+    pub const fn credentials(&self) -> &Credentials {
+        &self.credentials
+    }
+}
+
 impl CredentialService {
     /// Creates the service.
     #[must_use]
@@ -47,17 +80,17 @@ impl CredentialService {
     /// Stores the password of a password account. `Validation` for an
     /// OAuth account or an empty password.
     pub async fn save_password(&self, account: &Account, password: &Secret) -> CoreResult<()> {
-        let AuthMethod::Password(name) = &account.auth else {
-            return Err(CoreError::Validation(
-                "this account signs in with OAuth".into(),
-            ));
-        };
-        if password.is_empty() {
-            return Err(CoreError::Validation("the password is empty".into()));
-        }
+        self.store(account, &FreshSignIn::with_password(account, password)?)
+            .await
+    }
+
+    /// Stores `sign_in` as the account's secret, replacing what was there.
+    pub async fn store(&self, account: &Account, sign_in: &FreshSignIn) -> CoreResult<()> {
         let lock = self.lock_for(account);
         let _guard = lock.lock().await;
-        self.secrets.put(name, password).await
+        self.secrets
+            .put(account.auth.secret(), &sign_in.secret)
+            .await
     }
 
     /// Whether accounts at `provider` can sign in with OAuth in this build.
@@ -67,14 +100,27 @@ impl CredentialService {
     }
 
     /// Runs the provider's sign-in for an OAuth account and stores the
-    /// tokens. `Validation` for a password account; `Auth` if `cancelled`
-    /// finishes before the user has signed in (nothing is stored then).
+    /// tokens; errors as [`Self::sign_in`].
     pub async fn authorize(
         &self,
         account: &Account,
         cancelled: impl Future<Output = ()> + Send,
     ) -> CoreResult<()> {
-        let AuthMethod::OAuth2(name) = &account.auth else {
+        // Not locked meanwhile: a sign-in can take minutes, and other
+        // workers must not wait for it.
+        let sign_in = self.sign_in(account, cancelled).await?;
+        self.store(account, &sign_in).await
+    }
+
+    /// Runs the provider's sign-in for an OAuth account and stores nothing.
+    /// `Validation` for a password account; `Auth` if `cancelled` finishes
+    /// before the user has signed in.
+    pub async fn sign_in(
+        &self,
+        account: &Account,
+        cancelled: impl Future<Output = ()> + Send,
+    ) -> CoreResult<FreshSignIn> {
+        let AuthMethod::OAuth2(_) = &account.auth else {
             return Err(CoreError::Validation(
                 "this account signs in with a password".into(),
             ));
@@ -86,11 +132,12 @@ impl CredentialService {
             .await
             .ok_or_else(|| CoreError::Auth("the sign-in was cancelled".into()))??;
         let grant = OAuthGrant::from_authorization(response, self.clock.now())?;
-        // Locked for the write only: the sign-in above can take minutes,
-        // and other workers must not wait for it.
-        let lock = self.lock_for(account);
-        let _guard = lock.lock().await;
-        self.secrets.put(name, &grant.encode()).await
+        Ok(FreshSignIn {
+            secret: grant.encode(),
+            credentials: Credentials::OAuth2 {
+                access_token: grant.access_token,
+            },
+        })
     }
 
     /// The credentials to connect with now. An OAuth access token that

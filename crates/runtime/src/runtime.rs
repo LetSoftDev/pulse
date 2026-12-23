@@ -272,6 +272,7 @@ async fn compose(
         sessions,
         clock,
         events,
+        notifier: notifier.clone(),
     }));
     let running = Running {
         supervisor,

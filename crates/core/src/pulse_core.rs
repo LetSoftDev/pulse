@@ -13,8 +13,8 @@ use crate::model::{
     RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{
-    ArchiveCodec, BlobStore, Clock, MailSessions, MailTransport, MimeCodec, SearchHit, SearchIndex,
-    SearchQuery, ServerFinder, Store, WorkerControl,
+    ArchiveCodec, BlobStore, Clock, MailSessions, MailTransport, MimeCodec, Notifier, SearchHit,
+    SearchIndex, SearchQuery, ServerFinder, Store, WorkerControl,
 };
 use crate::rules::Recipients;
 use crate::services::{
@@ -53,6 +53,8 @@ pub struct CorePorts {
     pub clock: Arc<dyn Clock>,
     /// Where changes are announced; shared with the workers.
     pub events: EventBus,
+    /// The desktop notices; shared with the workers.
+    pub notifier: Arc<dyn Notifier>,
 }
 
 /// The [`Pulse`] facade over the core's services.
@@ -103,6 +105,7 @@ impl PulseCore {
             sessions,
             clock,
             events,
+            notifier,
         } = ports;
         Self {
             exports: ExportService::new(
@@ -146,6 +149,7 @@ impl PulseCore {
                 workers: workers.clone(),
                 clock,
                 events: events.clone(),
+                notifier,
             }),
             store,
             search,

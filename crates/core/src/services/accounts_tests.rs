@@ -11,7 +11,7 @@ use crate::services::{SendRequest, SendService};
 use crate::testing::fixtures::mailbox;
 use crate::testing::{
     FakeAuthenticator, FakeMimeCodec, FixedClock, InMemoryBlobStore, InMemoryMailServer,
-    InMemorySecretStore, InMemoryStore, RecordingWorkers, WorkerCall,
+    InMemorySecretStore, InMemoryStore, RecordingNotifier, RecordingWorkers, WorkerCall,
 };
 use crate::{CoreError, Timestamp};
 
@@ -28,6 +28,7 @@ pub(super) struct Fixture {
     pub(super) workers: Arc<RecordingWorkers>,
     pub(super) server: InMemoryMailServer,
     pub(super) events: EventBus,
+    pub(super) notifier: Arc<RecordingNotifier>,
     pub(super) service: AccountService,
 }
 
@@ -46,6 +47,7 @@ pub(super) fn fixture() -> Fixture {
     ));
     let workers = Arc::new(RecordingWorkers::new());
     let events = EventBus::default();
+    let notifier = Arc::new(RecordingNotifier::new());
     let service = AccountService::new(AccountPorts {
         store: store.clone(),
         blobs: blobs.clone(),
@@ -54,6 +56,7 @@ pub(super) fn fixture() -> Fixture {
         workers: workers.clone(),
         clock,
         events: events.clone(),
+        notifier: notifier.clone(),
     });
     Fixture {
         store,
@@ -63,6 +66,7 @@ pub(super) fn fixture() -> Fixture {
         workers,
         server,
         events,
+        notifier,
         service,
     }
 }
@@ -244,9 +248,8 @@ async fn a_cancelled_oauth_sign_in_saves_nothing() {
     f.service.add(gmail()).await.unwrap();
 }
 
-/// *Back* while the server says nothing: the password must not stay in
-/// the keychain until the timeouts, minutes later, or for good if Pulse
-/// quits before them.
+/// *Back* while the server says nothing: nobody waits for the timeouts,
+/// minutes long.
 #[tokio::test]
 async fn cancelling_leaves_a_silent_server_at_once() {
     let f = fixture();
@@ -254,9 +257,7 @@ async fn cancelling_leaves_a_silent_server_at_once() {
 
     let adding = async {
         tokio::join!(f.service.add(generic("anna-pw")), async {
-            while f.secrets.is_empty() {
-                tokio::task::yield_now().await;
-            }
+            f.server.connection_held().await;
             f.service.cancel_add();
         })
         .0
@@ -268,13 +269,39 @@ async fn cancelling_leaves_a_silent_server_at_once() {
     assert!(f.store.accounts().await.unwrap().is_empty());
 }
 
-/// *Cancel* once the secret is stored, while the check refreshes the
-/// token: the secret goes too.
+/// Pulse quits, or crashes, while the sign-in is checked: nothing would ever
+/// find a secret stored before its account (audit 2026-12-23, item 9).
+#[tokio::test]
+async fn quitting_during_the_check_leaves_no_secret() {
+    let f = fixture();
+    f.server.hold_connections(true);
+    tokio::select! {
+        added = f.service.add(generic("anna-pw")) => panic!("{added:?}"),
+        () = f.server.connection_held() => {}
+    }
+    assert!(f.secrets.is_empty());
+    assert!(f.store.accounts().await.unwrap().is_empty());
+}
+
+/// The account is saved first: without its secret it is taken back.
+#[tokio::test]
+async fn an_account_whose_secret_is_refused_is_not_added() {
+    let f = fixture();
+    f.secrets.set_denied(true);
+    let added = f.service.add(generic("anna-pw")).await;
+    assert!(matches!(added, Err(CoreError::Storage(_))), "{added:?}");
+    assert!(f.store.accounts().await.unwrap().is_empty());
+    assert!(f.store.accounts_being_deleted().await.unwrap().is_empty());
+    assert!(f.workers.calls().is_empty());
+    f.secrets.set_denied(false);
+    f.service.add(generic("anna-pw")).await.unwrap();
+}
+
+/// *Cancel* after the browser, while the server is checked.
 #[tokio::test]
 async fn an_account_cancelled_during_the_check_leaves_no_secret() {
     let f = fixture();
-    f.auth
-        .push(Ok(FakeAuthenticator::tokens("old", Some("refresh"), 0)));
+    f.server.hold_connections(true);
     f.auth.push(Ok(FakeAuthenticator::tokens(
         "anna-pw",
         Some("refresh"),
@@ -282,9 +309,7 @@ async fn an_account_cancelled_during_the_check_leaves_no_secret() {
     )));
 
     let (added, ()) = tokio::join!(f.service.add(gmail()), async {
-        while f.secrets.is_empty() {
-            tokio::task::yield_now().await;
-        }
+        f.server.connection_held().await;
         f.service.cancel_add();
     });
 
@@ -313,7 +338,7 @@ async fn a_failed_oauth_sign_in_saves_nothing() {
     let result = f.service.add(gmail()).await;
     assert!(matches!(result, Err(CoreError::Auth(_))), "{result:?}");
     assert!(f.store.accounts().await.unwrap().is_empty());
-    assert!(f.secrets.is_empty(), "the grant was rolled back");
+    assert!(f.secrets.is_empty(), "the grant was not stored");
 }
 
 #[tokio::test]
@@ -336,6 +361,7 @@ async fn removing_an_account_stops_it_and_deletes_rows_blobs_and_secrets() {
         f.secret_of(&account).await.is_none(),
         "the password is gone"
     );
+    assert_eq!(f.notifier.withdrawals(), 1, "its notices quote its mail");
     assert_eq!(
         f.workers.calls(),
         [WorkerCall::Start(id), WorkerCall::Stop(id)]

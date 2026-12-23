@@ -12,7 +12,9 @@ use crate::ports::{MessageRepo, MimeCodec};
 use crate::services::IngestService;
 use crate::testing::fixtures::{OWNER, incoming};
 use crate::testing::server_fixture::{ServerFixture, with_file, with_photo};
-use crate::testing::{FakeArchiveCodec, FakeMimeCodec, FakeServerFinder, RecordingWorkers};
+use crate::testing::{
+    FakeArchiveCodec, FakeMimeCodec, FakeServerFinder, RecordingNotifier, RecordingWorkers,
+};
 use crate::{AttachmentId, ConversationId, CorePorts, MessageId, PulseCore, Timestamp};
 
 /// A [`PulseCore`] over a [`ServerFixture`], with helpers that make mail
@@ -73,6 +75,7 @@ impl FakeCore {
             sessions: world.sessions.clone(),
             clock: world.clock.clone(),
             events: world.events.clone(),
+            notifier: Arc::new(RecordingNotifier::new()),
         }));
         let ingest = IngestService::new(
             world.store.clone(),

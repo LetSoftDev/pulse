@@ -24,7 +24,7 @@ mod server_fetch;
 pub use accounts::{AccountPorts, AccountService};
 pub use attachments::AttachmentService;
 pub use conversations::ConversationService;
-pub use credentials::CredentialService;
+pub use credentials::{CredentialService, FreshSignIn};
 pub use delete::DeleteService;
 pub use drafts::DraftService;
 pub use export::ExportService;

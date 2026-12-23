@@ -12,7 +12,7 @@ use pulse_core::facade::{NewAccount, Pulse, SignIn};
 use pulse_core::model::{Endpoint, ProviderKind, SecretRef, Security};
 use pulse_core::ports::SecretStore;
 use pulse_core::testing::{
-    FakeAuthenticator, InMemoryMailServer, InMemorySecretStore, RecordingNotifier,
+    FakeAuthenticator, FakeServerFinder, InMemoryMailServer, InMemorySecretStore, RecordingNotifier,
 };
 use pulse_core::{AccountId, Secret};
 use pulse_runtime::{Adapters, PulseRuntime, WipeError, WipeScope};
@@ -40,6 +40,7 @@ impl World {
         let adapters = Adapters {
             secrets: self.secrets.clone(),
             transport: self.server.clone(),
+            finder: Arc::new(FakeServerFinder::new()),
             authenticator: Arc::new(FakeAuthenticator::new()),
             notifier: self.notifier.clone(),
         };

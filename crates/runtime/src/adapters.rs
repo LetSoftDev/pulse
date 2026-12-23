@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use pulse_auth::OAuthAuthenticator;
-use pulse_core::ports::{Authenticator, MailTransport, Notifier, SecretStore};
-use pulse_email::{EmailTransport, TransportConfig};
+use pulse_core::ports::{Authenticator, MailTransport, Notifier, SecretStore, ServerFinder};
+use pulse_email::{EmailTransport, ServerDiscovery, TransportConfig};
 use pulse_notifications::{DesktopNotifier, OnNoticeClick, SharedNoticeTexts};
 
 use crate::StartError;
@@ -16,6 +16,8 @@ pub struct Adapters {
     pub secrets: Arc<dyn SecretStore>,
     /// IMAP and SMTP.
     pub transport: Arc<dyn MailTransport>,
+    /// Finds the mail servers of a new account.
+    pub finder: Arc<dyn ServerFinder>,
     /// OAuth sign-in in the browser.
     pub authenticator: Arc<dyn Authenticator>,
     /// Desktop notifications.
@@ -39,6 +41,7 @@ impl Adapters {
         Ok(Self {
             secrets: system_keychain()?,
             transport: Arc::new(EmailTransport::new(TransportConfig::default())),
+            finder: Arc::new(ServerDiscovery::new(TransportConfig::default())),
             authenticator: Arc::new(authenticator),
             notifier: Arc::new(DesktopNotifier::new(texts, on_click)),
         })

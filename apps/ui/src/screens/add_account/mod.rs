@@ -63,6 +63,10 @@ pub fn AddAccountScreen(
     form: AccountForm,
     errors: FieldErrors,
     show_servers: bool,
+    /// The servers belong to another company than the address: asks the
+    /// user to look at them.
+    #[props(default)]
+    check_servers: bool,
     busy: bool,
     error: Option<ErrorText>,
     browser_sign_in: BrowserSignIn,
@@ -97,7 +101,7 @@ pub fn AddAccountScreen(
                         Providers { browser_sign_in, onprovider }
                     },
                     AddStep::Form => rsx! {
-                        PasswordForm { form, errors, show_servers, busy, error, oninput, ontoggle_servers, onsubmit }
+                        PasswordForm { form, errors, show_servers, check_servers, busy, error, oninput, ontoggle_servers, onsubmit }
                     },
                     AddStep::OAuth if busy => rsx! {
                         BrowserWaiting { provider, onagain: onoauth, oncancel: oncancel_oauth }

@@ -12,7 +12,7 @@ use crate::ports::{MessageRepo, MimeCodec};
 use crate::services::IngestService;
 use crate::testing::fixtures::{OWNER, incoming};
 use crate::testing::server_fixture::{ServerFixture, with_file, with_photo};
-use crate::testing::{FakeArchiveCodec, FakeMimeCodec, RecordingWorkers};
+use crate::testing::{FakeArchiveCodec, FakeMimeCodec, FakeServerFinder, RecordingWorkers};
 use crate::{AttachmentId, ConversationId, CorePorts, MessageId, PulseCore, Timestamp};
 
 /// A [`PulseCore`] over a [`ServerFixture`], with helpers that make mail
@@ -24,6 +24,8 @@ pub struct FakeCore {
     pub world: ServerFixture,
     /// What the facade asked the background workers to do.
     pub workers: Arc<RecordingWorkers>,
+    /// The servers domains announce, for a new account.
+    pub finder: Arc<FakeServerFinder>,
     /// The export files the facade sealed; seal an archive here to have
     /// a file to import.
     pub archives: Arc<FakeArchiveCodec>,
@@ -57,11 +59,13 @@ impl FakeCore {
 
     fn with_archives(world: ServerFixture, archives: Arc<FakeArchiveCodec>) -> Self {
         let workers = Arc::new(RecordingWorkers::new());
+        let finder = Arc::new(FakeServerFinder::new());
         let core = Arc::new(PulseCore::new(CorePorts {
             store: world.store.clone(),
             blobs: world.blobs.clone(),
             search: world.store.clone(),
             transport: world.server.clone(),
+            finder: finder.clone(),
             codec: Arc::new(FakeMimeCodec),
             archive: archives.clone(),
             credentials: world.credentials.clone(),
@@ -79,6 +83,7 @@ impl FakeCore {
             core,
             world,
             workers,
+            finder,
             archives,
             ingest,
         }

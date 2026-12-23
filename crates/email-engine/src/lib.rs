@@ -6,12 +6,16 @@
 //! classified for the outbox (`Accepted`, `Transient`, `Permanent`,
 //! `Unknown`). TLS is rustls with the OS trust store; there is no
 //! plaintext mode.
+//!
+//! [`ServerDiscovery`] implements `pulse_core::ports::ServerFinder`: the
+//! servers of a new account, found from its address (ADR 0018).
 
 // Pinning trusts one certificate without the OS checks: test builds only.
 #[cfg(all(feature = "test-pinning", not(debug_assertions)))]
 compile_error!("test-pinning is for tests only");
 
 mod config;
+mod discovery;
 mod error;
 mod imap;
 mod smtp;
@@ -21,6 +25,7 @@ mod tls;
 mod transport;
 
 pub use config::TransportConfig;
+pub use discovery::ServerDiscovery;
 pub use error::EmailError;
 pub use tls::TlsTrust;
 #[cfg(any(test, feature = "test-pinning"))]

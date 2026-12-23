@@ -3,7 +3,10 @@
 
 use dioxus::prelude::*;
 use pulse_core::AccountId;
-use pulse_core::model::{AccountActivity, Category, ImageSender, ProviderKind, Settings};
+use pulse_core::model::{
+    AccountActivity, Category, Endpoint, FoundServers, ImageSender, MailServers, ProviderKind,
+    Security, Settings,
+};
 
 use super::conversations::{
     conversation, conversation_delete, conversation_delete_chat, conversation_files,
@@ -41,6 +44,7 @@ pub const SCREENS: &[Screen] = &[
     ("add-account-form", add_account_form),
     ("add-account-refused", add_account_refused),
     ("add-account-servers", add_account_servers),
+    ("add-account-check", add_account_check),
     ("add-account-oauth", add_account_oauth),
     ("add-account-waiting", add_account_waiting),
     ("chats", chats),
@@ -121,12 +125,14 @@ fn add_account_with(
 ) -> Element {
     let s = use_strings();
     let failed = errors.contains_key(&Field::ImapPort);
+    let check_servers = form.is_searched();
     let error = failed.then(|| error_text(s, &pulse_core::CoreError::Network("down".into())));
     rsx! {
         AddAccountScreen {
             step,
             form,
-            show_servers: failed,
+            show_servers: failed || check_servers,
+            check_servers,
             errors,
             busy,
             error,
@@ -189,6 +195,25 @@ fn add_account_servers() -> Element {
     form.imap_port = "99999".into();
     let errors = FieldErrors::from([(Field::ImapPort, FieldError::BadPort)]);
     add_account_with(AddStep::Form, form, errors, false, true)
+}
+
+/// The domain announced servers of another company.
+fn add_account_check() -> Element {
+    let server = |host: &str, port| Endpoint {
+        host: host.into(),
+        port,
+        security: Security::Tls,
+    };
+    let mut form = typed_form();
+    form.apply_search(Some(FoundServers {
+        servers: MailServers {
+            imap: server("imap.hosting.example", 993),
+            smtp: server("smtp.hosting.example", 465),
+            login: None,
+        },
+        confirm: true,
+    }));
+    add_account_at(AddStep::Form, form, false, true)
 }
 
 fn gmail_form() -> AccountForm {

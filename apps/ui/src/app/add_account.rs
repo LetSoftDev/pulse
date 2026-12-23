@@ -7,7 +7,7 @@ use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use pulse_core::CoreError;
 use pulse_core::facade::{NewAccount, Pulse};
-use pulse_core::model::ProviderKind;
+use pulse_core::model::{FoundServers, ProviderKind};
 use tokio::sync::oneshot;
 
 use super::env::AppEnv;
@@ -34,7 +34,7 @@ pub fn AddAccountContainer() -> Element {
     });
     let leaving = pulse.clone();
     use_drop(move || leaving.cancel_add_account());
-    let (with_password, in_browser) = (pulse.clone(), pulse.clone());
+    let (with_password, in_browser, looked_up) = (pulse.clone(), pulse.clone(), pulse.clone());
     let (cancelled, instead, back) = (pulse.clone(), pulse.clone(), pulse);
     let mut about_open = use_signal(|| false);
     rsx! {
@@ -43,6 +43,7 @@ pub fn AddAccountContainer() -> Element {
             form: (adding.form)(),
             errors: (adding.errors)(),
             show_servers: (adding.show_servers)(),
+            check_servers: (adding.check_servers)(),
             busy: (adding.busy)(),
             error: (adding.error)(),
             browser_sign_in,
@@ -50,15 +51,8 @@ pub fn AddAccountContainer() -> Element {
             onprovider: move |provider| adding.choose(provider, browser_sign_in),
             onabout: move |()| about_open.toggle(),
             oninput: move |(input, value): (Input, String)| adding.typed(input, value),
-            ontoggle_servers: move |()| {
-                adding.form.write().suggest_servers();
-                adding.show_servers.toggle();
-            },
-            onsubmit: move |()| {
-                if let Some(account) = adding.password_account() {
-                    adding.start(&with_password, account, state, s);
-                }
-            },
+            ontoggle_servers: move |()| adding.toggle_servers(&looked_up),
+            onsubmit: move |()| adding.submit(&with_password, state, s),
             onoauth: move |()| {
                 if let Some(account) = adding.oauth_account() {
                     adding.start(&in_browser, account, state, s);
@@ -89,6 +83,9 @@ struct Adding {
     form: Signal<AccountForm>,
     errors: Signal<FieldErrors>,
     show_servers: Signal<bool>,
+    /// The servers shown are another company's: the user should look at
+    /// them before the password goes there.
+    check_servers: Signal<bool>,
     busy: Signal<bool>,
     error: Signal<Option<ErrorText>>,
     /// Counts the attempts, so that the failure of one given up is not
@@ -104,6 +101,7 @@ impl Adding {
             form: Signal::new(AccountForm::for_provider(ProviderKind::Generic)),
             errors: Signal::new(FieldErrors::new()),
             show_servers: Signal::new(false),
+            check_servers: Signal::new(false),
             busy: Signal::new(false),
             error: Signal::new(None),
             attempt: Signal::new(0),
@@ -126,6 +124,7 @@ impl Adding {
     fn show_step(&mut self, step: AddStep) {
         self.errors.set(FieldErrors::new());
         self.error.set(None);
+        self.check_servers.set(false);
         self.step.set(step);
     }
 
@@ -139,9 +138,72 @@ impl Adding {
                 form.suggest_servers();
             }
         }
+        if !self.form.peek().is_searched() {
+            self.check_servers.set(false);
+        }
         if let Some(field) = input.field() {
             self.errors.write().remove(&field);
         }
+    }
+
+    /// *Server settings*: shows or hides the servers. The first look at
+    /// them finds the address's own.
+    fn toggle_servers(mut self, pulse: &Arc<dyn Pulse>) {
+        self.form.write().suggest_servers();
+        self.show_servers.toggle();
+        if !*self.show_servers.peek() || !self.form.peek().wants_search() {
+            return;
+        }
+        let pulse = Arc::clone(pulse);
+        spawn(async move {
+            let address = self.form.peek().address.clone();
+            let found = pulse.find_servers(&address).await.ok().flatten();
+            // *Connect* meanwhile looks for them itself.
+            if self.form.peek().address == address && !*self.busy.peek() {
+                self.take_servers(found);
+            }
+        });
+    }
+
+    /// *Connect*: finds the servers unless the user typed some, then adds
+    /// the account. Servers of another company are shown first.
+    fn submit(mut self, pulse: &Arc<dyn Pulse>, state: AppState, s: &'static Strings) {
+        self.check_servers.set(false);
+        let Some(account) = self.password_account() else {
+            return;
+        };
+        if !self.form.peek().wants_search() {
+            self.start(pulse, account, state, s);
+            return;
+        }
+        self.give_up(&**pulse);
+        self.busy.set(true);
+        self.error.set(None);
+        let attempt = *self.attempt.peek();
+        let pulse = Arc::clone(pulse);
+        spawn(async move {
+            let found = pulse.find_servers(&account.address).await.ok().flatten();
+            if !self.is_current(attempt) {
+                return;
+            }
+            self.busy.set(false);
+            if !self.take_servers(found)
+                && let Some(account) = self.password_account()
+            {
+                self.start(&pulse, account, state, s);
+            }
+        });
+    }
+
+    /// Fills in the servers `found`. `true` if they are to be checked by
+    /// the user first; then they show.
+    fn take_servers(&mut self, found: Option<FoundServers>) -> bool {
+        let confirm = self.form.write().apply_search(found);
+        if confirm {
+            self.show_servers.set(true);
+            self.check_servers.set(true);
+        }
+        confirm
     }
 
     /// The password form's account, or `None` with its errors shown.

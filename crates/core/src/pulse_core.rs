@@ -9,16 +9,17 @@ use crate::events::{EventBus, EventStream};
 use crate::facade::{NewAccount, Pulse};
 use crate::model::{
     Attachment, Category, Contact, ConversationDeletion, Direction, Draft, DraftAttachment,
-    EmbeddedImages, ImageSender, OutboxJob, OutboxState, PhotoPreview, ProviderKind, RemoteImages,
-    Settings, UnreadableMessage,
+    EmbeddedImages, FoundServers, ImageSender, OutboxJob, OutboxState, PhotoPreview, ProviderKind,
+    RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{
     ArchiveCodec, BlobStore, Clock, MailSessions, MailTransport, MimeCodec, SearchHit, SearchIndex,
-    SearchQuery, Store, WorkerControl,
+    SearchQuery, ServerFinder, Store, WorkerControl,
 };
 use crate::services::{
     AccountPorts, AccountService, AttachmentService, ConversationService, CredentialService,
     DeleteService, DraftService, ExportService, OriginalService, SendRequest, SendService,
+    find_servers,
 };
 use crate::views::{
     AccountView, ChatListItem, ChatListQuery, ImportReport, MessageView, OriginalView, SenderImages,
@@ -35,6 +36,8 @@ pub struct CorePorts {
     pub search: Arc<dyn SearchIndex>,
     /// For the sign-in check of a new account.
     pub transport: Arc<dyn MailTransport>,
+    /// Finds the servers of a new account.
+    pub finder: Arc<dyn ServerFinder>,
     /// Builds outgoing MIME.
     pub codec: Arc<dyn MimeCodec>,
     /// Seals and opens export files.
@@ -57,6 +60,7 @@ pub struct CorePorts {
 pub struct PulseCore {
     store: Arc<dyn Store>,
     search: Arc<dyn SearchIndex>,
+    finder: Arc<dyn ServerFinder>,
     workers: Arc<dyn WorkerControl>,
     events: EventBus,
     accounts: AccountService,
@@ -90,6 +94,7 @@ impl PulseCore {
             blobs,
             search,
             transport,
+            finder,
             codec,
             archive,
             credentials,
@@ -143,6 +148,7 @@ impl PulseCore {
             }),
             store,
             search,
+            finder,
             workers,
             events,
         }
@@ -151,6 +157,10 @@ impl PulseCore {
 
 #[async_trait]
 impl Pulse for PulseCore {
+    async fn find_servers(&self, address: &str) -> CoreResult<Option<FoundServers>> {
+        find_servers(self.finder.as_ref(), address).await
+    }
+
     async fn add_account(&self, account: NewAccount) -> CoreResult<AccountId> {
         self.accounts.add(account).await
     }

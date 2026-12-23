@@ -1487,6 +1487,16 @@ button:disabled {
   gap: 20px;
 }
 
+/* Whose servers they are, before the password goes there. */
+.servers-check {
+  margin: 0;
+  padding: var(--pad-chip);
+  border-radius: var(--radius-chip);
+  background: var(--surface-2);
+  color: var(--ink);
+  font: var(--text-meta);
+}
+
 .server {
   min-width: 0;
   margin: 0;

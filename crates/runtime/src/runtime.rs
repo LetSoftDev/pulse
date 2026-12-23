@@ -221,6 +221,7 @@ async fn compose(
     let Adapters {
         secrets,
         transport,
+        finder,
         authenticator,
         notifier,
     } = adapters;
@@ -263,6 +264,7 @@ async fn compose(
         blobs,
         search,
         transport,
+        finder,
         codec,
         archive: Arc::new(PassphraseArchiveCodec::default()),
         credentials,

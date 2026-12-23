@@ -36,6 +36,32 @@ impl Hash for SmtpText {
     }
 }
 
+/// Connects, upgrades to TLS and says hello, without signing in: whether an
+/// SMTP server that Pulse can use is there.
+pub(crate) async fn greet(endpoint: &Endpoint, config: &TransportConfig) -> Result<(), EmailError> {
+    let connected = builder(endpoint, config)?.connect().await;
+    connected.map_err(|error| classify::connect_error(&error))?;
+    Ok(())
+}
+
+fn builder(
+    endpoint: &Endpoint,
+    config: &TransportConfig,
+) -> Result<SmtpClientBuilder<SmtpText>, EmailError> {
+    let tls = tls::client_config(&config.trust)?;
+    let builder = SmtpClientBuilder::new_with_tls_connector(
+        SmtpText::new(&endpoint.host),
+        endpoint.port,
+        TlsConnector::from(tls),
+    )
+    .implicit_tls(endpoint.security == Security::Tls)
+    // Never the machine's name: it can identify the user (spec §7).
+    .helo_host("[127.0.0.1]")
+    // mail-send applies this to the whole connect: TCP, TLS, EHLO, AUTH.
+    .timeout(config.connect_timeout);
+    Ok(builder)
+}
+
 /// Greets, upgrades to TLS (never falls back to plaintext) and
 /// authenticates, all within `connect_timeout`. Any failure here sent
 /// nothing. The client then uses `command_timeout` per command.
@@ -45,7 +71,6 @@ pub(crate) async fn connect(
     credentials: &Credentials,
     config: &TransportConfig,
 ) -> Result<SmtpClient<TlsStream<TcpStream>>, EmailError> {
-    let tls = tls::client_config(&config.trust)?;
     let user = SmtpText::new(login);
     let credentials = match credentials {
         Credentials::Password(password) => {
@@ -61,20 +86,11 @@ pub(crate) async fn connect(
             mail_send::Credentials::new_xoauth2(user, SmtpText::new(token))
         }
     };
-    let mut client = SmtpClientBuilder::new_with_tls_connector(
-        SmtpText::new(&endpoint.host),
-        endpoint.port,
-        TlsConnector::from(tls),
-    )
-    .implicit_tls(endpoint.security == Security::Tls)
-    // Never the machine's name: it can identify the user (spec §7).
-    .helo_host("[127.0.0.1]")
-    .credentials(credentials)
-    // mail-send applies this to the whole connect: TCP, TLS, EHLO, AUTH.
-    .timeout(config.connect_timeout)
-    .connect()
-    .await
-    .map_err(|error| classify::connect_error(&error))?;
+    let mut client = builder(endpoint, config)?
+        .credentials(credentials)
+        .connect()
+        .await
+        .map_err(|error| classify::connect_error(&error))?;
     client.timeout = config.command_timeout;
     Ok(client)
 }
@@ -93,6 +109,21 @@ mod tests {
             trust,
             ..TransportConfig::default()
         }
+    }
+
+    /// Looking for a server signs in nowhere: no credentials are at hand.
+    #[tokio::test]
+    async fn greeting_a_server_sends_only_the_hello() {
+        let certificate = TestCertificate::new();
+        let (port, server) = smtps_server(&certificate, "").await;
+        let endpoint = Endpoint {
+            host: "localhost".into(),
+            port,
+            security: Security::Tls,
+        };
+        let trusted = config(TlsTrust::Pinned(certificate.sha256()));
+        greet(&endpoint, &trusted).await.unwrap();
+        assert_eq!(server.await.unwrap(), ["EHLO [127.0.0.1]\r\n"]);
     }
 
     /// An SMTPS server that offers XOAUTH2, answers AUTH with
@@ -115,7 +146,8 @@ mod tests {
             let mut seen = Vec::new();
             loop {
                 let mut line = String::new();
-                if read.read_line(&mut line).await.unwrap() == 0 {
+                // A client that hangs up without a goodbye is an error here.
+                if read.read_line(&mut line).await.unwrap_or(0) == 0 {
                     return seen;
                 }
                 seen.push(line.clone());

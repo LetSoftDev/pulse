@@ -7,4 +7,5 @@ mod connect;
 mod send;
 mod submit;
 
+pub(crate) use connect::greet;
 pub(crate) use send::send;

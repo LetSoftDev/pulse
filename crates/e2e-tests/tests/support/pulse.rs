@@ -9,7 +9,9 @@ use std::time::{Duration, Instant};
 
 use pulse_core::facade::{NewAccount, SignIn};
 use pulse_core::model::{AccountActivity, Endpoint, ProviderKind, Security};
-use pulse_core::testing::{FakeAuthenticator, InMemorySecretStore, RecordingNotifier};
+use pulse_core::testing::{
+    FakeAuthenticator, FakeServerFinder, InMemorySecretStore, RecordingNotifier,
+};
 use pulse_core::views::MessageView;
 use pulse_core::{AccountId, Secret};
 use pulse_email::{EmailTransport, TlsTrust, TransportConfig};
@@ -54,6 +56,7 @@ impl Machine {
                 trust: TlsTrust::Pinned(self.pin),
                 ..TransportConfig::default()
             })),
+            finder: Arc::new(FakeServerFinder::new()),
             authenticator: Arc::new(FakeAuthenticator::new()),
             notifier: self.notices.clone(),
         };

@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use pulse_core::testing::{FakeAuthenticator, FakeCore};
+use pulse_core::testing::{FakeAuthenticator, FakeCore, mail_servers};
 
 use super::*;
 use crate::app::harness::Harness;
@@ -211,6 +211,101 @@ async fn an_unreachable_server_opens_the_server_settings() {
         assert!(adding.error.peek().is_some());
         assert!(!adding.form.peek().imap_host.is_empty());
     });
+}
+
+/// The form of `fake`'s account with its password, and *Connect* pressed.
+fn connect(app: &Harness, fake: &FakeCore, mut adding: Adding) {
+    let pulse: Arc<dyn Pulse> = fake.core.clone();
+    app.act(|state| {
+        adding.typed(Input::Password, "owner-pw".into());
+        adding.submit(&pulse, state, &EN);
+    });
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn connect_uses_the_servers_the_domain_has() {
+    let fake = FakeCore::empty();
+    let domain = fake.world.account.address.domain();
+    fake.finder.announce(domain, mail_servers(domain));
+    let (mut app, adding) = adding(&fake, ProviderKind::Generic);
+    connect(&app, &fake, adding);
+    app.until_state("the chats", |state| *state.pane.peek() == Pane::Empty)
+        .await;
+    let added = fake.core.accounts().await.unwrap().remove(0);
+    assert_eq!(added.account.imap.port, 143);
+    assert_eq!(added.account.smtp.port, 587);
+}
+
+/// The password goes to another company only after the user saw which.
+#[tokio::test(flavor = "multi_thread")]
+async fn servers_of_another_company_wait_for_a_second_connect() {
+    let fake = FakeCore::empty();
+    let domain = fake.world.account.address.domain();
+    fake.finder
+        .announce(domain, mail_servers("hosting.example"));
+    let (mut app, adding) = adding(&fake, ProviderKind::Generic);
+    connect(&app, &fake, adding);
+    app.until_state("the servers", |_| *adding.check_servers.peek())
+        .await;
+    app.act(|_| {
+        assert!(!*adding.busy.peek());
+        assert!(*adding.show_servers.peek());
+        assert_eq!(adding.form.peek().imap_host, "imap.hosting.example");
+    });
+    assert!(fake.core.accounts().await.unwrap().is_empty());
+
+    connect(&app, &fake, adding);
+    app.until_state("the chats", |state| *state.pane.peek() == Pane::Empty)
+        .await;
+    assert_eq!(fake.core.accounts().await.unwrap().len(), 1);
+    assert_eq!(fake.finder.asked(), 1);
+}
+
+/// *Back* during the search: what it finds later adds nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn giving_up_the_search_adds_nothing() {
+    let fake = FakeCore::empty();
+    fake.finder.hold(true);
+    let (mut app, mut adding) = adding(&fake, ProviderKind::Generic);
+    connect(&app, &fake, adding);
+    let finder = fake.finder.clone();
+    app.until_state("the search", |_| finder.asked() == 1).await;
+    app.act(|_| {
+        assert!(*adding.busy.peek());
+        adding.give_up(&*fake.core);
+    });
+    fake.finder.hold(false);
+    app.run_for(Duration::from_millis(50)).await;
+    app.act(|_| assert!(!*adding.busy.peek()));
+    assert!(fake.core.accounts().await.unwrap().is_empty());
+}
+
+/// Opening the settings shows the address's servers, not those of an
+/// address changed meanwhile.
+#[tokio::test(flavor = "multi_thread")]
+async fn server_settings_find_the_servers_of_the_address() {
+    let fake = FakeCore::empty();
+    let domain = fake.world.account.address.domain();
+    fake.finder.announce(domain, mail_servers(domain));
+    fake.finder.hold(true);
+    let (mut app, mut adding) = adding(&fake, ProviderKind::Generic);
+    let pulse: Arc<dyn Pulse> = fake.core.clone();
+    let finder = fake.finder.clone();
+    app.act(|_| adding.toggle_servers(&pulse));
+    app.until_state("the search", |_| finder.asked() == 1).await;
+    app.act(|_| adding.typed(Input::Address, "anna@studio.example".into()));
+    fake.finder.hold(false);
+    app.run_for(Duration::from_millis(50)).await;
+    app.act(|_| {
+        assert_eq!(adding.form.peek().imap_host, "imap.studio.example");
+        assert_eq!(adding.form.peek().imap_port, "993");
+        adding.typed(Input::Address, fake.world.account.address.to_string());
+        adding.toggle_servers(&pulse);
+        adding.toggle_servers(&pulse);
+    });
+    app.until_state("the servers", |_| adding.form.peek().imap_port == "143")
+        .await;
+    app.act(|_| assert!(!*adding.check_servers.peek()));
 }
 
 /// A wrong port under closed settings would be an error nobody sees.

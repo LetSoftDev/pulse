@@ -1,11 +1,11 @@
-//! The add-account form: what the user typed, server suggestions (plan
-//! U12) and validation into a [`NewAccount`].
+//! The add-account form: what the user typed and its validation into a
+//! [`NewAccount`]. Which servers it suggests: `account_servers`.
 
 use std::collections::BTreeMap;
 use std::fmt;
 
 use pulse_core::facade::{NewAccount, SignIn};
-use pulse_core::model::{Account, Endpoint, ProviderKind, Security};
+use pulse_core::model::{Account, Endpoint, MailServers, ProviderKind, Security};
 use pulse_core::{EmailAddress, Secret};
 
 /// A field of the form that can be wrong.
@@ -121,6 +121,10 @@ pub struct AccountForm {
     pub smtp_port: String,
     /// The SMTP connection security.
     pub smtp_security: Security,
+    /// The servers a search found for the address (`account_servers`).
+    pub(super) found: Option<MailServers>,
+    /// Whether the servers of the address were looked for.
+    pub(super) searched: bool,
 }
 
 impl AccountForm {
@@ -140,6 +144,8 @@ impl AccountForm {
             smtp_host: String::new(),
             smtp_port: "465".into(),
             smtp_security: Security::Tls,
+            found: None,
+            searched: false,
         };
         if let Some(preset) = provider.preset() {
             form.imap_host = preset.imap.host;
@@ -168,55 +174,6 @@ impl AccountForm {
             Input::ImapSecurity => self.imap_security = security().unwrap_or(self.imap_security),
             Input::SmtpSecurity => self.smtp_security = security().unwrap_or(self.smtp_security),
         }
-    }
-
-    /// Changes the address. Hosts suggested for the old one are emptied,
-    /// so the new one gets its own; hosts the user typed stay.
-    fn set_address(&mut self, value: String) {
-        if let Some((imap, smtp)) = self.suggested_hosts() {
-            if self.imap_host == imap {
-                self.imap_host.clear();
-            }
-            if self.smtp_host == smtp {
-                self.smtp_host.clear();
-            }
-        }
-        self.address = value;
-    }
-
-    /// Fills empty host fields from the address's domain for another
-    /// server (`imap.<domain>`, `smtp.<domain>`); never overwrites what
-    /// the user typed.
-    pub fn suggest_servers(&mut self) {
-        let Some((imap, smtp)) = self.suggested_hosts() else {
-            return;
-        };
-        if self.imap_host.trim().is_empty() {
-            self.imap_host = imap;
-        }
-        if self.smtp_host.trim().is_empty() {
-            self.smtp_host = smtp;
-        }
-    }
-
-    fn suggested_hosts(&self) -> Option<(String, String)> {
-        if self.provider != ProviderKind::Generic {
-            return None;
-        }
-        let address = EmailAddress::parse(self.address.trim()).ok()?;
-        let domain = address.domain();
-        Some((format!("imap.{domain}"), format!("smtp.{domain}")))
-    }
-
-    /// The IMAP and SMTP hosts signing in would use now, suggested ones
-    /// included; `None` while one is missing.
-    #[must_use]
-    pub fn servers(&self) -> Option<(String, String)> {
-        let mut form = self.clone();
-        form.suggest_servers();
-        let hosts = (form.imap_host.trim(), form.smtp_host.trim());
-        (!hosts.0.is_empty() && !hosts.1.is_empty())
-            .then(|| (hosts.0.to_owned(), hosts.1.to_owned()))
     }
 
     /// The account to add, or what is wrong with the form.

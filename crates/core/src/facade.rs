@@ -8,7 +8,8 @@ use async_trait::async_trait;
 use crate::events::EventStream;
 use crate::model::{
     Attachment, Category, Contact, ConversationDeletion, Draft, DraftAttachment, EmbeddedImages,
-    Endpoint, ImageSender, PhotoPreview, ProviderKind, RemoteImages, Settings, UnreadableMessage,
+    Endpoint, FoundServers, ImageSender, PhotoPreview, ProviderKind, RemoteImages, Settings,
+    UnreadableMessage,
 };
 use crate::ports::{SearchHit, SearchQuery};
 use crate::services::SendRequest;
@@ -82,6 +83,11 @@ pub trait Pulse: Send + Sync {
     /// or missing servers; `Auth` for refused credentials; `Network` if
     /// the server cannot be reached.
     async fn add_account(&self, account: NewAccount) -> CoreResult<AccountId>;
+    /// The mail servers for a new account's `address`: known ones for the
+    /// large services, else what its domain announces or answers with
+    /// (ADR 0018), which takes up to a few seconds. `None` if there are
+    /// none or the network is down. `Validation` for a bad address.
+    async fn find_servers(&self, address: &str) -> CoreResult<Option<FoundServers>>;
     /// Gives up every [`add_account`](Self::add_account) under way (the
     /// user went back, or opens the browser again): it stops waiting for
     /// the browser or the server, leaves nothing stored and fails with

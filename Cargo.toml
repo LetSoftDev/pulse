@@ -55,7 +55,8 @@ dioxus-ssr = "=0.7.10"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.4"
 hkdf = "0.13"
-# The HTML parser behind "Show original" (ADR 0014): pinned to the version
+# Reads the settings files of mail services (ADR 0018, pulse-email), and is
+# the HTML parser behind "Show original" (ADR 0014): pinned to the version
 # `ammonia` uses, so the tree Pulse budgets is the tree `ammonia` builds.
 html5ever = "=0.40.1"
 # NFC-normalises export passphrases (ADR 0013), so the same text typed
@@ -87,7 +88,7 @@ oauth2 = { version = "5", default-features = false, features = ["reqwest"] }
 percent-encoding = "2.3"
 # Test certificates only.
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem", "crypto"] }
-# The token endpoint's HTTP client; TLS comes from our rustls config.
+# The HTTP client of token endpoints and mail server discovery; TLS comes from our rustls config.
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-manual-roots-no-provider"] }
 rusqlite = { version = "0.44", default-features = false, features = ["bundled-sqlcipher", "cache", "functions"] }
 # aws-lc-rs, not ring: ring's provider is deprecated in rustls 0.23.48+.

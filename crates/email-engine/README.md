@@ -30,6 +30,10 @@ directory is `crates/email-engine`; the package is `pulse-email`.
   Any other refusal is `Protocol`. Without `MOVE` the steps are not
   atomic: if the copy succeeds and a later step fails, the original
   stays, and retrying the delete puts a second copy in Trash.
+- **Finding servers** (`ServerDiscovery`, a `ServerFinder`; ADR 0018):
+  reads the settings file the address's domain publishes, over verified
+  HTTPS, and tries the usual host names. Only that domain is contacted; no
+  address, login or password is sent.
 - **Nesting guard:** imap-proto parses parenthesised lists recursively,
   so every byte received passes a small lexer first (`imap/depth.rs`). A
   response nested deeper than 40 levels is refused (`Protocol`) and the
@@ -40,7 +44,8 @@ directory is `crates/email-engine`; the package is `pulse-email`.
   Long transfers over slow links keep going.
 
 **May depend on:** `pulse-core`, `async-imap`, `mail-send`, `rustls`,
-`tokio-rustls`, `rustls-platform-verifier`, `tokio`. **Must not:** depend
+`tokio-rustls`, `rustls-platform-verifier`, `tokio`, `reqwest` and
+`html5ever` (finding servers). **Must not:** depend
 on other adapter crates, keep or log server replies, addresses, folder
 names or credentials. Errors carry fixed text only. The `log` dependency
 exists to cap `log`'s level at compile time: async-imap traces every

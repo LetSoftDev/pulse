@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use pulse_core::facade::{NewAccount, Pulse, SignIn};
 use pulse_core::model::{AccountActivity, Category, Endpoint, Notice, ProviderKind, Security};
 use pulse_core::testing::{
-    FakeAuthenticator, InMemoryMailServer, InMemorySecretStore, RecordingNotifier,
+    FakeAuthenticator, FakeServerFinder, InMemoryMailServer, InMemorySecretStore, RecordingNotifier,
 };
 use pulse_core::views::{ChatListItem, ChatListQuery};
 use pulse_core::{AccountId, Secret, Timestamp};
@@ -41,6 +41,7 @@ impl World {
         Adapters {
             secrets: self.secrets.clone(),
             transport: self.server.clone(),
+            finder: Arc::new(FakeServerFinder::new()),
             authenticator: Arc::new(FakeAuthenticator::new()),
             notifier: self.notices.clone(),
         }

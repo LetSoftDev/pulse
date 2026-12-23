@@ -11,10 +11,12 @@ publish.workspace = true
 async-imap.workspace = true
 async-trait.workspace = true
 futures-util.workspace = true
+html5ever.workspace = true
 # Not used directly: enables the compile-time level cap (ADR 0007).
 log.workspace = true
 mail-send.workspace = true
 pulse-core.workspace = true
+reqwest.workspace = true
 rustls.workspace = true
 rustls-platform-verifier.workspace = true
 # Only for `TlsTrust::Pinned`: tests and the `test-pinning` feature.
@@ -22,6 +24,7 @@ sha2 = { workspace = true, optional = true }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-rustls.workspace = true
+tracing.workspace = true
 zeroize.workspace = true
 
 [features]
@@ -34,7 +37,7 @@ test-pinning = ["dep:sha2"]
 pulse-core = { workspace = true, features = ["testing"] }
 rcgen.workspace = true
 sha2.workspace = true
-tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "rt-multi-thread", "sync", "test-util", "time"] }
 
 [[test]]
 name = "greenmail"

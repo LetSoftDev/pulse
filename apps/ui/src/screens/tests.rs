@@ -70,6 +70,15 @@ fn add_account_shows_field_errors() {
     );
 }
 
+/// Servers of another company show with a word about whose they are.
+#[test]
+fn found_servers_of_another_company_are_shown_to_check() {
+    let html = gallery("add-account-check");
+    assert!(html.contains(EN.check_servers), "{html}");
+    assert!(html.contains(r#"value="imap.hosting.example""#), "{html}");
+    assert!(!gallery("add-account-form").contains(EN.check_servers));
+}
+
 #[test]
 fn a_refused_password_is_marked_at_the_field() {
     let html = gallery("add-account-refused");

@@ -6,9 +6,9 @@ use crate::model::{Category, OutboxState, ProviderKind, Settings};
 use crate::ports::{AccountRepo, MessageRepo, OutboxRepo};
 use crate::testing::fixtures::{OWNER, account, batch, incoming};
 use crate::testing::{
-    DirectSessions, FakeArchiveCodec, FakeAuthenticator, FakeMimeCodec, FixedClock,
-    InMemoryBlobStore, InMemoryMailServer, InMemorySecretStore, InMemoryStore, RecordingWorkers,
-    WorkerCall,
+    DirectSessions, FakeArchiveCodec, FakeAuthenticator, FakeMimeCodec, FakeServerFinder,
+    FixedClock, InMemoryBlobStore, InMemoryMailServer, InMemorySecretStore, InMemoryStore,
+    RecordingWorkers, WorkerCall,
 };
 use crate::views::ChatListQuery;
 use crate::{CoreError, Timestamp};
@@ -44,6 +44,7 @@ async fn fixture() -> Fixture {
         blobs: blobs.clone(),
         search: store.clone(),
         transport,
+        finder: Arc::new(FakeServerFinder::new()),
         codec: Arc::new(FakeMimeCodec),
         archive: Arc::new(FakeArchiveCodec::new()),
         credentials,

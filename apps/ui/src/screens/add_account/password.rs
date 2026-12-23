@@ -18,6 +18,7 @@ pub fn PasswordForm(
     form: AccountForm,
     errors: FieldErrors,
     show_servers: bool,
+    check_servers: bool,
     busy: bool,
     error: Option<ErrorText>,
     oninput: EventHandler<(Input, String)>,
@@ -68,6 +69,10 @@ pub fn PasswordForm(
                 hint: password_hint,
                 disabled: busy,
                 oninput: move |value| oninput.call((Input::Password, value)),
+            }
+            // Above the servers, which push what is below them out of sight.
+            if check_servers {
+                p { class: "servers-check", role: "status", {s.check_servers} }
             }
             ServerSettings { form, errors, show_servers, busy, oninput, ontoggle_servers }
             if let Some(error) = error {

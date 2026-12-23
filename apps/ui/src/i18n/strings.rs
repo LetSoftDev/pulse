@@ -253,6 +253,9 @@ strings! {
         try_again,
         /// Button: take a failed send back into the composer.
         edit,
+        /// Above servers found for an address, when they are another
+        /// company's.
+        check_servers,
         /// Button: take back a message that is being sent.
         cancel_sending,
         /// Notice: a message could not be taken back.

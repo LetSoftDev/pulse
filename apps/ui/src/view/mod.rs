@@ -2,6 +2,7 @@
 //! components show, tested without a renderer.
 
 pub mod account_form;
+mod account_servers;
 pub mod accounts;
 pub mod chat_menu;
 pub mod chat_rows;

@@ -44,6 +44,30 @@ pub(crate) async fn open(
         .map_err(|_| EmailError::Timeout)?
 }
 
+/// Connects, secures the connection and reads the greeting: whether an IMAP
+/// server that Pulse can use is there.
+pub(crate) async fn greet(endpoint: &Endpoint, config: &TransportConfig) -> Result<(), EmailError> {
+    let (stream, greeting_pending) = open(endpoint, config).await?;
+    if greeting_pending {
+        // Watched for its nesting guard.
+        let (stream, _progress) = Watched::new(stream);
+        read_greeting(&mut Client::new(stream), config).await?;
+    }
+    Ok(())
+}
+
+async fn read_greeting<S: Stream>(
+    client: &mut Client<S>,
+    config: &TransportConfig,
+) -> Result<(), EmailError> {
+    tokio::time::timeout(config.command_timeout, client.read_response())
+        .await
+        .map_err(|_| EmailError::Timeout)?
+        .map_err(|error| EmailError::from_io(&error))?
+        .ok_or(EmailError::ConnectionLost)?;
+    Ok(())
+}
+
 /// Reads the greeting and asks for STARTTLS in the clear. A server that
 /// refuses is an error, never a plaintext session. Bytes the server sent
 /// after its `OK` are dropped with the reader (no STARTTLS injection).
@@ -131,9 +155,10 @@ pub(crate) async fn log_in<S: Stream>(
 mod tests {
     use super::*;
     use crate::TlsTrust;
-    use crate::test_servers::{TestCertificate, imap_server};
+    use crate::test_servers::{TestCertificate, imap_server, tls_listener};
     use pulse_core::Secret;
-    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use std::time::Duration;
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
     use tokio::net::TcpListener;
 
     fn endpoint(port: u16, security: Security) -> Endpoint {
@@ -188,6 +213,30 @@ mod tests {
                 .unwrap_err();
             assert_eq!(format!("{error:?}"), expected, "{reply}");
             server.await.unwrap();
+        }
+    }
+
+    /// Looking for a server signs in nowhere and gives up on a silent one.
+    #[tokio::test]
+    async fn greeting_a_server_only_listens() {
+        let certificate = TestCertificate::new();
+        let mut config = pinned(&certificate);
+        config.command_timeout = Duration::from_millis(200);
+        for (greeting, there) in [("* OK ready\r\n", true), ("", false)] {
+            let (listener, acceptor) = tls_listener(&certificate).await;
+            let port = listener.local_addr().unwrap().port();
+            let server = tokio::spawn(async move {
+                let (tcp, _) = listener.accept().await.unwrap();
+                let mut tls = acceptor.accept(tcp).await.unwrap();
+                tls.write_all(greeting.as_bytes()).await.unwrap();
+                let mut received = Vec::new();
+                // A client that hangs up without a goodbye is an error here.
+                let _ = tls.read_to_end(&mut received).await;
+                received
+            });
+            let found = greet(&endpoint(port, Security::Tls), &config).await;
+            assert_eq!(found.is_ok(), there, "{greeting:?}");
+            assert!(server.await.unwrap().is_empty());
         }
     }
 

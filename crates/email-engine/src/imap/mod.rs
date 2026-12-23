@@ -16,7 +16,7 @@ mod session;
 mod structure;
 mod uids;
 
-pub(crate) use connect::{log_in, open};
+pub(crate) use connect::{greet, log_in, open};
 pub(crate) use progress::Watched;
 pub(crate) use session::ImapSession;
 

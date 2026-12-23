@@ -80,13 +80,11 @@ async fn loading_remote_images_asks_the_core_again_with_allowed() {
         })
         .await;
     assert!(html.contains(EN.load_remote_images), "{html}");
-    assert!(!html.contains("img-src data: http: https:"), "{html}");
+    assert!(!html.contains("img-src data: https:"), "{html}");
 
     app.act(original::load_images);
     let html = app
-        .until("the images", |html| {
-            html.contains("img-src data: http: https:")
-        })
+        .until("the images", |html| html.contains("img-src data: https:"))
         .await;
     assert!(!html.contains("remote image isn’t shown"), "{html}");
     assert!(!html.contains(EN.load_remote_images), "{html}");
@@ -111,7 +109,7 @@ async fn the_choice_for_a_sender_is_remembered_and_taken_back() {
         .message
         .id;
     assert_ne!(first, second);
-    let allowed = |html: &str| html.contains("img-src data: http: https:");
+    let allowed = |html: &str| html.contains("img-src data: https:");
     let mut app = showing(&fake, chat, first).await;
     let env = app.env();
     let html = app
@@ -151,7 +149,7 @@ const WITH_IMAGE: &str = r#"<p>Plan</p><img src="https://img.pulse.example/plan.
 
 /// Whether the frame shown lets remote images load.
 fn remote_allowed(html: &str) -> bool {
-    html.contains("img-src data: http: https:")
+    html.contains("img-src data: https:")
 }
 
 /// *Always load* that cannot be saved loads nothing and says so; the
@@ -342,7 +340,7 @@ async fn the_messages_own_pictures_load_without_asking() {
     app.act(original::load_images);
     let html = app
         .until("remote images", |html| {
-            html.contains("img-src data: http: https:")
+            html.contains("img-src data: https:")
         })
         .await;
     assert!(html.contains("shown:plan@pulse.example"), "{html}");
@@ -405,7 +403,7 @@ async fn remote_images_can_be_loaded_while_pictures_are_fetched() {
 
     app.act(original::load_images);
     app.until("remote images", |html| {
-        html.contains("img-src data: http: https:")
+        html.contains("img-src data: https:")
     })
     .await;
     fake.world.sessions.hold(false);
@@ -414,7 +412,7 @@ async fn remote_images_can_be_loaded_while_pictures_are_fetched() {
             html.contains("shown:plan@pulse.example")
         })
         .await;
-    assert!(html.contains("img-src data: http: https:"), "{html}");
+    assert!(html.contains("img-src data: https:"), "{html}");
     assert_eq!(fake.world.sessions.runs(), 1);
 }
 

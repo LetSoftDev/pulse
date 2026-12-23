@@ -1,7 +1,7 @@
 //! The macOS app: Pulse's runtime, the WebView window, and the shutdown
 //! when the window closes (plan decision 2) or after a wipe (U34).
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -50,6 +50,8 @@ pub fn run() -> ExitCode {
             // Only once this Pulse holds the data lock: another running
             // Pulse may still have files open there.
             let open_files = open_files(home.clone());
+            // Left by a run that crashed; before the WebView exists.
+            forget_webkit_data(home.as_deref());
             let clock = Arc::new(SystemClock);
             let env = AppEnv {
                 pulse: runtime.pulse(),
@@ -92,7 +94,6 @@ pub fn run() -> ExitCode {
         drafts,
         open_files,
         home,
-        webkit_id: std::env::current_exe().ok().and_then(|exe| webkit_id(&exe)),
     };
     dioxus_desktop::launch::launch_virtual_dom(dom, config(closing))
 }
@@ -143,6 +144,18 @@ fn open_files(home: Option<std::path::PathBuf>) -> Option<Arc<OpenFiles>> {
     Some(Arc::new(files))
 }
 
+/// Deletes what WebKit keeps on disk, unencrypted: pictures of originals the
+/// user loaded, and their servers' cookies. `dioxus-desktop` has no way to
+/// ask for a store in memory (ADR 0014). Pulse itself keeps nothing there.
+fn forget_webkit_data(home: Option<&Path>) {
+    let id = std::env::current_exe().ok().and_then(|exe| webkit_id(&exe));
+    if let (Some(home), Some(id)) = (home, id)
+        && let Err(error) = delete_webkit_data(home, &id)
+    {
+        tracing::warn!(kind = ?error.kind(), "WebKit's data could not be removed");
+    }
+}
+
 /// Empties the opened-files folder; a failure is logged by kind only.
 fn clean_open_files(files: &OpenFiles) {
     if let Err(error) = files.clean() {
@@ -158,25 +171,22 @@ struct Closing {
     drafts: DraftKeeper,
     /// Files opened in other apps, removed on close.
     open_files: Option<Arc<OpenFiles>>,
-    /// The home folder, for WebKit's folders after a wipe.
+    /// The home folder, for WebKit's folders.
     home: Option<PathBuf>,
-    /// The name WebKit keeps this run's folders under.
-    webkit_id: Option<String>,
 }
 
 impl Closing {
     /// The unsaved draft is saved, the workers stop (a send in progress
-    /// gets its result), then the runtime; opened files are removed, then
-    /// the log is flushed. After a wipe (waited for, if the window was
-    /// closed while it ran) only the runtime is left to stop; WebKit's
-    /// folders are deleted last, the WebView being gone.
+    /// gets its result), then the runtime; opened files and WebKit's folders
+    /// are removed, the WebView being gone, then the log is flushed. After a
+    /// wipe (waited for, if the window was closed while it ran) only the
+    /// runtime is left to stop.
     fn close(self) {
         let Self {
             live,
             drafts,
             open_files,
             home,
-            webkit_id,
         } = self;
         let wiping = lock(&live).wiping.take();
         if let Some(wiping) = wiping {
@@ -186,6 +196,8 @@ impl Closing {
             let mut live = lock(&live);
             (live.runtime.take(), live.log_guard.take(), live.wiped)
         };
+        // A wipe takes the runtime with it.
+        let ran = wiped || runtime.is_some();
         if let Some(runtime) = runtime {
             // Not on this thread: it has the runtime entered, where
             // `shutdown` would skip the grace period.
@@ -201,11 +213,11 @@ impl Closing {
         if let Some(files) = open_files {
             clean_open_files(&files);
         }
-        drop(log_guard);
-        if wiped && let (Some(home), Some(id)) = (home, webkit_id) {
-            // The log is closed: a failure can only be ignored.
-            let _ = delete_webkit_data(&home, &id);
+        // Another Pulse, if this one could not start, uses the same folders.
+        if ran {
+            forget_webkit_data(home.as_deref());
         }
+        drop(log_guard);
     }
 }
 

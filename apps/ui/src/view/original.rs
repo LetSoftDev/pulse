@@ -77,8 +77,9 @@ pub struct PicturesNote {
 pub const CSP_BLOCKED: &str = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
 
 /// The frame's policy once the user loads remote images: only `img-src`
-/// changes.
-pub const CSP_ALLOWED: &str = "default-src 'none'; img-src data: http: https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
+/// changes. An `http:` picture is asked for over `https:`, so nobody on the
+/// way sees which mail is read.
+pub const CSP_ALLOWED: &str = "default-src 'none'; img-src data: https:; upgrade-insecure-requests; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
 
 /// The frame's policy for `images`.
 #[must_use]

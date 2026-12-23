@@ -50,10 +50,14 @@ fn allowed_images_extend_img_src_only() {
     let blocked = document(&html("<p>Hi</p>"), RemoteImages::Blocked);
     let allowed = document(&html("<p>Hi</p>"), RemoteImages::Allowed);
     assert_eq!(policy_of(&allowed), CSP_ALLOWED);
-    assert!(CSP_ALLOWED.contains("img-src data: http: https:;"));
+    assert!(CSP_ALLOWED.contains("img-src data: https:; upgrade-insecure-requests;"));
+    assert!(!CSP_ALLOWED.contains("http:"));
     assert_eq!(
         allowed,
-        blocked.replace("img-src data:", "img-src data: http: https:")
+        blocked.replace(
+            "img-src data:",
+            "img-src data: https:; upgrade-insecure-requests"
+        )
     );
     assert_eq!(csp(RemoteImages::Blocked), CSP_BLOCKED);
     assert_eq!(csp(RemoteImages::Allowed), CSP_ALLOWED);

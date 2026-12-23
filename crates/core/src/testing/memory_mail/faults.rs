@@ -61,9 +61,14 @@ impl InMemoryMailServer {
     /// Waits until a `connect` waits for
     /// [`hold_connections`](Self::hold_connections) to end.
     pub async fn connection_held(&self) {
-        while !self.state().connect_waited {
+        // Bounded: a caller that never connects fails its test, not hangs.
+        for _ in 0..10_000 {
+            if self.state().connect_waited {
+                return;
+            }
             tokio::task::yield_now().await;
         }
+        panic!("nothing waited for a connection");
     }
 
     /// Starts or ends an outage of the whole server: while it lasts,

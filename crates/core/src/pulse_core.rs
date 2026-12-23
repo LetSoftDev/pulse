@@ -6,7 +6,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 
 use crate::events::{EventBus, EventStream};
-use crate::facade::{NewAccount, Pulse};
+use crate::facade::{AccountChange, NewAccount, Pulse};
 use crate::model::{
     Attachment, Category, Contact, ConversationDeletion, Direction, Draft, DraftAttachment,
     EmbeddedImages, FoundServers, ImageSender, OutboxJob, OutboxState, PhotoPreview, ProviderKind,
@@ -180,6 +180,10 @@ impl Pulse for PulseCore {
 
     async fn remove_account(&self, account: AccountId) -> CoreResult<()> {
         self.accounts.remove(account).await
+    }
+
+    async fn update_account(&self, change: AccountChange) -> CoreResult<()> {
+        self.accounts.update(change).await
     }
 
     async fn set_password(&self, account: AccountId, password: Secret) -> CoreResult<()> {

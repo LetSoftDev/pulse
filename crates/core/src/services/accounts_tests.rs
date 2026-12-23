@@ -92,7 +92,7 @@ pub(super) fn generic(password: &str) -> NewAccount {
     }
 }
 
-fn gmail() -> NewAccount {
+pub(super) fn gmail() -> NewAccount {
     NewAccount {
         provider: ProviderKind::Gmail,
         imap: None,

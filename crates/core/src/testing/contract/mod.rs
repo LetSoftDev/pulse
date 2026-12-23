@@ -62,6 +62,7 @@ macro_rules! store_contract_tests {
             messages_are_read_in_one_call,
             jobs_are_found_for_many_messages,
             update_account_changes_settings_but_not_identity,
+            a_longer_history_backfills_again,
             ingest_creates_direct_conversation_and_contact,
             message_roundtrip_keeps_all_fields,
             html_omitted_is_kept,

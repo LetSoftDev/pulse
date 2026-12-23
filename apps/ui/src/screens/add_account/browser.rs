@@ -4,8 +4,9 @@
 use dioxus::prelude::*;
 use pulse_core::model::ProviderKind;
 
+use super::super::account_fields::{FormError, HistoryField, field_error};
+use super::provider_name;
 use super::providers::ProviderMark;
-use super::{FormError, field_error, provider_name};
 use crate::components::{FieldKind, TextButton, TextField};
 use crate::context::use_strings;
 use crate::i18n::ErrorText;
@@ -43,6 +44,7 @@ pub fn BrowserForm(
                 autofocus: true,
                 oninput: move |value| oninput.call((Input::Address, value)),
             }
+            HistoryField { history: form.history, busy: false, oninput }
             if let Some(error) = error {
                 FormError { error }
             }

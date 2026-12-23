@@ -10,6 +10,7 @@ pub mod composer;
 pub mod conversation;
 pub mod data;
 pub mod drafts;
+pub mod edit_account;
 pub mod env;
 pub mod events;
 pub mod files;

@@ -2074,6 +2074,10 @@ button:disabled {
 
 .settings-group .account-row .btn-text {
   align-self: center;
+}
+
+/* *Remove*. */
+.settings-group .account-row .btn-text:last-child {
   color: var(--danger);
 }
 

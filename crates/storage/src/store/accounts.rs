@@ -24,18 +24,7 @@ impl AccountRepo for SqliteStore {
     }
 
     async fn account(&self, id: AccountId) -> CoreResult<Account> {
-        Ok(self
-            .db
-            .read(move |conn| {
-                let sql = format!("SELECT {ACCOUNT_COLUMNS} FROM accounts WHERE id = ?1");
-                first_row(
-                    &mut conn.prepare_cached(&sql)?,
-                    [id.to_string()],
-                    account_from_row,
-                )?
-                .ok_or(StorageError::NotFound("account"))
-            })
-            .await?)
+        Ok(self.db.read(move |conn| stored_account(conn, id)).await?)
     }
 
     async fn accounts(&self) -> CoreResult<Vec<Account>> {
@@ -226,21 +215,32 @@ const UPDATE_ACCOUNT_SQL: &str = "\
         auth_kind = ?10, auth_secret = ?11, history_days = ?12, login = ?13
     WHERE id = ?1";
 
+/// The account; `NotFound` if missing.
+fn stored_account(conn: &Connection, id: AccountId) -> Result<Account, StorageError> {
+    let sql = format!("SELECT {ACCOUNT_COLUMNS} FROM accounts WHERE id = ?1");
+    first_row(
+        &mut conn.prepare_cached(&sql)?,
+        [id.to_string()],
+        account_from_row,
+    )?
+    .ok_or(StorageError::NotFound("account"))
+}
+
+/// `FolderCursor::reopen_backfill` for every folder of the account.
+const REOPEN_BACKFILL_SQL: &str = "\
+    UPDATE folder_cursors SET backfill_done = (COALESCE(low_uid - 1, high_uid) <= 0)
+    WHERE account_id = ?1";
+
 /// The contract of `AccountRepo::update_account`, in one transaction so
 /// the address check and the update see the same row.
 fn update_account(conn: &mut Connection, a: &Account) -> Result<(), StorageError> {
     let transaction = conn.transaction()?;
-    let stored: Option<String> = first_row(
-        &mut transaction.prepare_cached("SELECT address FROM accounts WHERE id = ?1")?,
-        [a.id.to_string()],
-        |row| Ok(row.get(0)?),
-    )?;
-    match stored {
-        None => return Err(StorageError::NotFound("account")),
-        Some(address) if address != a.address.as_str() => {
-            return Err(StorageError::InvalidValue("account address"));
-        }
-        Some(_) => {}
+    let stored = stored_account(&transaction, a.id)?;
+    if stored.address != a.address {
+        return Err(StorageError::InvalidValue("account address"));
+    }
+    if a.wants_more_history_than(&stored) {
+        transaction.execute(REOPEN_BACKFILL_SQL, [a.id.to_string()])?;
     }
     transaction
         .prepare_cached(UPDATE_ACCOUNT_SQL)?

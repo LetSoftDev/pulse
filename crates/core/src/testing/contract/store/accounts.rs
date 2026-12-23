@@ -1,7 +1,9 @@
 //! Account and contact cases of the [`Store`] contract.
 
 use super::setup;
-use crate::model::{Account, AuthMethod, Category, Endpoint, ProviderKind, SecretRef, Security};
+use crate::model::{
+    Account, AuthMethod, Category, Endpoint, FolderCursor, ProviderKind, SecretRef, Security,
+};
 use crate::ports::Store;
 use crate::testing::delete_whole;
 use crate::testing::fixtures::{OWNER, account, account_at, batch, incoming, mailbox};
@@ -136,6 +138,46 @@ pub async fn delete_account_keeps_shared_contacts_and_other_accounts(store: &dyn
             .len(),
         1
     );
+}
+
+/// A longer history opens a finished backfill again where it ended, in
+/// this account only; a shorter one, or another name, does not.
+pub async fn a_longer_history_backfills_again(store: &dyn Store) {
+    let account = setup(store).await;
+    let other = account_at("second@pulse.example");
+    store.insert_account(&other).await.unwrap();
+    for owner in [&account, &other] {
+        let mut done = FolderCursor::new(owner.id, "INBOX", 7, 1_000);
+        done.record_backfill(900, true);
+        let empty = FolderCursor::new(owner.id, "Sent", 7, 1);
+        let mut complete = FolderCursor::new(owner.id, "Lists", 7, 50);
+        complete.record_backfill(1, true);
+        for cursor in [done, empty, complete] {
+            store
+                .ingest(&batch(owner, Vec::new(), Some(cursor)))
+                .await
+                .unwrap();
+        }
+    }
+    let done = async |id| {
+        let cursor = store.cursor(id, "INBOX").await.unwrap().unwrap();
+        assert_eq!((cursor.high_uid, cursor.low_uid), (999, Some(900)));
+        cursor.backfill_done
+    };
+    let with = |days| Account {
+        history_days: days,
+        ..account.clone()
+    };
+
+    store.update_account(&with(Some(30))).await.unwrap();
+    assert!(done(account.id).await, "shorter");
+    store.update_account(&with(Some(365))).await.unwrap();
+    assert!(!done(account.id).await, "longer");
+    assert!(done(other.id).await, "another account");
+    for whole in ["Sent", "Lists"] {
+        let cursor = store.cursor(account.id, whole).await.unwrap().unwrap();
+        assert!(cursor.backfill_done, "nothing is left in {whole}");
+    }
 }
 
 /// Settings can change; the address and creation time cannot.

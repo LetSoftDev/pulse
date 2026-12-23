@@ -158,6 +158,17 @@ impl Account {
     /// Default history window for a new account (spec §4).
     pub const DEFAULT_HISTORY_DAYS: u32 = 90;
 
+    /// Whether more history is wanted than for `before`: what a finished
+    /// backfill left out is then to be downloaded.
+    #[must_use]
+    pub fn wants_more_history_than(&self, before: &Self) -> bool {
+        match (self.history_days, before.history_days) {
+            (_, None) => false,
+            (None, Some(_)) => true,
+            (Some(now), Some(then)) => now > then,
+        }
+    }
+
     /// The user name to log in with: `login`, or the address without one.
     #[must_use]
     pub fn login_name(&self) -> &str {

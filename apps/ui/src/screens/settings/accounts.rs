@@ -1,4 +1,4 @@
-//! The *Accounts* group: each account with its state and *Remove*, the
+//! The *Accounts* group: each account with its state, *Edit* and *Remove*, the
 //! accounts being removed with their progress, and *Add account*.
 
 use dioxus::prelude::*;
@@ -15,6 +15,7 @@ pub(super) fn AccountsGroup(
     accounts: Vec<AccountRowView>,
     removals: Vec<Removal>,
     onadd: EventHandler<()>,
+    onedit: EventHandler<AccountId>,
     onremove: EventHandler<AccountId>,
 ) -> Element {
     let s = use_strings();
@@ -28,6 +29,11 @@ pub(super) fn AccountsGroup(
                         span {
                             class: if account.needs_attention { "account-state danger" } else { "account-state" },
                             {account.state}
+                        }
+                        TextButton {
+                            label: s.edit,
+                            aria_label: (s.edit_account_named)(&account.address),
+                            onclick: move |()| onedit.call(account.id),
                         }
                         TextButton {
                             label: s.remove,

@@ -1,12 +1,14 @@
-//! The add-account form: what the user typed and its validation into a
-//! [`NewAccount`]. Which servers it suggests: `account_servers`.
+//! The account form: what the user typed and its validation into a
+//! [`NewAccount`] or an [`AccountChange`]. Which servers it suggests: `account_servers`.
 
 use std::collections::BTreeMap;
 use std::fmt;
 
-use pulse_core::facade::{NewAccount, SignIn};
+use pulse_core::facade::{AccountChange, NewAccount, SignIn};
 use pulse_core::model::{Account, Endpoint, MailServers, ProviderKind, Security};
-use pulse_core::{EmailAddress, Secret};
+use pulse_core::{AccountId, EmailAddress, Secret};
+
+use super::history::HistoryDepth;
 
 /// A field of the form that can be wrong.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -63,6 +65,8 @@ pub enum Input {
     SmtpPort,
     /// The SMTP security (`tls` or `starttls`).
     SmtpSecurity,
+    /// The history, as an index into [`HistoryDepth::CHOICES`].
+    History,
 }
 
 impl Field {
@@ -87,7 +91,9 @@ impl Input {
             Self::ImapPort => Some(Field::ImapPort),
             Self::SmtpHost => Some(Field::SmtpHost),
             Self::SmtpPort => Some(Field::SmtpPort),
-            Self::Name | Self::Login | Self::ImapSecurity | Self::SmtpSecurity => None,
+            Self::Name | Self::Login | Self::ImapSecurity | Self::SmtpSecurity | Self::History => {
+                None
+            }
         }
     }
 }
@@ -121,6 +127,8 @@ pub struct AccountForm {
     pub smtp_port: String,
     /// The SMTP connection security.
     pub smtp_security: Security,
+    /// How much history to download.
+    pub history: HistoryDepth,
     /// The servers a search found for the address (`account_servers`).
     pub(super) found: Option<MailServers>,
 }
@@ -142,6 +150,7 @@ impl AccountForm {
             smtp_host: String::new(),
             smtp_port: "465".into(),
             smtp_security: Security::Tls,
+            history: HistoryDepth::Quarter,
             found: None,
         };
         if let Some(preset) = provider.preset() {
@@ -155,8 +164,28 @@ impl AccountForm {
         form
     }
 
-    /// Stores what the user typed into `input`. A security value that is
-    /// not `tls` or `starttls` (it comes from a fixed select) is ignored.
+    /// The form of a connected account, with an empty password: the stored
+    /// one is not shown, and stays unless another is typed.
+    #[must_use]
+    pub fn for_account(account: &Account) -> Self {
+        Self {
+            address: account.address.as_str().to_owned(),
+            name: account.display_name.clone().unwrap_or_default(),
+            login: account.login.clone().unwrap_or_default(),
+            imap_host: account.imap.host.clone(),
+            imap_port: account.imap.port.to_string(),
+            imap_security: account.imap.security,
+            smtp_host: account.smtp.host.clone(),
+            smtp_port: account.smtp.port.to_string(),
+            smtp_security: account.smtp.security,
+            history: HistoryDepth::covering(account.history_days),
+            ..Self::for_provider(account.provider)
+        }
+    }
+
+    /// Stores what the user typed into `input`. A security that is not
+    /// `tls` or `starttls` and a history that is not on offer (they come
+    /// from fixed selects) are ignored.
     pub fn set(&mut self, input: Input, value: String) {
         let security = || Security::parse(&value);
         match input {
@@ -170,6 +199,13 @@ impl AccountForm {
             Input::SmtpPort => self.smtp_port = value,
             Input::ImapSecurity => self.imap_security = security().unwrap_or(self.imap_security),
             Input::SmtpSecurity => self.smtp_security = security().unwrap_or(self.smtp_security),
+            Input::History => {
+                let chosen = value
+                    .parse()
+                    .ok()
+                    .and_then(|index: usize| HistoryDepth::CHOICES.get(index).copied());
+                self.history = chosen.unwrap_or(self.history);
+            }
         }
     }
 
@@ -184,18 +220,7 @@ impl AccountForm {
         if self.password.is_empty() {
             errors.insert(Field::Password, FieldError::Required);
         }
-        let imap = endpoint(
-            (&self.imap_host, Field::ImapHost),
-            (&self.imap_port, Field::ImapPort),
-            self.imap_security,
-            &mut errors,
-        );
-        let smtp = endpoint(
-            (&self.smtp_host, Field::SmtpHost),
-            (&self.smtp_port, Field::SmtpPort),
-            self.smtp_security,
-            &mut errors,
-        );
+        let (imap, smtp) = self.endpoints(&mut errors);
         let (Some(address), Some(imap), Some(smtp), true) =
             (address, imap, smtp, errors.is_empty())
         else {
@@ -208,9 +233,49 @@ impl AccountForm {
             imap: Some(imap),
             smtp: Some(smtp),
             login: optional(&self.login),
-            history_days: Some(Account::DEFAULT_HISTORY_DAYS),
+            history_days: self.history.days(),
             sign_in: SignIn::Password(Secret::from(self.password.clone())),
         })
+    }
+
+    /// The change to the connected `account`, or what is wrong with the
+    /// form.
+    ///
+    /// # Errors
+    ///
+    /// Every field that is wrong, with why.
+    pub fn change(&self, account: AccountId) -> Result<AccountChange, FieldErrors> {
+        let mut errors = FieldErrors::new();
+        let (Some(imap), Some(smtp)) = self.endpoints(&mut errors) else {
+            return Err(errors);
+        };
+        let password = Some(&self.password).filter(|typed| !typed.is_empty());
+        Ok(AccountChange {
+            account,
+            display_name: optional(&self.name),
+            imap,
+            smtp,
+            login: optional(&self.login),
+            history_days: self.history.days(),
+            password: password.map(|typed| Secret::from(typed.clone())),
+        })
+    }
+
+    /// The IMAP and the SMTP server; `None` for one with an error.
+    fn endpoints(&self, errors: &mut FieldErrors) -> (Option<Endpoint>, Option<Endpoint>) {
+        let imap = endpoint(
+            (&self.imap_host, Field::ImapHost),
+            (&self.imap_port, Field::ImapPort),
+            self.imap_security,
+            errors,
+        );
+        let smtp = endpoint(
+            (&self.smtp_host, Field::SmtpHost),
+            (&self.smtp_port, Field::SmtpPort),
+            self.smtp_security,
+            errors,
+        );
+        (imap, smtp)
     }
 }
 
@@ -228,24 +293,24 @@ impl fmt::Debug for AccountForm {
 }
 
 /// A Gmail or Outlook account that signs in in the browser: only the
-/// address is asked; the servers are the provider's.
+/// address and the history are asked; the servers are the provider's.
 ///
 /// # Errors
 ///
 /// When the address is empty or not an address.
-pub fn oauth_account(provider: ProviderKind, address: &str) -> Result<NewAccount, FieldErrors> {
+pub fn oauth_account(form: &AccountForm) -> Result<NewAccount, FieldErrors> {
     let mut errors = FieldErrors::new();
-    let Some(address) = check_address(address, &mut errors) else {
+    let Some(address) = check_address(&form.address, &mut errors) else {
         return Err(errors);
     };
     Ok(NewAccount {
         address,
         display_name: None,
-        provider,
+        provider: form.provider,
         imap: None,
         smtp: None,
         login: None,
-        history_days: Some(Account::DEFAULT_HISTORY_DAYS),
+        history_days: form.history.days(),
         sign_in: SignIn::OAuth,
     })
 }

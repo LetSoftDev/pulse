@@ -35,6 +35,7 @@ pub fn SettingsPane(
     image_senders: Vec<ImageSenderRow>,
     notice: Option<String>,
     onadd: EventHandler<()>,
+    onedit: EventHandler<AccountId>,
     onremove: EventHandler<AccountId>,
     onchange: EventHandler<SettingChange>,
     onforget: EventHandler<ImageSender>,
@@ -50,7 +51,7 @@ pub fn SettingsPane(
                 p { class: "notice settings-notice", role: "status", {notice} }
             }
             div { class: "settings-body",
-                AccountsGroup { accounts, removals, onadd, onremove }
+                AccountsGroup { accounts, removals, onadd, onedit, onremove }
                 NotificationsGroup { notifications: settings.notifications, onchange }
                 StorageGroup { cache_bytes: settings.attachment_cache_bytes, onchange }
                 ImageSendersGroup { senders: image_senders, onforget }

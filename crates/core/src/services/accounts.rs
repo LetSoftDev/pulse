@@ -1,4 +1,7 @@
-//! Adding and removing accounts (spec §2.3; M2.4 plan, decisions 3, 4).
+//! Adding and removing accounts (spec §2.3; M2.4 plan, decisions 3, 4);
+//! changing one: `change`.
+
+mod change;
 
 use std::sync::Arc;
 

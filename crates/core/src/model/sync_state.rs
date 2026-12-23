@@ -82,6 +82,15 @@ impl FolderCursor {
         self.backfill_done = reached_window_start || lowest <= 1;
     }
 
+    /// The history window grew: goes on below the oldest UID synced.
+    /// Nothing below it (an empty folder, a complete history) stays done.
+    pub fn reopen_backfill(&mut self) {
+        self.backfill_done = self
+            .low_uid
+            .map_or(self.high_uid, |low| low.saturating_sub(1))
+            == 0;
+    }
+
     /// Records that incremental sync has seen UIDs up to `uid`.
     pub fn advance_high(&mut self, uid: u32) {
         self.high_uid = self.high_uid.max(uid);
@@ -140,6 +149,22 @@ mod tests {
         let mut cursor = cursor(1_000);
         cursor.record_backfill(900, true);
         assert_eq!(cursor.next_backfill_range(100), None);
+    }
+
+    #[test]
+    fn a_grown_window_goes_on_where_the_backfill_ended() {
+        let mut stopped = cursor(1_000);
+        stopped.record_backfill(900, true);
+        stopped.reopen_backfill();
+        assert_eq!(stopped.next_backfill_range(100), Some(800..=899));
+
+        // Open with nothing to fetch, it would never be done.
+        let (mut empty, mut complete) = (cursor(1), cursor(251));
+        complete.record_backfill(1, true);
+        for done in [&mut empty, &mut complete] {
+            done.reopen_backfill();
+            assert!(done.backfill_done);
+        }
     }
 
     #[test]

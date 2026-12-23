@@ -13,6 +13,7 @@ pub mod export;
 pub mod files;
 pub mod format;
 pub mod forward;
+pub mod history;
 pub mod image_senders;
 pub mod keys;
 pub mod original;

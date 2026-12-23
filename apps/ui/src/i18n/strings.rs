@@ -115,6 +115,24 @@ strings! {
         field_password_hint,
         /// The same for a provider that needs an app password.
         field_app_password_hint,
+        /// Field: how much history to download.
+        field_history,
+        /// Hint under it: what happens to the rest.
+        field_history_hint,
+        /// History: the last 30 days.
+        history_month,
+        /// History: the last 90 days.
+        history_quarter,
+        /// History: the last year.
+        history_year,
+        /// History: everything.
+        history_all,
+        /// Title of a connected account's form.
+        edit_account_title,
+        /// Field: a new password for a connected account.
+        field_new_password,
+        /// Hint under it: empty keeps the old one.
+        field_new_password_hint,
         /// Field: login name.
         field_login,
         /// Hint under the login field.
@@ -601,6 +619,9 @@ strings! {
         sending_failed: fn(&str) -> String,
         /// Under a failed send: the mail server's reason.
         not_sent_reason: fn(&str) -> String,
+        /// "Edit me@example.com": the accessible name of an account's *Edit*
+        /// button.
+        edit_account_named: fn(&str) -> String,
         /// "Remove me@example.com": the accessible name of the *Remove*
         /// button of an account or of a sender whose images load.
         remove_account_named: fn(&str) -> String,

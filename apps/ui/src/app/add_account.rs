@@ -215,8 +215,8 @@ impl Adding {
 
     /// The browser sign-in's account, or `None` with its errors shown.
     fn oauth_account(&mut self) -> Option<NewAccount> {
-        let current = self.form.peek().clone();
-        self.checked(oauth_account(current.provider, &current.address))
+        let validated = oauth_account(&self.form.peek());
+        self.checked(validated)
     }
 
     fn checked(&mut self, validated: Result<NewAccount, FieldErrors>) -> Option<NewAccount> {

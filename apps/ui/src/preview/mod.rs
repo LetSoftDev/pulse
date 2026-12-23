@@ -3,6 +3,7 @@
 //! fixtures are synthetic (ENGINEERING §5): made-up names and
 //! `*.example` addresses.
 
+mod accounts;
 mod conversations;
 mod dom;
 pub mod fixtures;

@@ -121,7 +121,12 @@ async fn sync_pass(
     if pass.withheld {
         return Ok(outcome);
     }
-    outcome.backfill_pending = !pass.cursor.backfill_done;
+    // By the range, not `backfill_done`: a pass that has nothing to fetch
+    // must not be run again at once.
+    outcome.backfill_pending = pass
+        .cursor
+        .next_backfill_range(ctx.settings.batch_size)
+        .is_some();
 
     refresh_flags(pass.conn, ctx, folder, &status, pass.cursor, memory).await?;
     pass.store(Vec::new(), Vec::new()).await?;

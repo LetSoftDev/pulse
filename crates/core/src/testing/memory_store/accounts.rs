@@ -63,10 +63,18 @@ impl AccountRepo for InMemoryStore {
                 "an account's address cannot change".into(),
             ));
         }
+        let deeper = account.wants_more_history_than(stored);
         *stored = Account {
             created_at: stored.created_at,
             ..account.clone()
         };
+        if deeper {
+            for cursor in &mut state.cursors {
+                if cursor.account_id == account.id {
+                    cursor.reopen_backfill();
+                }
+            }
+        }
         Ok(())
     }
 

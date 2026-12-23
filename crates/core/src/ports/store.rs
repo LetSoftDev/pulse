@@ -26,6 +26,8 @@ pub trait AccountRepo: Send + Sync {
     async fn accounts(&self) -> CoreResult<Vec<Account>>;
     /// Replaces the settings of the stored account `account.id`: display
     /// name, provider, servers, authentication, history window and login.
+    /// If the history window grows, the account's folders backfill again
+    /// ([`FolderCursor::reopen_backfill`]).
     /// The address and `created_at` identify the account and never change:
     /// `Validation` if `account.address` differs from the stored one.
     /// `NotFound` if missing.

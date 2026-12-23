@@ -67,6 +67,39 @@ impl fmt::Debug for NewAccount {
     }
 }
 
+/// What an account is to be from now on
+/// ([`Pulse::update_account`]): every field replaces the stored one,
+/// except the password. `Debug` hides the name, the login and the hosts.
+#[derive(Clone)]
+pub struct AccountChange {
+    /// The account.
+    pub account: AccountId,
+    /// Name on sent mail.
+    pub display_name: Option<String>,
+    /// The IMAP server.
+    pub imap: Endpoint,
+    /// The SMTP server.
+    pub smtp: Endpoint,
+    /// The login, when it is not the address.
+    pub login: Option<String>,
+    /// Days of history to download; `None` for all of it.
+    pub history_days: Option<u32>,
+    /// A new password; `None` keeps the stored one.
+    pub password: Option<Secret>,
+}
+
+impl fmt::Debug for AccountChange {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("AccountChange")
+            .field("account", &self.account)
+            .field("imap", &self.imap)
+            .field("smtp", &self.smtp)
+            .field("history_days", &self.history_days)
+            .field("new_password", &self.password.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
 /// The core as the UI sees it (spec §2.3): commands, queries returning
 /// view models, and the [`CoreEvent`](crate::events::CoreEvent) stream.
 ///
@@ -91,10 +124,19 @@ pub trait Pulse: Send + Sync {
     /// (ADR 0018), which takes up to a few seconds. `None` if there are
     /// none or the network is down. `Validation` for a bad address.
     async fn find_servers(&self, address: &str) -> CoreResult<Option<FoundServers>>;
-    /// Gives up every [`add_account`](Self::add_account) under way (the
-    /// user went back, or opens the browser again): it stops waiting for
-    /// the browser or the server, leaves nothing stored and fails with
-    /// `Auth`. One that already stored its account is not undone.
+    /// Changes an account's name, servers, login, password and history.
+    /// New servers, a new login or a new password are checked with one
+    /// IMAP and one SMTP login first; if that fails, nothing changes
+    /// (errors as [`add_account`](Self::add_account)). A longer history is
+    /// downloaded from where the shorter one ended; after a shorter one,
+    /// the mail already here stays. `Validation` for other servers on an
+    /// account that signs in in the browser.
+    async fn update_account(&self, change: AccountChange) -> CoreResult<()>;
+    /// Gives up every [`add_account`](Self::add_account) and
+    /// [`update_account`](Self::update_account) under way (the user went
+    /// back, or opens the browser again): it stops waiting for the browser
+    /// or the server, leaves nothing stored and fails with `Auth`. One that
+    /// already stored its account is not undone.
     fn cancel_add_account(&self);
     /// Whether this build can sign in to `provider` in the browser. If
     /// not, Gmail still takes an app password; Outlook takes none (ADR

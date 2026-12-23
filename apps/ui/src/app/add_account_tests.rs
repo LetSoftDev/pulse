@@ -130,7 +130,9 @@ async fn leaving_the_screen_gives_up_the_sign_in() {
     let (mut app, _) = adding(&fake, ProviderKind::Gmail);
     app.until("the screen", |html| html.contains(EN.connect_title))
         .await;
-    let account = oauth_account(ProviderKind::Gmail, "anna@pulse.example").unwrap();
+    let mut form = AccountForm::for_provider(ProviderKind::Gmail);
+    form.set(Input::Address, "anna@pulse.example".into());
+    let account = oauth_account(&form).unwrap();
     let core = fake.core.clone();
     let waiting = tokio::spawn(async move { core.add_account(account).await });
     until_waiting(&mut app, &fake, 1).await;

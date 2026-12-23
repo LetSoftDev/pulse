@@ -68,6 +68,27 @@ async fn only_the_history_window_is_backfilled() {
     workers.shutdown().await;
 }
 
+/// The user asks for more history: what the shorter window left on the
+/// server comes, without a notice.
+#[tokio::test(start_paused = true)]
+async fn a_longer_history_brings_the_older_mail() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    h.deliver("INBOX", "old@pulse.example", 90 * DAY);
+    h.deliver("INBOX", "new@pulse.example", DAY);
+    let workers = h.start().await;
+    eventually("window stored", || async { h.messages().len() == 1 }).await;
+    run_for(Duration::from_secs(120)).await;
+    assert_eq!(h.ids(), ["new@pulse.example"]);
+
+    workers.stop_account(h.account.id).await.unwrap();
+    let mut account = h.account.clone();
+    account.history_days = None;
+    h.store.update_account(&account).await.unwrap();
+    workers.start_account(h.account.id).await.unwrap();
+    eventually("all stored", || async { h.messages().len() == 2 }).await;
+    workers.shutdown().await;
+}
+
 #[tokio::test(start_paused = true)]
 async fn expunged_uids_are_skipped_not_refetched() {
     let h = Harness::new(ProviderKind::Generic).await;

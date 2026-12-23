@@ -122,16 +122,49 @@ fn a_valid_form_becomes_a_new_account() {
 
 #[test]
 fn oauth_needs_only_a_valid_address() {
-    let account = oauth_account(ProviderKind::Gmail, "anna@pulse.example")
-        .unwrap_or_else(|e| panic!("{e:?}"));
+    let mut form = AccountForm::for_provider(ProviderKind::Gmail);
+    form.address = "anna@pulse.example".into();
+    form.set(Input::History, "3".into());
+    let account = oauth_account(&form).unwrap_or_else(|e| panic!("{e:?}"));
+    assert_eq!(account.history_days, None, "all of it");
     assert!(matches!(account.sign_in, SignIn::OAuth));
     assert_eq!((account.imap, account.smtp), (None, None));
+    form.address = "nope".into();
     assert_eq!(
-        oauth_account(ProviderKind::Gmail, "nope").err(),
+        oauth_account(&form).err(),
         Some(FieldErrors::from([(
             Field::Address,
             FieldError::BadAddress
         )]))
+    );
+}
+
+/// Opened and saved untouched, the form changes nothing.
+#[test]
+fn a_connected_accounts_form_changes_only_what_was_typed() {
+    let mut account = pulse_core::testing::fixtures::account();
+    account.display_name = Some("Anna".into());
+    account.login = Some("anna-login".into());
+    account.history_days = Some(365);
+    let mut form = AccountForm::for_account(&account);
+    let same = form.change(account.id).unwrap();
+    assert_eq!(same.display_name, account.display_name);
+    assert_eq!((&same.imap, &same.smtp), (&account.imap, &account.smtp));
+    assert_eq!(same.login, account.login);
+    assert_eq!(same.history_days, account.history_days);
+    assert!(same.password.is_none());
+
+    form.set(Input::Name, " ".into());
+    form.set(Input::Password, "new".into());
+    form.set(Input::ImapPort, "143".into());
+    let changed = form.change(account.id).unwrap();
+    assert_eq!(changed.display_name, None);
+    assert_eq!(changed.imap.port, 143);
+    assert_eq!(changed.password.unwrap().expose(), b"new");
+    form.set(Input::SmtpHost, String::new());
+    assert_eq!(
+        form.change(account.id).err(),
+        Some(FieldErrors::from([(Field::SmtpHost, FieldError::Required)]))
     );
 }
 

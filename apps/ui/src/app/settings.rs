@@ -66,6 +66,10 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
                 let mut pane = state.pane;
                 pane.set(Pane::AddAccount);
             },
+            onedit: move |id| {
+                let mut pane = state.pane;
+                pane.set(Pane::EditAccount(id));
+            },
             onremove: move |id| {
                 let address = accounts.iter().find(|view| view.account.id == id);
                 if let Some(address) = address.map(|view| view.account.address.as_str().to_owned()) {

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use dioxus::prelude::*;
 use pulse_core::model::Category;
-use pulse_core::{AttachmentId, ConversationId, MessageId};
+use pulse_core::{AccountId, AttachmentId, ConversationId, MessageId};
 
 use super::chat_actions::DeleteQuestion;
 use super::forward::{Forward, Forwards};
@@ -29,6 +29,8 @@ pub enum Pane {
     Settings,
     /// Adding an account.
     AddAccount,
+    /// The settings of one account.
+    EditAccount(AccountId),
     /// P11 *New chat*, its field starting with `address` (empty, or the
     /// person chosen in *People* when there are several accounts).
     NewChat {

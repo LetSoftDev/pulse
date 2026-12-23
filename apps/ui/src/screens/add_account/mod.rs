@@ -14,7 +14,7 @@ use self::providers::{PrivacyNote, Providers};
 use crate::components::{BackButton, Logo};
 use crate::context::use_strings;
 use crate::i18n::{ErrorText, Strings};
-use crate::view::account_form::{AccountForm, FieldError, FieldErrors, Input};
+use crate::view::account_form::{AccountForm, FieldErrors, Input};
 
 /// Where the screen is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -141,28 +141,4 @@ const fn provider_name(s: &Strings, provider: ProviderKind) -> &'static str {
         ProviderKind::Outlook => s.provider_outlook,
         ProviderKind::Generic => s.provider_other,
     }
-}
-
-/// Why the account was not added, above the form's button.
-#[component]
-fn FormError(error: ErrorText) -> Element {
-    rsx! {
-        div { class: "form-error", role: "alert",
-            p { {error.headline} }
-            if let Some(detail) = error.detail {
-                p { class: "muted", {detail} }
-            }
-        }
-    }
-}
-
-fn field_error(s: &Strings, error: FieldError) -> String {
-    match error {
-        FieldError::Required => s.error_required,
-        FieldError::BadAddress => s.error_address,
-        FieldError::BadHost => s.error_host,
-        FieldError::BadPort => s.error_port,
-        FieldError::Refused => s.error_password_refused,
-    }
-    .to_owned()
 }

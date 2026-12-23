@@ -241,6 +241,19 @@ fn obfuscated_schemes_are_caught() {
     }
 }
 
+/// RUSTSEC-2026-0716: `ammonia` 4.2.6 lets a script link through on
+/// `<set>` inside `<math>` when a policy allows both. Pulse's does not.
+#[test]
+fn a_script_link_on_a_foreign_set_tag_is_removed() {
+    for (open, close) in [("<math>", "</math>"), ("<svg>", "</svg>"), ("", "")] {
+        let html = format!("{open}<set href=\"javascript:alert(1)\"><mi>x</mi></set>{close}");
+        for images in [Blocked, Allowed] {
+            let clean = clean(&html, images);
+            assert!(!clean.html().contains('<'), "{html}: {}", clean.html());
+        }
+    }
+}
+
 #[test]
 fn title_and_style_text_is_not_shown() {
     let html = "<title>Secret title</title><style>p{color:red}</style><p>Hi</p>";

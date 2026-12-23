@@ -218,6 +218,13 @@ fn save_pending_draft(runtime: &PulseRuntime, drafts: &DraftKeeper) {
     let _ = runtime.handle().block_on(saving);
 }
 
+/// The page's head. Dioxus serves the page without a charset, and WebKit
+/// then reads the stylesheet as Latin-1. Browsers look for the declaration
+/// near the start of the page, so it goes before the styles.
+fn head() -> String {
+    format!("<meta charset=\"utf-8\"><style>{}</style>", stylesheet())
+}
+
 /// The window, and on close: [`Closing::close`].
 fn config(closing: Closing) -> Config {
     let mut running = Some(closing);
@@ -227,7 +234,7 @@ fn config(closing: Closing) -> Config {
         .with_min_inner_size(LogicalSize::new(860.0, 600.0));
     Config::new()
         .with_window(window)
-        .with_custom_head(format!("<style>{}</style>", stylesheet()))
+        .with_custom_head(head())
         // Only an original's sandboxed frame may load (ADR 0014); links
         // in it reach the system browser through dioxus-desktop.
         .with_navigation_handler(allow_navigation)
@@ -276,4 +283,15 @@ fn use_show_on_notice_click() {
             }
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Without it the page shows "â–¾" for "▾".
+    #[test]
+    fn the_head_declares_utf_8_before_the_styles() {
+        assert!(head().starts_with("<meta charset=\"utf-8\"><style>"));
+    }
 }

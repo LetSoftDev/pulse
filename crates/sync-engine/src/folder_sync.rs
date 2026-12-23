@@ -1,5 +1,5 @@
 //! One sync pass over one folder (spec §4): UIDVALIDITY check, new mail,
-//! a bounded slice of backfill, and flag changes.
+//! a bounded slice of backfill, flag changes, and mail that left.
 
 use std::ops::RangeInclusive;
 use std::time::Duration;
@@ -16,10 +16,11 @@ use crate::connection::Connection;
 use crate::fetch::{Source, fetch_range, uidvalidity_changed};
 use crate::notify;
 use crate::retry::retry_unreadable;
+use crate::vanished::{Compared, compare_folder};
 
 /// Backfill batches per pass, so new mail is never stuck behind a long
 /// history download: the worker runs the next pass at once while
-/// [`PassOutcome::backfill_pending`] is set.
+/// [`PassOutcome::unfinished`] is set.
 const BACKFILL_BATCHES_PER_PASS: u32 = 4;
 
 /// What a pass did.
@@ -29,8 +30,9 @@ pub(crate) struct PassOutcome {
     pub(crate) synced: IdleBaseline,
     /// New messages stored.
     pub(crate) inserted: usize,
-    /// More history is left to backfill.
-    pub(crate) backfill_pending: bool,
+    /// More history is left to backfill, or more missing mail to look for:
+    /// the next pass is to run at once.
+    pub(crate) unfinished: bool,
 }
 
 /// One folder's sync state kept by the worker between passes.
@@ -41,6 +43,8 @@ pub(crate) struct FolderMemory {
     /// The folder has no CONDSTORE: its flags are re-read every
     /// `flag_refresh`.
     polled: bool,
+    /// For finding mail that left the folder.
+    compared: Compared,
 }
 
 impl FolderMemory {
@@ -93,7 +97,7 @@ async fn sync_pass(
             uid_next: status.uid_next,
         },
         inserted: 0,
-        backfill_pending: false,
+        unfinished: false,
     };
     let mut pass = Pass {
         conn,
@@ -123,12 +127,14 @@ async fn sync_pass(
     }
     // By the range, not `backfill_done`: a pass that has nothing to fetch
     // must not be run again at once.
-    outcome.backfill_pending = pass
+    outcome.unfinished = pass
         .cursor
         .next_backfill_range(ctx.settings.batch_size)
         .is_some();
 
     refresh_flags(pass.conn, ctx, folder, &status, pass.cursor, memory).await?;
+    let compared = &mut memory.compared;
+    outcome.unfinished |= compare_folder(pass.conn, ctx, pass.cursor, &status, compared).await?;
     pass.store(Vec::new(), Vec::new()).await?;
     Ok(outcome)
 }

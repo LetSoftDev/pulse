@@ -26,7 +26,9 @@ mod proof;
 mod read_marks;
 mod retry;
 mod supervisor;
+mod vanished;
 mod wake_watch;
+mod whereabouts;
 
 pub use context::{SyncContext, SyncSettings};
 pub use supervisor::Supervisor;

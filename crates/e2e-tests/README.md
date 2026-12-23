@@ -12,6 +12,8 @@ End-to-end tests against a GreenMail container (ADR 0007):
   facade: attachment downloads (whole message and part alone), the
   original for "Save original (.eml)", read marks reaching the server
   and deleting to Trash.
+- `tests/vanished.rs`: mail another program deletes leaves Pulse, filed
+  mail stays.
 - `tests/forward.rs`: a forwarded message arrives with the original's
   text and file.
 - `tests/embedded_images.rs`: *Show original* of a message that carries

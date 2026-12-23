@@ -22,7 +22,10 @@ them and implements `pulse_core::ports::WorkerControl` and `MailSessions`. The c
   removed, queued in the store, so a mark made offline or before a quit
   is not lost); a mark the server refuses, or whose folder or UIDVALIDITY
   changed, is dropped. It ends with taking over the marks other clients
-  changed (ADR 0016).
+  changed (ADR 0016), and with messages that are missing from the folder
+  (`vanished.rs`, `whereabouts.rs`): one that another program filed in
+  another folder stays, one it deleted goes here too, and one whose
+  whereabouts the server does not tell stays (ADR 0019).
 - **Outbox worker:** recovers jobs a crash left in `Sending` as
   `Uncertain`, sends due jobs of started accounts, never re-sends an
   `Uncertain` one, checks Sent for uncertain jobs where the provider saves

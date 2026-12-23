@@ -156,6 +156,12 @@ impl InMemoryMailServer {
         self.with_folder_mut(login, folder, |folder| folder.moves_refused = true);
     }
 
+    /// From now on, `find_by_message_id` in `folder` fails with `Protocol`
+    /// (a `NO`), the session staying usable.
+    pub fn refuse_search(&self, login: &str, folder: &str) {
+        self.with_folder_mut(login, folder, |folder| folder.searches_refused = true);
+    }
+
     /// From now on, `folder` has mod-sequences, as on a server with
     /// CONDSTORE.
     pub fn use_condstore(&self, login: &str, folder: &str) {

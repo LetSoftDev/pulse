@@ -76,6 +76,13 @@ pub fn fallback_message_id(message: &IncomingMessage) -> String {
     format!("{FALLBACK_PREFIX}{hex}{FALLBACK_SUFFIX}")
 }
 
+/// Whether a server can find a message by `id`: Pulse did not make it up,
+/// and it fits in a search command.
+#[must_use]
+pub fn is_searchable_message_id(id: &str) -> bool {
+    !is_fallback_message_id(id) && id.chars().all(|c| c.is_ascii_graphic())
+}
+
 /// Whether `id` is a [`fallback_message_id`] rather than a Message-ID the
 /// sender chose. A fallback id is Pulse's own dedup key: it means nothing
 /// to other clients and is a hash of the content, so it must never leave

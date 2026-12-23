@@ -5,7 +5,7 @@ use pulse_core::model::{
     Folder, FolderCursor, FolderRole, MessageLocation, UnreadableMessage, UnreadableReason,
 };
 use pulse_core::ports::SyncStateRepo;
-use pulse_core::{AccountId, CoreResult, Timestamp};
+use pulse_core::{AccountId, CoreResult, MessageId, Timestamp};
 use rusqlite::{Connection, params};
 
 use super::SqliteStore;
@@ -24,6 +24,10 @@ const SAVE_CURSOR_SQL: &str = "\
         uidvalidity = excluded.uidvalidity, high_uid = excluded.high_uid,
         low_uid = excluded.low_uid, backfill_done = excluded.backfill_done,
         highest_modseq = excluded.highest_modseq";
+
+const LOCATED_IN_SQL: &str = "\
+    SELECT l.uid, m.id FROM message_locations l JOIN messages m ON m.seq = l.message_seq
+    WHERE l.account_id = ?1 AND l.folder = ?2 AND l.uidvalidity = ?3 ORDER BY l.uid";
 
 #[async_trait]
 impl SyncStateRepo for SqliteStore {
@@ -76,6 +80,38 @@ impl SyncStateRepo for SqliteStore {
                 transaction.commit()?;
                 Ok(())
             })
+            .await?)
+    }
+
+    async fn located_in(
+        &self,
+        account: AccountId,
+        folder: &str,
+        uidvalidity: u32,
+    ) -> CoreResult<Vec<(u32, MessageId)>> {
+        let folder = folder.to_owned();
+        Ok(self
+            .db
+            .read(move |conn| {
+                conn.prepare_cached(LOCATED_IN_SQL)?
+                    .query_and_then(params![account.to_string(), folder, uidvalidity], |row| {
+                        Ok((row.get(0)?, parse(&text(row, 1)?, "message id")?))
+                    })?
+                    .collect()
+            })
+            .await?)
+    }
+
+    async fn move_location(
+        &self,
+        account: AccountId,
+        from: &MessageLocation,
+        to: Option<&MessageLocation>,
+    ) -> CoreResult<()> {
+        let (from, to) = (from.clone(), to.cloned());
+        Ok(self
+            .db
+            .call(move |conn| move_location(conn, account, &from, to.as_ref()))
             .await?)
     }
 
@@ -184,6 +220,42 @@ impl SyncStateRepo for SqliteStore {
             .call(move |conn| forget_unreadable(conn, account, &location))
             .await?)
     }
+}
+
+/// The contract of `SyncStateRepo::move_location`.
+fn move_location(
+    conn: &mut Connection,
+    account: AccountId,
+    from: &MessageLocation,
+    to: Option<&MessageLocation>,
+) -> Result<(), StorageError> {
+    let transaction = conn.transaction()?;
+    let account = account.to_string();
+    if let Some(to) = to {
+        // `OR IGNORE`: a message known at `to` stays, and `from` goes below.
+        transaction.execute(
+            "UPDATE OR IGNORE message_locations SET folder = ?5, uidvalidity = ?6, uid = ?7
+             WHERE account_id = ?1 AND folder = ?2 AND uidvalidity = ?3 AND uid = ?4",
+            params![
+                account,
+                from.folder,
+                from.uidvalidity,
+                from.uid,
+                to.folder,
+                to.uidvalidity,
+                to.uid
+            ],
+        )?;
+    }
+    if to != Some(from) {
+        transaction.execute(
+            "DELETE FROM message_locations
+             WHERE account_id = ?1 AND folder = ?2 AND uidvalidity = ?3 AND uid = ?4",
+            params![account, from.folder, from.uidvalidity, from.uid],
+        )?;
+    }
+    transaction.commit()?;
+    Ok(())
 }
 
 const UNREADABLE_COLUMNS: &str =

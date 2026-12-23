@@ -208,6 +208,24 @@ pub trait SyncStateRepo: Send + Sync {
     /// Forgets a folder after its UIDVALIDITY changed: deletes its cursor,
     /// message locations and unreadable records. Messages themselves stay.
     async fn reset_folder(&self, account: AccountId, folder: &str) -> CoreResult<()>;
+    /// The messages stored from `folder` as `uidvalidity` numbers it, with
+    /// their UIDs, lowest first.
+    async fn located_in(
+        &self,
+        account: AccountId,
+        folder: &str,
+        uidvalidity: u32,
+    ) -> CoreResult<Vec<(u32, MessageId)>>;
+    /// The message at `from` is now at `to`, or (`None`) no longer there;
+    /// a mark waiting for the server goes along. Nothing happens if no
+    /// message is known at `from`; if one is known at `to`, `from` is only
+    /// dropped.
+    async fn move_location(
+        &self,
+        account: AccountId,
+        from: &MessageLocation,
+        to: Option<&MessageLocation>,
+    ) -> CoreResult<()>;
     /// Replaces the folder list of `account` with the one just discovered
     /// on the server. Cursors and locations are not touched: a folder that
     /// disappeared is reset by sync, which knows why. `Validation` if

@@ -186,6 +186,56 @@ pub async fn reset_folder_drops_its_locations(store: &dyn Store) {
     assert_eq!(locations[0].folder, "Archive");
 }
 
+/// A folder's messages are listed by UID, and one that another program
+/// moved is found at its new place only.
+pub async fn a_message_can_move_to_another_folder(store: &dyn Store) {
+    let account = setup(store).await;
+    let mut ids = Vec::new();
+    for (header, uid) in [("m2@pulse.example", 11), ("m1@pulse.example", 10)] {
+        let message = located(header, "INBOX", 7, uid);
+        let stored = store
+            .ingest(&batch(&account, vec![message], None))
+            .await
+            .unwrap();
+        ids.push(stored.inserted[0]);
+    }
+    let (second, first) = (ids[0], ids[1]);
+    let at = |folder: &str, uid| MessageLocation {
+        folder: folder.into(),
+        uidvalidity: 7,
+        uid,
+    };
+    let inbox = async || store.located_in(account.id, "INBOX", 7).await.unwrap();
+    assert_eq!(inbox().await, [(10, first), (11, second)]);
+    assert!(
+        store
+            .located_in(account.id, "INBOX", 8)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    let (from, to) = (at("INBOX", 10), at("Work", 3));
+    store
+        .move_location(account.id, &from, Some(&to))
+        .await
+        .unwrap();
+    assert_eq!(inbox().await, [(11, second)]);
+    let places = store.message_locations(first).await.unwrap();
+    assert_eq!(places, std::slice::from_ref(&to));
+
+    // Taken already: it is only gone from where it was.
+    store
+        .move_location(account.id, &at("INBOX", 11), Some(&to))
+        .await
+        .unwrap();
+    assert!(store.message_locations(second).await.unwrap().is_empty());
+    store.move_location(account.id, &to, None).await.unwrap();
+    assert!(store.message_locations(first).await.unwrap().is_empty());
+    // Nothing there: no error.
+    store.move_location(account.id, &to, None).await.unwrap();
+}
+
 fn folder(name: &str, role: Option<FolderRole>) -> Folder {
     Folder {
         name: name.into(),

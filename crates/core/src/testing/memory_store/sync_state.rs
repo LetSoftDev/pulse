@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use super::InMemoryStore;
 use crate::model::{Folder, FolderCursor, MessageLocation, UnreadableMessage};
 use crate::ports::SyncStateRepo;
-use crate::{AccountId, CoreResult, Timestamp};
+use crate::{AccountId, CoreResult, MessageId, Timestamp};
 
 #[async_trait]
 impl SyncStateRepo for InMemoryStore {
@@ -32,6 +32,54 @@ impl SyncStateRepo for InMemoryStore {
         state
             .seen_pending
             .retain(|(a, location)| !(*a == account && location.folder == folder));
+        Ok(())
+    }
+
+    async fn located_in(
+        &self,
+        account: AccountId,
+        folder: &str,
+        uidvalidity: u32,
+    ) -> CoreResult<Vec<(u32, MessageId)>> {
+        let state = self.lock();
+        let mut found: Vec<(u32, MessageId)> = state
+            .locations
+            .iter()
+            .filter(|(owner, at, _)| {
+                *owner == account && at.folder == folder && at.uidvalidity == uidvalidity
+            })
+            .map(|(_, at, id)| (at.uid, *id))
+            .collect();
+        found.sort_unstable_by_key(|(uid, _)| *uid);
+        Ok(found)
+    }
+
+    async fn move_location(
+        &self,
+        account: AccountId,
+        from: &MessageLocation,
+        to: Option<&MessageLocation>,
+    ) -> CoreResult<()> {
+        let mut state = self.lock();
+        let is = |at: &MessageLocation, owner: AccountId, place: &MessageLocation| {
+            owner == account && at == place
+        };
+        let to = to.filter(|to| !state.locations.iter().any(|(o, at, _)| is(at, *o, to)));
+        let Some(to) = to else {
+            state.locations.retain(|(o, at, _)| !is(at, *o, from));
+            state.seen_pending.retain(|(o, at)| !is(at, *o, from));
+            return Ok(());
+        };
+        for (owner, at, _) in &mut state.locations {
+            if is(at, *owner, from) {
+                *at = to.clone();
+            }
+        }
+        for (owner, at) in &mut state.seen_pending {
+            if is(at, *owner, from) {
+                *at = to.clone();
+            }
+        }
         Ok(())
     }
 

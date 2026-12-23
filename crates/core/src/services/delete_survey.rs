@@ -6,7 +6,7 @@ use std::collections::{BTreeSet, HashMap};
 use super::Located;
 use crate::model::{Account, Folder, FolderRole, MessageLocation};
 use crate::ports::{MailSessions, on_session};
-use crate::rules::{is_fallback_message_id, sync_plan, with_fallback_roles};
+use crate::rules::{is_searchable_message_id, sync_plan, with_fallback_roles};
 use crate::{CoreError, CoreResult, MessageId};
 
 /// How many messages one session task looks up: one search each in one or
@@ -98,7 +98,7 @@ impl Survey {
         for wanted in wanted.chunks(LOOKUPS) {
             let wanted: Vec<(MessageId, String)> = wanted
                 .iter()
-                .filter(|(_, header)| is_searchable(header))
+                .filter(|(_, header)| is_searchable_message_id(header))
                 .cloned()
                 .collect();
             let folders: Vec<(String, u32)> = self
@@ -130,12 +130,6 @@ impl Survey {
         }
         Ok(found)
     }
-}
-
-/// Whether a server can find `message_id`: Pulse did not make it up, and
-/// it fits in a search.
-fn is_searchable(message_id: &str) -> bool {
-    !is_fallback_message_id(message_id) && message_id.chars().all(|c| c.is_ascii_graphic())
 }
 
 /// The Trash among `folders`, by SPECIAL-USE or the fallback names;

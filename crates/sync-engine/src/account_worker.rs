@@ -112,7 +112,7 @@ impl AccountWorker {
             if let Err(error) = push_read_marks(conn, &self.ctx, self.account).await {
                 return error;
             }
-            let mut backfill_pending = false;
+            let mut unfinished = false;
             let mut synced = None;
             for (folder, memory) in plan.folders.iter().zip(memory.iter_mut()) {
                 if self.cancel.is_cancelled() {
@@ -120,7 +120,7 @@ impl AccountWorker {
                 }
                 match sync_folder(conn, &self.ctx, ingest, folder, memory).await {
                     Ok(outcome) => {
-                        backfill_pending |= outcome.backfill_pending;
+                        unfinished |= outcome.unfinished;
                         if *folder == plan.watch {
                             synced = Some(outcome.synced);
                         }
@@ -132,7 +132,7 @@ impl AccountWorker {
             self.ctx.events.publish(CoreEvent::SyncProgress {
                 account: self.account,
             });
-            if backfill_pending {
+            if unfinished {
                 continue;
             }
             if self.cancel.is_cancelled() {

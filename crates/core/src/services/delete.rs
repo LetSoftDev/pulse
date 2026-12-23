@@ -149,10 +149,13 @@ impl DeleteService {
                 Some(error) => return Err(error),
             }
         }
-        let Some(blobs) = self.store.delete_empty_conversation(id).await? else {
-            return Ok(ConversationDeletion::KeptNewMail);
-        };
-        self.delete_files(blobs).await;
+        match self.store.delete_empty_conversation(id).await {
+            Ok(Some(blobs)) => self.delete_files(blobs).await,
+            Ok(None) => return Ok(ConversationDeletion::KeptNewMail),
+            // Sync saw the messages leave their folder, and was first.
+            Err(CoreError::NotFound(_)) => {}
+            Err(error) => return Err(error),
+        }
         Ok(ConversationDeletion::Deleted)
     }
 

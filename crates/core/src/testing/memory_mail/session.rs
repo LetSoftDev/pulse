@@ -296,6 +296,9 @@ impl MailSession for MemorySession {
         }
         let wanted = format!("message-id: <{}>", message_id.to_ascii_lowercase());
         self.with_folder(folder, None, |folder| {
+            if folder.searches_refused {
+                return Err(CoreError::Protocol("the search was refused".into()));
+            }
             Ok(folder
                 .messages
                 .iter()

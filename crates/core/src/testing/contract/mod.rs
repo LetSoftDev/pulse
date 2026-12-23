@@ -91,6 +91,7 @@ macro_rules! store_contract_tests {
             cursor_is_replaced_per_account_and_folder,
             locations_are_listed_once_per_folder,
             reset_folder_drops_its_locations,
+            a_message_can_move_to_another_folder,
             mark_read_queues_its_marks_for_the_server,
             mark_unread_marks_the_newest_incoming_message,
             mark_unread_needs_an_incoming_message,

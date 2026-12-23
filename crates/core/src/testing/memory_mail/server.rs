@@ -104,6 +104,8 @@ pub(super) struct MemoryFolder {
     pub(super) parts_refused: Vec<u32>,
     /// While set, moving messages out fails with `Protocol`.
     pub(super) moves_refused: bool,
+    /// While set, searching by Message-ID fails with `Protocol`.
+    pub(super) searches_refused: bool,
     /// While set, changing flags fails with `Protocol` (a read-only
     /// folder).
     pub(super) flags_refused: bool,
@@ -349,6 +351,7 @@ impl MemoryFolder {
             omitted: Vec::new(),
             parts_refused: Vec::new(),
             moves_refused: false,
+            searches_refused: false,
             flags_refused: false,
             condstore: false,
         }

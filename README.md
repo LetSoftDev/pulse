@@ -5,18 +5,35 @@ Conversations with people look like chats; the other side can answer from
 any ordinary mail client. Your mail, contacts, passwords and keys stay on
 your device and with your mail provider — Pulse has no server that sees them.
 
-> **Status:** pre-alpha. Milestone 1 of the MVP (domain core, encryption,
-> encrypted storage, search) is in place; mail sync and the desktop app come
-> in milestones 2 and 3. Nothing here is ready for daily use yet.
+> **Status:** pre-alpha, macOS only. The Personal client works end to end:
+> it adds accounts, syncs and sends mail, searches, and shows notifications.
+> There are no signed releases yet, and it has been tested against test
+> servers more than against real mailboxes. Don't rely on it for daily use.
+
+## What works
+
+- Any mail account over IMAP and SMTP with a password or an app password;
+  Pulse finds the servers. Signing in to Gmail and Outlook in the browser
+  needs a build with registered OAuth client ids.
+- Chats with people, threads with several people, and newsletters, each in
+  its own list. Replies, forwards, files, photos, drafts and Bcc.
+- Sending that survives a lost connection, and never sends twice on its own.
+- Offline full-text search over everything on your Mac.
+- Read marks and deletions follow your mailbox, both ways.
+- Export and import of your settings, contacts and drafts, and deleting
+  everything.
+
+End-to-end encryption, other platforms and the mobile apps come later.
 
 ## The data boundary
 
 Letsoft, the company behind Pulse, never receives mail content, names,
 addresses, contacts, passwords, OAuth tokens, keys or company data. The
-personal client works without any Letsoft server. Pulse is designed so that
-all local data is encrypted (SQLCipher for the database, XChaCha20-Poly1305
-for files) with keys kept in the operating system's keychain. The encrypted
-storage exists; keychain integration arrives with milestone 2. See
+personal client works without any Letsoft server: it connects to your mail
+servers and to your provider's sign-in page, and tests check which code may
+use the network. All local data is encrypted (SQLCipher for the database,
+XChaCha20-Poly1305 for files); the key, passwords and tokens are kept in the
+macOS Keychain. Logs stay on your Mac and hold no mail. See
 [`docs/architecture.md`](docs/architecture.md),
 [`docs/threat-model.md`](docs/threat-model.md) and the
 [architecture decision records](docs/adr/README.md).
@@ -36,6 +53,16 @@ cargo test --workspace
 cargo xtask ci          # everything CI runs (needs `cargo install --locked cargo-deny`)
 ```
 
+On macOS, build and start the app (signed for this Mac only):
+
+```sh
+cargo xtask bundle
+open target/bundle/Pulse.app
+```
+
+[`apps/client/README.md`](apps/client/README.md) says how to run it with a
+data folder of its own.
+
 ## Repository layout
 
 | Path | What it is |
@@ -44,11 +71,17 @@ cargo xtask ci          # everything CI runs (needs `cargo install --locked carg
 | `crates/crypto` | Key hierarchy and authenticated encryption. |
 | `crates/storage` | Encrypted SQLite (SQLCipher) store and encrypted blob files. |
 | `crates/search` | Full-text search over the encrypted store. |
+| `crates/email-engine` | IMAP, SMTP and finding mail servers. |
+| `crates/mime-parser` | Reading and writing messages; making HTML safe. |
+| `crates/authentication` | The keychain and OAuth sign-in. |
+| `crates/notifications` | macOS notifications. |
+| `crates/sync-engine` | Background sync and the outbox. |
+| `crates/runtime` | Wires the parts together and runs them. |
+| `crates/e2e-tests` | Tests of all of it against a real mail server. |
+| `apps/ui` | Screens, components, texts (English and Russian). |
+| `apps/client` | The desktop app, `pulse`. |
 | `xtask` | `cargo xtask` chores. |
 | `docs` | Architecture, decisions (ADR), threat model, engineering rules. |
-
-More crates (mail transport, sync, the desktop app) arrive in the next
-milestones.
 
 ## Contributing
 

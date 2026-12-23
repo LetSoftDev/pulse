@@ -1,4 +1,4 @@
-//! `cargo xtask bundle [--release] [--no-sign]`: builds `pulse-client` and
+//! `cargo xtask bundle [--debug] [--no-sign]`: builds `pulse-client` and
 //! wraps the binary in `target/bundle/Pulse.app`, ad-hoc signed with the
 //! `codesign` that ships with macOS (plan decision U46).
 //!
@@ -120,11 +120,14 @@ pub fn run(release: bool, sign: bool) -> Result<(), String> {
         .parent()
         .ok_or("xtask has no parent folder")?;
     let target = workspace.join("target");
-    let mut build = vec!["build", "-p", "pulse-client"];
     if release {
-        build.push("--release");
+        let env = build_without_local_paths(workspace)?;
+        let env: Vec<(&str, &str)> = env.iter().map(|(name, value)| (*name, &**value)).collect();
+        let build = ["build", "-p", "pulse-client", "--release"];
+        crate::run_with_env("cargo", &build, &env)?;
+    } else {
+        crate::run("cargo", &["build", "-p", "pulse-client"])?;
     }
-    crate::run("cargo", &build)?;
 
     let paths = layout(&target);
     remove_old_bundle(&target, &paths.app)?;
@@ -153,6 +156,34 @@ pub fn run(release: bool, sign: bool) -> Result<(), String> {
     println!("built {}", paths.app.display());
     println!("start it with: open target/bundle/Pulse.app");
     Ok(())
+}
+
+/// The environment of a release build whose binary does not name this
+/// Mac's folders: panic messages and C assertions hold source paths, and
+/// those hold the name of the user who built it.
+fn build_without_local_paths(workspace: &Path) -> Result<[(&'static str, String); 3], String> {
+    let cargo_home = std::env::var_os("CARGO_HOME")
+        .map(PathBuf::from)
+        .or_else(|| Some(std::env::home_dir()?.join(".cargo")))
+        .ok_or("neither CARGO_HOME nor the home folder is known")?;
+    let utf8 = |path: &Path| {
+        path.to_str()
+            .map(str::to_owned)
+            .ok_or("a path is not UTF-8")
+    };
+    let (cargo_home, workspace) = (utf8(&cargo_home)?, utf8(workspace)?);
+    // The unit separator, so that a folder name may hold a space.
+    let rust = format!(
+        "--remap-path-prefix={cargo_home}=/cargo\u{1f}--remap-path-prefix={workspace}=/pulse"
+    );
+    let c =
+        format!("-ffile-prefix-map='{cargo_home}'=/cargo -ffile-prefix-map='{workspace}'=/pulse");
+    Ok([
+        ("CARGO_ENCODED_RUSTFLAGS", rust),
+        ("CFLAGS", c),
+        // The `cc` crate then splits CFLAGS as a shell does.
+        ("CC_SHELL_ESCAPED_FLAGS", "1".into()),
+    ])
 }
 
 /// Removes an old bundle at `app`, refusing anything that is not inside

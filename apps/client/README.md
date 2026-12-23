@@ -68,13 +68,14 @@ identifier.
 ## Run as an app (`Pulse.app`)
 
 ```sh
-cargo xtask bundle              # debug build; add --release for an optimised one
+cargo xtask bundle              # optimised; --debug builds faster
 open target/bundle/Pulse.app
 ```
 
-`cargo xtask bundle` builds this crate and writes
+`cargo xtask bundle` builds this crate, without this Mac's folder names in
+the binary, and writes
 `target/bundle/Pulse.app` (`Contents/Info.plist`, `Contents/MacOS/pulse`,
-an empty `Contents/Resources`; identifier `com.letsoft.pulse`, version
+the icon in `Contents/Resources`; identifier `com.letsoft.pulse`, version
 from Cargo, macOS 12.3 or later). It never starts the app; `open` does.
 Real notifications work only from the bundle; macOS asks for permission
 to show them the first time the app starts. Clicking one opens its

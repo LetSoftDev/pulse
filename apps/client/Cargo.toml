@@ -27,6 +27,7 @@ tracing.workspace = true
 # The WebView links only on macOS; elsewhere the binary says so and exits.
 [target.'cfg(target_os = "macos")'.dependencies]
 dioxus-desktop.workspace = true
+wry.workspace = true
 
 [lints]
 workspace = true

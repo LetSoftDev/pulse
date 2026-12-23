@@ -1,14 +1,15 @@
 //! Project chores for contributors: `cargo xtask <task>`.
 //!
 //! - `ci` — exactly what CI runs: format check, clippy, tests, each
-//!   library crate's tests compiled on its own, rustdoc, cargo-deny.
+//!   library crate's tests compiled on its own, a release check of the
+//!   client, rustdoc, cargo-deny.
 //! - `test-integration` — the `#[ignore]`d tests against a GreenMail
 //!   container (Docker required). Tests that need the macOS login
 //!   keychain (`real_keychain`) are skipped: run them by hand.
 //! - `bench` — the everyday actions timed on 10 000 stored messages.
 //! - `preview` — every screen of the desktop client rendered to static
 //!   HTML in `target/preview/` (open `index.html`); no window is opened.
-//! - `bundle [--release] [--no-sign]` — `target/bundle/Pulse.app`, ad-hoc
+//! - `bundle [--debug] [--no-sign]` — `target/bundle/Pulse.app`, ad-hoc
 //!   signed; it is never run (start it with `open`).
 //! - `icon` — redraws the app icon from its SVG files (macOS only).
 //!
@@ -85,6 +86,11 @@ fn ci() -> Result<(), String> {
         run("cargo", &["check", "--quiet", "-p", &name])?;
         run("cargo", &["check", "--quiet", "--tests", "-p", &name])?;
     }
+    // Some dependencies have code for release builds only.
+    run(
+        "cargo",
+        &["check", "--quiet", "--release", "-p", "pulse-client"],
+    )?;
     // Broken intra-doc links and malformed doc comments are warnings in
     // rustdoc; `missing_docs` alone does not catch them.
     run_with_env(
@@ -163,17 +169,17 @@ fn preview() -> Result<(), String> {
     )
 }
 
-/// `bundle [--release] [--no-sign]`.
+/// `bundle [--debug] [--no-sign]`.
 fn bundle(options: &[String]) -> Result<(), String> {
-    let mut release = false;
+    let mut release = true;
     let mut sign = true;
     for option in options {
         match option.as_str() {
-            "--release" => release = true,
+            "--debug" => release = false,
             "--no-sign" => sign = false,
             other => {
                 return Err(format!(
-                    "unknown option `{other}`: cargo xtask bundle [--release] [--no-sign]"
+                    "unknown option `{other}`: cargo xtask bundle [--debug] [--no-sign]"
                 ));
             }
         }

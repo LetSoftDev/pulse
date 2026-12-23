@@ -11,7 +11,7 @@ install hint when missing.
 | `test-integration` | the `#[ignore]`d tests against GreenMail (needs Docker), without the keychain and timing ones |
 | `bench` | times the everyday actions on 10 000 stored messages in a release build (AC-06); not part of `ci` |
 | `preview` | every screen of the client as static HTML in `target/preview/` |
-| `bundle [--release] [--no-sign]` | `target/bundle/Pulse.app`, signed ad hoc with `codesign`; never started (see `apps/client/README.md`) |
+| `bundle [--debug] [--no-sign]` | `target/bundle/Pulse.app`, signed ad hoc with `codesign`; never started (see `apps/client/README.md`) |
 | `icon` | redraws `apps/client/assets/icon/pulse.icns` from the SVG files next to it (macOS only; commit the result) |
 
 May depend on: `std` only. Must not depend on Pulse crates.

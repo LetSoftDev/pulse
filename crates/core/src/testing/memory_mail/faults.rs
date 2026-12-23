@@ -38,6 +38,13 @@ impl InMemoryMailServer {
         self.shared.changed.notify_waiters();
     }
 
+    /// While `held`, every `connect` waits, as for a server that takes the
+    /// connection and says nothing.
+    pub fn hold_connections(&self, held: bool) {
+        self.state().connects_held = held;
+        self.shared.changed.notify_waiters();
+    }
+
     /// Starts or ends an outage of the whole server: while it lasts,
     /// `connect` and `send` fail with `Network`, and so does every call of
     /// a session opened before it (an idling one returns at once). Those

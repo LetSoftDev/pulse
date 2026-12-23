@@ -4,8 +4,9 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use crate::model::{Account, AuthMethod, Credentials, OAuthGrant};
+use crate::model::{Account, AuthMethod, Credentials, OAuthGrant, ProviderKind};
 use crate::ports::{Authenticator, Clock, SecretStore};
+use crate::services::cancel::unless;
 use crate::{CoreError, CoreResult, Secret};
 
 /// Saves an account's password or OAuth tokens and produces the
@@ -59,18 +60,31 @@ impl CredentialService {
         self.secrets.put(name, password).await
     }
 
+    /// Whether accounts at `provider` can sign in with OAuth in this build.
+    #[must_use]
+    pub fn supports_oauth(&self, provider: ProviderKind) -> bool {
+        self.authenticator.supports(provider)
+    }
+
     /// Runs the provider's sign-in for an OAuth account and stores the
-    /// tokens. `Validation` for a password account.
-    pub async fn authorize(&self, account: &Account) -> CoreResult<()> {
+    /// tokens. `Validation` for a password account; `Auth` if `cancelled`
+    /// finishes before the user has signed in (nothing is stored then).
+    pub async fn authorize(
+        &self,
+        account: &Account,
+        cancelled: impl Future<Output = ()> + Send,
+    ) -> CoreResult<()> {
         let AuthMethod::OAuth2(name) = &account.auth else {
             return Err(CoreError::Validation(
                 "this account signs in with a password".into(),
             ));
         };
-        let response = self
+        let sign_in = self
             .authenticator
-            .authorize(account.provider, &account.address)
-            .await?;
+            .authorize(account.provider, &account.address);
+        let response = unless(cancelled, sign_in)
+            .await
+            .ok_or_else(|| CoreError::Auth("the sign-in was cancelled".into()))??;
         let grant = OAuthGrant::from_authorization(response, self.clock.now())?;
         // Locked for the write only: the sign-in above can take minutes,
         // and other workers must not wait for it.
@@ -163,11 +177,12 @@ impl CredentialService {
 
 #[cfg(test)]
 mod tests {
+    use std::future::pending;
     use std::time::Duration;
 
     use super::*;
     use crate::Timestamp;
-    use crate::model::{ProviderKind, SecretRef};
+    use crate::model::SecretRef;
     use crate::testing::fixtures::account;
     use crate::testing::{FakeAuthenticator, FixedClock, InMemorySecretStore};
 
@@ -235,7 +250,7 @@ mod tests {
         let account = oauth_account();
         s.auth
             .push(Ok(FakeAuthenticator::tokens("at-1", Some("rt-1"), 3600)));
-        s.service.authorize(&account).await.unwrap();
+        s.service.authorize(&account, pending()).await.unwrap();
         assert_eq!(
             access_token(&s.service.credentials(&account).await.unwrap()),
             b"at-1"
@@ -263,7 +278,7 @@ mod tests {
         let account = oauth_account();
         s.auth
             .push(Ok(FakeAuthenticator::tokens("at-1", Some("rt-1"), 3600)));
-        s.service.authorize(&account).await.unwrap();
+        s.service.authorize(&account, pending()).await.unwrap();
         let refused = s.service.credentials(&account).await.unwrap();
         s.auth.push(Err(CoreError::Auth("invalid_grant".into())));
         assert!(matches!(
@@ -283,7 +298,7 @@ mod tests {
         let account = oauth_account();
         s.auth
             .push(Ok(FakeAuthenticator::tokens("at-1", Some("rt-1"), 3600)));
-        s.service.authorize(&account).await.unwrap();
+        s.service.authorize(&account, pending()).await.unwrap();
         let refused = s.service.credentials(&account).await.unwrap();
 
         // Expired: two workers ask at once; only one refreshes.
@@ -323,7 +338,7 @@ mod tests {
         let account = oauth_account();
         s.auth
             .push(Ok(FakeAuthenticator::tokens("at-1", Some("rt-1"), 3600)));
-        s.service.authorize(&account).await.unwrap();
+        s.service.authorize(&account, pending()).await.unwrap();
         s.clock.advance(Duration::from_secs(3600));
         s.auth
             .push(Ok(FakeAuthenticator::tokens("at-2", None, 3600)));

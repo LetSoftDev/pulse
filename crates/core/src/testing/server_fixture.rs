@@ -36,6 +36,8 @@ pub struct ServerFixture {
     pub sessions: Arc<DirectSessions>,
     /// The secret store holding the account's password.
     pub secrets: Arc<InMemorySecretStore>,
+    /// The browser sign-in behind `credentials`.
+    pub auth: Arc<FakeAuthenticator>,
     /// The credentials the sessions sign in with: give the same one to
     /// anything else that talks to the server.
     pub credentials: Arc<CredentialService>,
@@ -87,9 +89,10 @@ impl ServerFixture {
         let server = Arc::new(InMemoryMailServer::new());
         server.add_user(account.login_name(), &password);
         let clock = Arc::new(FixedClock::new(Timestamp::from_millis(10_000)));
+        let auth = Arc::new(FakeAuthenticator::new());
         let credentials = Arc::new(CredentialService::new(
             secrets.clone(),
-            Arc::new(FakeAuthenticator::new()),
+            auth.clone(),
             clock.clone(),
         ));
         let sessions = Arc::new(DirectSessions::new(
@@ -103,6 +106,7 @@ impl ServerFixture {
             server,
             sessions,
             secrets,
+            auth,
             credentials,
             clock,
             events: EventBus::default(),

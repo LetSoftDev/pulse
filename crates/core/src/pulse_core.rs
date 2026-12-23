@@ -9,7 +9,8 @@ use crate::events::{EventBus, EventStream};
 use crate::facade::{NewAccount, Pulse};
 use crate::model::{
     Attachment, Category, Contact, ConversationDeletion, Direction, Draft, DraftAttachment,
-    EmbeddedImages, ImageSender, OutboxJob, OutboxState, RemoteImages, Settings, UnreadableMessage,
+    EmbeddedImages, ImageSender, OutboxJob, OutboxState, ProviderKind, RemoteImages, Settings,
+    UnreadableMessage,
 };
 use crate::ports::{
     ArchiveCodec, BlobStore, Clock, MailSessions, MailTransport, MimeCodec, SearchHit, SearchIndex,
@@ -152,6 +153,14 @@ impl PulseCore {
 impl Pulse for PulseCore {
     async fn add_account(&self, account: NewAccount) -> CoreResult<AccountId> {
         self.accounts.add(account).await
+    }
+
+    fn cancel_add_account(&self) {
+        self.accounts.cancel_add();
+    }
+
+    fn signs_in_in_browser(&self, provider: ProviderKind) -> bool {
+        self.accounts.signs_in_in_browser(provider)
     }
 
     async fn remove_account(&self, account: AccountId) -> CoreResult<()> {

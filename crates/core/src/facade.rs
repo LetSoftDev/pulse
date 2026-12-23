@@ -81,6 +81,15 @@ pub trait Pulse: Send + Sync {
     /// or missing servers; `Auth` for refused credentials; `Network` if
     /// the server cannot be reached.
     async fn add_account(&self, account: NewAccount) -> CoreResult<AccountId>;
+    /// Gives up every [`add_account`](Self::add_account) under way (the
+    /// user went back, or opens the browser again): it stops waiting for
+    /// the browser or the server, leaves nothing stored and fails with
+    /// `Auth`. One that already stored its account is not undone.
+    fn cancel_add_account(&self);
+    /// Whether this build can sign in to `provider` in the browser. If
+    /// not, Gmail still takes an app password; Outlook takes none (ADR
+    /// 0008).
+    fn signs_in_in_browser(&self, provider: ProviderKind) -> bool;
     /// Stops the account and deletes its mail, files and keychain
     /// secret. The account leaves [`accounts`](Self::accounts) and the
     /// chat lists at once; its mail is deleted in batches, each reported

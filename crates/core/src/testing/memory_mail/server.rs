@@ -48,6 +48,8 @@ pub(super) struct State {
     /// While set, `send` waits before connecting, like a server that
     /// does not answer.
     pub(super) sends_held: bool,
+    /// `connect` waits while set.
+    pub(super) connects_held: bool,
     /// Armed by `panic_next_connection` / `panic_next_send`.
     pub(super) panic_on_connect: bool,
     pub(super) panic_on_send: bool,
@@ -346,6 +348,14 @@ impl MailTransport for InMemoryMailServer {
         account: &Account,
         credentials: &Credentials,
     ) -> CoreResult<Box<dyn MailSession>> {
+        loop {
+            // Created before the check, so a release in between is seen.
+            let released = self.shared.changed.notified();
+            if !self.state().connects_held {
+                break;
+            }
+            released.await;
+        }
         if std::mem::take(&mut self.state().panic_on_connect) {
             panic!("the in-memory server was told to panic on connect");
         }

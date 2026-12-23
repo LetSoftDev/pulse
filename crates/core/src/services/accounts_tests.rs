@@ -17,6 +17,9 @@ use crate::{CoreError, Timestamp};
 
 pub(super) const ANNA: &str = "anna@pulse.example";
 
+/// How long a wait that should end at once may take.
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(5);
+
 pub(super) struct Fixture {
     pub(super) store: Arc<InMemoryStore>,
     pub(super) blobs: Arc<InMemoryBlobStore>,
@@ -190,11 +193,102 @@ async fn an_oauth_account_signs_in_in_the_browser() {
     assert_eq!(f.workers.calls(), [WorkerCall::Start(id)]);
 }
 
+/// *Cancel* while the browser is open: the sign-in ends at once, stores
+/// nothing, and the next one works.
+#[tokio::test]
+async fn a_cancelled_oauth_sign_in_saves_nothing() {
+    let f = fixture();
+    f.auth.leave_unanswered(true);
+
+    let adding = async {
+        tokio::join!(f.service.add(gmail()), async {
+            while f.auth.waiting() == 0 {
+                tokio::task::yield_now().await;
+            }
+            f.service.cancel_add();
+        })
+        .0
+    };
+    let added = tokio::time::timeout(PATIENCE, adding).await.unwrap();
+
+    assert!(matches!(added, Err(CoreError::Auth(_))), "{added:?}");
+    assert!(f.store.accounts().await.unwrap().is_empty());
+    assert!(f.secrets.is_empty());
+    f.auth.leave_unanswered(false);
+    f.auth.push(Ok(FakeAuthenticator::tokens(
+        "anna-pw",
+        Some("refresh"),
+        3_600,
+    )));
+    f.service.add(gmail()).await.unwrap();
+}
+
+/// *Back* while the server says nothing: the password must not stay in
+/// the keychain until the timeouts, minutes later, or for good if Pulse
+/// quits before them.
+#[tokio::test]
+async fn cancelling_leaves_a_silent_server_at_once() {
+    let f = fixture();
+    f.server.hold_connections(true);
+
+    let adding = async {
+        tokio::join!(f.service.add(generic("anna-pw")), async {
+            while f.secrets.is_empty() {
+                tokio::task::yield_now().await;
+            }
+            f.service.cancel_add();
+        })
+        .0
+    };
+    let added = tokio::time::timeout(PATIENCE, adding).await.unwrap();
+
+    assert!(matches!(added, Err(CoreError::Auth(_))), "{added:?}");
+    assert!(f.secrets.is_empty());
+    assert!(f.store.accounts().await.unwrap().is_empty());
+}
+
+/// *Cancel* once the secret is stored, while the check refreshes the
+/// token: the secret goes too.
+#[tokio::test]
+async fn an_account_cancelled_during_the_check_leaves_no_secret() {
+    let f = fixture();
+    f.auth
+        .push(Ok(FakeAuthenticator::tokens("old", Some("refresh"), 0)));
+    f.auth.push(Ok(FakeAuthenticator::tokens(
+        "anna-pw",
+        Some("refresh"),
+        3_600,
+    )));
+
+    let (added, ()) = tokio::join!(f.service.add(gmail()), async {
+        while f.secrets.is_empty() {
+            tokio::task::yield_now().await;
+        }
+        f.service.cancel_add();
+    });
+
+    assert!(matches!(added, Err(CoreError::Auth(_))), "{added:?}");
+    assert!(f.secrets.is_empty());
+    assert!(f.store.accounts().await.unwrap().is_empty());
+}
+
+#[test]
+fn a_build_without_a_client_id_has_no_browser_sign_in() {
+    let f = fixture();
+    f.auth.without_oauth_for(ProviderKind::Outlook);
+    assert!(f.service.signs_in_in_browser(ProviderKind::Gmail));
+    assert!(!f.service.signs_in_in_browser(ProviderKind::Outlook));
+    assert!(!f.service.signs_in_in_browser(ProviderKind::Generic));
+}
+
 #[tokio::test]
 async fn a_failed_oauth_sign_in_saves_nothing() {
     let f = fixture();
-    f.auth
-        .push(Ok(FakeAuthenticator::tokens("not-accepted", None, 3_600)));
+    f.auth.push(Ok(FakeAuthenticator::tokens(
+        "not-accepted",
+        Some("refresh"),
+        3_600,
+    )));
     let result = f.service.add(gmail()).await;
     assert!(matches!(result, Err(CoreError::Auth(_))), "{result:?}");
     assert!(f.store.accounts().await.unwrap().is_empty());

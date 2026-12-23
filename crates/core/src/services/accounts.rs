@@ -2,11 +2,14 @@
 
 use std::sync::Arc;
 
+use tokio::sync::watch;
+
 use crate::events::{CoreEvent, EventBus};
 use crate::facade::{NewAccount, SignIn};
-use crate::model::{Account, AuthMethod, SecretRef};
+use crate::model::{Account, AuthMethod, ProviderKind, SecretRef};
 use crate::ports::{BlobStore, Clock, MailTransport, Store, WorkerControl};
 use crate::services::CredentialService;
+use crate::services::cancel::unless;
 use crate::views::AccountView;
 use crate::{AccountId, CoreError, CoreResult, EmailAddress, Secret};
 
@@ -36,17 +39,23 @@ pub struct AccountPorts {
 /// Account use cases: add, remove, sign in again, list.
 pub struct AccountService {
     ports: AccountPorts,
+    /// Changes whenever the accounts being added are given up.
+    cancels: watch::Sender<()>,
 }
 
 impl AccountService {
     /// A service over `ports`.
     #[must_use]
     pub fn new(ports: AccountPorts) -> Self {
-        Self { ports }
+        Self {
+            ports,
+            cancels: watch::Sender::new(()),
+        }
     }
 
     /// See [`Pulse::add_account`](crate::facade::Pulse::add_account).
     pub async fn add(&self, new: NewAccount) -> CoreResult<AccountId> {
+        let mut cancels = self.cancels.subscribe();
         let account = self.build(&new).await?;
         let ports = &self.ports;
         // The secret is stored first: the sign-in check connects with it.
@@ -54,9 +63,20 @@ impl AccountService {
             SignIn::Password(password) => {
                 ports.credentials.save_password(&account, password).await?;
             }
-            SignIn::OAuth => ports.credentials.authorize(&account).await?,
+            SignIn::OAuth => {
+                let cancelled = changed(&mut cancels);
+                ports.credentials.authorize(&account, cancelled).await?;
+            }
         }
-        if let Err(error) = self.check_sign_in(&account).await {
+        // Only waiting for the browser and for the server is cut short:
+        // a secret stored half-way would stay in the keychain.
+        let checked = self.check_sign_in(&account, changed(&mut cancels)).await;
+        // A cancel in the moment the check ended counts too.
+        let checked = match cancels.has_changed() {
+            Ok(false) => checked,
+            _ => Err(cancelled_error()),
+        };
+        if let Err(error) = checked {
             self.forget_secret(&account).await;
             return Err(error);
         }
@@ -70,6 +90,17 @@ impl AccountService {
         let _ = ports.workers.start_account(account.id).await;
         self.announce(account.id);
         Ok(account.id)
+    }
+
+    /// See [`Pulse::cancel_add_account`](crate::facade::Pulse::cancel_add_account).
+    pub fn cancel_add(&self) {
+        self.cancels.send_replace(());
+    }
+
+    /// See [`Pulse::signs_in_in_browser`](crate::facade::Pulse::signs_in_in_browser).
+    #[must_use]
+    pub fn signs_in_in_browser(&self, provider: ProviderKind) -> bool {
+        self.ports.credentials.supports_oauth(provider)
     }
 
     /// See [`Pulse::remove_account`](crate::facade::Pulse::remove_account).
@@ -171,7 +202,10 @@ impl AccountService {
     /// See [`Pulse::start_oauth`](crate::facade::Pulse::start_oauth).
     pub async fn sign_in_again(&self, id: AccountId) -> CoreResult<()> {
         let account = self.ports.store.account(id).await?;
-        self.ports.credentials.authorize(&account).await?;
+        self.ports
+            .credentials
+            .authorize(&account, std::future::pending())
+            .await?;
         self.wake(id);
         Ok(())
     }
@@ -246,13 +280,24 @@ impl AccountService {
     }
 
     /// One IMAP login with the stored secret: wrong credentials or
-    /// servers are found before anything is saved.
-    async fn check_sign_in(&self, account: &Account) -> CoreResult<()> {
+    /// servers are found before anything is saved. A server that does
+    /// not answer is left as soon as `cancelled` finishes (`Auth`): its
+    /// timeouts are minutes long, and the secret is stored meanwhile.
+    async fn check_sign_in(
+        &self,
+        account: &Account,
+        cancelled: impl Future<Output = ()> + Send,
+    ) -> CoreResult<()> {
         let credentials = self.ports.credentials.credentials(account).await?;
-        let mut session = self.ports.transport.connect(account, &credentials).await?;
-        // The login worked; a failing goodbye changes nothing.
-        let _ = session.logout().await;
-        Ok(())
+        let login = async {
+            let mut session = self.ports.transport.connect(account, &credentials).await?;
+            // The login worked; a failing goodbye changes nothing.
+            let _ = session.logout().await;
+            Ok(())
+        };
+        unless(cancelled, login)
+            .await
+            .unwrap_or_else(|| Err(cancelled_error()))
     }
 
     /// Rolls back the secret of an account that was not added. If the
@@ -275,6 +320,16 @@ impl AccountService {
             .events
             .publish(CoreEvent::ConversationsChanged { account });
     }
+}
+
+/// Finishes when the accounts being added are given up (or the service is
+/// gone).
+async fn changed(cancels: &mut watch::Receiver<()>) {
+    let _ = cancels.changed().await;
+}
+
+fn cancelled_error() -> CoreError {
+    CoreError::Auth("the sign-in was cancelled".into())
 }
 
 #[cfg(test)]

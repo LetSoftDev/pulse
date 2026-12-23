@@ -3,6 +3,7 @@
 
 mod accounts;
 mod attachments;
+mod cancel;
 mod compose;
 mod conversations;
 mod credentials;

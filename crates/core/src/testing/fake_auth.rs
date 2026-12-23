@@ -5,6 +5,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use tokio::sync::watch;
 
 use crate::model::{ProviderKind, TokenResponse};
 use crate::ports::Authenticator;
@@ -17,6 +18,8 @@ use crate::{CoreError, CoreResult, EmailAddress, Secret};
 #[derive(Default)]
 pub struct FakeAuthenticator {
     state: Mutex<State>,
+    /// The browser stays open: `authorize` waits.
+    unanswered: watch::Sender<bool>,
 }
 
 #[derive(Default)]
@@ -53,6 +56,18 @@ impl FakeAuthenticator {
     /// that provider's OAuth client.
     pub fn without_oauth_for(&self, provider: ProviderKind) {
         self.state().unsupported.push(provider);
+    }
+
+    /// While `true`, the user has not finished signing in: `authorize`
+    /// waits, and goes on once it is `false`.
+    pub fn leave_unanswered(&self, unanswered: bool) {
+        self.unanswered.send_replace(unanswered);
+    }
+
+    /// How many `authorize` calls wait for the user now.
+    #[must_use]
+    pub fn waiting(&self) -> usize {
+        self.unanswered.receiver_count()
     }
 
     /// The refresh tokens `refresh` was called with, oldest first.
@@ -101,9 +116,11 @@ impl Authenticator for FakeAuthenticator {
         _provider: ProviderKind,
         _login_hint: &EmailAddress,
     ) -> CoreResult<TokenResponse> {
-        let mut state = self.state();
-        state.authorizations += 1;
-        Self::next(&mut state)
+        self.state().authorizations += 1;
+        let mut unanswered = self.unanswered.subscribe();
+        // The sender lives as long as `self`: this cannot fail.
+        let _ = unanswered.wait_for(|unanswered| !unanswered).await;
+        Self::next(&mut self.state())
     }
 
     fn supports(&self, provider: ProviderKind) -> bool {

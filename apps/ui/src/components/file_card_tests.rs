@@ -62,7 +62,7 @@ fn a_command_attachment_shows_no_open() {
             return rsx! {};
         };
         rsx! {
-            Bubble { bubble, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
+            Bubble { bubble: *bubble, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
         }
     });
     assert!(

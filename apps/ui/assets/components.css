@@ -585,6 +585,24 @@ button:disabled {
   text-wrap: pretty;
 }
 
+/* Who wrote a message of a thread, above its bubble. */
+
+.author-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--gap-xs);
+  margin: 0;
+  padding: 0 6px;
+  font: var(--text-meta);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.author-line .name {
+  font: var(--text-meta-strong);
+  color: var(--ink);
+}
+
 .time-line {
   padding: 0 6px;
   font: var(--text-meta);
@@ -1048,6 +1066,28 @@ button:disabled {
   border-radius: var(--radius-panel);
   background: var(--surface);
   box-shadow: var(--shadow-raised);
+}
+
+/* Whom the message goes to; opens into the addresses. */
+
+.recipients {
+  padding: 0 14px 6px;
+  font: var(--text-meta);
+  color: var(--muted);
+}
+
+.recipients summary {
+  width: fit-content;
+  cursor: pointer;
+}
+
+.recipients ul {
+  max-height: 9em;
+  overflow-y: auto;
+  margin: var(--gap-xs) 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
 }
 
 .reply-chip {
@@ -1666,8 +1706,19 @@ button:disabled {
   gap: var(--gap-m);
 }
 
-.conversation-title {
+.conversation-who {
   flex: 1;
+  min-width: 0;
+}
+
+.conversation-address {
+  margin: 0;
+  font: var(--text-meta);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.conversation-title {
   margin: 0;
   font: var(--text-header);
   letter-spacing: var(--tracking-header);

@@ -75,6 +75,15 @@ impl ConversationKey {
         }
     }
 
+    /// The other person of a direct conversation.
+    #[must_use]
+    pub const fn peer(&self) -> Option<&EmailAddress> {
+        match self {
+            Self::Direct { peer } => Some(peer),
+            Self::Thread { .. } => None,
+        }
+    }
+
     /// Rebuilds a key from [`Self::kind_str`] and [`Self::value`].
     #[must_use]
     pub fn from_parts(kind: &str, value: &str) -> Option<Self> {

@@ -1,5 +1,5 @@
 //! The composer (P10, P12 Quote, P13 Draft and Files): attach, text,
-//! send; the reply chip and the attached files above.
+//! send; the recipients, the reply chip and the attached files above.
 
 use dioxus::html::FileData;
 use dioxus::prelude::*;
@@ -9,6 +9,7 @@ use super::icon::{Icon, IconName};
 use crate::context::use_strings;
 use crate::view::keys::{ComposerKey, composer_action};
 use crate::view::photos::PhotoState;
+use crate::view::recipients::RecipientsView;
 use crate::view::timeline::QuoteView;
 
 /// A file attached to the draft, as the composer shows it.
@@ -31,6 +32,7 @@ pub fn Composer(
     #[props(into)] text: String,
     files: Vec<ComposerFile>,
     reply: Option<QuoteView>,
+    #[props(default)] recipients: Option<RecipientsView>,
     can_send: bool,
     #[props(default)] busy: bool,
     oninput: EventHandler<String>,
@@ -42,6 +44,9 @@ pub fn Composer(
     let s = use_strings();
     rsx! {
         div { class: "composer",
+            if let Some(recipients) = recipients {
+                RecipientList { recipients }
+            }
             if let Some(reply) = reply {
                 ReplyChip { reply, onclear_reply }
             }
@@ -69,6 +74,21 @@ pub fn Composer(
                     disabled: !can_send || busy,
                     onclick: move |_| onsend.call(()),
                     Icon { name: IconName::Send }
+                }
+            }
+        }
+    }
+}
+
+/// Whom the message goes to; opens into everyone's address.
+#[component]
+fn RecipientList(recipients: RecipientsView) -> Element {
+    rsx! {
+        details { class: "recipients",
+            summary { {recipients.summary} }
+            ul {
+                for person in recipients.people {
+                    li { {person} }
                 }
             }
         }

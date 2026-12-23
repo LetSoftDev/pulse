@@ -77,6 +77,7 @@ impl ConversationService {
             conversation_id: conversation.id,
             account_id: conversation.account_id,
             title: conversation.title,
+            peer: conversation.key.peer().cloned(),
             category: conversation.category,
             last_message_at: conversation.last_message_at,
             unread_count: conversation.unread_count,

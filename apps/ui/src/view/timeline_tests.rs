@@ -18,7 +18,7 @@ fn bubbles(items: &[TimelineItem]) -> Vec<&BubbleView> {
     items
         .iter()
         .filter_map(|item| match item {
-            TimelineItem::Message(bubble) => Some(bubble),
+            TimelineItem::Message(bubble) => Some(&**bubble),
             _ => None,
         })
         .collect()

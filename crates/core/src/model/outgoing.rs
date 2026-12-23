@@ -67,6 +67,12 @@ pub enum Composition {
         /// What the quote shows.
         original: OriginalMessage,
     },
+    /// The next message of a chat: it threads under the last one, but
+    /// answers no message in particular (no `In-Reply-To`, no quote).
+    Continuation {
+        /// The thread's Message-IDs, from [`reply_references`].
+        references: Vec<String>,
+    },
     /// A forward: a new thread that carries the original inline.
     Forward {
         /// What the forwarded block shows.
@@ -91,6 +97,15 @@ impl Composition {
         }
     }
 
+    /// The message after `last` in the same chat.
+    #[must_use]
+    pub fn continuation_of(last: &Message) -> Self {
+        let id = Some(last.message_id_header.as_str()).filter(|id| !is_fallback_message_id(id));
+        Self::Continuation {
+            references: reply_references(&last.references, id),
+        }
+    }
+
     /// A forward of `original`, with the text it quoted in turn: the
     /// recipient was not there for the earlier messages.
     #[must_use]
@@ -108,6 +123,7 @@ impl fmt::Debug for Composition {
         f.write_str(match self {
             Self::New => "New",
             Self::Reply { .. } => "Reply",
+            Self::Continuation { .. } => "Continuation",
             Self::Forward { .. } => "Forward",
         })
     }

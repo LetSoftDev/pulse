@@ -64,6 +64,8 @@ mod settings_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod thread_tests;
+#[cfg(test)]
 mod uploads_tests;
 #[cfg(test)]
 mod wipe_tests;

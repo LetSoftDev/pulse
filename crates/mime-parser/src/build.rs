@@ -43,18 +43,20 @@ pub fn build_message(message: &OutgoingMessage) -> Result<Vec<u8>, MimeError> {
     if let Some(subject) = &message.subject {
         builder = builder.subject(subject.as_str());
     }
-    if let Composition::Reply {
-        in_reply_to,
-        references,
-        ..
-    } = &message.composition
-    {
-        if let Some(in_reply_to) = in_reply_to {
-            builder = builder.in_reply_to(in_reply_to.as_str());
-        }
-        if !references.is_empty() {
-            builder = builder.references(references.clone());
-        }
+    let (in_reply_to, references) = match &message.composition {
+        Composition::Reply {
+            in_reply_to,
+            references,
+            ..
+        } => (in_reply_to.as_deref(), references.as_slice()),
+        Composition::Continuation { references } => (None, references.as_slice()),
+        Composition::New | Composition::Forward { .. } => (None, &[][..]),
+    };
+    if let Some(in_reply_to) = in_reply_to {
+        builder = builder.in_reply_to(in_reply_to);
+    }
+    if !references.is_empty() {
+        builder = builder.references(references.to_vec());
     }
     for attachment in &message.attachments {
         builder = builder.attachment(
@@ -81,7 +83,7 @@ fn addresses(mailboxes: &[Mailbox]) -> Address<'_> {
 fn body(message: &OutgoingMessage) -> String {
     let typed = message.body_text.trim_end();
     let text = match &message.composition {
-        Composition::New => typed.to_owned(),
+        Composition::New | Composition::Continuation { .. } => typed.to_owned(),
         Composition::Reply { original, .. } => format!("{typed}\n\n{}", reply_quote(original)),
         Composition::Forward { original } => format!("{typed}\n\n{}", forward_block(original)),
     };

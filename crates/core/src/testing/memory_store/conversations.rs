@@ -50,6 +50,7 @@ impl ConversationRepo for InMemoryStore {
                     conversation_id: c.id,
                     account_id: c.account_id,
                     title: c.title.clone(),
+                    peer: c.key.peer().cloned(),
                     category: c.category,
                     last_message_at: c.last_message_at,
                     unread_count: c.unread_count,

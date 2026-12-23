@@ -25,6 +25,6 @@ pub use message_id::{
 pub use recipients::{Recipients, recipients};
 pub use reply::{
     MAX_REFERENCES, forward_subject, has_subject_prefix, is_forward_subject, new_message_id,
-    reply_references, reply_subject,
+    opening_subject, reply_references, reply_subject,
 };
 pub use search_fold::{SEARCH_FOLDS, fold_for_search, fold_search_char};

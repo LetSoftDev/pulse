@@ -23,6 +23,7 @@ use crate::components::FileRequest;
 use crate::context::{use_strings, use_window_focus};
 use crate::i18n::{Strings, error_text};
 use crate::screens::ConversationPane;
+use crate::view::authors;
 use crate::view::chat_menu::{ChatAction, chat_actions};
 use crate::view::chat_rows::row;
 use crate::view::chat_search::ChatSearchEvent;
@@ -68,11 +69,15 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
         None => return rsx! { section { class: "conversation" } },
     };
     let (now, tz) = (env.clock.now(), &env.time_zone);
+    let thread = item.peer.is_none();
     let (items, reply, has_incoming) = {
         let messages = pages.messages.read();
         let new_from = (pages.new_from)().flatten();
         let mut items = build(&messages, new_from, now, tz, s);
         fill(&mut items, &photos.read());
+        if thread {
+            authors::fill(&mut items, &messages);
+        }
         uploads::fill(&mut items, &messages, &state.uploads.read(), s);
         let has_incoming = messages
             .iter()
@@ -96,7 +101,7 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
             loading_more: (pages.loading)(),
             notice: (state.notice)(),
             file_states: (state.files)(),
-            composer: rsx! { ComposerContainer { conversation: id, account: item.account_id, reply } },
+            composer: rsx! { ComposerContainer { conversation: id, account: item.account_id, thread, reply } },
             onchat: on.chat,
             onsearch: on.search,
             onmore: on.more,

@@ -9,5 +9,6 @@ pub mod fixtures;
 pub mod gallery;
 mod people;
 mod photos;
+mod threads;
 
 pub use dom::dom;

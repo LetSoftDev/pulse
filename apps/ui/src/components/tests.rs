@@ -21,6 +21,7 @@ fn row(unread: bool) -> ChatRowView {
     ChatRowView {
         id: ConversationId::new(),
         title: "Lunch".into(),
+        address: Some("lunch@pulse.example".into()),
         initial: "L".into(),
         tone: AvatarTone::Accent,
         time: "14:52".into(),
@@ -42,6 +43,7 @@ pub(super) fn bubble(outgoing: bool) -> BubbleView {
         quote: None,
         quoted_text: None,
         files: Vec::new(),
+        author: None,
         problem: None,
         problem_reason: None,
         can_reply: true,

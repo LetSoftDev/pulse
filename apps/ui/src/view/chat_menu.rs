@@ -97,6 +97,7 @@ mod tests {
             conversation_id: ConversationId::new(),
             account_id: AccountId::new(),
             title: None,
+            peer: None,
             category,
             last_message_at: None,
             unread_count: 0,

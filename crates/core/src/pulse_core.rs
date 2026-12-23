@@ -16,6 +16,7 @@ use crate::ports::{
     ArchiveCodec, BlobStore, Clock, MailSessions, MailTransport, MimeCodec, SearchHit, SearchIndex,
     SearchQuery, ServerFinder, Store, WorkerControl,
 };
+use crate::rules::Recipients;
 use crate::services::{
     AccountPorts, AccountService, AttachmentService, ConversationService, CredentialService,
     DeleteService, DraftService, ExportService, OriginalService, SendRequest, SendService,
@@ -329,6 +330,10 @@ impl Pulse for PulseCore {
             None => Vec::new(),
         };
         self.send.forward(request, files).await
+    }
+
+    async fn recipients(&self, request: SendRequest) -> CoreResult<Recipients> {
+        self.send.recipients(&request).await
     }
 
     async fn resend_outbox(&self, job: OutboxJobId) -> CoreResult<()> {

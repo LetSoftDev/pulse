@@ -3,7 +3,7 @@
 use std::fmt;
 
 use crate::model::{Category, Direction, MessageStatus};
-use crate::{AccountId, ConversationId, Timestamp};
+use crate::{AccountId, ConversationId, EmailAddress, Timestamp};
 
 /// Maximum characters of a chat-list preview.
 pub const PREVIEW_CHARS: usize = 120;
@@ -58,6 +58,9 @@ pub struct ChatListItem {
     pub account_id: AccountId,
     /// Peer name or thread subject.
     pub title: Option<String>,
+    /// Whom the chat is with; `None` for a thread. The title is a name the
+    /// peer chose, so this is what tells two people apart.
+    pub peer: Option<EmailAddress>,
     /// Its category.
     pub category: Category,
     /// Date of the newest message.

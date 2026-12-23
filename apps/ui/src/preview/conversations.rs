@@ -9,12 +9,14 @@ use pulse_core::views::{OriginalView, SenderImages};
 use super::fixtures::{address, anna_timeline, chat_rows, forwarded_timeline};
 use super::gallery::list;
 use super::photos::{draft_files, files_timeline, table};
+use super::threads::{thread_header, thread_recipients, thread_timeline};
 use crate::components::{Composer, ConfirmDialog};
 use crate::context::use_strings;
 use crate::screens::{ConversationPane, DesktopLayout, OriginalPane, Tab};
 use crate::view::chat_menu::ChatAction;
 use crate::view::chat_search::{ChatSearchView, HitRow};
 use crate::view::original::{Pictures, original_screen};
+use crate::view::recipients::recipients_view;
 use crate::view::timeline::{QuoteView, TimelineItem};
 
 /// What a conversation screen of the gallery shows.
@@ -30,6 +32,8 @@ enum Shown {
     Forwarded,
     /// The conversation with photos and files instead.
     Files,
+    /// A thread of three people, without a reply chosen.
+    Thread,
 }
 
 pub(super) fn conversation() -> Element {
@@ -50,6 +54,10 @@ pub(super) fn conversation_forwarded() -> Element {
 
 pub(super) fn conversation_files() -> Element {
     conversation_screen(Shown::Files)
+}
+
+pub(super) fn conversation_thread() -> Element {
+    conversation_screen(Shown::Thread)
 }
 
 /// The question before deleting a message on the server.
@@ -92,6 +100,7 @@ fn conversation_screen(shown: Shown) -> Element {
     let items = match shown {
         Shown::Forwarded => forwarded_timeline(s),
         Shown::Files => files_timeline(s),
+        Shown::Thread => thread_timeline(s),
         _ => anna_timeline(s),
     };
     let files = if shown == Shown::Files {
@@ -102,14 +111,20 @@ fn conversation_screen(shown: Shown) -> Element {
     let menu_open = shown == Shown::Menu;
     let search = (shown == Shown::Search).then(|| friday_search(&items));
     let highlighted = search.as_ref().map(|search| search.hits[0].id);
-    let (replying_to, quote) = anna_quote(&items).unzip();
+    let thread = shown == Shown::Thread;
+    let (replying_to, quote) = anna_quote(&items).filter(|_| !thread).unzip();
+    let header = if thread {
+        thread_header(s)
+    } else {
+        rows[0].clone()
+    };
     rsx! {
         DesktopLayout {
             pane_open: true,
             list: list(true, Tab::Chats),
             pane: rsx! {
                 ConversationPane {
-                    header: rows[0].clone(),
+                    header,
                     chat_actions: vec![
                         ChatAction::Archive,
                         ChatAction::MoveTo(Category::OtherMail),
@@ -129,6 +144,7 @@ fn conversation_screen(shown: Shown) -> Element {
                             text: "One month is fine",
                             files,
                             reply: quote,
+                            recipients: recipients_view(&thread_recipients(), thread, s),
                             can_send: true,
                             oninput: |_| {},
                             onsend: |()| {},

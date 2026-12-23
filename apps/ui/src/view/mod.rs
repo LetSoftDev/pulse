@@ -4,6 +4,7 @@
 pub mod account_form;
 mod account_servers;
 pub mod accounts;
+pub mod authors;
 pub mod chat_menu;
 pub mod chat_rows;
 pub mod chat_search;
@@ -19,6 +20,7 @@ pub mod pages;
 pub mod people;
 pub mod photos;
 pub mod read_marks;
+pub mod recipients;
 pub mod refresh;
 pub mod removal;
 pub mod settings;

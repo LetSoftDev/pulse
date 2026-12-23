@@ -7,6 +7,7 @@ use pulse_core::views::{MessageView, preview_of};
 use pulse_core::{AttachmentId, MessageId, OutboxJobId, Timestamp};
 
 use crate::i18n::Strings;
+use crate::view::authors::AuthorView;
 use crate::view::files::{opens_safely, type_badge};
 use crate::view::format::{bubble_time, day_label, file_size, local};
 use crate::view::forward::{self, ForwardView};
@@ -21,7 +22,7 @@ pub enum TimelineItem {
     /// The *New* marker, before the first unread message.
     New,
     /// A message.
-    Message(BubbleView),
+    Message(Box<BubbleView>),
 }
 
 /// A message as a bubble. No `Debug`: it holds mail text.
@@ -31,6 +32,8 @@ pub struct BubbleView {
     pub id: MessageId,
     /// Sent by the user (accent bubble on the right).
     pub outgoing: bool,
+    /// Who wrote it, in a thread ([`authors::fill`](crate::view::authors::fill)).
+    pub author: Option<AuthorView>,
     /// The new text of the message: what the sender typed above a
     /// forward, when it holds one.
     pub text: String,
@@ -116,7 +119,9 @@ pub fn build(
         if new_from == Some(view.message.id) {
             items.push(TimelineItem::New);
         }
-        items.push(TimelineItem::Message(bubble(view, messages, now, tz, s)));
+        items.push(TimelineItem::Message(Box::new(bubble(
+            view, messages, now, tz, s,
+        ))));
     }
     items
 }
@@ -174,6 +179,7 @@ fn bubble(
     BubbleView {
         id: message.id,
         outgoing,
+        author: None,
         text,
         time_line,
         quote,

@@ -112,12 +112,18 @@ pub struct Mailbox {
 }
 
 impl Mailbox {
-    /// Creates a mailbox; blank names become `None`.
+    /// Creates a mailbox; blank names become `None`, and so does a name that
+    /// holds another address (`"bank@pulse.example" <x@other.example>`): it
+    /// would pass for the sender. Characters that are not shown are dropped:
+    /// they can turn the text around.
     #[must_use]
     pub fn new(address: EmailAddress, name: Option<String>) -> Self {
         let name = name
-            .map(|name| name.trim().to_owned())
-            .filter(|name| !name.is_empty());
+            .map(|name| {
+                let shown: String = name.chars().filter(|c| !is_hidden(*c)).collect();
+                shown.trim().to_owned()
+            })
+            .filter(|name| !name.is_empty() && !names_another(name, &address));
         Self { address, name }
     }
 
@@ -126,6 +132,19 @@ impl Mailbox {
     pub fn display_name(&self) -> &str {
         self.name.as_deref().unwrap_or(self.address.as_str())
     }
+}
+
+/// Control characters and those that change the direction of the text.
+fn is_hidden(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
+/// Whether a word of `name` is an address other than `address`.
+fn names_another(name: &str, address: &EmailAddress) -> bool {
+    name.split(|c: char| c.is_whitespace() || "<>()[]\"',;:".contains(c))
+        .filter_map(|word| EmailAddress::parse(word).ok())
+        .any(|named| named != *address)
 }
 
 impl fmt::Debug for Mailbox {
@@ -216,6 +235,27 @@ mod tests {
         );
         assert_eq!(format!("{:?}", mailbox.address), "EmailAddress([redacted])");
         assert_eq!(format!("{mailbox:?}"), "Mailbox([redacted])");
+    }
+
+    /// Mail from a stranger must not show up under someone else's address
+    /// (audit 2026-12-23, item 2).
+    #[test]
+    fn a_name_that_holds_another_address_is_not_shown() {
+        let address = EmailAddress::parse("x@other.example").unwrap();
+        for name in [
+            "bank@pulse.example",
+            "Bank <bank@pulse.example>",
+            "bank@pulse.example via Help",
+        ] {
+            let mailbox = Mailbox::new(address.clone(), Some(name.into()));
+            assert_eq!(mailbox.display_name(), "x@other.example", "{name}");
+        }
+        for name in ["X (x@other.example)", "Anna @ Studio", "@anna"] {
+            let mailbox = Mailbox::new(address.clone(), Some(name.into()));
+            assert_eq!(mailbox.display_name(), name);
+        }
+        let turned = Mailbox::new(address, Some("An\u{202E}na\u{0007}".into()));
+        assert_eq!(turned.display_name(), "Anna");
     }
 
     #[test]

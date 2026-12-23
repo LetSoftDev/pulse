@@ -96,6 +96,22 @@ fn a_reply_threads_and_its_quote_is_split_back_off() {
     );
 }
 
+/// The next message of a chat stays with it, and shows no quote.
+#[test]
+fn a_continuation_threads_without_a_quote() {
+    let (_, parsed) = round_trip(&outgoing(
+        "One more thing",
+        Composition::continuation_of(&original()),
+    ));
+    assert_eq!(parsed.in_reply_to, None);
+    assert_eq!(
+        parsed.references,
+        ["root@pulse.example", "budget-1@pulse.example"]
+    );
+    assert_eq!(parsed.body_text, "One more thing");
+    assert_eq!(parsed.quoted_text, None);
+}
+
 #[test]
 fn a_reply_to_mail_without_message_id_sends_no_local_id() {
     let mut received = incoming(

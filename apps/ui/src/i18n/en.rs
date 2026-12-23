@@ -284,6 +284,11 @@ pub const EN: Strings = Strings {
     },
     unread: |n| format!("{n} new"),
     reply_to: |name| format!("Reply to {name}"),
+    message_goes_to: |names, more| match more {
+        0 => format!("To: {names}"),
+        _ => format!("To: {names} and {more} more"),
+    },
+    hidden_copy: |person| format!("{person} (hidden copy)"),
     download_file: |name| format!("Download {name}"),
     open_file: |name| format!("Open {name}"),
     remove_file: |name| format!("Remove {name}"),

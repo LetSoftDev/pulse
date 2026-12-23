@@ -242,6 +242,7 @@ fn item(
         conversation_id: conversation_id(n),
         account_id: AccountId::new(),
         title: Some(title.to_owned()),
+        peer: Some(address(&peer_address(title))),
         category: Category::Chat,
         last_message_at: Some(at),
         unread_count: unread,
@@ -251,6 +252,13 @@ fn item(
         archived: false,
         manual_category: false,
     }
+}
+
+/// A sample peer's address, from their first name.
+fn peer_address(name: &str) -> String {
+    let first = name.split_whitespace().next().unwrap_or("peer");
+    let ascii: String = first.chars().filter(char::is_ascii_alphanumeric).collect();
+    format!("{}@pulse.example", ascii.to_lowercase())
 }
 
 /// The chat list of the reference.

@@ -12,6 +12,7 @@ use crate::model::{
     UnreadableMessage,
 };
 use crate::ports::{SearchHit, SearchQuery};
+use crate::rules::Recipients;
 use crate::services::SendRequest;
 use crate::views::{
     AccountView, ChatListItem, ChatListQuery, ImportReport, MessageView, OriginalView, SenderImages,
@@ -73,15 +74,17 @@ impl fmt::Debug for NewAccount {
 /// categories, so the UI can show a message and an action. The futures
 /// need a tokio runtime (the UI's, or `PulseRuntime::handle()`); they do
 /// short work there (storage on that runtime's blocking pool, and one
-/// IMAP login when an account is added). Background mail work runs on the
+/// IMAP and one SMTP login when an account is added). Background mail work runs on the
 /// runtime that owns the workers.
 #[async_trait]
 pub trait Pulse: Send + Sync {
     /// Adds an account: checks the address, signs in (the browser for
-    /// OAuth), checks one IMAP login, then stores it and starts its sync.
+    /// OAuth), checks one IMAP and one SMTP login, then stores it and starts
+    /// its sync.
     /// A failed sign-in stores nothing. `Validation` for a known address
     /// or missing servers; `Auth` for refused credentials; `Network` if
-    /// the server cannot be reached.
+    /// the server cannot be reached; `is_from_outgoing_server` tells which of
+    /// the two it was.
     async fn add_account(&self, account: NewAccount) -> CoreResult<AccountId>;
     /// The mail servers for a new account's `address`: known ones for the
     /// large services, else what its domain announces or answers with
@@ -184,6 +187,9 @@ pub trait Pulse: Send + Sync {
     /// not downloaded yet are downloaded first, so it can fail with
     /// `Network` before anything is queued.
     async fn send_message(&self, request: SendRequest) -> CoreResult<OutboxJobId>;
+    /// Whom [`send_message`](Self::send_message) would send `request` to, for
+    /// the composer: in a thread that is everyone in the message it answers.
+    async fn recipients(&self, request: SendRequest) -> CoreResult<Recipients>;
     /// "Try again" (`Failed`) or "Send again" (`Uncertain`).
     async fn resend_outbox(&self, job: OutboxJobId) -> CoreResult<()>;
     /// Takes a message back into the draft: one that waits, failed, or is

@@ -48,6 +48,14 @@ pub fn Bubble(
             "data-highlight": if highlighted { "true" },
             "data-replying": if replying { "true" },
             onmounted,
+            if let Some(author) = bubble.author.clone() {
+                p { class: "author-line",
+                    if let Some(name) = author.name {
+                        span { class: "name", {name} }
+                    }
+                    span { {author.address} }
+                }
+            }
             div { class: "bubble {side}",
                 if let Some(quote) = bubble.quote.clone() {
                     Quote { quote, on_accent: bubble.outgoing }

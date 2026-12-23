@@ -563,6 +563,11 @@ strings! {
         unread: fn(u32) -> String,
         /// "Reply to Anna".
         reply_to: fn(&str) -> String,
+        /// "To: Anna, Ben and 2 more": above the composer; names, and how
+        /// many people are not named.
+        message_goes_to: fn(&str, u32) -> String,
+        /// "ben@example.com (hidden copy)": a Bcc recipient.
+        hidden_copy: fn(&str) -> String,
         /// "Download Contract.pdf".
         download_file: fn(&str) -> String,
         /// "Open Contract.pdf": in the app macOS chooses for it.

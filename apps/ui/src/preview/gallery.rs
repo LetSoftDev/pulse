@@ -12,6 +12,7 @@ use super::conversations::{
     conversation, conversation_delete, conversation_delete_chat, conversation_files,
     conversation_forwarded, conversation_menu, conversation_original,
     conversation_original_remembered, conversation_original_text, conversation_search,
+    conversation_thread,
 };
 use super::fixtures::{account, address, chat_rows};
 use super::people::{forward, forward_ready, new_chat, new_chat_accounts, people_tab};
@@ -61,6 +62,7 @@ pub const SCREENS: &[Screen] = &[
     ("conversation-search", conversation_search),
     ("conversation-forwarded", conversation_forwarded),
     ("conversation-files", conversation_files),
+    ("conversation-thread", conversation_thread),
     ("conversation-original", conversation_original),
     ("conversation-original-text", conversation_original_text),
     (

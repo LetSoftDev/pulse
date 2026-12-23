@@ -59,6 +59,26 @@ pub fn forward_subject(original: Option<&str>) -> String {
     with_prefix("Fwd", FORWARD_PREFIXES, original)
 }
 
+/// The most characters [`opening_subject`] takes.
+const OPENING_SUBJECT_CHARS: usize = 60;
+
+/// The subject of a chat's first message, from its text: people read chats
+/// without subjects, but a mail without one looks like spam to the peer's
+/// program. The first line that is not blank, cut between words; `None` if
+/// there is none.
+#[must_use]
+pub fn opening_subject(text: &str) -> Option<String> {
+    let line = text.lines().map(str::trim).find(|line| !line.is_empty())?;
+    if line.chars().count() <= OPENING_SUBJECT_CHARS {
+        return Some(line.to_owned());
+    }
+    let cut: String = line.chars().take(OPENING_SUBJECT_CHARS).collect();
+    let whole = cut
+        .rsplit_once(char::is_whitespace)
+        .map_or(cut.as_str(), |(words, _)| words);
+    Some(format!("{}…", whole.trim_end()))
+}
+
 /// Whether `subject` starts with one of `prefixes` and a colon (case
 /// ignored, optional spaces before the colon).
 #[must_use]
@@ -146,6 +166,21 @@ mod tests {
         assert_eq!(forward_subject(Some("Re: Budget")), "Fwd: Re: Budget");
         assert!(is_forward_subject("Пересл: Отчёт"));
         assert!(!is_forward_subject("Forward planning"));
+    }
+
+    #[test]
+    fn a_first_message_gets_its_subject_from_its_text() {
+        assert_eq!(
+            opening_subject(" \n Hi Anna! \nMore"),
+            Some("Hi Anna!".into())
+        );
+        assert_eq!(opening_subject(" \n"), None);
+        let long = "Привет ".repeat(20);
+        let subject = opening_subject(&long).unwrap();
+        assert!(subject.ends_with("Привет…"), "{subject}");
+        assert!(subject.chars().count() <= OPENING_SUBJECT_CHARS + 1);
+        let one_word = opening_subject(&"x".repeat(200)).unwrap();
+        assert_eq!(one_word.chars().count(), OPENING_SUBJECT_CHARS + 1);
     }
 
     #[test]

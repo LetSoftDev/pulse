@@ -9,8 +9,9 @@ use crate::model::{
     Draft, DraftAttachment, FiledMessage, OutboxJob, OutboxState, OutgoingAttachment,
 };
 use crate::ports::{BlobStore, Clock, MimeCodec, QueuedSend, Store, WorkerControl};
+use crate::rules::Recipients;
 use crate::services::SendRequest;
-use crate::services::compose::outgoing;
+use crate::services::compose::{outgoing, recipients_of};
 use crate::{BlobId, ConversationId, CoreError, CoreResult, OutboxJobId};
 
 /// `send_message`, `resend_outbox` and `cancel_outbox` of the facade.
@@ -116,6 +117,11 @@ impl SendService {
         self.publish(&job);
         self.workers.wake_outbox();
         Ok(job.id)
+    }
+
+    /// See [`Pulse::recipients`](crate::facade::Pulse::recipients).
+    pub async fn recipients(&self, request: &SendRequest) -> CoreResult<Recipients> {
+        recipients_of(self.store.as_ref(), request).await
     }
 
     /// The user's "Try again" (`Failed`) or "Send again" (`Uncertain`,

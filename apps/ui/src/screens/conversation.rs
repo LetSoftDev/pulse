@@ -101,7 +101,7 @@ fn Timeline(
                     rsx! {
                         Bubble {
                             key: "{id}",
-                            bubble,
+                            bubble: *bubble,
                             highlighted: highlighted == Some(id),
                             replying: replying_to == Some(id),
                             file_states: states,
@@ -121,7 +121,8 @@ fn Timeline(
     }
 }
 
-/// The conversation's avatar, title, search button and chat menu.
+/// The conversation's avatar, title, the peer's address, search button and
+/// chat menu.
 #[component]
 fn ConversationHeader(
     header: ChatRowView,
@@ -134,7 +135,12 @@ fn ConversationHeader(
     rsx! {
         header { class: "conversation-header",
             Avatar { initial: header.initial, tone: header.tone, size: AvatarSize::Header }
-            h2 { class: "conversation-title", {header.title.clone()} }
+            div { class: "conversation-who",
+                h2 { class: "conversation-title", {header.title.clone()} }
+                if let Some(address) = header.address.clone() {
+                    p { class: "conversation-address", {address} }
+                }
+            }
             IconButton {
                 icon: IconName::Search,
                 label: s.search_in_chat,

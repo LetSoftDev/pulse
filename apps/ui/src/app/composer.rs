@@ -12,10 +12,14 @@
 //!
 //! [`DraftKeeper`]: super::drafts::DraftKeeper
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use dioxus::html::FileData;
 use dioxus::prelude::*;
+use pulse_core::facade::Pulse;
+use pulse_core::rules::Recipients;
+use pulse_core::services::SendRequest;
 use pulse_core::{AccountId, ConversationId};
 
 use super::env::AppEnv;
@@ -27,6 +31,7 @@ use crate::i18n::{Strings, error_text};
 use crate::view::composer::Composer as Draft;
 use crate::view::files::{check_attach_size, mime_for, type_badge};
 use crate::view::format::file_size;
+use crate::view::recipients::recipients_view;
 use crate::view::timeline::QuoteView;
 
 /// The pause after the last edit before the draft is saved (plan U22).
@@ -41,6 +46,8 @@ pub type Owner = (ConversationId, AccountId);
 pub fn ComposerContainer(
     conversation: ConversationId,
     account: AccountId,
+    /// Whether several people get what is written here.
+    thread: bool,
     reply: Option<QuoteView>,
 ) -> Element {
     let env = use_context::<AppEnv>();
@@ -50,6 +57,7 @@ pub fn ComposerContainer(
     use_draft(env.clone(), conversation, state, s);
     use_save_on_leave(env.clone(), owner, state);
     let photos = use_draft_photos(env.pulse.clone(), state);
+    let recipients = use_recipients(env.pulse.clone(), conversation, state);
     let current = state.composer.read().clone();
     // Until this conversation's draft is loaded, nothing of another one
     // shows, and nothing can be typed or sent.
@@ -74,6 +82,7 @@ pub fn ComposerContainer(
             text: shown.text.clone(),
             files,
             reply: reply.filter(|_| shown.reply_to.is_some()),
+            recipients: recipients.read().clone().flatten().and_then(|to| recipients_view(&to, thread, s)),
             can_send: ready && shown.can_send(),
             busy: !ready || shown.sending,
             oninput: move |text| edit(Change::Text(text)),
@@ -87,6 +96,35 @@ pub fn ComposerContainer(
             onclear_reply: move |()| clear_reply(Change::ClearReply),
         }
     }
+}
+
+/// Whom the composer's message would go to; read again when the draft
+/// answers another message and when the conversation changes.
+fn use_recipients(
+    pulse: Arc<dyn Pulse>,
+    conversation: ConversationId,
+    state: AppState,
+) -> Resource<Option<Recipients>> {
+    let addressed = use_memo(move || {
+        let composer = state.composer.read();
+        (composer.reply_to, composer.bcc.clone())
+    });
+    use_resource(move || {
+        let _ = (state.conversation)();
+        let (pulse, (reply_to, bcc)) = (pulse.clone(), addressed());
+        async move {
+            let request = SendRequest {
+                conversation,
+                body_text: String::new(),
+                bcc,
+                attachments: Vec::new(),
+                reply_to,
+                forward_of: None,
+                draft_revision: None,
+            };
+            pulse.recipients(request).await.ok()
+        }
+    })
 }
 
 /// An edit by the user.

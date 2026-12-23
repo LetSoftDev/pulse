@@ -67,6 +67,9 @@ pub async fn incoming_message_unarchives(store: &dyn Store) {
         .await
         .unwrap();
     assert_eq!(store.chat_list(&chats).await.unwrap().len(), 1);
+    // Names repeat and can be made up: the list says whom a chat is with.
+    let peer = store.chat_list(&chats).await.unwrap()[0].peer.clone();
+    assert_eq!(peer.unwrap().as_str(), "anna@pulse.example");
     assert!(matches!(
         store.set_archived(ConversationId::new(), true).await,
         Err(CoreError::NotFound(_))

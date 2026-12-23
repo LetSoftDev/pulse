@@ -300,6 +300,11 @@ pub const RU: Strings = Strings {
         RussianPlural::Few | RussianPlural::Many => format!("{n} новых"),
     },
     reply_to: |name| format!("Ответ для {name}"),
+    message_goes_to: |names, more| match more {
+        0 => format!("Кому: {names}"),
+        _ => format!("Кому: {names} и ещё {more}"),
+    },
+    hidden_copy: |person| format!("{person} (скрытая копия)"),
     download_file: |name| format!("Скачать {name}"),
     open_file: |name| format!("Открыть {name}"),
     remove_file: |name| format!("Убрать {name}"),

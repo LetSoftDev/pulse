@@ -58,6 +58,9 @@ pub struct ChatRowView {
     pub id: ConversationId,
     /// The title (the subject, or the "no subject" word).
     pub title: String,
+    /// The peer's address, unless the title is it; `None` for a thread. The
+    /// title is a name the peer chose: this says who it really is.
+    pub address: Option<String>,
     /// The avatar letter.
     pub initial: String,
     /// The avatar color.
@@ -89,6 +92,11 @@ pub fn row(item: &ChatListItem, now: Timestamp, tz: &TimeZone, s: &Strings) -> C
     let (preview, preview_tone) = preview(item, s);
     ChatRowView {
         id: item.conversation_id,
+        address: item
+            .peer
+            .as_ref()
+            .map(ToString::to_string)
+            .filter(|address| *address != title),
         initial: initial(&title),
         tone: tone_of(item.conversation_id),
         time: item
@@ -164,6 +172,7 @@ mod tests {
             conversation_id: ConversationId::new(),
             account_id: AccountId::new(),
             title: Some("Lunch".into()),
+            peer: None,
             category: Category::Chat,
             last_message_at: Some(Timestamp::from_millis(0)),
             unread_count: 0,
@@ -177,6 +186,21 @@ mod tests {
 
     fn render(item: &ChatListItem) -> ChatRowView {
         row(item, Timestamp::from_millis(60_000), &TimeZone::UTC, &EN)
+    }
+
+    /// Two people may call themselves the same (audit 2026-12-23, item 2).
+    #[test]
+    fn a_chat_shows_the_address_behind_the_name() {
+        let shown = |title: &str| {
+            let mut item = item();
+            item.title = Some(title.to_owned());
+            item.peer = pulse_core::EmailAddress::parse("anna@pulse.example").ok();
+            row(&item, Timestamp::from_millis(0), &TimeZone::UTC, &EN).address
+        };
+        assert_eq!(shown("Your bank").as_deref(), Some("anna@pulse.example"));
+        assert_eq!(shown("anna@pulse.example"), None, "the title says it");
+        let thread = row(&item(), Timestamp::from_millis(0), &TimeZone::UTC, &EN);
+        assert_eq!(thread.address, None);
     }
 
     #[test]

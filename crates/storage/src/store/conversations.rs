@@ -22,7 +22,8 @@ use crate::StorageError;
 /// gives the preview.
 const CHAT_LIST_SQL: &str = "
     SELECT c.id, c.account_id, c.title, c.category, c.last_message_at, c.unread_count,
-           m.body_text, m.direction, m.status, c.archived, c.category_source
+           m.body_text, m.direction, m.status, c.archived, c.category_source,
+           c.key_kind, c.key_value
     FROM conversations c
     LEFT JOIN messages m ON m.seq = (
         SELECT seq FROM messages WHERE conversation_id = c.id ORDER BY date DESC, seq DESC LIMIT 1)
@@ -146,6 +147,8 @@ fn chat_list_item(row: &Row<'_>) -> Result<ChatListItem, StorageError> {
         conversation_id: parse(&text(row, 0)?, "conversation id")?,
         account_id: parse(&text(row, 1)?, "account id")?,
         title: row.get(2)?,
+        peer: ConversationKey::from_parts(&text(row, 11)?, &text(row, 12)?)
+            .and_then(|key| key.peer().cloned()),
         category: enum_value(&text(row, 3)?, Category::parse, "category")?,
         last_message_at: row.get::<_, Option<i64>>(4)?.map(Timestamp::from_millis),
         unread_count: row.get(5)?,

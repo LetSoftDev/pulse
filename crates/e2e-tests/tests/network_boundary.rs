@@ -39,11 +39,11 @@ const NETWORK_FILES: &[&str] = &[
 ];
 
 /// The files that may start another program, which could use the network.
+/// The browser, for the provider's sign-in page, is one of them.
 const PROGRAM_FILES: &[&str] = &[
     // `open` for a saved file, `xattr` to mark it as downloaded.
     "apps/client/src/platform.rs",
     "apps/client/src/quarantine.rs",
-    // The browser, for the provider's sign-in page.
     "crates/authentication/src/browser.rs",
 ];
 
@@ -141,7 +141,7 @@ fn only_listed_files_use_the_network() {
 
 #[test]
 fn only_listed_files_start_programs() {
-    assert_eq!(files_with(&["Command::new"]), PROGRAM_FILES);
+    assert_eq!(files_with(&["Command::new", "webbrowser::"]), PROGRAM_FILES);
 }
 
 #[test]

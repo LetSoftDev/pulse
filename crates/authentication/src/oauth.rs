@@ -90,7 +90,12 @@ impl OAuthAuthenticator {
         let (url, state) = request
             .add_extra_param("login_hint", login_hint.as_str().to_owned())
             .url();
-        (self.open_browser)(url.as_str()).map_err(AuthError::Browser)?;
+        // Starting a browser can take seconds.
+        let open_browser = self.open_browser.clone();
+        tokio::task::spawn_blocking(move || open_browser(url.as_str()))
+            .await
+            .unwrap_or_else(|_| Err(std::io::Error::other("the browser was not opened")))
+            .map_err(AuthError::Browser)?;
         let code =
             tokio::time::timeout(self.sign_in_timeout, listener.wait_for_code(state.secret()))
                 .await

@@ -94,6 +94,9 @@ rusqlite = { version = "0.44", default-features = false, features = ["bundled-sq
 # aws-lc-rs, not ring: ring's provider is deprecated in rustls 0.23.48+.
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 rustls-platform-verifier = "0.7"
+# Opens the sign-in page, pulse-auth only; dioxus-desktop pulls in the same
+# crate.
+webbrowser = "1.2"
 # The JSON inside export files (ADR 0013), pulse-storage only.
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.149"

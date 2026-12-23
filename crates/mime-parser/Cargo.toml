@@ -19,7 +19,7 @@ percent-encoding.workspace = true
 pulse-core.workspace = true
 thiserror.workspace = true
 # `rt`: the codec runs on tokio's blocking pool.
-tokio = { workspace = true, features = ["rt"] }
+tokio = { workspace = true, features = ["rt", "sync"] }
 
 [dev-dependencies]
 pulse-core = { workspace = true, features = ["testing"] }

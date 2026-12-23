@@ -146,6 +146,9 @@ impl OutboxRepo for InMemoryStore {
             ));
         }
         let mut state = self.lock();
+        if state.job_saves_fail {
+            return Err(CoreError::Storage("disk full".into()));
+        }
         let stored = state
             .outbox
             .iter_mut()

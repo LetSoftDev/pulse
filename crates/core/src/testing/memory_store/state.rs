@@ -37,6 +37,8 @@ pub(super) struct State {
     pub(super) image_senders: Vec<ImageSender>,
     /// `InMemoryStore::fail_image_senders`.
     pub(super) image_senders_fail: bool,
+    /// `InMemoryStore::fail_job_saves`.
+    pub(super) job_saves_fail: bool,
     /// Messages whose reads fail (`InMemoryStore::fail_message_reads`).
     pub(super) unreadable_rows: Vec<MessageId>,
     /// Accounts whose reads find nothing

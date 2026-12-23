@@ -14,7 +14,7 @@ use pulse_core::{CoreError, CoreResult, Timestamp};
 use crate::backoff::Backoff;
 use crate::outbox_submit::Submission;
 use crate::outbox_worker::{
-    AccountDown, JobResult, OutboxWorker, SENT_COPY_ATTEMPTS, Step, account_down,
+    AccountDown, JobResult, OutboxWorker, Report, SENT_COPY_ATTEMPTS, Step, account_down,
 };
 
 impl OutboxWorker {
@@ -90,20 +90,31 @@ impl OutboxWorker {
             // credentials failed for a reason only the user can fix.
             Err(error) => SendOutcome::Permanent(error.to_string()),
         };
+        self.record(account, job, outcome, now).await
+    }
+
+    /// Stores how the attempt that began at `now` ended, and finishes an
+    /// accepted job.
+    async fn record(
+        &mut self,
+        account: &Account,
+        mut job: OutboxJob,
+        outcome: SendOutcome,
+        now: Timestamp,
+    ) -> JobResult {
         let transient = matches!(outcome, SendOutcome::Transient(_));
-        let stopped = outcome == SendOutcome::Stopped;
+        let report = if outcome == SendOutcome::Stopped {
+            Report::Quiet
+        } else {
+            Report::Notice
+        };
         if job.record_outcome(outcome, now, account.provider).is_err() {
             return Ok(Step::Skipped);
         }
         if transient && let Some(at) = job.next_attempt_at {
             job.next_attempt_at = Some(with_jitter(now, at, &job));
         }
-        if stopped {
-            // The user's own doing: no notice.
-            self.store(&job, OutboxState::Sending).await;
-        } else {
-            self.save(&job, OutboxState::Sending).await;
-        }
+        self.store(&job, OutboxState::Sending, report).await;
         if job.state == OutboxState::Accepted {
             self.finish(account, &job).await?;
         }

@@ -37,15 +37,13 @@ pub(crate) enum Step {
     Stuck,
 }
 
-/// What became of a job's new state.
+/// Whether the user hears that a job now is `Failed` or `Uncertain`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Saved {
-    /// Stored.
-    Stored,
-    /// The store failed: kept in memory, retried each pass.
-    Later,
-    /// The job changed meanwhile: the new state is void.
-    Refused,
+pub(crate) enum Report {
+    /// By a notice.
+    Notice,
+    /// Not at all: it is the user's own doing.
+    Quiet,
 }
 
 /// The account's server cannot be reached or refused the sign-in: its
@@ -80,7 +78,7 @@ pub(crate) struct OutboxWorker {
     pub(crate) copy_failures: HashMap<OutboxJobId, (u32, Timestamp)>,
     /// Job states the store refused to save (a storage error), retried
     /// each pass so a job never stays `Sending` for the session.
-    pub(crate) unsaved: Vec<(OutboxJob, OutboxState)>,
+    pub(crate) unsaved: Vec<(OutboxJob, OutboxState, Report)>,
     /// How often each stuck job was postponed in a row, for its backoff.
     pub(crate) stuck: HashMap<OutboxJobId, u32>,
 }
@@ -247,37 +245,41 @@ impl OutboxWorker {
         }
     }
 
+    /// [`Self::store`] with a notice.
+    pub(crate) async fn save(&mut self, job: &OutboxJob, expected: OutboxState) -> bool {
+        self.store(job, expected, Report::Notice).await
+    }
+
     /// Saves `job` with compare-and-set. `false` if the job changed
     /// meanwhile (the user cancelled or retried it): the caller skips it.
     /// A storage error keeps the new state in memory, retried each pass.
-    /// Once stored, a job that became `Failed` or `Uncertain` notifies.
-    pub(crate) async fn save(&mut self, job: &OutboxJob, expected: OutboxState) -> bool {
-        let saved = self.store(job, expected).await;
-        if saved == Saved::Stored && job.state != expected {
-            notify::send_problem(&self.ctx, job).await;
-        }
-        saved != Saved::Refused
-    }
-
-    /// [`Self::save`] without the notice.
-    pub(crate) async fn store(&mut self, job: &OutboxJob, expected: OutboxState) -> Saved {
+    /// Once stored, a changed state is told as `report` says.
+    pub(crate) async fn store(
+        &mut self,
+        job: &OutboxJob,
+        expected: OutboxState,
+        report: Report,
+    ) -> bool {
         match self.ctx.store.save_job(job, expected).await {
             Ok(()) => {
                 self.publish(job);
-                Saved::Stored
+                if report == Report::Notice && job.state != expected {
+                    notify::send_problem(&self.ctx, job).await;
+                }
+                true
             }
-            Err(CoreError::Validation(_) | CoreError::NotFound(_)) => Saved::Refused,
+            Err(CoreError::Validation(_) | CoreError::NotFound(_)) => false,
             Err(error) => {
                 tracing::warn!(job = ?job.id, ?error, "outbox job not saved; retrying");
-                self.unsaved.push((job.clone(), expected));
-                Saved::Later
+                self.unsaved.push((job.clone(), expected, report));
+                true
             }
         }
     }
 
     async fn retry_unsaved(&mut self) {
-        for (job, expected) in std::mem::take(&mut self.unsaved) {
-            self.save(&job, expected).await;
+        for (job, expected, report) in std::mem::take(&mut self.unsaved) {
+            self.store(&job, expected, report).await;
         }
     }
 

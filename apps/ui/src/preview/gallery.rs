@@ -125,7 +125,7 @@ fn add_account_with(
 ) -> Element {
     let s = use_strings();
     let failed = errors.contains_key(&Field::ImapPort);
-    let check_servers = form.is_searched();
+    let check_servers = form.has_found_servers();
     let error = failed.then(|| error_text(s, &pulse_core::CoreError::Network("down".into())));
     rsx! {
         AddAccountScreen {

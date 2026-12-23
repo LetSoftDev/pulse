@@ -20,6 +20,11 @@ pub const PREVIEW_EDGE: u32 = 800;
 /// pixels). A small file can claim far more.
 pub const MAX_PHOTO_PIXEL_BYTES: u64 = 256 * 1024 * 1024;
 
+/// A progressive JPEG takes three times the memory of its pixels: until the
+/// last scan the decoder keeps two bytes per value besides them, which it
+/// does not count against its limit.
+const PROGRESSIVE_FACTOR: u64 = 3;
+
 /// Good enough to look at; the file itself is one click away.
 const JPEG_QUALITY: u8 = 82;
 
@@ -51,13 +56,24 @@ fn decode(content: &[u8], format: image::ImageFormat) -> ImageResult<Option<Dyna
     limits.max_alloc = Some(MAX_PHOTO_PIXEL_BYTES);
     reader.limits(limits);
     let mut decoder = reader.into_decoder()?;
-    if decoder.total_bytes() > MAX_PHOTO_PIXEL_BYTES {
+    let work = if format == image::ImageFormat::Jpeg && is_progressive(content) {
+        PROGRESSIVE_FACTOR
+    } else {
+        1
+    };
+    if decoder.total_bytes().saturating_mul(work) > MAX_PHOTO_PIXEL_BYTES {
         return Ok(None);
     }
     let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let mut picture = DynamicImage::from_decoder(decoder)?;
     picture.apply_orientation(orientation);
     Ok(Some(picture))
+}
+
+/// Whether the JPEG `content` has the marker of a progressive one. Picture
+/// data cannot contain it; metadata can, which only makes the limit stricter.
+fn is_progressive(content: &[u8]) -> bool {
+    content.windows(2).any(|pair| pair == [0xFF, 0xC2])
 }
 
 fn encode(picture: DynamicImage) -> ImageResult<PhotoPreview> {

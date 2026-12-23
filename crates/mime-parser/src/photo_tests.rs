@@ -122,6 +122,33 @@ fn a_picture_with_too_many_pixels_is_refused() {
     assert_eq!(photo_preview(&bytes), None);
 }
 
+/// The header of a JPEG that claims `side` by `side` pixels, whose frame
+/// starts with `marker` (0xC0: baseline, 0xC2: progressive).
+fn claiming(marker: u8, side: u16) -> Vec<u8> {
+    let mut bytes = jpeg(&halves(64, 64));
+    let frame = bytes.windows(2).position(|pair| pair == [0xFF, 0xC0]);
+    let frame = frame.unwrap();
+    bytes[frame + 1] = marker;
+    bytes[frame + 5..frame + 7].copy_from_slice(&side.to_be_bytes());
+    bytes[frame + 7..frame + 9].copy_from_slice(&side.to_be_bytes());
+    bytes
+}
+
+/// Large photos of phones are baseline; a progressive one needs more memory
+/// than its pixels.
+#[test]
+fn a_progressive_jpeg_has_a_lower_limit() {
+    let decodes = |bytes: &[u8]| {
+        // `Ok(None)` is the refusal by size; a cut-off picture is an error
+        // or a grey rest.
+        !matches!(decode(bytes, image::ImageFormat::Jpeg), Ok(None))
+    };
+    assert!(decodes(&claiming(0xC0, 7_000)));
+    assert!(!decodes(&claiming(0xC2, 7_000)));
+    assert!(decodes(&claiming(0xC2, 1_000)));
+    assert!(!decodes(&claiming(0xC0, 10_000)));
+}
+
 #[test]
 fn what_is_no_picture_or_is_cut_short_is_refused() {
     let whole = jpeg(&halves(64, 64));

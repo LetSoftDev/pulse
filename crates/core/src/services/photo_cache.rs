@@ -7,9 +7,12 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use crate::AttachmentId;
 use crate::model::PhotoPreview;
 
-/// How many previews are kept: some chats' worth, at most some tens of
-/// megabytes.
+/// How many previews are kept: some chats' worth.
 const KEPT: usize = 200;
+
+/// How much memory they may take: photos need a tenth of a megabyte each,
+/// see-through pictures up to some megabytes.
+const KEPT_BYTES: usize = 64 * 1024 * 1024;
 
 /// `None` for a file that turned out to be no picture.
 type Entry = (AttachmentId, Option<PhotoPreview>);
@@ -33,14 +36,18 @@ impl PhotoCache {
     }
 
     /// Remembers what was drawn for `id`, forgetting the entry used
-    /// longest ago when there are too many.
+    /// longest ago while there are too many or they are too large.
     pub(super) fn insert(&self, id: AttachmentId, preview: Option<PhotoPreview>) {
         let mut entries = self.entries();
         entries.retain(|(known, _)| *known != id);
-        if entries.len() >= KEPT {
-            entries.pop_front();
-        }
         entries.push_back((id, preview));
+        let mut bytes: usize = entries.iter().map(size).sum();
+        while entries.len() > KEPT || bytes > KEPT_BYTES {
+            let Some(oldest) = entries.pop_front() else {
+                break;
+            };
+            bytes -= size(&oldest);
+        }
     }
 
     fn entries(&self) -> MutexGuard<'_, VecDeque<Entry>> {
@@ -48,9 +55,31 @@ impl PhotoCache {
     }
 }
 
+fn size((_, preview): &Entry) -> usize {
+    preview.as_ref().map_or(0, |preview| preview.bytes.len())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::ImageFormat;
+
+    #[test]
+    fn large_previews_push_older_ones_out() {
+        let cache = PhotoCache::default();
+        let ids = [(); 3].map(|()| AttachmentId::new());
+        for id in ids {
+            let preview = PhotoPreview {
+                format: ImageFormat::Png,
+                width: 1,
+                height: 1,
+                bytes: vec![0; KEPT_BYTES / 2].into(),
+            };
+            cache.insert(id, Some(preview));
+        }
+        assert_eq!(cache.get(ids[0]), None);
+        assert!(cache.get(ids[1]).is_some() && cache.get(ids[2]).is_some());
+    }
 
     #[test]
     fn the_entry_used_longest_ago_goes_first() {

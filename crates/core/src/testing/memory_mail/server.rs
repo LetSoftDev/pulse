@@ -43,6 +43,8 @@ pub(super) struct State {
     sent: Vec<SentMail>,
     /// Successful `connect` calls so far.
     connections: u32,
+    /// Sign-ins with wrong credentials so far.
+    refused_logins: u32,
     /// `send` calls so far, refused or not.
     send_attempts: u32,
     /// While set, `send` waits before connecting, like a server that
@@ -248,6 +250,12 @@ impl InMemoryMailServer {
         self.state().connections
     }
 
+    /// Sign-ins with wrong credentials so far.
+    #[must_use]
+    pub fn refused_logins(&self) -> u32 {
+        self.state().refused_logins
+    }
+
     /// `send` calls so far, including refused ones.
     #[must_use]
     pub fn send_attempts(&self) -> u32 {
@@ -305,7 +313,10 @@ impl InMemoryMailServer {
         };
         match state.users.get(&login) {
             Some(user) if user.secret.expose() == given.expose() => Ok(login),
-            _ => Err(CoreError::Auth("the server refused the credentials".into())),
+            _ => {
+                state.refused_logins += 1;
+                Err(CoreError::Auth("the server refused the credentials".into()))
+            }
         }
     }
 }

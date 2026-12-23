@@ -71,6 +71,12 @@ impl InMemoryStore {
         self.lock().deletion_batches_left = batches;
     }
 
+    /// While `on`, `OutboxRepo::save_job` fails with `Storage`, as a full
+    /// disk would.
+    pub fn fail_job_saves(&self, on: bool) {
+        self.lock().job_saves_fail = on;
+    }
+
     /// While `on`, every call of `ImageSenderRepo` fails with `Storage`.
     pub fn fail_image_senders(&self, on: bool) {
         self.lock().image_senders_fail = on;

@@ -138,7 +138,7 @@ impl Adding {
                 form.suggest_servers();
             }
         }
-        if !self.form.peek().is_searched() {
+        if !self.form.peek().has_found_servers() {
             self.check_servers.set(false);
         }
         if let Some(field) = input.field() {

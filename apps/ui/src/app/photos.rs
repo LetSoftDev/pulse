@@ -9,7 +9,7 @@ use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
 use pulse_core::model::DraftAttachment;
 use pulse_core::views::MessageView;
-use pulse_core::{AttachmentId, BlobId, MessageId};
+use pulse_core::{AttachmentId, BlobId, CoreError, MessageId};
 
 use super::state::AppState;
 use crate::view::photos::{PhotoState, PhotoView, Photos};
@@ -24,12 +24,12 @@ pub(super) fn use_photos(
     let photos = use_signal(Photos::new);
     let mut asked = use_hook(|| CopyValue::new(HashSet::<MessageId>::new()));
     use_effect(move || {
-        let wanted: Vec<(MessageId, Vec<AttachmentId>)> = messages
+        let wanted: Vec<Wanted> = messages
             .read()
             .iter()
             .rev()
-            .map(|view| (view.message.id, photos_of(view)))
-            .filter(|(id, files)| !files.is_empty() && asked.write().insert(*id))
+            .filter_map(Wanted::of)
+            .filter(|wanted| asked.write().insert(wanted.message))
             .collect();
         if wanted.is_empty() {
             return;
@@ -39,31 +39,58 @@ pub(super) fn use_photos(
     photos
 }
 
-fn photos_of(view: &MessageView) -> Vec<AttachmentId> {
-    let attachments = view.message.attachments.iter();
-    attachments
-        .filter(|file| file.meta.is_photo())
-        .map(|file| file.id)
-        .collect()
+/// The photos of one message.
+struct Wanted {
+    message: MessageId,
+    photos: Vec<AttachmentId>,
+    /// All of them are downloaded: the server is not needed.
+    here: bool,
+}
+
+impl Wanted {
+    /// `None` for a message without photos.
+    fn of(view: &MessageView) -> Option<Self> {
+        let attachments = view.message.attachments.iter();
+        let photos: Vec<_> = attachments.filter(|file| file.meta.is_photo()).collect();
+        (!photos.is_empty()).then(|| Self {
+            message: view.message.id,
+            here: photos.iter().all(|file| file.blob.is_some()),
+            photos: photos.iter().map(|file| file.id).collect(),
+        })
+    }
 }
 
 /// Asks for one message after another: they share one connection anyway.
+/// Once the server is out of reach or refuses the sign-in it is left alone:
+/// every further message would try to sign in again, and many refused
+/// sign-ins can get the account locked.
 async fn load(
     pulse: Arc<dyn Pulse>,
-    wanted: Vec<(MessageId, Vec<AttachmentId>)>,
+    wanted: Vec<Wanted>,
     mut photos: Signal<Photos>,
     mut asked: CopyValue<HashSet<MessageId>>,
 ) {
-    for (message, files) in wanted {
-        let answer = pulse.photo_previews(message).await;
-        if answer.is_err() {
-            asked.write().remove(&message);
+    let mut server_down = false;
+    for wanted in wanted {
+        let answer = if server_down && !wanted.here {
+            None
+        } else {
+            match pulse.photo_previews(wanted.message).await {
+                Ok(previews) => Some(previews),
+                Err(error) => {
+                    server_down |= matches!(error, CoreError::Network(_) | CoreError::Auth(_));
+                    None
+                }
+            }
+        };
+        if answer.is_none() {
+            asked.write().remove(&wanted.message);
         }
         let mut previews = answer.unwrap_or_default();
         let mut photos = photos.write();
-        for file in files {
-            let preview = previews.remove(&file);
-            photos.insert(file, preview.as_ref().map(PhotoView::from));
+        for photo in wanted.photos {
+            let preview = previews.remove(&photo);
+            photos.insert(photo, preview.as_ref().map(PhotoView::from));
         }
     }
 }

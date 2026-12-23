@@ -8,10 +8,17 @@ use pulse_core::model::{
 use pulse_core::ports::MimeCodec;
 use pulse_core::{CoreError, CoreResult, Timestamp};
 
+use tokio::sync::Semaphore;
+
 use crate::{
     MimeError, attachment_content, build_message, clean_html, decode_transfer, embedded_images,
     parse_message, parse_partial_message, photo_preview,
 };
+
+/// One photo is drawn at a time: each may take [`MAX_PHOTO_PIXEL_BYTES`].
+///
+/// [`MAX_PHOTO_PIXEL_BYTES`]: crate::MAX_PHOTO_PIXEL_BYTES
+static DRAWING: Semaphore = Semaphore::const_new(1);
 
 /// The `mail-parser`/`mail-builder` codec. Stateless: share one instance.
 /// Every method runs on tokio's blocking pool, so it needs a tokio
@@ -55,7 +62,13 @@ impl MimeCodec for MailCodec {
     }
 
     async fn photo_preview(&self, content: Vec<u8>) -> CoreResult<Option<PhotoPreview>> {
-        off_the_runtime(move || Ok(photo_preview(&content))).await
+        // Held by the work itself: it goes on when nobody waits any more.
+        let turn = DRAWING.acquire().await;
+        off_the_runtime(move || {
+            let _turn = turn;
+            Ok(photo_preview(&content))
+        })
+        .await
     }
 }
 

@@ -553,6 +553,30 @@ async fn a_send_stopped_in_time_returns_to_the_draft() {
     workers.shutdown().await;
 }
 
+/// The disk is full when the user stops a send: it is stored later, and
+/// even then no notice tells the user of their own doing.
+#[tokio::test(start_paused = true)]
+async fn a_stop_stored_late_is_still_no_news() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    h.server.hold_sends(true);
+    let id = queue(&h).await;
+    let workers = h.start().await;
+    eventually("sending", || async {
+        job(&h, id).await.unwrap().state == OutboxState::Sending
+    })
+    .await;
+    h.store.fail_job_saves(true);
+    let send = h.send_service(workers.clone());
+    assert!(send.cancel(id).await.is_err());
+    h.store.fail_job_saves(false);
+    eventually("stored", || async {
+        job(&h, id).await.unwrap().state == OutboxState::Failed
+    })
+    .await;
+    assert!(h.notices.notices().is_empty());
+    workers.shutdown().await;
+}
+
 /// Once the end of the message is out, the server may have it: the send
 /// goes on and the message stays in the chat.
 #[tokio::test(start_paused = true)]

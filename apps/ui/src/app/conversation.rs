@@ -7,17 +7,18 @@ use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
 use pulse_core::model::Direction;
 use pulse_core::views::{ChatListItem, MessageView};
-use pulse_core::{ConversationId, CoreError, CoreResult, MessageId, OutboxJobId, Timestamp};
+use pulse_core::{ConversationId, CoreResult, MessageId, OutboxJobId, Timestamp};
 
 use super::chat_actions::{DeleteQuestionDialog, DeleteTarget, ask_delete, chat_handler};
 use super::chat_search;
-use super::composer::{Change, ComposerContainer, Owner, edit_draft, save_now};
+use super::composer::{Change, ComposerContainer, Owner, edit_draft};
 use super::env::{AppEnv, SaveDownload};
 use super::files;
 use super::forward;
 use super::original::{self, OriginalContainer};
 use super::photos::use_photos;
 use super::state::AppState;
+use super::take_back::take_back;
 use crate::components::FileRequest;
 use crate::context::{use_strings, use_window_focus};
 use crate::i18n::{Strings, error_text};
@@ -211,7 +212,7 @@ impl PaneHandlers {
                 spawn(retry(env_retry.pulse.clone(), job, state, s));
             }),
             edit: EventHandler::new(move |job| {
-                spawn(edit(env_edit.clone(), owner, job, state, s));
+                spawn(take_back(env_edit.clone(), owner, job, state, s));
             }),
         }
     }
@@ -332,28 +333,5 @@ pub async fn retry(pulse: Arc<dyn Pulse>, job: OutboxJobId, state: AppState, s: 
     if let Err(error) = pulse.resend_outbox(job).await {
         let mut notice = state.notice;
         notice.set(Some(error_text(s, &error).headline.to_owned()));
-    }
-}
-
-/// *Edit* and *Cancel sending*: the message goes back into the draft. What is in the
-/// composer is saved first, so the reload loses nothing typed.
-pub async fn edit(
-    env: AppEnv,
-    owner: Owner,
-    job: OutboxJobId,
-    state: AppState,
-    s: &'static Strings,
-) {
-    save_now(env.clone(), owner, state, None).await;
-    let (mut draft, mut notice) = (state.draft, state.notice);
-    match env.pulse.cancel_outbox(job).await {
-        Ok(()) => {
-            // The composer is reloaded from the core, which now holds the
-            // message too: an older unsaved draft must not overwrite it.
-            env.drafts.forget(owner.0);
-            draft += 1;
-        }
-        Err(CoreError::Validation(_)) => notice.set(Some(s.too_late_to_cancel.to_owned())),
-        Err(error) => notice.set(Some(error_text(s, &error).headline.to_owned())),
     }
 }

@@ -112,6 +112,25 @@ async fn a_task_past_its_time_limit_fails_and_the_next_one_works() {
     supervisor.shutdown().await;
 }
 
+/// Tasks come in bursts: a refused sign-in is not repeated for each, which
+/// could get the account locked. A while later it is tried again.
+#[tokio::test(start_paused = true)]
+async fn a_refused_sign_in_is_not_repeated_at_once() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let supervisor = idling(&h).await;
+    let before = h.server.connections();
+    h.server
+        .fail_next_connection(CoreError::Auth("refused".into()));
+    for _ in 0..3 {
+        let result = count(&*supervisor, h.account.id).await;
+        assert!(matches!(result, Err(CoreError::Auth(_))), "{result:?}");
+    }
+    assert_eq!(h.server.connections(), before);
+    tokio::time::sleep(Duration::from_secs(61)).await;
+    assert_eq!(count(&*supervisor, h.account.id).await.unwrap(), 0);
+    supervisor.shutdown().await;
+}
+
 #[tokio::test(start_paused = true)]
 async fn stopping_the_account_ends_its_tasks() {
     let h = Harness::new(ProviderKind::Generic).await;

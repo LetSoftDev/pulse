@@ -136,6 +136,20 @@ impl SendService {
     /// and its files. One that is being sent is stopped first.
     /// `Validation` if the mail may already be out.
     pub async fn cancel(&self, id: OutboxJobId) -> CoreResult<()> {
+        let queued = self.store.outbox_job(id).await?.state == OutboxState::Queued;
+        match self.try_cancel(id).await {
+            // An attempt began while the files were read: that one can
+            // still be stopped.
+            Err(CoreError::Validation(_)) if queued => match self.try_cancel(id).await {
+                // Sent meanwhile.
+                Err(CoreError::NotFound(_)) => Err(too_late()),
+                result => result,
+            },
+            result => result,
+        }
+    }
+
+    async fn try_cancel(&self, id: OutboxJobId) -> CoreResult<()> {
         let mut job = self.store.outbox_job(id).await?;
         if job.state == OutboxState::Sending {
             self.workers.stop_send(id).await;

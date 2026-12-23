@@ -10,6 +10,7 @@ use futures_util::FutureExt;
 use pulse_core::ports::SessionTask;
 use pulse_core::{AccountId, CoreError, CoreResult};
 use tokio::sync::{mpsc, oneshot};
+use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::SyncContext;
@@ -22,6 +23,11 @@ pub(crate) const QUEUE: usize = 16;
 /// How long a logout may take before the connection is just dropped: a
 /// server that stopped answering must not hold up the queue or a stop.
 const LOGOUT_LIMIT: Duration = Duration::from_secs(2);
+
+/// How long the server is left alone after it refused the sign-in. Tasks
+/// come in bursts (one per message with photos), and many refused sign-ins
+/// can get the account locked by its provider.
+const REFUSED_PAUSE: Duration = Duration::from_secs(60);
 
 /// One task and where its result goes.
 pub(crate) struct Job {
@@ -51,6 +57,7 @@ pub(crate) async fn serve(
     cancel: CancellationToken,
 ) {
     let mut conn: Option<Connection> = None;
+    let mut refused_until = None;
     loop {
         let open = conn.as_ref().is_some_and(Connection::is_open);
         let job = tokio::select! {
@@ -75,7 +82,8 @@ pub(crate) async fn serve(
             continue;
         }
         let limit = ctx.settings.on_demand_timeout;
-        let attempt = AssertUnwindSafe(run(&ctx, account, &mut conn, job.task)).catch_unwind();
+        let attempt = AssertUnwindSafe(run(&ctx, account, &mut conn, &mut refused_until, job.task))
+            .catch_unwind();
         let result = tokio::select! {
             biased;
             () = cancel.cancelled() => {
@@ -112,13 +120,18 @@ async fn close(mut conn: Connection) {
 
 /// Runs `task` on the account's connection, opening it if needed (the
 /// sync engine's rules: stored credentials, one OAuth refresh on `Auth`,
-/// dropped after an error that ended it).
+/// dropped after an error that ended it). Within [`REFUSED_PAUSE`] of a
+/// refused sign-in it fails as that one did, without asking the server.
 async fn run(
     ctx: &Arc<SyncContext>,
     account: AccountId,
     conn: &mut Option<Connection>,
+    refused_until: &mut Option<Instant>,
     task: SessionTask,
 ) -> CoreResult<()> {
+    if refused_until.is_some_and(|until| Instant::now() < until) {
+        return Err(CoreError::Auth("refused a moment ago".into()));
+    }
     let conn = match conn {
         Some(conn) => conn,
         None => {
@@ -126,7 +139,11 @@ async fn run(
             conn.insert(Connection::new(ctx.clone(), stored))
         }
     };
-    let session = conn.session().await?;
+    let session = conn.session().await;
+    if matches!(session, Err(CoreError::Auth(_))) {
+        *refused_until = Some(Instant::now() + REFUSED_PAUSE);
+    }
+    let session = session?;
     let result = task(session).await;
     conn.after(result)
 }

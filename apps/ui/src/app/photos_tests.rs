@@ -1,8 +1,10 @@
 //! Photos in the open chat and in the composer, over the fake core.
 
 use dioxus::prelude::*;
+use pulse_core::Secret;
 use pulse_core::facade::Pulse;
 use pulse_core::testing::FakeCore;
+use pulse_core::testing::fixtures::OWNER;
 
 use super::chats;
 use super::harness::Harness;
@@ -43,6 +45,32 @@ async fn a_photo_that_could_not_be_had_is_asked_for_again() {
     });
 
     app.until("the photo", |html| html.contains(SHOWN)).await;
+}
+
+/// A refused sign-in is not repeated for every message: the account could
+/// get locked. Photos already downloaded still show.
+#[tokio::test(flavor = "multi_thread")]
+async fn after_a_refused_sign_in_the_server_is_left_alone() {
+    let fake = FakeCore::new().await;
+    let (id, here) = fake.seed_with_photo("here@pulse.example", b"photo").await;
+    fake.core.download_attachment(here).await.unwrap();
+    for n in 0..20 {
+        let message_id = format!("p{n}@pulse.example");
+        fake.seed_with_photo(&message_id, b"photo elsewhere").await;
+    }
+    let server = &fake.world.server;
+    server.add_user(OWNER, &Secret::from("changed".to_owned()));
+    let mut app = Harness::running(&fake, true);
+    app.act(|state| chats::open(state, id));
+
+    app.until("the photos", |html| {
+        html.contains(SHOWN) && html.matches(r#"class="file-card""#).count() == 20
+    })
+    .await;
+
+    // Once, and again whenever the open chat is loaded anew.
+    let refused = server.refused_logins();
+    assert!((1..=5).contains(&refused), "{refused} refused sign-ins");
 }
 
 #[tokio::test(flavor = "multi_thread")]

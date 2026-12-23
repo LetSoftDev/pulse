@@ -12,12 +12,10 @@
 //!
 //! [`DraftKeeper`]: super::drafts::DraftKeeper
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use dioxus::html::FileData;
 use dioxus::prelude::*;
-use pulse_core::facade::Pulse;
 use pulse_core::{AccountId, ConversationId};
 
 use super::env::AppEnv;
@@ -49,7 +47,7 @@ pub fn ComposerContainer(
     let state = use_context::<AppState>();
     let s = use_strings();
     let owner = (conversation, account);
-    use_draft(env.pulse.clone(), conversation, state, s);
+    use_draft(env.clone(), conversation, state, s);
     use_save_on_leave(env.clone(), owner, state);
     let photos = use_draft_photos(env.pulse.clone(), state);
     let current = state.composer.read().clone();
@@ -138,18 +136,23 @@ pub fn apply(state: AppState, conversation: ConversationId, change: Change) -> b
 /// Loads the conversation's draft when it opens and after *Edit*. If it
 /// cannot be read, the composer stays unavailable rather than empty (an
 /// empty composer would save over the stored draft).
-fn use_draft(
-    pulse: Arc<dyn Pulse>,
-    conversation: ConversationId,
-    state: AppState,
-    s: &'static Strings,
-) {
+///
+/// It is read under the draft lock: a save, a send or a message taken back
+/// that is still under way changes it.
+fn use_draft(env: AppEnv, conversation: ConversationId, state: AppState, s: &'static Strings) {
+    let mut opening = use_hook(|| CopyValue::new(true));
     let _draft = use_resource(move || {
         let _ = (state.draft)();
-        let pulse = pulse.clone();
+        let env = env.clone();
         async move {
             let (mut composer, mut notice) = (state.composer, state.notice);
-            match pulse.draft(conversation).await {
+            // What an earlier visit left may be out of date: nothing can
+            // be typed into it while the lock is awaited.
+            if opening.replace(false) {
+                composer.set(Draft::default());
+            }
+            let _saving = env.drafts.lock().lock_owned().await;
+            match env.pulse.draft(conversation).await {
                 Ok(draft) => composer.set(Draft::load(conversation, draft)),
                 Err(error) => notice.set(Some(error_text(s, &error).headline.to_owned())),
             }
@@ -225,11 +228,11 @@ pub async fn save_now(
         if saved.is_ok() {
             drafts.saved(conversation, saving);
         }
-        drop(guard);
-        saved
+        (guard, saved)
     })
     .await;
-    if matches!(saved, Ok(Ok(()))) {
+    // The lock is held until the composer knows, too.
+    if matches!(saved, Ok((_, Ok(())))) {
         let mut composer = state.composer;
         let mut current = composer.write();
         if current.is_for(conversation) {
@@ -261,8 +264,7 @@ pub async fn send(env: AppEnv, conversation: ConversationId, state: AppState, s:
     let pulse = env.pulse.clone();
     let result = tokio::spawn(async move {
         let sent = pulse.send_message(request).await;
-        drop(guard);
-        sent
+        (guard, sent)
     })
     .await;
     let mut draft = composer.write();
@@ -270,12 +272,12 @@ pub async fn send(env: AppEnv, conversation: ConversationId, state: AppState, s:
         return;
     }
     draft.sending = false;
-    match result {
-        Ok(Ok(_)) => {
+    match &result {
+        Ok((_, Ok(_))) => {
             draft.sent();
             notice.set(None);
         }
-        Ok(Err(error)) => notice.set(Some(error_text(s, &error).headline.to_owned())),
+        Ok((_, Err(error))) => notice.set(Some(error_text(s, error).headline.to_owned())),
         Err(_) => notice.set(Some(s.error_storage.to_owned())),
     }
 }

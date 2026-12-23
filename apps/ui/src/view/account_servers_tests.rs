@@ -86,12 +86,12 @@ fn a_typed_host_survives_a_new_address() {
 }
 
 #[test]
-fn finding_nothing_keeps_the_usual_names_and_ends_the_search() {
+fn finding_nothing_keeps_the_usual_names() {
     let mut form = form();
     assert!(!form.apply_search(None));
-    assert!(!form.wants_search());
     form.suggest_servers();
     assert_eq!(form.imap_host, "imap.pulse.example");
+    assert!(form.wants_search(), "the network may have been down");
 }
 
 #[test]
@@ -102,4 +102,16 @@ fn only_a_whole_address_at_another_server_is_looked_up() {
     let mut gmail = AccountForm::for_provider(ProviderKind::Gmail);
     gmail.set(Input::Address, "anna@pulse.example".into());
     assert!(!gmail.wants_search());
+}
+
+/// The usual names, once found to answer, are no longer a guess.
+#[test]
+fn found_usual_names_are_not_looked_for_again() {
+    let mut form = form();
+    let servers = form.usual_servers().unwrap();
+    form.apply_search(Some(FoundServers {
+        servers,
+        confirm: false,
+    }));
+    assert!(!form.wants_search());
 }

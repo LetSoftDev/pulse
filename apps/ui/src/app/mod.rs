@@ -23,6 +23,7 @@ pub mod removal;
 pub mod root;
 pub mod settings;
 pub mod state;
+pub mod take_back;
 pub mod welcome;
 pub mod wipe;
 

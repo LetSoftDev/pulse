@@ -14,7 +14,6 @@ impl AccountForm {
         let old = self.suggested();
         self.address = value;
         self.found = None;
-        self.searched = false;
         let Some(old) = old else { return };
         let empty = Self::for_provider(self.provider);
         if self.imap_host == old.imap.host {
@@ -51,11 +50,12 @@ impl AccountForm {
         }
     }
 
-    /// Whether to look for the address's servers: not done yet, and the
-    /// user has typed none.
+    /// Whether to look for the address's servers: none are found yet, and
+    /// the user has typed none. After a search in vain it is worth another
+    /// try: the network may have been down.
     #[must_use]
     pub fn wants_search(&self) -> bool {
-        let Some(usual) = self.usual_servers().filter(|_| !self.searched) else {
+        let Some(usual) = self.usual_servers().filter(|_| self.found.is_none()) else {
             return false;
         };
         let empty = Self::for_provider(self.provider);
@@ -66,10 +66,10 @@ impl AccountForm {
             && (&self.smtp_port, self.smtp_security) == (&empty.smtp_port, empty.smtp_security)
     }
 
-    /// Whether the address's servers were looked for.
+    /// Whether a search found the servers of the address.
     #[must_use]
-    pub const fn is_searched(&self) -> bool {
-        self.searched
+    pub const fn has_found_servers(&self) -> bool {
+        self.found.is_some()
     }
 
     /// Puts what a search `found` in place of the usual names, unless the
@@ -77,7 +77,6 @@ impl AccountForm {
     /// at them before the password goes there.
     pub fn apply_search(&mut self, found: Option<FoundServers>) -> bool {
         let found = found.filter(|_| self.wants_search());
-        self.searched = true;
         let Some(FoundServers { servers, confirm }) = found else {
             return false;
         };

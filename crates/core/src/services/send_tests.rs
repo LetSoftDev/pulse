@@ -215,6 +215,28 @@ async fn cancel_asks_to_stop_a_send_in_progress_first() {
     assert_eq!(f.store.outbox_job(id).await.unwrap(), job);
 }
 
+/// The worker takes the job up while its files are read: the attempt is
+/// stopped then, instead of being let go.
+#[tokio::test]
+async fn cancel_stops_a_send_that_begins_meanwhile() {
+    let f = fixture().await;
+    let id = f.service.send(request(f.chat, "Hi")).await.unwrap();
+    let mut job = f.store.outbox_job(id).await.unwrap();
+    let gate = f.blobs.pause_gets();
+    let begins = async {
+        gate.parked().await;
+        job.start_sending().unwrap();
+        f.store.save_job(&job, OutboxState::Queued).await.unwrap();
+        gate.release();
+    };
+
+    let (cancelled, ()) = tokio::join!(f.service.cancel(id), begins);
+
+    // These workers cannot stop it, but they were asked to.
+    assert!(matches!(cancelled, Err(CoreError::Validation(_))));
+    assert_eq!(f.workers.calls().last(), Some(&WorkerCall::StopSend(id)));
+}
+
 #[tokio::test]
 async fn bcc_is_kept_locally_and_left_out_of_the_mime() {
     let f = fixture().await;

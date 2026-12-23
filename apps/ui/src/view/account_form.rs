@@ -123,8 +123,6 @@ pub struct AccountForm {
     pub smtp_security: Security,
     /// The servers a search found for the address (`account_servers`).
     pub(super) found: Option<MailServers>,
-    /// Whether the servers of the address were looked for.
-    pub(super) searched: bool,
 }
 
 impl AccountForm {
@@ -145,7 +143,6 @@ impl AccountForm {
             smtp_port: "465".into(),
             smtp_security: Security::Tls,
             found: None,
-            searched: false,
         };
         if let Some(preset) = provider.preset() {
             form.imap_host = preset.imap.host;

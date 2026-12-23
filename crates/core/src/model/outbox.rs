@@ -67,7 +67,8 @@ pub struct OutboxJob {
     /// When to act next (send or check Sent); `None` when waiting for the
     /// user or done.
     pub next_attempt_at: Option<Timestamp>,
-    /// Sent-folder checks done while uncertain.
+    /// Sent-folder checks done while uncertain. Not zero on a queued job: it
+    /// was uncertain before ([`Self::may_be_sent_already`]).
     pub reconcile_checks: u8,
     /// Why the last attempt did not go through; a server's reply text may
     /// contain addresses — never log it.
@@ -253,15 +254,23 @@ impl OutboxJob {
         Ok(())
     }
 
-    /// The user's "Try again" / "Send again": queues the job afresh.
+    /// The user's "Try again" / "Send again": queues the job afresh. An
+    /// uncertain one is looked for in Sent before it goes out again.
     pub fn retry_by_user(&mut self, now: Timestamp) -> Result<(), InvalidTransition> {
         self.require(&RETRY)?;
+        self.reconcile_checks = u8::from(self.state == OutboxState::Uncertain);
         self.state = OutboxState::Queued;
         self.attempts = 0;
-        self.reconcile_checks = 0;
         self.next_attempt_at = Some(now);
         self.last_error = None;
         Ok(())
+    }
+
+    /// Whether an earlier attempt may have got through: the user sends an
+    /// uncertain message again. If Sent holds it, it must not go out twice.
+    #[must_use]
+    pub const fn may_be_sent_already(&self) -> bool {
+        self.reconcile_checks > 0
     }
 
     /// Whether the user may cancel the job as it is. Not while uncertain (the
@@ -487,6 +496,7 @@ mod tests {
         assert_eq!(job.state, OutboxState::Queued);
         assert_eq!(job.attempts, 0);
         assert!(job.is_due(at(5)));
+        assert!(job.may_be_sent_already());
     }
 
     #[test]
@@ -626,7 +636,7 @@ mod tests {
         job.retry_by_user(at(7)).unwrap();
         assert_eq!(job.state, OutboxState::Queued);
         assert_eq!(job.attempts, 0);
-        assert_eq!(job.reconcile_checks, 0);
+        assert!(!job.may_be_sent_already());
         assert_eq!(job.last_error, None);
         assert!(job.is_due(at(7)));
     }

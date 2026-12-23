@@ -164,6 +164,36 @@ async fn an_uncertain_gmail_send_found_in_sent_becomes_sent() {
     workers.shutdown().await;
 }
 
+/// *Send again* on a message that did arrive: it shows as sent, and nobody
+/// gets it twice. One that did not arrive goes out (audit 2026-12-23,
+/// item 5).
+#[tokio::test(start_paused = true)]
+async fn sending_again_looks_into_sent_first() {
+    for arrived in [true, false] {
+        let h = Harness::new(ProviderKind::Generic).await;
+        h.server
+            .push_send_outcome(SendOutcome::Unknown("eof after DATA".into()));
+        let id = queue(&h).await;
+        let workers = h.start().await;
+        eventually("uncertain", || async {
+            job(&h, id)
+                .await
+                .is_ok_and(|j| j.state == OutboxState::Uncertain)
+        })
+        .await;
+        if arrived {
+            let header = job(&h, id).await.unwrap().message_id_header;
+            let copy = FakeMimeCodec::mail(&header, OWNER, &[PEER], 0);
+            h.server.deliver(OWNER, "Sent", &copy, None);
+        }
+        h.send_service(workers.clone()).retry(id).await.unwrap();
+        eventually("done", || async { job(&h, id).await.is_err() }).await;
+        assert_eq!(status(&h, id).await, MessageStatus::Sent);
+        assert_eq!(inbox_of_anna(&h), usize::from(!arrived));
+        workers.shutdown().await;
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn offline_sends_wait_without_using_up_attempts() {
     let h = Harness::new(ProviderKind::Generic).await;

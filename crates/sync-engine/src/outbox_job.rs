@@ -67,7 +67,7 @@ impl OutboxWorker {
                     mime: &mime,
                     attempt: &attempt,
                 };
-                match self.submit(job.id, credentials, &submission).await {
+                match self.submit_once(&job, credentials, &submission).await {
                     Ok(outcome) => outcome,
                     // Nothing was sent (`MailTransport::send`): try again
                     // later without counting an attempt, and pause the account.
@@ -92,6 +92,27 @@ impl OutboxWorker {
             Err(error) => SendOutcome::Permanent(error.to_string()),
         };
         self.record(account, job, outcome, now).await
+    }
+
+    /// [`Self::submit`](OutboxWorker::submit), unless an earlier attempt got
+    /// through after all: the message is in Sent. A server that will not
+    /// search leaves it to the user, who was warned and chose to send.
+    async fn submit_once(
+        &self,
+        job: &OutboxJob,
+        credentials: Credentials,
+        submission: &Submission<'_>,
+    ) -> CoreResult<SendOutcome> {
+        if job.may_be_sent_already() {
+            let header = &job.message_id_header;
+            match self.find_in_sent(submission.account, header).await {
+                Ok(true) => return Ok(SendOutcome::Accepted),
+                Ok(false) => {}
+                Err(error @ (CoreError::Network(_) | CoreError::Auth(_))) => return Err(error),
+                Err(error) => tracing::debug!(job = ?job.id, ?error, "Sent not searched"),
+            }
+        }
+        self.submit(job.id, credentials, submission).await
     }
 
     /// Stores how the attempt that began at `now` ended, and finishes an

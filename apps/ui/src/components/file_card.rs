@@ -30,6 +30,8 @@ pub enum FileAction {
     Download,
     /// Take it off the draft (the composer).
     Remove,
+    /// Take its message back while it is being sent.
+    StopSending,
 }
 
 /// What the user asked of a received or sent file.
@@ -41,8 +43,9 @@ pub enum FileRequest {
     Open(AttachmentId),
 }
 
-/// A file card; a photo's tile shows it in place of the badge. With `onopen`, an *Open* button stands before the action
-/// (offered only for documents and media).
+/// A file card; a photo's tile shows it in place of the badge. With
+/// `onopen`, an *Open* button stands before the action (offered only for
+/// documents and media). `percent` draws the bar of a file being sent.
 #[component]
 pub fn FileCard(
     #[props(into)] name: String,
@@ -51,7 +54,9 @@ pub fn FileCard(
     #[props(default)] photo: PhotoState,
     #[props(default)] on_accent: bool,
     #[props(default)] state: FileState,
+    #[props(default)] percent: Option<u8>,
     action: FileAction,
+    #[props(default)] disabled: bool,
     onaction: EventHandler<()>,
     #[props(default)] onopen: Option<EventHandler<()>>,
 ) -> Element {
@@ -59,6 +64,7 @@ pub fn FileCard(
     let (label, icon) = match action {
         FileAction::Download => ((s.download_file)(&name), IconName::Download),
         FileAction::Remove => ((s.remove_file)(&name), IconName::Close),
+        FileAction::StopSending => (s.cancel_sending.to_owned(), IconName::Close),
     };
     let open_label = (s.open_file)(&name);
     let (status, icon) = match &state {
@@ -86,6 +92,17 @@ pub fn FileCard(
                     role: if state != FileState::Idle { "status" },
                     {status}
                 }
+                if let Some(percent) = percent {
+                    span {
+                        class: "file-progress",
+                        role: "progressbar",
+                        "aria-label": "{s.status_sending}",
+                        "aria-valuenow": "{percent}",
+                        "aria-valuemin": "0",
+                        "aria-valuemax": "100",
+                        span { style: "width: {percent}%" }
+                    }
+                }
             }
             if let Some(onopen) = onopen {
                 button {
@@ -103,7 +120,7 @@ pub fn FileCard(
                 class: "file-action",
                 "aria-label": "{label}",
                 title: "{label}",
-                disabled: busy,
+                disabled: busy || disabled,
                 onclick: move |_| onaction.call(()),
                 Icon { name: icon, size: 20 }
             }

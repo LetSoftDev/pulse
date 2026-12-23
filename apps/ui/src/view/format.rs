@@ -60,27 +60,67 @@ pub fn day_label(day: Date, today: Date, s: &Strings) -> String {
 /// `1.2 MB`, `2.0 GB` (`1,2 МБ` in Russian).
 #[must_use]
 pub fn file_size(bytes: u64, s: &Strings) -> String {
-    const KB: u64 = 1_000;
-    const MB: u64 = 1_000_000;
-    const GB: u64 = 1_000_000_000;
-    if bytes < KB {
-        return format!("{bytes} {}", s.unit_bytes);
+    let unit = SizeUnit::for_size(bytes);
+    format!("{} {}", unit.count(bytes, s), unit.name(s))
+}
+
+/// `2 of 3.4 MB`: `done` of `bytes`, both in the unit of the whole.
+#[must_use]
+pub fn file_size_of(done: u64, bytes: u64, s: &Strings) -> String {
+    let unit = SizeUnit::for_size(bytes);
+    let count = unit.count(done, s);
+    let whole = count.strip_suffix(&format!("{}0", s.decimal_separator));
+    let done = whole.unwrap_or(&count);
+    (s.part_of)(done, &file_size(bytes, s))
+}
+
+/// What a file size is counted in: whole bytes and kilobytes, tenths of
+/// the rest.
+#[derive(Clone, Copy)]
+enum SizeUnit {
+    Bytes,
+    Kilobytes,
+    Megabytes,
+    Gigabytes,
+}
+
+impl SizeUnit {
+    const fn bytes(self) -> u64 {
+        match self {
+            Self::Bytes => 1,
+            Self::Kilobytes => 1_000,
+            Self::Megabytes => 1_000_000,
+            Self::Gigabytes => 1_000_000_000,
+        }
     }
-    let kilobytes = (bytes + KB / 2) / KB;
-    if kilobytes < 1_000 {
-        return format!("{kilobytes} {}", s.unit_kb);
+
+    /// The unit `bytes` reads best in, after rounding.
+    const fn for_size(bytes: u64) -> Self {
+        match bytes {
+            0..1_000 => Self::Bytes,
+            1_000..999_500 => Self::Kilobytes,
+            999_500..999_950_000 => Self::Megabytes,
+            _ => Self::Gigabytes,
+        }
     }
-    let (tenths, unit) = if bytes < GB - MB / 20 {
-        ((bytes + MB / 20) / (MB / 10), s.unit_mb)
-    } else {
-        ((bytes + GB / 20) / (GB / 10), s.unit_gb)
-    };
-    format!(
-        "{}{}{} {unit}",
-        tenths / 10,
-        s.decimal_separator,
-        tenths % 10
-    )
+
+    const fn name(self, s: &Strings) -> &'static str {
+        match self {
+            Self::Bytes => s.unit_bytes,
+            Self::Kilobytes => s.unit_kb,
+            Self::Megabytes => s.unit_mb,
+            Self::Gigabytes => s.unit_gb,
+        }
+    }
+
+    fn count(self, bytes: u64, s: &Strings) -> String {
+        let unit = self.bytes();
+        if matches!(self, Self::Bytes | Self::Kilobytes) {
+            return ((bytes + unit / 2) / unit).to_string();
+        }
+        let tenths = (bytes + unit / 20) / (unit / 10);
+        format!("{}{}{}", tenths / 10, s.decimal_separator, tenths % 10)
+    }
 }
 
 fn clock(at: &ZonedDateTime) -> String {

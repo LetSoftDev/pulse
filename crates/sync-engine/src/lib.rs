@@ -19,6 +19,7 @@ mod notify;
 mod on_demand;
 mod outbox_job;
 mod outbox_shared;
+mod outbox_submit;
 mod outbox_worker;
 mod proof;
 mod read_marks;

@@ -27,6 +27,8 @@ pub enum SendOutcome {
     /// The connection broke after the end of DATA was sent: the server may or
     /// may not have accepted the message.
     Unknown(String),
+    /// The user stopped it before the end of DATA: nothing was delivered.
+    Stopped,
 }
 
 /// An operation that is not allowed in the job's current state.
@@ -160,6 +162,13 @@ impl OutboxJob {
                 self.next_attempt_at = None;
                 self.last_error = Some(error);
             }
+            // `Failed`, not `Queued`: if the message does not make it back
+            // into the draft, it waits for the user and is never sent.
+            SendOutcome::Stopped => {
+                self.state = OutboxState::Failed;
+                self.next_attempt_at = None;
+                self.last_error = None;
+            }
             SendOutcome::Unknown(error) => {
                 self.attempts = self.attempts.saturating_add(1);
                 self.state = OutboxState::Uncertain;
@@ -253,8 +262,9 @@ impl OutboxJob {
         Ok(())
     }
 
-    /// Whether the user may cancel the job. Not while sending or uncertain:
-    /// the mail may already be on its way.
+    /// Whether the user may cancel the job as it is. Not while uncertain (the
+    /// mail may be out), nor while sending: that attempt is stopped first
+    /// (`WorkerControl::stop_send`).
     #[must_use]
     pub const fn can_cancel(&self) -> bool {
         matches!(self.state, OutboxState::Queued | OutboxState::Failed)
@@ -292,6 +302,7 @@ impl std::fmt::Debug for SendOutcome {
             Self::Transient(_) => "Transient([redacted])",
             Self::Permanent(_) => "Permanent([redacted])",
             Self::Unknown(_) => "Unknown([redacted])",
+            Self::Stopped => "Stopped",
         })
     }
 }

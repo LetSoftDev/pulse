@@ -180,7 +180,9 @@ pub trait Pulse: Send + Sync {
     async fn send_message(&self, request: SendRequest) -> CoreResult<OutboxJobId>;
     /// "Try again" (`Failed`) or "Send again" (`Uncertain`).
     async fn resend_outbox(&self, job: OutboxJobId) -> CoreResult<()>;
-    /// Takes a queued message back into the draft.
+    /// Takes a message back into the draft: one that waits, failed, or is
+    /// being sent and is not complete yet. `Validation` once the server may
+    /// have it.
     async fn cancel_outbox(&self, job: OutboxJobId) -> CoreResult<()>;
 
     /// The user's settings.

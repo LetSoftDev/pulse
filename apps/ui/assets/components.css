@@ -1000,6 +1000,24 @@ button:disabled {
   color: var(--danger);
 }
 
+/* How much of the file is sent. */
+.file-progress {
+  display: block;
+  height: var(--bar);
+  margin-top: var(--gap-xs);
+  border-radius: var(--radius-bar);
+  background: var(--track-on-accent);
+  overflow: hidden;
+}
+
+.file-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: currentcolor;
+  transition: width 0.2s linear;
+}
+
 .file-action {
   width: var(--control);
   height: var(--control);
@@ -1422,6 +1440,10 @@ button:disabled {
 @media (prefers-reduced-motion: reduce) {
   .spinner {
     animation-duration: 4s;
+  }
+
+  .file-progress > span {
+    transition: none;
   }
 }
 

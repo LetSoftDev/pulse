@@ -114,6 +114,8 @@ pub const RU: Strings = Strings {
     you: "Вы",
     unknown_sender: "Неизвестный отправитель",
     status_sending: "отправляется",
+    cancel_sending: "Отменить отправку",
+    too_late_to_cancel: "Отменить уже нельзя: письмо могло уйти",
     status_sent: "отправлено",
     try_again: "Повторить",
     edit: "Изменить",
@@ -316,6 +318,7 @@ pub const RU: Strings = Strings {
             "Неизвестно, ушли ли {n} сообщений. После удаления аккаунта Pulse не сможет их проверить или отправить снова."
         ),
     },
+    part_of: |part, whole| format!("{part} из {whole}"),
     removing_progress: |deleted, total| format!("Удаление… {deleted} из {total}"),
     remote_images_blocked: |n| match russian_plural(n) {
         RussianPlural::One => format!("{n} внешнее изображение не показано."),

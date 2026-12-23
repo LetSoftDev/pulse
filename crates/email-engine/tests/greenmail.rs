@@ -18,7 +18,7 @@ use pulse_core::Secret;
 use pulse_core::model::{
     Account, AuthMethod, Credentials, Endpoint, Envelope, SecretRef, Security, SendOutcome,
 };
-use pulse_core::ports::MailTransport;
+use pulse_core::ports::{MailTransport, SendAttempt};
 use pulse_core::testing::contract::transport::{TRASH, TransportFixture, test_message};
 use pulse_core::testing::fixtures::account_at;
 use pulse_email::{EmailTransport, TlsTrust, TransportConfig, certificate_sha256};
@@ -240,6 +240,7 @@ async fn starttls_and_xoauth2_submission_is_accepted() {
             &fixture.recipient_credentials,
             &envelope,
             &mime,
+            &SendAttempt::new(mime.len() as u64),
         )
         .await;
     assert_eq!(outcome.unwrap(), SendOutcome::Accepted);

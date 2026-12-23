@@ -11,6 +11,7 @@ use crate::view::files::{opens_safely, type_badge};
 use crate::view::format::{bubble_time, day_label, file_size, local};
 use crate::view::forward::{self, ForwardView};
 use crate::view::photos::PhotoState;
+use crate::view::uploads::UploadView;
 
 /// One line of the timeline.
 #[derive(Clone, PartialEq, Eq)]
@@ -78,6 +79,8 @@ pub struct FileView {
     pub opens: bool,
     /// Its picture, when it is a photo.
     pub photo: PhotoState,
+    /// Its way out, while the message is not sent.
+    pub upload: Option<UploadView>,
 }
 
 /// A send that did not go through (spec §5 wording).
@@ -187,6 +190,7 @@ fn bubble(
                 } else {
                     PhotoState::None
                 },
+                upload: None,
             })
             .collect(),
         problem,

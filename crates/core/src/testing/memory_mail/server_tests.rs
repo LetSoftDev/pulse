@@ -68,13 +68,15 @@ async fn idle_reports_mail_from_another_session() {
         uidvalidity: status.uidvalidity,
         uid_next: status.uid_next,
     };
+    let attempt = SendAttempt::new(mime.len() as u64);
     let (outcome, sent) = tokio::join!(
         idler.idle("INBOX", synced, std::time::Duration::from_secs(60), &wake),
         fixture.transport.send(
             &fixture.sender,
             &fixture.sender_credentials,
             &envelope,
-            &mime
+            &mime,
+            &attempt
         ),
     );
     assert_eq!(sent.unwrap(), SendOutcome::Accepted);
@@ -128,6 +130,7 @@ async fn scripted_failures_come_first() {
             &fixture.sender_credentials,
             &envelope,
             b"x",
+            &SendAttempt::new(1),
         )
         .await
         .unwrap();
@@ -157,7 +160,11 @@ async fn armed_panics_fire_once() {
         Envelope::new(sender.address.clone(), [fixture.recipient.address.clone()]).unwrap();
     let send = {
         let server = server.clone();
-        tokio::spawn(async move { server.send(&sender, &credentials, &envelope, b"x").await })
+        tokio::spawn(async move {
+            server
+                .send(&sender, &credentials, &envelope, b"x", &SendAttempt::new(1))
+                .await
+        })
     };
     assert!(send.await.unwrap_err().is_panic());
     assert_eq!(server.sent().len(), 0);

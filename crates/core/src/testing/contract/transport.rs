@@ -13,7 +13,7 @@ use crate::model::{
     Account, Credentials, Envelope, FetchLimits, FetchedContent, Flag, FlagChange, FolderRole,
     FolderStatus, IdleBaseline, IdleOutcome, RemotePart, SendOutcome,
 };
-use crate::ports::{MailSession, MailTransport};
+use crate::ports::{MailSession, MailTransport, SendAttempt};
 use crate::{CoreError, Timestamp};
 
 /// What the cases need: a transport and two accounts on its server, each
@@ -134,6 +134,7 @@ pub async fn wrong_credentials_are_refused(fixture: &TransportFixture) {
             &fixture.wrong_credentials,
             &envelope,
             &mime,
+            &attempt_at(&mime),
         )
         .await;
     assert!(matches!(outcome, Err(CoreError::Auth(_))), "{outcome:?}");
@@ -162,9 +163,69 @@ pub async fn unreachable_server_is_a_network_error(fixture: &TransportFixture) {
     let (_, mime) = test_message(0);
     let outcome = fixture
         .transport
-        .send(&account, &fixture.sender_credentials, &envelope, &mime)
+        .send(
+            &account,
+            &fixture.sender_credentials,
+            &envelope,
+            &mime,
+            &attempt_at(&mime),
+        )
         .await;
     assert!(outcome.is_err_and(|error| error.is_transient()));
+}
+
+/// An attempt stopped before the message is complete delivers nothing.
+/// (One that is sent afterwards arrives alone, so the check need not wait
+/// for a delivery that must not happen.)
+pub async fn a_stopped_send_delivers_nothing(fixture: &TransportFixture) {
+    let envelope = Envelope::new(
+        fixture.sender.address.clone(),
+        [fixture.recipient.address.clone()],
+    )
+    .unwrap();
+    let (stopped_id, stopped) = test_message(0);
+    let (sent_id, sent) = test_message(0);
+    let stopped_attempt = attempt_at(&stopped);
+    assert!(stopped_attempt.stop());
+    for (mime, attempt, expected) in [
+        (&stopped, stopped_attempt, SendOutcome::Stopped),
+        (&sent, attempt_at(&sent), SendOutcome::Accepted),
+    ] {
+        let outcome = fixture
+            .transport
+            .send(
+                &fixture.sender,
+                &fixture.sender_credentials,
+                &envelope,
+                mime,
+                &attempt,
+            )
+            .await
+            .unwrap();
+        assert_eq!(outcome, expected);
+    }
+    let mut inbox = fixture
+        .transport
+        .connect(&fixture.recipient, &fixture.recipient_credentials)
+        .await
+        .unwrap();
+    // SMTP may accept a message a moment before IMAP shows it.
+    let mut found = Vec::new();
+    for _ in 0..50 {
+        found = inbox.find_by_message_id("INBOX", &sent_id).await.unwrap();
+        if !found.is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(found.len(), 1);
+    let stopped = inbox.find_by_message_id("INBOX", &stopped_id).await;
+    assert!(stopped.unwrap().is_empty());
+}
+
+/// An attempt at sending `mime`.
+fn attempt_at(mime: &[u8]) -> SendAttempt {
+    SendAttempt::new(mime.len() as u64)
 }
 
 /// An appended message comes back whole and `\Seen`, with its size.
@@ -517,6 +578,7 @@ pub async fn sent_mail_is_delivered(fixture: &TransportFixture) {
             &fixture.sender_credentials,
             &envelope,
             &mime,
+            &attempt_at(&mime),
         )
         .await;
     assert_eq!(outcome.unwrap(), SendOutcome::Accepted);

@@ -9,7 +9,7 @@ use tokio::sync::Notify;
 
 use super::session::MemorySession;
 use crate::model::{Account, Credentials, Envelope, FolderRole, MessageFlags, SendOutcome};
-use crate::ports::{MailSession, MailTransport};
+use crate::ports::{MailSession, MailTransport, SendAttempt};
 use crate::{CoreError, CoreResult, Secret, Timestamp};
 
 /// IMAP and SMTP in memory, for tests. Users are added with
@@ -48,6 +48,9 @@ pub(super) struct State {
     /// While set, `send` waits before connecting, like a server that
     /// does not answer.
     pub(super) sends_held: bool,
+    /// While set, `send` waits after the end of the message, like a server
+    /// slow to answer.
+    pub(super) answers_held: bool,
     /// `connect` waits while set.
     pub(super) connects_held: bool,
     /// Armed by `panic_next_connection` / `panic_next_send`.
@@ -374,6 +377,7 @@ impl MailTransport for InMemoryMailServer {
         credentials: &Credentials,
         envelope: &Envelope,
         mime: &[u8],
+        attempt: &SendAttempt,
     ) -> CoreResult<SendOutcome> {
         loop {
             // Created before the check, so a release in between is seen.
@@ -388,6 +392,17 @@ impl MailTransport for InMemoryMailServer {
             panic!("the in-memory server was told to panic on send");
         }
         self.log_in(&account.smtp.host, account, credentials)?;
+        attempt.advance(mime.len() as u64 / 2);
+        if !attempt.commit() {
+            return Ok(SendOutcome::Stopped);
+        }
+        loop {
+            let released = self.shared.changed.notified();
+            if !self.state().answers_held {
+                break;
+            }
+            released.await;
+        }
         let mut state = self.state();
         if let Some(outcome) = state.send_outcomes.pop_front()
             && outcome != SendOutcome::Accepted

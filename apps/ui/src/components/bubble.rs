@@ -17,7 +17,8 @@ use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 /// A bubble. Incoming bubbles are white on the left, the user's are
 /// accent on the right. The actions button opens *Reply*, *Forward…*,
 /// *Show original*, *Save original* and *Delete from server…*; a failed send
-/// offers *Try again* and *Edit*, an uncertain one *Send again* after a
+/// offers *Try again* and *Edit*, one being sent *Cancel sending* on its
+/// files (`onedit` too: the message goes back to the composer), an uncertain one *Send again* after a
 /// warning. A `highlighted` bubble (a chosen search hit) is marked and scrolls
 /// itself into view; a `replying` one (the composer answers it) is marked.
 #[component]
@@ -55,7 +56,7 @@ pub fn Bubble(
                     Forwarded { forward: *forward, on_accent: bubble.outgoing }
                 }
                 if has_files {
-                    BubbleFiles { files: bubble.files.clone(), on_accent: bubble.outgoing, file_states, onfile }
+                    BubbleFiles { files: bubble.files.clone(), on_accent: bubble.outgoing, file_states, onfile, onstop: onedit }
                 }
                 if !bubble.text.is_empty() {
                     div { class: "bubble-text",

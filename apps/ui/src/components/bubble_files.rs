@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use dioxus::prelude::*;
-use pulse_core::AttachmentId;
+use pulse_core::{AttachmentId, OutboxJobId};
 
 use super::file_card::{FileAction, FileCard, FileRequest, FileState};
 use super::photo_grid::PhotoGrid;
@@ -28,10 +28,14 @@ pub fn BubbleFiles(
     on_accent: bool,
     file_states: HashMap<AttachmentId, FileState>,
     onfile: EventHandler<FileRequest>,
+    onstop: EventHandler<OutboxJobId>,
 ) -> Element {
     let s = use_strings();
     let mut all = use_signal(|| false);
-    let photos = files.iter().all(|file| file.photo != PhotoState::None);
+    // Being sent, photos are cards too: those have the bar.
+    let photos = files
+        .iter()
+        .all(|file| file.photo != PhotoState::None && file.upload.is_none());
     let (unfolded, folded) = if photos {
         (PHOTOS, PHOTOS)
     } else {
@@ -54,9 +58,14 @@ pub fn BubbleFiles(
                     photo: file.photo,
                     on_accent,
                     state: file_states.get(&file.id).cloned().unwrap_or_default(),
-                    action: FileAction::Download,
-                    onaction: move |()| onfile.call(FileRequest::Download(file.id)),
-                    onopen: file.opens.then(|| EventHandler::new(move |()| onfile.call(FileRequest::Open(file.id)))),
+                    percent: file.upload.and_then(|upload| upload.percent),
+                    action: if file.upload.is_some() { FileAction::StopSending } else { FileAction::Download },
+                    disabled: file.upload.is_some_and(|upload| !upload.stoppable),
+                    onaction: move |()| match file.upload {
+                        Some(upload) => onstop.call(upload.job),
+                        None => onfile.call(FileRequest::Download(file.id)),
+                    },
+                    onopen: (file.opens && file.upload.is_none()).then(|| EventHandler::new(move |()| onfile.call(FileRequest::Open(file.id)))),
                 }
             }
         }

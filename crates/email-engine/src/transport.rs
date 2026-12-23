@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use pulse_core::CoreResult;
 use pulse_core::model::{Account, Credentials, Envelope, SendOutcome};
-use pulse_core::ports::{MailSession, MailTransport};
+use pulse_core::ports::{MailSession, MailTransport, SendAttempt};
 
 use crate::imap::{ImapSession, Watched, log_in, open};
 use crate::{TransportConfig, smtp};
@@ -49,6 +49,7 @@ impl MailTransport for EmailTransport {
         credentials: &Credentials,
         envelope: &Envelope,
         mime: &[u8],
+        attempt: &SendAttempt,
     ) -> CoreResult<SendOutcome> {
         Ok(smtp::send(
             &account.smtp,
@@ -56,6 +57,7 @@ impl MailTransport for EmailTransport {
             credentials,
             envelope,
             mime,
+            attempt,
             &self.config,
         )
         .await?)

@@ -1,12 +1,13 @@
 //! Photos and files on bubbles (P13): drawn rooms, no photo of anyone's.
 
-use pulse_core::model::{Attachment, AttachmentMeta};
+use pulse_core::model::{Attachment, AttachmentMeta, OutboxState};
 
-use super::fixtures::{NOW, at, message, zone};
+use super::fixtures::{NOW, at, message, with_job, zone};
 use crate::components::ComposerFile;
 use crate::i18n::Strings;
 use crate::view::photos::{PhotoState, PhotoView};
 use crate::view::timeline::{TimelineItem, build};
+use crate::view::uploads::{self, Sent, Uploads};
 
 /// The living room of the design, in named colours.
 const LIVING_ROOM: &str = "<rect width='240' height='150' fill='lavender'/>\
@@ -24,6 +25,15 @@ const KITCHEN: &str = "<rect width='240' height='150' fill='aliceblue'/>\
     <rect y='85' width='240' height='44' fill='white'/>\
     <rect y='129' width='240' height='21' fill='lightsteelblue'/>";
 
+/// A file's name, type and size.
+type SampleFile = (&'static str, &'static str, u64);
+
+/// How much of the last message is sent.
+const SENT: Sent = Sent {
+    sent: 58,
+    total: 100,
+};
+
 fn drawing(shapes: &str) -> PhotoState {
     let svg = format!(
         "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 150'>{shapes}</svg>"
@@ -35,10 +45,10 @@ fn drawing(shapes: &str) -> PhotoState {
     })
 }
 
-/// Messages with two photos, one, photos among papers, and one photo that
-/// is still awaited.
+/// Messages with two photos, one, photos among papers, one photo that is
+/// still awaited, and a paper on its way (58%).
 pub(super) fn files_timeline(s: &Strings) -> Vec<TimelineItem> {
-    let rows: [(&str, bool, &[(&str, &str, u64)]); 4] = [
+    let rows: [(&str, bool, &[SampleFile]); 5] = [
         (
             "Living room and kitchen",
             false,
@@ -62,6 +72,7 @@ pub(super) fn files_timeline(s: &Strings) -> Vec<TimelineItem> {
             ],
         ),
         ("", false, &[("Balcony.jpg", "image/jpeg", 655_360)]),
+        ("", true, &[("Signed.pdf", "application/pdf", 3_400_000)]),
     ];
     let mut messages = Vec::new();
     for (minute, (text, outgoing, files)) in (2..).zip(rows) {
@@ -81,7 +92,15 @@ pub(super) fn files_timeline(s: &Strings) -> Vec<TimelineItem> {
             .collect();
         messages.push(view);
     }
+    let mut uploads = Uploads::new();
+    if let Some(last) = messages.pop() {
+        let sending = with_job(last, OutboxState::Sending);
+        let job = sending.outbox.as_ref().map(|job| job.id);
+        uploads.extend(job.map(|job| (job, SENT)));
+        messages.push(sending);
+    }
     let mut items = build(&messages, None, NOW, &zone(), s);
+    uploads::fill(&mut items, &messages, &uploads, s);
     for item in &mut items {
         let TimelineItem::Message(bubble) = item else {
             continue;

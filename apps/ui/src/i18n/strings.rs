@@ -253,6 +253,10 @@ strings! {
         try_again,
         /// Button: take a failed send back into the composer.
         edit,
+        /// Button: take back a message that is being sent.
+        cancel_sending,
+        /// Notice: a message could not be taken back.
+        too_late_to_cancel,
         /// Button: send an uncertain message again.
         send_again,
         /// Warning before sending an uncertain message again.
@@ -576,6 +580,8 @@ strings! {
         uncertain_sends_warning: fn(u32) -> String,
         /// "Removing… 120 of 500".
         removing_progress: fn(u32, u32) -> String,
+        /// How much of a file is sent: `2`, `3.4 MB`.
+        part_of: fn(&str, &str) -> String,
         /// "2 remote images aren't shown": above an original.
         remote_images_blocked: fn(u32) -> String,
         /// Button: "Always load from news@example.com".

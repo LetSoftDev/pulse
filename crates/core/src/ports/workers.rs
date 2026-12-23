@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 
 use crate::model::AccountActivity;
-use crate::{AccountId, CoreResult};
+use crate::{AccountId, CoreResult, OutboxJobId};
 
 /// The core's handle to the background workers: implemented by the
 /// `pulse-sync` supervisor and wired by the runtime, so facade commands
@@ -28,6 +28,11 @@ pub trait WorkerControl: Send + Sync {
     fn sync_now(&self, account: Option<AccountId>);
     /// Tells the outbox worker to look at the queue now.
     fn wake_outbox(&self);
+    /// Stops the attempt that is sending `job`, unless the server may
+    /// already have the message, and returns once its result is stored
+    /// (`Failed`, or whatever the attempt came to first). Does nothing if
+    /// the job is not being sent.
+    async fn stop_send(&self, job: OutboxJobId);
     /// What the account's sync worker is doing now.
     fn activity(&self, account: AccountId) -> AccountActivity;
 }

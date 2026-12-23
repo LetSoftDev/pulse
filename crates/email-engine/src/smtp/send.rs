@@ -1,6 +1,7 @@
 //! One message over one new SMTP connection.
 
 use pulse_core::model::{Credentials, Endpoint, Envelope, SendOutcome};
+use pulse_core::ports::SendAttempt;
 
 use super::{connect, submit};
 use crate::{EmailError, TransportConfig};
@@ -13,8 +14,9 @@ pub(crate) async fn send(
     credentials: &Credentials,
     envelope: &Envelope,
     mime: &[u8],
+    attempt: &SendAttempt,
     config: &TransportConfig,
 ) -> Result<SendOutcome, EmailError> {
     let mut client = connect::connect(endpoint, login, credentials, config).await?;
-    Ok(submit::submit(&mut client, envelope, mime, config).await)
+    Ok(submit::submit(&mut client, envelope, mime, attempt, config).await)
 }

@@ -37,6 +37,17 @@ pub(crate) enum Step {
     Stuck,
 }
 
+/// What became of a job's new state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Saved {
+    /// Stored.
+    Stored,
+    /// The store failed: kept in memory, retried each pass.
+    Later,
+    /// The job changed meanwhile: the new state is void.
+    Refused,
+}
+
 /// The account's server cannot be reached or refused the sign-in: its
 /// outbox work pauses with backoff. Any other error belongs to one job.
 #[derive(Debug)]
@@ -241,19 +252,25 @@ impl OutboxWorker {
     /// A storage error keeps the new state in memory, retried each pass.
     /// Once stored, a job that became `Failed` or `Uncertain` notifies.
     pub(crate) async fn save(&mut self, job: &OutboxJob, expected: OutboxState) -> bool {
+        let saved = self.store(job, expected).await;
+        if saved == Saved::Stored && job.state != expected {
+            notify::send_problem(&self.ctx, job).await;
+        }
+        saved != Saved::Refused
+    }
+
+    /// [`Self::save`] without the notice.
+    pub(crate) async fn store(&mut self, job: &OutboxJob, expected: OutboxState) -> Saved {
         match self.ctx.store.save_job(job, expected).await {
             Ok(()) => {
                 self.publish(job);
-                if job.state != expected {
-                    notify::send_problem(&self.ctx, job).await;
-                }
-                true
+                Saved::Stored
             }
-            Err(CoreError::Validation(_) | CoreError::NotFound(_)) => false,
+            Err(CoreError::Validation(_) | CoreError::NotFound(_)) => Saved::Refused,
             Err(error) => {
                 tracing::warn!(job = ?job.id, ?error, "outbox job not saved; retrying");
                 self.unsaved.push((job.clone(), expected));
-                true
+                Saved::Later
             }
         }
     }

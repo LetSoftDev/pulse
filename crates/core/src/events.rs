@@ -28,6 +28,16 @@ pub enum CoreEvent {
         /// The job.
         job: OutboxJobId,
     },
+    /// `sent` of `total` bytes of the message `job` sends are on their
+    /// way. They are equal only once the send can no longer be stopped.
+    OutboxProgress {
+        /// The job.
+        job: OutboxJobId,
+        /// Bytes sent so far.
+        sent: u64,
+        /// The size of the message as it is sent.
+        total: u64,
+    },
     /// A sync step of the account finished: new mail, a folder caught up,
     /// or backfill moved on.
     SyncProgress {

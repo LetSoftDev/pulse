@@ -194,6 +194,27 @@ async fn an_uncertain_job_cannot_be_cancelled_but_can_be_sent_again() {
     );
 }
 
+/// A message being sent is taken back only after its attempt has ended:
+/// here the workers cannot stop it, so nothing changes.
+#[tokio::test]
+async fn cancel_asks_to_stop_a_send_in_progress_first() {
+    let f = fixture().await;
+    let id = f.service.send(request(f.chat, "Hi")).await.unwrap();
+    let mut job = f.store.outbox_job(id).await.unwrap();
+    job.start_sending().unwrap();
+    f.store.save_job(&job, OutboxState::Queued).await.unwrap();
+
+    assert!(matches!(
+        f.service.cancel(id).await,
+        Err(CoreError::Validation(_))
+    ));
+    assert_eq!(
+        f.workers.calls(),
+        vec![WorkerCall::WakeOutbox, WorkerCall::StopSend(id)]
+    );
+    assert_eq!(f.store.outbox_job(id).await.unwrap(), job);
+}
+
 #[tokio::test]
 async fn bcc_is_kept_locally_and_left_out_of_the_mime() {
     let f = fixture().await;

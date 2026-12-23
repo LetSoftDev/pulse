@@ -38,6 +38,13 @@ impl InMemoryMailServer {
         self.shared.changed.notify_waiters();
     }
 
+    /// While `held`, every `send` waits after the end of the message, as
+    /// when the server is slow to accept it: too late to stop it.
+    pub fn hold_answers(&self, held: bool) {
+        self.state().answers_held = held;
+        self.shared.changed.notify_waiters();
+    }
+
     /// While `held`, every `connect` waits, as for a server that takes the
     /// connection and says nothing.
     pub fn hold_connections(&self, held: bool) {

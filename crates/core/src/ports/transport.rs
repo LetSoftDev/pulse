@@ -8,6 +8,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use tokio::sync::Notify;
 
+use super::SendAttempt;
 use crate::model::{
     Account, Credentials, Envelope, FetchLimits, FetchedBatch, FlagBatch, FlagChange, Folder,
     FolderStatus, IdleBaseline, IdleOutcome, SendOutcome, UidSearch,
@@ -83,6 +84,14 @@ pub trait MailTransport: Send + Sync {
     /// - `Unknown`: the connection broke or timed out after the end of
     ///   DATA was sent: the message may have been accepted. Never resend
     ///   automatically.
+    /// - `Stopped`: `attempt` was stopped before the end of DATA. Nothing
+    ///   was delivered.
+    ///
+    /// `attempt` is told of the bytes sent. Its
+    /// [`commit`](SendAttempt::commit) comes right before the end of DATA:
+    /// if it refuses, the message is not completed. Until then the caller
+    /// may also drop the returned future: the server must not deliver a
+    /// message whose end it never got.
     ///
     /// The reply texts in the outcome may contain addresses: they go to the
     /// outbox job's `last_error`, never to logs.
@@ -92,6 +101,7 @@ pub trait MailTransport: Send + Sync {
         credentials: &Credentials,
         envelope: &Envelope,
         mime: &[u8],
+        attempt: &SendAttempt,
     ) -> CoreResult<SendOutcome>;
 }
 

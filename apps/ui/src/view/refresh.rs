@@ -46,6 +46,8 @@ pub fn refresh_for(event: CoreEvent, open: Option<ConversationId>) -> Refresh {
             accounts: true,
             ..chats
         },
+        // Shown as it comes (`view::uploads`).
+        CoreEvent::OutboxProgress { .. } => Refresh::default(),
         CoreEvent::Resynced => Refresh::ALL,
     }
 }
@@ -82,6 +84,14 @@ mod tests {
                     total: 2,
                 },
                 (yes, no, yes),
+            ),
+            (
+                CoreEvent::OutboxProgress {
+                    job: OutboxJobId::new(),
+                    sent: 1,
+                    total: 2,
+                },
+                (no, no, no),
             ),
             (CoreEvent::Resynced, (yes, yes, yes)),
         ];

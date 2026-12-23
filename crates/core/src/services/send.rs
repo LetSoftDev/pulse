@@ -5,7 +5,9 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::events::{CoreEvent, EventBus};
-use crate::model::{Draft, DraftAttachment, FiledMessage, OutboxJob, OutgoingAttachment};
+use crate::model::{
+    Draft, DraftAttachment, FiledMessage, OutboxJob, OutboxState, OutgoingAttachment,
+};
 use crate::ports::{BlobStore, Clock, MimeCodec, QueuedSend, Store, WorkerControl};
 use crate::services::SendRequest;
 use crate::services::compose::outgoing;
@@ -129,16 +131,22 @@ impl SendService {
         Ok(())
     }
 
-    /// Cancels a `Queued` or `Failed` job: its message leaves the chat
-    /// and comes back into the conversation's draft (after any text
-    /// already there), with its Bcc and its files. `Validation` while the
-    /// mail may already be out (`Sending`, `Uncertain`).
+    /// Cancels a job: its message leaves the chat and comes back into the
+    /// conversation's draft (after any text already there), with its Bcc
+    /// and its files. One that is being sent is stopped first.
+    /// `Validation` if the mail may already be out.
     pub async fn cancel(&self, id: OutboxJobId) -> CoreResult<()> {
-        let job = self.store.outbox_job(id).await?;
+        let mut job = self.store.outbox_job(id).await?;
+        if job.state == OutboxState::Sending {
+            self.workers.stop_send(id).await;
+            job = match self.store.outbox_job(id).await {
+                // Sent before it could be stopped.
+                Err(CoreError::NotFound(_)) => return Err(too_late()),
+                job => job?,
+            };
+        }
         if !job.can_cancel() {
-            return Err(CoreError::Validation(
-                "the message may already be on its way".into(),
-            ));
+            return Err(too_late());
         }
         let message = self.store.message(job.message_id).await?;
         let mime = self.blobs.get(job.mime_blob).await?;
@@ -206,6 +214,10 @@ impl SendService {
         self.events
             .publish(CoreEvent::OutboxStatusChanged { job: job.id });
     }
+}
+
+fn too_late() -> CoreError {
+    CoreError::Validation("the message may already be on its way".into())
 }
 
 #[cfg(test)]

@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use async_trait::async_trait;
 use pulse_core::model::AccountActivity;
 use pulse_core::ports::{MailSessions, SessionTask, WorkerControl};
-use pulse_core::{AccountId, CoreError, CoreResult};
+use pulse_core::{AccountId, CoreError, CoreResult, OutboxJobId};
 use tokio::runtime::Handle;
 use tokio::sync::{Notify, mpsc, oneshot};
 use tokio::task::JoinHandle;
@@ -281,6 +281,10 @@ impl WorkerControl for Supervisor {
 
     fn wake_outbox(&self) {
         self.outbox.wake.notify_one();
+    }
+
+    async fn stop_send(&self, job: OutboxJobId) {
+        self.outbox.stop_send(job).await;
     }
 
     fn activity(&self, account: AccountId) -> AccountActivity {

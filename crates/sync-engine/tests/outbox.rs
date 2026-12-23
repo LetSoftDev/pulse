@@ -9,11 +9,14 @@ mod support;
 use std::sync::Arc;
 use std::time::Duration;
 
+use pulse_core::events::CoreEvent;
 use pulse_core::model::{
     FolderRole, MessageStatus, Notice, OutboxJob, OutboxState, ProviderKind, SendOutcome,
     SendProblem,
 };
-use pulse_core::ports::{AccountRepo, MessageRepo, OutboxRepo, SyncStateRepo, WorkerControl};
+use pulse_core::ports::{
+    AccountRepo, DraftRepo, MessageRepo, OutboxRepo, SyncStateRepo, WorkerControl,
+};
 use pulse_core::testing::fixtures::OWNER;
 use pulse_core::testing::{FakeMimeCodec, RecordingWorkers};
 use pulse_core::{CoreError, CoreResult, OutboxJobId};
@@ -522,6 +525,64 @@ async fn an_aborted_send_does_not_leave_its_account_busy() {
     let stopped =
         tokio::time::timeout(Duration::from_secs(1), workers.stop_account(h.account.id)).await;
     assert!(stopped.is_ok(), "the aborted send left the account busy");
+}
+
+/// The user stops a send while the server takes its time: the message is
+/// back in the draft at once, nobody gets it, and no notice pops up.
+#[tokio::test(start_paused = true)]
+async fn a_send_stopped_in_time_returns_to_the_draft() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    h.server.hold_sends(true);
+    let id = queue(&h).await;
+    let workers = h.start().await;
+    eventually("sending", || async {
+        job(&h, id).await.unwrap().state == OutboxState::Sending
+    })
+    .await;
+    let send = h.send_service(workers.clone());
+    let cancelled = tokio::time::timeout(Duration::from_secs(1), send.cancel(id)).await;
+    cancelled.expect("the stop waited for the server").unwrap();
+
+    assert!(matches!(job(&h, id).await, Err(CoreError::NotFound(_))));
+    let draft = h.store.draft(h.chat().await).await.unwrap().unwrap();
+    assert_eq!(draft.body_text, "Hi Anna");
+    h.server.hold_sends(false);
+    run_for(Duration::from_secs(3600)).await;
+    assert_eq!(inbox_of_anna(&h), 0);
+    assert!(h.notices.notices().is_empty());
+    workers.shutdown().await;
+}
+
+/// Once the end of the message is out, the server may have it: the send
+/// goes on and the message stays in the chat.
+#[tokio::test(start_paused = true)]
+async fn a_complete_send_cannot_be_stopped() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    h.server.hold_answers(true);
+    let mut events = h.events.subscribe();
+    let id = queue(&h).await;
+    let workers = h.start().await;
+    let whole = async {
+        loop {
+            if let Some(CoreEvent::OutboxProgress { job, sent, total }) = events.recv().await
+                && sent == total
+            {
+                return job;
+            }
+        }
+    };
+    let whole = tokio::time::timeout(Duration::from_secs(60), whole).await;
+    assert_eq!(whole.expect("the whole message is reported"), id);
+
+    let send = h.send_service(workers.clone());
+    let cancelled = tokio::time::timeout(Duration::from_secs(1), send.cancel(id)).await;
+    let refused = cancelled.expect("cancel waited for the server");
+    assert!(matches!(refused, Err(CoreError::Validation(_))));
+    h.server.hold_answers(false);
+    eventually("sent", || async { job(&h, id).await.is_err() }).await;
+    assert_eq!(inbox_of_anna(&h), 1);
+    assert_eq!(status(&h, id).await, MessageStatus::Sent);
+    workers.shutdown().await;
 }
 
 /// Refused credentials pause the account's outbox for `retry_max`, as

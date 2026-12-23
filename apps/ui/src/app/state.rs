@@ -15,6 +15,7 @@ use crate::components::FileState;
 use crate::view::composer::Composer;
 use crate::view::refresh::Refresh;
 use crate::view::removal::{Removal, RemovalQuestion};
+use crate::view::uploads::Uploads;
 
 /// What the right pane shows. No `Debug`: *New chat* holds an address,
 /// *Forward* a message's first line.
@@ -81,6 +82,8 @@ pub struct AppState {
     pub notice: Signal<Option<String>>,
     /// Downloads of the open conversation's files.
     pub files: Signal<HashMap<AttachmentId, FileState>>,
+    /// How much of the messages being sent is out.
+    pub uploads: Signal<Uploads>,
     /// Accounts being removed from Settings, with their progress.
     pub removals: Signal<Vec<Removal>>,
     /// The open question before removing an account.
@@ -115,6 +118,7 @@ impl AppState {
             draft: Signal::new(0),
             notice: Signal::new(None),
             files: Signal::new(HashMap::new()),
+            uploads: Signal::new(Uploads::new()),
             removals: Signal::new(Vec::new()),
             removal_question: Signal::new(None),
             delete_question: Signal::new(None),

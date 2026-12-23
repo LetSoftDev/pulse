@@ -22,6 +22,7 @@ pub mod refresh;
 pub mod removal;
 pub mod settings;
 pub mod timeline;
+pub mod uploads;
 
 #[cfg(test)]
 pub(crate) mod test_support;

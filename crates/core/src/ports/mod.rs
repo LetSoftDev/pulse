@@ -22,6 +22,7 @@ mod outbox;
 mod read_marks;
 mod search;
 mod secrets;
+mod send_attempt;
 mod sessions;
 mod store;
 mod transport;
@@ -40,6 +41,7 @@ pub use outbox::{OutboxRepo, QueuedSend};
 pub use read_marks::ReadMarkRepo;
 pub use search::{SearchHit, SearchIndex, SearchQuery};
 pub use secrets::SecretStore;
+pub use send_attempt::SendAttempt;
 pub use sessions::{MailSessions, SessionFuture, SessionTask, on_session};
 pub use store::{
     AccountRepo, BlobRefRepo, ContactRepo, ConversationRepo, DraftRepo, ImageSenderRepo,

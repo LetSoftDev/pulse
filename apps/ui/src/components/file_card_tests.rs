@@ -23,6 +23,7 @@ fn file_card_download_button_names_the_file() {
             badge: "PDF".into(),
             opens: true,
             photo: PhotoState::None,
+            upload: None,
         });
         rsx! {
             Bubble { bubble: with_file, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {} }
@@ -100,6 +101,7 @@ fn with_files(count: usize) -> BubbleView {
                 badge: "PDF".into(),
                 opens: true,
                 photo: PhotoState::None,
+                upload: None,
             })
             .collect(),
         ..bubble(false)

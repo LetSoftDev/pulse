@@ -113,6 +113,8 @@ pub const EN: Strings = Strings {
     you: "You",
     unknown_sender: "Unknown sender",
     status_sending: "sending",
+    cancel_sending: "Cancel sending",
+    too_late_to_cancel: "Too late to cancel: the message may already be on its way",
     status_sent: "sent",
     try_again: "Try again",
     edit: "Edit",
@@ -298,6 +300,7 @@ pub const EN: Strings = Strings {
             )
         }
     },
+    part_of: |part, whole| format!("{part} of {whole}"),
     removing_progress: |deleted, total| format!("Removing… {deleted} of {total}"),
     remote_images_blocked: |n| {
         if n == 1 {

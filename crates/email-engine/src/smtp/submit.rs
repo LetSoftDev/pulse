@@ -6,6 +6,7 @@ use std::time::Duration;
 use mail_send::SmtpClient;
 use mail_send::smtp::message::Parameters;
 use pulse_core::model::{Envelope, SendOutcome};
+use pulse_core::ports::SendAttempt;
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt};
 
 use super::classify;
@@ -59,6 +60,8 @@ pub(crate) fn dot_stuff(message: &[u8]) -> (Vec<u8>, &'static [u8]) {
 /// - A failure while writing the body, or a piece of it that stalls for
 ///   the command timeout, is `Transient`: without the marker the server
 ///   cannot accept the message.
+/// - If `attempt` is stopped before the marker, no marker is sent:
+///   `Stopped`.
 /// - From the first byte of the marker on, only a 2xx/4xx/5xx reply is
 ///   conclusive; a lost connection, a timeout or another reply is
 ///   `Unknown`.
@@ -66,14 +69,18 @@ pub(crate) async fn submit<S: AsyncRead + AsyncWrite + Unpin>(
     client: &mut SmtpClient<S>,
     envelope: &Envelope,
     mime: &[u8],
+    attempt: &SendAttempt,
     config: &TransportConfig,
 ) -> SendOutcome {
     if let Err(refused) = send_envelope(client, envelope).await {
         return refused;
     }
     let (body, marker) = dot_stuff(mime);
-    if let Err(failed) = send_body(client, &body, config).await {
+    if let Err(failed) = send_body(client, &body, attempt, config).await {
         return failed;
+    }
+    if !attempt.commit() {
+        return SendOutcome::Stopped;
     }
     end_data(client, marker, config).await
 }
@@ -119,8 +126,10 @@ async fn send_envelope<S: AsyncRead + AsyncWrite + Unpin>(
 async fn send_body<S: AsyncRead + AsyncWrite + Unpin>(
     client: &mut SmtpClient<S>,
     body: &[u8],
+    attempt: &SendAttempt,
     config: &TransportConfig,
 ) -> Result<(), SendOutcome> {
+    let mut sent = 0;
     for piece in body.chunks(BODY_CHUNK) {
         let written = tokio::time::timeout(config.command_timeout, async {
             client.stream.write_all(piece).await?;
@@ -132,6 +141,8 @@ async fn send_body<S: AsyncRead + AsyncWrite + Unpin>(
                 "the connection failed while the message was being sent".into(),
             ));
         }
+        sent += piece.len() as u64;
+        attempt.advance(sent);
     }
     Ok(())
 }
@@ -194,11 +205,22 @@ mod tests {
         Envelope::new(addr("anna@pulse.example"), [addr("ben@pulse.example")]).unwrap()
     }
 
+    const MESSAGE: &[u8] = b"Subject: hi\r\n\r\n.hidden\r\nbye\r\n";
+
     async fn send_to(script: SmtpScript) -> (SendOutcome, Vec<u8>) {
         send_with(script, config()).await
     }
 
     async fn send_with(script: SmtpScript, config: TransportConfig) -> (SendOutcome, Vec<u8>) {
+        let attempt = SendAttempt::new(MESSAGE.len() as u64);
+        send_attempt(script, config, &attempt).await
+    }
+
+    async fn send_attempt(
+        script: SmtpScript,
+        config: TransportConfig,
+        attempt: &SendAttempt,
+    ) -> (SendOutcome, Vec<u8>) {
         let (port, server) = smtp_server(script).await;
         let stream = tokio::net::TcpStream::connect(("127.0.0.1", port))
             .await
@@ -207,13 +229,7 @@ mod tests {
             stream,
             timeout: config.command_timeout,
         };
-        let outcome = submit(
-            &mut client,
-            &envelope(),
-            b"Subject: hi\r\n\r\n.hidden\r\nbye\r\n",
-            &config,
-        )
-        .await;
+        let outcome = submit(&mut client, &envelope(), MESSAGE, attempt, &config).await;
         drop(client);
         (outcome, server.await.unwrap())
     }
@@ -253,6 +269,47 @@ mod tests {
         })
         .await;
         assert!(matches!(outcome, SendOutcome::Unknown(_)), "{outcome:?}");
+    }
+
+    /// The marker is never sent, so the server cannot accept the message.
+    #[tokio::test]
+    async fn a_stopped_attempt_sends_no_marker() {
+        let attempt = SendAttempt::new(MESSAGE.len() as u64);
+        assert!(attempt.stop());
+        let (outcome, body) = send_attempt(SmtpScript::accepting(), config(), &attempt).await;
+        assert_eq!(outcome, SendOutcome::Stopped);
+        assert!(!body.ends_with(b".\r\n"), "{body:?}");
+    }
+
+    /// The bytes sent are reported piece by piece, the whole only with
+    /// the marker.
+    #[tokio::test]
+    async fn the_attempt_follows_the_body() {
+        let (client_side, mut server_side) = tokio::io::duplex(BODY_CHUNK);
+        let mut client = SmtpClient {
+            stream: client_side,
+            timeout: Duration::from_secs(10),
+        };
+        let body = vec![b'a'; 3 * BODY_CHUNK];
+        let attempt = SendAttempt::new(body.len() as u64);
+        let sending = async {
+            send_body(&mut client, &body, &attempt, &config())
+                .await
+                .unwrap();
+        };
+        let reading = async {
+            let mut piece = vec![0_u8; BODY_CHUNK];
+            let mut seen = Vec::new();
+            for _ in 0..3 {
+                let last = seen.last().copied().unwrap_or(0);
+                seen.push(attempt.moved_past(last).await);
+                server_side.read_exact(&mut piece).await.unwrap();
+            }
+            seen
+        };
+        let ((), seen) = tokio::join!(sending, reading);
+        let chunk = BODY_CHUNK as u64;
+        assert_eq!(seen, [chunk, 2 * chunk, 3 * chunk - 1]);
     }
 
     #[tokio::test]
@@ -318,7 +375,10 @@ mod tests {
             stream: client_side,
             timeout: Duration::from_secs(10),
         };
-        let outcome = submit(&mut client, &envelope(), &vec![b'a'; 64 * 1024], &config()).await;
+        let body = vec![b'a'; 64 * 1024];
+        let attempt = SendAttempt::new(body.len() as u64);
+        let outcome = submit(&mut client, &envelope(), &body, &attempt, &config()).await;
+        assert!(attempt.stop(), "never completed");
         server.await.unwrap();
         assert!(matches!(outcome, SendOutcome::Transient(_)), "{outcome:?}");
     }

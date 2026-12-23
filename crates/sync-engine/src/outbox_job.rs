@@ -1,17 +1,18 @@
 //! What the outbox worker does with one job: send it, check it against
 //! Sent, or finish it with the copy in Sent (spec §5, ADR 0004).
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use pulse_core::model::{
-    Account, AuthMethod, Credentials, Envelope, FolderRole, Message, OutboxJob, OutboxState,
-    SendOutcome,
+    Account, Credentials, Envelope, FolderRole, Message, OutboxJob, OutboxState, SendOutcome,
 };
-use pulse_core::ports::MailSession;
+use pulse_core::ports::{MailSession, SendAttempt};
 use pulse_core::rules::with_fallback_roles;
 use pulse_core::{CoreError, CoreResult, Timestamp};
 
 use crate::backoff::Backoff;
+use crate::outbox_submit::Submission;
 use crate::outbox_worker::{
     AccountDown, JobResult, OutboxWorker, SENT_COPY_ATTEMPTS, Step, account_down,
 };
@@ -37,6 +38,11 @@ impl OutboxWorker {
             Err(_) => return Ok(Step::Stuck),
         };
         let prepared = self.with_credentials(account, prepared).await?;
+        let size = prepared.as_ref().map_or(0, |(_, mime, _)| mime.len());
+        let attempt = Arc::new(SendAttempt::new(size as u64));
+        // Before the job is `Sending`, so whoever sees that state can stop
+        // it; until its result is stored.
+        let _sending = self.shared.mark_sending(job.id, attempt.clone());
         if job.start_sending().is_err() {
             return Ok(Step::Skipped);
         }
@@ -55,7 +61,13 @@ impl OutboxWorker {
         let now = self.ctx.clock.now();
         let outcome = match prepared {
             Ok((envelope, mime, credentials)) => {
-                match self.submit(account, credentials, &envelope, &mime).await {
+                let submission = Submission {
+                    account,
+                    envelope: &envelope,
+                    mime: &mime,
+                    attempt: &attempt,
+                };
+                match self.submit(job.id, credentials, &submission).await {
                     Ok(outcome) => outcome,
                     // Nothing was sent (`MailTransport::send`): try again
                     // later without counting an attempt, and pause the account.
@@ -79,13 +91,19 @@ impl OutboxWorker {
             Err(error) => SendOutcome::Permanent(error.to_string()),
         };
         let transient = matches!(outcome, SendOutcome::Transient(_));
+        let stopped = outcome == SendOutcome::Stopped;
         if job.record_outcome(outcome, now, account.provider).is_err() {
             return Ok(Step::Skipped);
         }
         if transient && let Some(at) = job.next_attempt_at {
             job.next_attempt_at = Some(with_jitter(now, at, &job));
         }
-        self.save(&job, OutboxState::Sending).await;
+        if stopped {
+            // The user's own doing: no notice.
+            self.store(&job, OutboxState::Sending).await;
+        } else {
+            self.save(&job, OutboxState::Sending).await;
+        }
         if job.state == OutboxState::Accepted {
             self.finish(account, &job).await?;
         }
@@ -121,29 +139,6 @@ impl OutboxWorker {
                 Err(AccountDown(error))
             }
             Err(other) => Ok(Err(other)),
-        }
-    }
-
-    /// One SMTP submission; an OAuth token the server refuses is
-    /// refreshed once.
-    async fn submit(
-        &self,
-        account: &Account,
-        credentials: Credentials,
-        envelope: &Envelope,
-        mime: &[u8],
-    ) -> CoreResult<SendOutcome> {
-        let ctx = &self.ctx;
-        match ctx
-            .transport
-            .send(account, &credentials, envelope, mime)
-            .await
-        {
-            Err(CoreError::Auth(_)) if matches!(account.auth, AuthMethod::OAuth2(_)) => {
-                let fresh = ctx.credentials.refresh_now(account, &credentials).await?;
-                ctx.transport.send(account, &fresh, envelope, mime).await
-            }
-            other => other,
         }
     }
 

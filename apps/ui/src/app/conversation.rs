@@ -7,7 +7,7 @@ use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
 use pulse_core::model::Direction;
 use pulse_core::views::{ChatListItem, MessageView};
-use pulse_core::{ConversationId, CoreResult, MessageId, OutboxJobId, Timestamp};
+use pulse_core::{ConversationId, CoreError, CoreResult, MessageId, OutboxJobId, Timestamp};
 
 use super::chat_actions::{DeleteQuestionDialog, DeleteTarget, ask_delete, chat_handler};
 use super::chat_search;
@@ -30,6 +30,7 @@ use crate::view::pages::{PAGE_SIZE, has_more, merge_older, refresh_newest};
 use crate::view::photos::fill;
 use crate::view::read_marks::Visit;
 use crate::view::timeline::{QuoteView, build, first_unread, quote};
+use crate::view::uploads;
 
 /// The loaded part of a conversation.
 #[derive(Clone, Copy)]
@@ -71,6 +72,7 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
         let new_from = (pages.new_from)().flatten();
         let mut items = build(&messages, new_from, now, tz, s);
         fill(&mut items, &photos.read());
+        uploads::fill(&mut items, &messages, &state.uploads.read(), s);
         let has_incoming = messages
             .iter()
             .any(|view| view.message.direction == Direction::Incoming);
@@ -333,7 +335,7 @@ pub async fn retry(pulse: Arc<dyn Pulse>, job: OutboxJobId, state: AppState, s: 
     }
 }
 
-/// *Edit*: the failed message goes back into the draft. What is in the
+/// *Edit* and *Cancel sending*: the message goes back into the draft. What is in the
 /// composer is saved first, so the reload loses nothing typed.
 pub async fn edit(
     env: AppEnv,
@@ -351,6 +353,7 @@ pub async fn edit(
             env.drafts.forget(owner.0);
             draft += 1;
         }
+        Err(CoreError::Validation(_)) => notice.set(Some(s.too_late_to_cancel.to_owned())),
         Err(error) => notice.set(Some(error_text(s, &error).headline.to_owned())),
     }
 }

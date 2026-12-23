@@ -6,7 +6,7 @@ use async_trait::async_trait;
 
 use crate::model::AccountActivity;
 use crate::ports::WorkerControl;
-use crate::{AccountId, CoreError, CoreResult};
+use crate::{AccountId, CoreError, CoreResult, OutboxJobId};
 
 /// One call to [`RecordingWorkers`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,6 +19,8 @@ pub enum WorkerCall {
     SyncNow(Option<AccountId>),
     /// `wake_outbox`.
     WakeOutbox,
+    /// `stop_send`.
+    StopSend(OutboxJobId),
 }
 
 /// Records every call, for services' tests. Runs nothing.
@@ -84,6 +86,10 @@ impl WorkerControl for RecordingWorkers {
 
     fn wake_outbox(&self) {
         self.record(WorkerCall::WakeOutbox);
+    }
+
+    async fn stop_send(&self, job: OutboxJobId) {
+        self.record(WorkerCall::StopSend(job));
     }
 
     fn activity(&self, _account: AccountId) -> AccountActivity {

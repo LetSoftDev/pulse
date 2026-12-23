@@ -272,6 +272,7 @@ macro_rules! mail_transport_contract_tests {
             connect_and_list_folders,
             wrong_credentials_are_refused,
             unreachable_server_is_a_network_error,
+            a_stopped_send_delivers_nothing,
             appended_message_is_fetched_whole,
             large_message_comes_as_header_only,
             large_message_lists_its_parts,

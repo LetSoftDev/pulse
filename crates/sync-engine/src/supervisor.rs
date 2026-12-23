@@ -20,6 +20,7 @@ use crate::guard::restarting;
 use crate::on_demand::{self, Job};
 use crate::outbox_shared::OutboxShared;
 use crate::outbox_worker::OutboxWorker;
+use crate::wake_watch::woken;
 
 /// Owns one sync task per started account, the outbox task and the
 /// on-demand workers ([`MailSessions`], ADR 0011), and restarts a worker
@@ -49,12 +50,14 @@ struct Tasks {
     /// running account and stopped with its sync worker.
     on_demand: HashMap<AccountId, (mpsc::Sender<Job>, Running)>,
     outbox: Option<Running>,
+    /// Syncs every account after the computer slept.
+    wake_watch: Option<Running>,
     /// Set by `shutdown`: no worker starts afterwards.
     shut_down: bool,
 }
 
 struct Running {
-    /// The account the task syncs; `None` for the outbox task.
+    /// The account the task syncs; `None` for the other tasks.
     account: Option<AccountId>,
     wake: Arc<Notify>,
     cancel: CancellationToken,
@@ -99,7 +102,35 @@ impl Supervisor {
             cancel,
             handle,
         });
+        supervisor.lock().wake_watch = Some(supervisor.spawn_wake_watch());
         supervisor
+    }
+
+    /// Spawns the task that syncs every account when the computer woke. It
+    /// holds the supervisor weakly: a dropped one ends it.
+    fn spawn_wake_watch(self: &Arc<Self>) -> Running {
+        let cancel = CancellationToken::new();
+        let (watched, clock, token) =
+            (Arc::downgrade(self), self.ctx.clock.clone(), cancel.clone());
+        let handle = self.runtime.spawn(async move {
+            loop {
+                tokio::select! {
+                    () = token.cancelled() => return,
+                    () = woken(clock.as_ref()) => {}
+                }
+                let Some(supervisor) = watched.upgrade() else {
+                    return;
+                };
+                tracing::debug!("the computer was asleep; syncing");
+                supervisor.sync_now(None);
+            }
+        });
+        Running {
+            account: None,
+            wake: Arc::new(Notify::new()),
+            cancel,
+            handle,
+        }
     }
 
     /// Stops every worker at once, waiting at most `stop_grace` in all for
@@ -116,6 +147,7 @@ impl Supervisor {
             let running: Vec<Running> = accounts
                 .chain(on_demand)
                 .chain(tasks.outbox.take())
+                .chain(tasks.wake_watch.take())
                 .collect();
             for account in running.iter().filter_map(|r| r.account) {
                 self.outbox.set_enabled(account, false);

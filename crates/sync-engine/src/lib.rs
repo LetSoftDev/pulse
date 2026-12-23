@@ -25,6 +25,7 @@ mod proof;
 mod read_marks;
 mod retry;
 mod supervisor;
+mod wake_watch;
 
 pub use context::{SyncContext, SyncSettings};
 pub use supervisor::Supervisor;

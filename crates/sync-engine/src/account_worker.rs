@@ -50,7 +50,9 @@ impl AccountWorker {
             self.activity.set(self.account, activity);
             tokio::select! {
                 () = self.cancel.cancelled() => break,
-                () = self.wake.notified() => {}
+                // The user or a wake-up asked: what failed before says little
+                // about now, and the network may need a few seconds.
+                () = self.wake.notified() => backoff.reset(),
                 () = tokio::time::sleep(delay) => {}
             }
         }

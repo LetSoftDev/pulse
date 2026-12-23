@@ -5,7 +5,7 @@
 #![allow(dead_code, reason = "each test file uses part of the harness")]
 
 use std::future::Future;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pulse_core::events::EventBus;
@@ -25,6 +25,8 @@ use tokio::time::Instant;
 pub struct TokioClock {
     origin: Instant,
     start: Timestamp,
+    /// Time slept: it moves the clock, but no timer.
+    slept: Mutex<Duration>,
 }
 
 impl TokioClock {
@@ -35,7 +37,8 @@ impl TokioClock {
 
 impl Clock for TokioClock {
     fn now(&self) -> Timestamp {
-        self.start.plus(self.origin.elapsed())
+        let slept = *self.slept.lock().unwrap();
+        self.start.plus(self.origin.elapsed() + slept)
     }
 }
 
@@ -90,6 +93,7 @@ impl Harness {
         let clock = Arc::new(TokioClock {
             origin: Instant::now(),
             start: START,
+            slept: Mutex::default(),
         });
         let mut account = account();
         account.provider = provider;
@@ -190,6 +194,11 @@ impl Harness {
 
     pub fn clock_now_millis(&self) -> i64 {
         self.clock.now().as_millis()
+    }
+
+    /// The computer sleeps for `time`: timers stand still, the clock goes on.
+    pub fn sleep_computer(&self, time: Duration) {
+        *self.clock.slept.lock().unwrap() += time;
     }
 
     pub fn clock_elapsed(&self) -> Duration {

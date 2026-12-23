@@ -251,6 +251,57 @@ async fn offline_retries_with_backoff_and_bad_credentials_wait_for_the_user() {
     workers.shutdown().await;
 }
 
+/// A sleep kills the connection without a word: the worker must look again
+/// on waking, not when its IDLE is renewed half an hour later (spec §4,
+/// audit 2026-12-23, item 4). The network is not there at once.
+#[tokio::test(start_paused = true)]
+async fn mail_that_came_during_a_sleep_shows_soon_after_waking() {
+    let mut settings = support::settings();
+    settings.idle_wait = Duration::from_secs(29 * 60);
+    let h = Harness::with_settings(ProviderKind::Generic, settings).await;
+    let workers = h.start().await;
+    eventually("idle", || async {
+        workers.activity(h.account.id) == AccountActivity::Idle
+    })
+    .await;
+    h.server.set_offline(true);
+    eventually("offline", || async {
+        workers.activity(h.account.id) == AccountActivity::Offline
+    })
+    .await;
+    // Long enough for the backoff to reach its cap.
+    run_for(Duration::from_secs(3_600)).await;
+    h.sleep_computer(Duration::from_secs(8 * 3_600));
+    run_for(Duration::from_secs(40)).await;
+    h.server.set_offline(false);
+    h.deliver("INBOX", "m1@pulse.example", Duration::ZERO);
+    run_for(Duration::from_secs(40)).await;
+    assert_eq!(h.messages().len(), 1);
+    workers.shutdown().await;
+}
+
+/// The same with a connection that looks alive: only the clock tells.
+#[tokio::test(start_paused = true)]
+async fn waking_syncs_an_account_that_waits_in_idle() {
+    let mut settings = support::settings();
+    settings.idle_wait = Duration::from_secs(29 * 60);
+    let h = Harness::with_settings(ProviderKind::Generic, settings).await;
+    let workers = h.start().await;
+    let idle = || async { workers.activity(h.account.id) == AccountActivity::Idle };
+    eventually("idle", idle).await;
+    let mut events = h.events.subscribe();
+    run_for(Duration::from_secs(300)).await;
+    while events.try_recv().is_some() {}
+    h.sleep_computer(Duration::from_secs(3_600));
+    run_for(Duration::from_secs(60)).await;
+    let mut synced = false;
+    while let Some(event) = events.try_recv() {
+        synced |= matches!(event, pulse_core::events::CoreEvent::SyncProgress { .. });
+    }
+    assert!(synced);
+    workers.shutdown().await;
+}
+
 #[tokio::test(start_paused = true)]
 async fn stop_account_ends_its_worker() {
     let h = Harness::new(ProviderKind::Generic).await;

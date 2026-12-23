@@ -16,6 +16,7 @@ mod ingest;
 mod messages;
 mod outbox;
 mod read_marks;
+mod reused_ids;
 mod settings;
 mod sync;
 
@@ -30,6 +31,7 @@ pub use ingest::*;
 pub use messages::*;
 pub use outbox::*;
 pub use read_marks::*;
+pub use reused_ids::*;
 pub use settings::*;
 pub use sync::*;
 

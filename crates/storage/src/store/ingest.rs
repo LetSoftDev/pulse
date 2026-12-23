@@ -4,14 +4,16 @@
 //! locations, and the batch's unreadable records and cursor, in the
 //! caller's transaction.
 
-use pulse_core::model::{FiledMessage, IngestBatch, IngestOutcome, Message, MessageLocation};
-use pulse_core::rules::conversation_title;
-use pulse_core::{AccountId, ConversationId, MessageId};
+use pulse_core::model::{
+    Direction, FiledMessage, IngestBatch, IngestOutcome, Message, MessageLocation,
+};
+use pulse_core::rules::{StoredCopy, apart_from, conversation_title};
+use pulse_core::{AccountId, ConversationId, MessageId, Timestamp};
 use rusqlite::{Connection, params};
 
 use super::accounts::require_account;
 use super::choices::new_conversation;
-use super::codec::first_row;
+use super::codec::{address, enum_value, first_row, text};
 use super::contacts::upsert_contact;
 use super::read_marks::meet_copy;
 use super::rows::{find_conversation, insert_message, save_conversation};
@@ -28,6 +30,9 @@ pub(super) fn ingest(
     require_account(conn, batch.account_id)?;
     let mut outcome = IngestOutcome::default();
     for filed in &batch.messages {
+        let apart = stored_copy(conn, batch.account_id, &filed.message_id_header)?
+            .and_then(|stored| apart_from(&stored, filed));
+        let filed = apart.as_ref().unwrap_or(filed);
         let existing = existing_seq(conn, batch.account_id, &filed.message_id_header)?;
         let seq = match existing {
             Some(seq) => {
@@ -76,6 +81,30 @@ pub(super) fn existing_seq(
         &mut conn.prepare_cached(EXISTING_SEQ_SQL)?,
         params![account.to_string(), message_id_header],
         |row| Ok(row.get(0)?),
+    )
+}
+
+const STORED_COPY_SQL: &str = "\
+    SELECT direction, from_address, date, body_text FROM messages
+    WHERE account_id = ?1 AND message_id_header = ?2";
+
+/// What is stored under `message_id_header`.
+fn stored_copy(
+    conn: &Connection,
+    account: AccountId,
+    message_id_header: &str,
+) -> Result<Option<StoredCopy>, StorageError> {
+    first_row(
+        &mut conn.prepare_cached(STORED_COPY_SQL)?,
+        params![account.to_string(), message_id_header],
+        |row| {
+            Ok(StoredCopy {
+                direction: enum_value(&text(row, 0)?, Direction::parse, "direction")?,
+                from: address(&text(row, 1)?)?,
+                date: Timestamp::from_millis(row.get(2)?),
+                body_text: row.get(3)?,
+            })
+        },
     )
 }
 

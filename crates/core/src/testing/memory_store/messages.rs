@@ -8,10 +8,10 @@ use super::InMemoryStore;
 use super::read_marks::{meet_copy, push_new};
 use super::state::{State, to_usize};
 use crate::model::{
-    Attachment, DownloadedBlob, IngestBatch, IngestOutcome, Message, MessageLocation,
+    Attachment, DownloadedBlob, FiledMessage, IngestBatch, IngestOutcome, Message, MessageLocation,
 };
 use crate::ports::MessageRepo;
-use crate::rules::conversation_title;
+use crate::rules::{StoredCopy, apart_from, conversation_title};
 use crate::{
     AccountId, AttachmentId, BlobId, ConversationId, CoreError, CoreResult, MessageId, Timestamp,
 };
@@ -169,19 +169,34 @@ impl MessageRepo for InMemoryStore {
     }
 }
 
+/// The message stored under the Message-ID of `filed`.
+fn stored_copy(
+    state: &State,
+    account: AccountId,
+    filed: &FiledMessage,
+) -> Option<(MessageId, StoredCopy)> {
+    let message = state.messages.iter().find(|message| {
+        message.account_id == account && message.message_id_header == filed.message_id_header
+    })?;
+    let copy = StoredCopy {
+        direction: message.direction,
+        from: message.from.address.clone(),
+        date: message.date,
+        body_text: message.body_text.clone(),
+    };
+    Some((message.id, copy))
+}
+
 /// The contract of [`MessageRepo::ingest`] under the caller's lock; the
 /// outbox files its messages with it too.
 pub(super) fn ingest(state: &mut State, batch: &IngestBatch) -> CoreResult<IngestOutcome> {
     state.require_account(batch.account_id)?;
     let mut outcome = IngestOutcome::default();
     for filed in &batch.messages {
-        let existing = state
-            .messages
-            .iter()
-            .find(|m| {
-                m.account_id == batch.account_id && m.message_id_header == filed.message_id_header
-            })
-            .map(|message| message.id);
+        let apart = stored_copy(state, batch.account_id, filed)
+            .and_then(|(_, stored)| apart_from(&stored, filed));
+        let filed = apart.as_ref().unwrap_or(filed);
+        let existing = stored_copy(state, batch.account_id, filed).map(|(id, _)| id);
         let message_id = if let Some(id) = existing {
             outcome.duplicates += 1;
             id

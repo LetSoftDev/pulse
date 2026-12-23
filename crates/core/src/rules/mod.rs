@@ -10,6 +10,7 @@ mod known_servers;
 mod message_id;
 mod recipients;
 mod reply;
+mod same_message;
 mod search_fold;
 
 pub use filing::{
@@ -27,4 +28,5 @@ pub use reply::{
     MAX_REFERENCES, forward_subject, has_subject_prefix, is_forward_subject, new_message_id,
     opening_subject, reply_references, reply_subject,
 };
+pub use same_message::{StoredCopy, apart_from};
 pub use search_fold::{SEARCH_FOLDS, fold_for_search, fold_search_char};

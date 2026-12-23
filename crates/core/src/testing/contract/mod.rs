@@ -84,6 +84,7 @@ macro_rules! store_contract_tests {
             contacts_are_searchable_by_name_and_address,
             ingest_with_unknown_account_is_not_found_and_stores_nothing,
             duplicate_message_inside_one_batch_is_stored_once,
+            mail_that_reuses_an_id_is_not_hidden,
             dedup_is_per_account,
             re_ingesting_a_known_location_adds_nothing,
             cursor_is_replaced_per_account_and_folder,
@@ -349,6 +350,7 @@ mod tests {
             include_str!("store/messages.rs"),
             include_str!("store/outbox.rs"),
             include_str!("store/read_marks.rs"),
+            include_str!("store/reused_ids.rs"),
             include_str!("store/settings.rs"),
             include_str!("store/sync.rs"),
         ]);

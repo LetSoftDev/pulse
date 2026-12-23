@@ -106,7 +106,8 @@ pub trait MessageRepo: Send + Sync {
     /// 1. Unknown account → `NotFound`.
     /// 2. A message whose `(account, message_id_header)` is already stored —
     ///    earlier or earlier in this batch — is a duplicate: only its
-    ///    location is added.
+    ///    location is added. Mail that only reuses the id is stored on its
+    ///    own: [`apart_from`](crate::rules::apart_from) tells.
     /// 3. Otherwise: the peer's contact is upserted (direct conversations),
     ///    the conversation is found by key or created with
     ///    [`conversation_title`](crate::rules::conversation_title), its title

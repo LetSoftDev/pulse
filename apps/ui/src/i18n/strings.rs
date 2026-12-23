@@ -49,6 +49,10 @@ strings! {
         start_wrong_key_title,
         /// Explanation: the key does not open the data.
         start_wrong_key_text,
+        /// Title when the database is empty or gone.
+        start_lost_title,
+        /// Text when the database is empty or gone.
+        start_lost_text,
         /// Title: any other start failure.
         start_other_title,
         /// Explanation: any other start failure.

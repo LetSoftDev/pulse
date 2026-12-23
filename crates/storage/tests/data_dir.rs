@@ -61,6 +61,50 @@ fn another_master_key_is_refused() {
     ));
 }
 
+/// An emptied or deleted database must not become a new, empty one: the
+/// cleanup at start would then delete every file the old one had stored
+/// (audit 2026-12-23, item 7).
+#[tokio::test]
+async fn a_lost_database_is_never_replaced() {
+    let parent = tempfile::tempdir().unwrap();
+    let dir = parent.path().join("data");
+    let master = MasterKey::generate().unwrap();
+    let blob = {
+        let data = open_data_dir(lock_data_dir(&dir).unwrap(), &master).unwrap();
+        data.blobs.put(b"attachment").await.unwrap()
+    };
+    let database = dir.join("pulse.db");
+    let kept = std::fs::read(&database).unwrap();
+    for side in ["pulse.db-wal", "pulse.db-shm"] {
+        let _ = std::fs::remove_file(dir.join(side));
+    }
+
+    std::fs::write(&database, b"").unwrap();
+    let emptied = open_data_dir(lock_data_dir(&dir).unwrap(), &master);
+    assert!(matches!(emptied, Err(StorageError::DatabaseLost)));
+    assert_eq!(std::fs::metadata(&database).unwrap().len(), 0, "untouched");
+
+    std::fs::remove_file(&database).unwrap();
+    let missing = open_data_dir(lock_data_dir(&dir).unwrap(), &master);
+    assert!(matches!(missing, Err(StorageError::DatabaseLost)));
+    assert!(!database.exists(), "no new database");
+
+    // Restored from a backup, it opens with its files.
+    std::fs::write(&database, kept).unwrap();
+    let data = open_data_dir(lock_data_dir(&dir).unwrap(), &master).unwrap();
+    assert_eq!(data.blobs.get(blob).await.unwrap(), b"attachment");
+}
+
+/// Pulse stopped before the first database had a page: nothing was lost.
+#[test]
+fn a_first_start_cut_short_begins_again() {
+    let parent = tempfile::tempdir().unwrap();
+    let dir = parent.path().join("data");
+    let lock = lock_data_dir(&dir).unwrap();
+    std::fs::write(dir.join("pulse.db"), b"").unwrap();
+    open_data_dir(lock, &MasterKey::generate().unwrap()).unwrap();
+}
+
 /// A long write (an ingest batch) must not hold up the chat list: reads
 /// use their own connection and see the last commit (WAL).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

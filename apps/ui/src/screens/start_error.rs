@@ -17,8 +17,10 @@ pub enum StartProblem {
     MasterKeyMissing,
     /// The stored key is not a key.
     MasterKeyDamaged,
-    /// The key does not open the data.
+    /// The key does not open the data, or the data is damaged.
     WrongKey,
+    /// The database is empty or gone, its files are still there.
+    DatabaseLost,
     /// Anything else (the log says what).
     Other,
 }
@@ -35,6 +37,7 @@ pub fn StartErrorScreen(problem: StartProblem, onquit: EventHandler<()>) -> Elem
         StartProblem::MasterKeyMissing => (s.start_key_missing_title, s.start_key_missing_text),
         StartProblem::MasterKeyDamaged => (s.start_key_damaged_title, s.start_key_damaged_text),
         StartProblem::WrongKey => (s.start_wrong_key_title, s.start_wrong_key_text),
+        StartProblem::DatabaseLost => (s.start_lost_title, s.start_lost_text),
         StartProblem::Other => (s.start_other_title, s.start_other_text),
     };
     rsx! {

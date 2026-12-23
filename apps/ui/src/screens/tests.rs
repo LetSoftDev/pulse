@@ -23,12 +23,13 @@ fn gallery(name: &str) -> String {
 
 #[test]
 fn start_errors_explain_each_problem() {
-    let screens: [fn() -> Element; 6] = [
+    let screens: [fn() -> Element; 7] = [
         || rsx! { StartErrorScreen { problem: StartProblem::AlreadyRunning, onquit: |()| {} } },
         || rsx! { StartErrorScreen { problem: StartProblem::KeychainUnavailable, onquit: |()| {} } },
         || rsx! { StartErrorScreen { problem: StartProblem::MasterKeyMissing, onquit: |()| {} } },
         || rsx! { StartErrorScreen { problem: StartProblem::MasterKeyDamaged, onquit: |()| {} } },
         || rsx! { StartErrorScreen { problem: StartProblem::WrongKey, onquit: |()| {} } },
+        || rsx! { StartErrorScreen { problem: StartProblem::DatabaseLost, onquit: |()| {} } },
         || rsx! { StartErrorScreen { problem: StartProblem::Other, onquit: |()| {} } },
     ];
     let titles = [
@@ -37,8 +38,10 @@ fn start_errors_explain_each_problem() {
         EN.start_key_missing_title,
         EN.start_key_damaged_title,
         EN.start_wrong_key_title,
+        EN.start_lost_title,
         EN.start_other_title,
     ];
+    assert_eq!(screens.len(), titles.len());
     for (screen, title) in screens.into_iter().zip(titles) {
         let html = render(screen);
         assert!(html.contains(title), "{title}: {html}");

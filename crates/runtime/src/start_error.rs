@@ -22,9 +22,12 @@ pub enum StartError {
     /// The keychain holds something that is not a master key.
     #[error("the stored encryption key is damaged")]
     MasterKeyDamaged,
-    /// The key does not open the database.
+    /// The key does not open the database, or the file is damaged.
     #[error("the encryption key does not open the data")]
     WrongKey,
+    /// The database is empty or gone, its files are still there.
+    #[error("the database is empty or missing")]
+    DatabaseLost,
     /// Generating a key failed (the OS random generator).
     #[error("encryption failed: {0}")]
     Crypto(#[from] pulse_storage::CryptoError),
@@ -48,6 +51,7 @@ impl From<StorageError> for StartError {
         match error {
             StorageError::Locked => Self::AlreadyRunning,
             StorageError::WrongKey => Self::WrongKey,
+            StorageError::DatabaseLost => Self::DatabaseLost,
             other => Self::Storage(other),
         }
     }
@@ -65,8 +69,10 @@ pub enum StartErrorKind {
     MasterKeyMissing,
     /// The keychain holds something that is not a master key.
     MasterKeyDamaged,
-    /// The key does not open the data.
+    /// The key does not open the data, or the data is damaged.
     WrongKey,
+    /// The database is empty or gone.
+    DatabaseLost,
     /// Anything else (storage, crypto, logging, the runtime).
     Other,
 }
@@ -81,6 +87,7 @@ impl StartError {
             Self::MasterKeyMissing => StartErrorKind::MasterKeyMissing,
             Self::MasterKeyDamaged => StartErrorKind::MasterKeyDamaged,
             Self::WrongKey => StartErrorKind::WrongKey,
+            Self::DatabaseLost => StartErrorKind::DatabaseLost,
             Self::Crypto(_)
             | Self::Storage(_)
             | Self::Core(_)
@@ -111,6 +118,7 @@ mod tests {
                 StartErrorKind::MasterKeyDamaged,
             ),
             (StartError::WrongKey, StartErrorKind::WrongKey),
+            (StartError::DatabaseLost, StartErrorKind::DatabaseLost),
             (
                 StartError::Crypto(pulse_storage::CryptoError::Random),
                 StartErrorKind::Other,
@@ -143,6 +151,10 @@ mod tests {
         assert_eq!(
             StartError::from(StorageError::WrongKey).kind(),
             StartErrorKind::WrongKey
+        );
+        assert_eq!(
+            StartError::from(StorageError::DatabaseLost).kind(),
+            StartErrorKind::DatabaseLost
         );
     }
 }

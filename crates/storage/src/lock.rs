@@ -3,15 +3,19 @@
 
 use std::fmt;
 use std::fs::{File, TryLockError};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use crate::StorageError;
+use crate::blobs::EXTENSION as BLOB_EXTENSION;
 use crate::private_dir::{make_file_private, prepare_private_dir};
 
 /// The lock file inside the data directory.
 pub(crate) const LOCK_FILE: &str = "pulse.lock";
 /// The database file inside the data directory.
 pub(crate) const DATABASE_FILE: &str = "pulse.db";
+/// The blob directory inside the data directory.
+pub(crate) const BLOB_DIR: &str = "blobs";
 
 /// Holds the data directory for this process: another Pulse (or a second
 /// runtime in this one) opening it would race on the database and the
@@ -72,10 +76,38 @@ pub fn lock_data_dir(dir: &Path) -> Result<DataDirLock, StorageError> {
 ///
 /// Only "not found" means no database. Any other error (no permission,
 /// an I/O error) is returned: not knowing must never lead to a new key.
+///
+/// [`StorageError::DatabaseLost`] if there was one: the blob directory is
+/// made after the first database, so next to it an empty file is no fresh
+/// start (a crash or a full disk emptied it), and blob files without a
+/// database belong to one that was deleted.
 pub fn has_database(dir: &Path) -> Result<bool, StorageError> {
+    let blobs = dir.join(BLOB_DIR);
     match std::fs::symlink_metadata(dir.join(DATABASE_FILE)) {
+        Ok(file) if file.len() == 0 && blobs.try_exists()? => Err(StorageError::DatabaseLost),
         Ok(_) => Ok(true),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            if holds_blob_files(&blobs)? {
+                Err(StorageError::DatabaseLost)
+            } else {
+                Ok(false)
+            }
+        }
         Err(error) => Err(error.into()),
     }
+}
+
+/// Whether `blobs` holds a blob file; a missing directory holds none.
+fn holds_blob_files(blobs: &Path) -> Result<bool, StorageError> {
+    let entries = match std::fs::read_dir(blobs) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error.into()),
+    };
+    for entry in entries {
+        if Path::new(&entry?.file_name()).extension() == Some(BLOB_EXTENSION.as_ref()) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }

@@ -11,6 +11,7 @@ pub fn problem_of(kind: StartErrorKind) -> StartProblem {
         StartErrorKind::MasterKeyMissing => StartProblem::MasterKeyMissing,
         StartErrorKind::MasterKeyDamaged => StartProblem::MasterKeyDamaged,
         StartErrorKind::WrongKey => StartProblem::WrongKey,
+        StartErrorKind::DatabaseLost => StartProblem::DatabaseLost,
         StartErrorKind::Other => StartProblem::Other,
     }
 }
@@ -36,6 +37,7 @@ mod tests {
                 StartProblem::MasterKeyDamaged,
             ),
             (StartErrorKind::WrongKey, StartProblem::WrongKey),
+            (StartErrorKind::DatabaseLost, StartProblem::DatabaseLost),
             (StartErrorKind::Other, StartProblem::Other),
         ];
         for (kind, problem) in cases {

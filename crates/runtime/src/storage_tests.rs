@@ -4,7 +4,7 @@ use std::path::Path;
 
 use pulse_core::Secret;
 use pulse_core::model::SecretRef;
-use pulse_core::ports::{AccountRepo, SecretStore};
+use pulse_core::ports::{AccountRepo, BlobStore, SecretStore};
 use pulse_core::testing::InMemorySecretStore;
 use pulse_core::testing::fixtures::account;
 use pulse_storage::MasterKey;
@@ -73,6 +73,26 @@ async fn a_lost_key_never_replaces_existing_data() {
     );
     assert!(stored_key(&secrets).await.is_none(), "no new key was made");
     assert_eq!(std::fs::read(&database).unwrap(), before);
+}
+
+/// With the key gone too, a fresh start would look right: the files say
+/// that it is not one.
+#[tokio::test]
+async fn a_lost_database_is_reported_before_a_key_is_made() {
+    let dir = tempfile::tempdir().unwrap();
+    let secrets = InMemorySecretStore::new();
+    let data = open_storage(dir.path(), &secrets).await.unwrap();
+    data.blobs.put(b"attachment").await.unwrap();
+    drop(data);
+    secrets.delete(&SecretRef::master_key()).await.unwrap();
+    std::fs::remove_file(dir.path().join("pulse.db")).unwrap();
+
+    let result = open_storage(dir.path(), &secrets).await;
+    assert!(
+        matches!(result, Err(StartError::DatabaseLost)),
+        "{result:?}"
+    );
+    assert!(stored_key(&secrets).await.is_none(), "no new key was made");
 }
 
 #[tokio::test]

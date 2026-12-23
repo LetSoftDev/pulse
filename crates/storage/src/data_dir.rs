@@ -17,14 +17,12 @@ use std::sync::Arc;
 use pulse_crypto::{KeyPurpose, MasterKey};
 
 use crate::blobs::{EXTENSION as BLOB_EXTENSION, TEMP_EXTENSION as BLOB_TEMP_EXTENSION};
-use crate::lock::{DATABASE_FILE, LOCK_FILE};
+use crate::lock::{BLOB_DIR, DATABASE_FILE, LOCK_FILE, has_database};
 use crate::private_dir::make_file_private;
 use crate::{DataDirLock, FileBlobStore, SqliteStore, StorageError};
 
 /// Files SQLite keeps next to the database in WAL mode.
 const DATABASE_SIDE_FILES: [&str; 2] = ["pulse.db-wal", "pulse.db-shm"];
-/// The blob directory inside the data directory.
-const BLOB_DIR: &str = "blobs";
 
 /// Everything opened from one data directory.
 ///
@@ -54,13 +52,15 @@ pub struct DataDir {
 /// the directory is released when the last of them is dropped.
 ///
 /// A key that did not create the database fails with
-/// [`StorageError::WrongKey`].
+/// [`StorageError::WrongKey`]; an emptied or missing one whose files are
+/// still there with [`StorageError::DatabaseLost`].
 ///
 /// This blocks (file I/O, key setup and migrations), so async callers such
 /// as the runtime must call it through `spawn_blocking`.
 pub fn open_data_dir(lock: DataDirLock, master: &MasterKey) -> Result<DataDir, StorageError> {
     let lock = Arc::new(lock);
     let dir = lock.dir();
+    has_database(dir)?;
     let database = dir.join(DATABASE_FILE);
     let store = SqliteStore::open(&database, &master.derive(KeyPurpose::Database))?;
     make_file_private(&database)?;

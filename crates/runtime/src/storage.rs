@@ -18,6 +18,8 @@ use crate::StartError;
 /// 3. No key: if a database exists, `MasterKeyMissing` (a new key would
 ///    make the data unreadable); otherwise make a key and store it
 ///    **before** the database is created with it.
+///    A database that is empty or gone while its files are still there is
+///    `DatabaseLost`, before any key is made.
 /// 4. Open the database and blobs; a key that does not open them is
 ///    `WrongKey`.
 ///

@@ -5,9 +5,15 @@ use pulse_core::CoreError;
 /// What went wrong in storage. Messages never contain mail content.
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {
-    /// The database key is wrong (or the file is not a Pulse database).
+    /// The database key is wrong, or the start of the file is damaged:
+    /// SQLCipher cannot tell the two apart.
     #[error("the database key is wrong or the file is not a database")]
     WrongKey,
+    /// The database is empty or gone, but files it had written are there.
+    /// Opening would make a new, empty one, and the next cleanup would
+    /// delete those files.
+    #[error("the database is empty or missing, but its files are still there")]
+    DatabaseLost,
     /// A key derived for another purpose was passed.
     #[error("a key for another purpose was used")]
     WrongKeyPurpose,

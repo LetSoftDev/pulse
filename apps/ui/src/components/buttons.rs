@@ -61,34 +61,58 @@ pub fn BackButton(#[props(into)] label: String, onclick: EventHandler<()>) -> El
     }
 }
 
-/// A text-only button (*How your data is stored*, *Try again*).
+/// A text-only button (*Cancel*, *Try again*).
 #[component]
 pub fn TextButton(
     #[props(into)] label: String,
     onclick: EventHandler<()>,
+    #[props(default)] disabled: bool,
+) -> Element {
+    rsx! {
+        button {
+            r#type: "button",
+            class: "btn-text",
+            disabled,
+            onclick: move |_| onclick.call(()),
+            {label}
+        }
+    }
+}
+
+/// A small grey pill (*Export…*, *Remove*): an action at the end of a
+/// row. `danger` colours one that deletes something.
+#[component]
+pub fn SoftButton(
+    #[props(into)] label: String,
+    onclick: EventHandler<()>,
+    icon: Option<IconName>,
     #[props(default)] danger: bool,
     #[props(default)] disabled: bool,
     /// For a button that shows and hides something: whether it is shown
     /// (`aria-expanded`).
-    #[props(default)]
+    #[props(into)]
     expanded: Option<bool>,
     /// The id of what it shows and hides (`aria-controls`).
-    #[props(default)]
+    #[props(into)]
     controls: Option<&'static str>,
-    /// A fuller accessible name when the label alone is ambiguous (one
-    /// *Remove* per account); it must start with the label.
-    #[props(into, default)]
+    /// A fuller accessible name when the label alone is ambiguous; it
+    /// must start with the label.
+    #[props(into)]
     aria_label: Option<String>,
 ) -> Element {
     rsx! {
         button {
             r#type: "button",
-            class: if danger { "btn-text danger" } else { "btn-text" },
+            class: "btn-soft small",
+            class: if danger { "danger" },
             disabled,
             "aria-label": aria_label,
             "aria-expanded": expanded.map(|shown| if shown { "true" } else { "false" }),
             "aria-controls": controls,
             onclick: move |_| onclick.call(()),
+            if let Some(name) = icon {
+                Icon { name, size: 18 }
+            }
             {label}
         }
     }

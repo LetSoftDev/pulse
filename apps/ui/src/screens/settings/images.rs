@@ -5,7 +5,7 @@
 use dioxus::prelude::*;
 use pulse_core::model::ImageSender;
 
-use crate::components::TextButton;
+use crate::components::{SettingsGroup, SoftButton};
 use crate::context::use_strings;
 use crate::view::image_senders::ImageSenderRow;
 
@@ -20,19 +20,19 @@ pub(super) fn ImageSendersGroup(
         return rsx! {};
     }
     rsx! {
-        section { class: "settings-group", "aria-labelledby": "settings-images",
-            h3 { id: "settings-images", {s.image_senders_title} }
-            p { class: "setting-note", {s.image_senders_note} }
-            ul { class: "account-list",
+        SettingsGroup { id: "settings-images", title: s.image_senders_title, note: s.image_senders_note,
+            ul { class: "settings-card",
                 for row in senders {
                     li {
                         key: "{row.sender.account_id} {row.sender.address}",
-                        class: "account-row",
-                        span { class: "account-address", {row.sender.address.as_str().to_owned()} }
-                        if let Some(account) = row.account {
-                            span { class: "account-state", {account} }
+                        class: "setting-row",
+                        div { class: "setting-text",
+                            span { class: "setting-title address", {row.sender.address.as_str().to_owned()} }
+                            if let Some(account) = row.account {
+                                span { class: "setting-about address", {account} }
+                            }
                         }
-                        TextButton {
+                        SoftButton {
                             label: s.remove,
                             aria_label: (s.remove_account_named)(row.sender.address.as_str()),
                             onclick: move |()| onforget.call(row.sender.clone()),

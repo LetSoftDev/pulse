@@ -465,14 +465,32 @@ strings! {
         notify_sender_only,
         /// Notifications show neither.
         notify_nothing,
-        /// Label of the category switches.
-        notify_for,
         /// Section: storage.
         storage,
         /// Setting: the attachment cache limit.
         cache_limit,
         /// What happens beyond the cache limit.
         cache_note,
+        /// Under *Show in notifications*: what it means.
+        notify_content_about,
+        /// Under the Chats switch: what the category holds.
+        notify_chats_about,
+        /// Under the Other mail switch: what the category holds.
+        notify_other_about,
+        /// Settings row: export.
+        export_title,
+        /// Under it: what the file holds.
+        export_about,
+        /// Settings row: import, which is not offered there.
+        import_title,
+        /// Under it: where import is.
+        import_about,
+        /// Settings group: deleting all local data.
+        danger_zone,
+        /// Settings row: delete all local data.
+        wipe_row_title,
+        /// Under it: what is deleted.
+        wipe_about,
         // Your data: export and import (plan U26–U29).
         /// Section: export and import.
         your_data,
@@ -492,8 +510,6 @@ strings! {
         passphrase_too_short,
         /// Problem: the two passphrases differ.
         passphrases_differ,
-        /// Why Settings has no import button.
-        import_in_settings_note,
         /// Button: open the import form (welcome screen).
         import_open,
         /// Field: the backup file.
@@ -637,9 +653,9 @@ strings! {
         sending_failed: fn(&str) -> String,
         /// Under a failed send: the mail server's reason.
         not_sent_reason: fn(&str) -> String,
-        /// "Edit me@example.com": the accessible name of an account's *Edit*
-        /// button.
-        edit_account_named: fn(&str) -> String,
+        /// "Options for me@example.com": the accessible name of an account's
+        /// menu.
+        account_options_named: fn(&str) -> String,
         /// "Remove me@example.com": the accessible name of the *Remove*
         /// button of an account or of a sender whose images load.
         remove_account_named: fn(&str) -> String,

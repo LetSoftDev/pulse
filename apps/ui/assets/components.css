@@ -104,6 +104,18 @@ textarea::placeholder {
   font-size: 18px;
 }
 
+.avatar.small {
+  width: var(--avatar-small);
+  height: var(--avatar-small);
+  font-size: 16px;
+}
+
+.avatar.large {
+  width: var(--avatar-large);
+  height: var(--avatar-large);
+  font-size: 35px;
+}
+
 .avatar.tone-accent {
   background: var(--accent);
   color: var(--on-accent);
@@ -237,6 +249,26 @@ button:disabled {
   font: var(--text-pill);
 }
 
+.btn-soft.small {
+  flex: none;
+  height: var(--control-small);
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: calc(var(--control-small) / 2);
+  font: var(--text-label);
+  white-space: nowrap;
+}
+
+.btn-soft.danger {
+  color: var(--danger);
+}
+
+.btn-soft:disabled {
+  opacity: 0.55;
+}
+
 .btn-link {
   padding: 0;
   border: 0;
@@ -280,6 +312,36 @@ button:disabled {
   font: var(--text-field);
 }
 
+/* The pill of a settings row. */
+.pill-select {
+  position: relative;
+  flex: none;
+  max-width: 100%;
+}
+
+.pill-select select {
+  max-width: 100%;
+  height: var(--control-small);
+  padding: 0 38px 0 16px;
+  border: 0;
+  border-radius: calc(var(--control-small) / 2);
+  appearance: none;
+  -webkit-appearance: none;
+  background: var(--surface-2);
+  box-shadow: var(--shadow-inset);
+  color: var(--ink);
+  font: var(--text-control);
+  text-overflow: ellipsis;
+}
+
+.pill-select .icon {
+  position: absolute;
+  top: 11px;
+  right: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
 .select {
   position: relative;
   display: block;
@@ -319,6 +381,7 @@ button:disabled {
 }
 
 .field-hint {
+  margin: 0;
   font: var(--text-hint);
   color: var(--muted);
 }
@@ -1275,7 +1338,7 @@ button:disabled {
 }
 
 .form .connect-title {
-  font: var(--text-connect-form);
+  font: var(--text-page-title);
 }
 
 .connect-lead {
@@ -1972,122 +2035,6 @@ button:disabled {
   text-overflow: ellipsis;
 }
 
-/* Settings. */
-
-.settings {
-  align-items: stretch;
-  overflow-y: auto;
-}
-
-.settings > .pane-title {
-  flex: none;
-}
-
-.settings-body {
-  width: 100%;
-  max-width: var(--form-max);
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-xl);
-  margin-top: var(--gap-l);
-}
-
-.settings-group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-m);
-}
-
-.settings-group h3 {
-  margin: 0;
-  font: var(--text-row-title);
-}
-
-.account-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-xs);
-}
-
-.account-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--gap-m);
-  min-height: 60px;
-  padding: 8px 8px 8px 16px;
-  border-radius: var(--radius-row);
-  background: var(--surface);
-  box-shadow: var(--shadow-raised);
-}
-
-/* A line of its own, below the row it follows in the page. */
-.account-note {
-  order: 1;
-  flex-basis: 100%;
-  margin: 0 8px 8px 0;
-  font: var(--text-meta);
-  color: var(--muted);
-}
-
-.account-address {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.account-state {
-  font: var(--text-meta);
-  color: var(--muted);
-}
-
-.account-state.danger {
-  color: var(--danger);
-}
-
-.settings-group .account-row .btn-text {
-  align-self: center;
-}
-
-/* *Remove*. */
-.settings-group .account-row .btn-text:last-child {
-  color: var(--danger);
-}
-
-.account-row.removing {
-  box-shadow: none;
-  background: var(--surface-2);
-}
-
-.settings-notice {
-  margin: var(--gap-s) 0 0;
-}
-
-.settings-group .btn-text {
-  align-self: flex-start;
-  color: var(--accent);
-}
-
-.setting {
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-xs);
-}
-
-.setting-label {
-  font: var(--text-label);
-}
-
-.setting-note {
-  margin: 0;
-  font: var(--text-hint);
-  color: var(--muted);
-}
-
 /* Export and import (Settings, welcome screen). */
 
 .data-form .btn-primary {
@@ -2114,57 +2061,6 @@ button:disabled {
 .field-file:focus-visible {
   outline: var(--focus-ring);
   outline-offset: 2px;
-}
-
-/* The on/off switch: a checkbox drawn as a track and a knob. The knob
-   is muted when off and white on the accent when on, so the state reads
-   by more than colour. */
-
-.switch {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--gap-m);
-  min-height: var(--control);
-  font: var(--text-body);
-  color: var(--ink);
-}
-
-.switch input {
-  -webkit-appearance: none;
-  appearance: none;
-  flex: none;
-  position: relative;
-  width: 46px;
-  height: 28px;
-  margin: 0;
-  border-radius: var(--radius-chip);
-  background: var(--surface-2);
-  box-shadow: var(--shadow-inset);
-}
-
-.switch input::before {
-  content: "";
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  width: 20px;
-  height: 20px;
-  border-radius: var(--radius-round);
-  background: var(--muted);
-}
-
-.switch input:checked {
-  background: var(--accent);
-}
-
-.switch input:checked::before {
-  left: 22px;
-  background: var(--on-accent);
-}
-
-.switch input:disabled {
-  opacity: 0.5;
 }
 
 /* The confirmation dialog: modal, over the whole window. */

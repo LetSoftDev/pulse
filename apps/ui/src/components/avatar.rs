@@ -9,8 +9,12 @@ use crate::view::chat_rows::AvatarTone;
 pub enum AvatarSize {
     /// 50 px, in the chat list.
     Row,
-    /// 44 px, in the conversation header.
+    /// 44 px, in the conversation header and the people lists.
     Header,
+    /// 40 px, in Settings.
+    Small,
+    /// 88 px, on a person's card.
+    Large,
 }
 
 /// An avatar.
@@ -19,6 +23,8 @@ pub fn Avatar(#[props(into)] initial: String, tone: AvatarTone, size: AvatarSize
     let size = match size {
         AvatarSize::Row => "row",
         AvatarSize::Header => "header",
+        AvatarSize::Small => "small",
+        AvatarSize::Large => "large",
     };
     rsx! {
         span {

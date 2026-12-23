@@ -24,6 +24,12 @@ pub enum IconName {
     Close,
     /// Arrow into a tray: download.
     Download,
+    /// Arrow out of a tray: export.
+    Upload,
+    /// Two sheets: copy.
+    Copy,
+    /// A robot's head: mail sent by a program.
+    Service,
     /// Check mark: done.
     Check,
     /// Arrow left: back.
@@ -91,6 +97,17 @@ fn shape(name: IconName) -> Element {
         IconName::Send => rsx! { path { d: "M12 19V5M6 11l6-6 6 6" } },
         IconName::Close => rsx! { path { d: "m7 7 10 10M17 7 7 17" } },
         IconName::Download => rsx! { path { d: "M12 4v11M6.5 10l5.5 5.5 5.5-5.5M5 20h14" } },
+        IconName::Upload => rsx! {
+            path { d: "M12 4v11M7 9l5-5 5 5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" }
+        },
+        IconName::Copy => rsx! {
+            rect { x: "8.5", y: "8.5", width: "11", height: "11", rx: "3" }
+            path { d: "M15.5 5.5V5a1.5 1.5 0 0 0-1.5-1.5H6A2.5 2.5 0 0 0 3.5 6v8A1.5 1.5 0 0 0 5 15.5h.5" }
+        },
+        IconName::Service => rsx! {
+            rect { x: "4", y: "7", width: "16", height: "12", rx: "4" }
+            path { d: "M12 3.5V7M9 12.5v1M15 12.5v1" }
+        },
         IconName::Check => rsx! { path { d: "m5 12.5 4.5 4.5L19 7.5" } },
         IconName::Back => rsx! { path { d: "M15 5l-7 7 7 7" } },
         IconName::Next => rsx! { path { d: "m9.5 6 6 6-6 6" } },

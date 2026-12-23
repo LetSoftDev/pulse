@@ -308,7 +308,7 @@ fn settings_shows_notification_and_storage_choices() {
         EN.notifications,
         EN.notify_content,
         EN.notify_sender_only,
-        EN.notify_for,
+        EN.notify_chats_about,
         EN.category_newsletters,
         EN.storage,
         EN.cache_limit,
@@ -335,7 +335,7 @@ fn settings_shows_removal_progress_and_the_question() {
     let html = gallery("settings-remove");
     assert!(html.contains("Removing… 120 of 500"), "{html}");
     assert!(
-        html.contains(r#"aria-label="Remove me@pulse.example""#),
+        html.contains(r#"aria-label="Options for me@pulse.example""#),
         "{html}"
     );
     assert!(html.contains(r#"role="alertdialog""#), "{html}");
@@ -349,7 +349,7 @@ fn settings_shows_removal_progress_and_the_question() {
 #[test]
 fn settings_offers_export_and_explains_import() {
     let html = gallery("settings");
-    for text in [EN.your_data, EN.export_open, EN.import_in_settings_note] {
+    for text in [EN.your_data, EN.export_open, EN.import_about] {
         assert!(html.contains(text), "{text}: {html}");
     }
     assert!(html.contains(r#"aria-controls="export-form""#), "{html}");

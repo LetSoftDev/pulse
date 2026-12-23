@@ -5,6 +5,7 @@ use pulse_core::AccountId;
 use pulse_core::model::{AccountActivity, AuthMethod, SendingState};
 use pulse_core::views::AccountView;
 
+use super::chat_rows::{AvatarTone, initial, tone_for};
 use crate::i18n::Strings;
 
 /// An account in Settings. No `Debug`: it holds the address.
@@ -16,10 +17,25 @@ pub struct AccountRowView {
     pub address: String,
     /// What it is doing, in a word.
     pub state: &'static str,
-    /// Whether the state needs the user.
-    pub needs_attention: bool,
+    /// How the state reads.
+    pub tone: StateTone,
+    /// The avatar's letter.
+    pub initial: String,
+    /// The avatar's colour.
+    pub avatar: AvatarTone,
     /// That some of its messages could not be read.
     pub unreadable: Option<String>,
+}
+
+/// How an account's state reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StateTone {
+    /// All is well: a green dot.
+    Good,
+    /// Neither: connecting, updating, offline.
+    Neutral,
+    /// It needs the user.
+    Attention,
 }
 
 /// How an account signs in again.
@@ -58,14 +74,23 @@ pub fn account_row(view: &AccountView, s: &Strings) -> AccountRowView {
         AccountActivity::NeedsSignIn => s.activity_needs_sign_in,
         AccountActivity::Failed => s.activity_failed,
     };
+    let tone = match view.activity {
+        _ if cannot_only_send(view) => StateTone::Attention,
+        AccountActivity::NeedsSignIn | AccountActivity::Failed => StateTone::Attention,
+        AccountActivity::Idle => StateTone::Good,
+        AccountActivity::Stopped
+        | AccountActivity::Connecting
+        | AccountActivity::Syncing
+        | AccountActivity::Offline => StateTone::Neutral,
+    };
+    let address = view.account.address.as_str();
     AccountRowView {
         id: view.account.id,
-        address: view.account.address.as_str().to_owned(),
+        address: address.to_owned(),
         state,
-        needs_attention: matches!(
-            view.activity,
-            AccountActivity::NeedsSignIn | AccountActivity::Failed
-        ) || cannot_only_send(view),
+        tone,
+        initial: initial(address),
+        avatar: tone_for(address),
         unreadable: (view.unreadable > 0).then(|| (s.unreadable_messages)(view.unreadable)),
     }
 }
@@ -158,7 +183,10 @@ mod tests {
         ] {
             idle.sending = sending;
             let row = account_row(&idle, &EN);
-            assert_eq!((row.state, row.needs_attention), (EN.cannot_send, true));
+            assert_eq!(
+                (row.state, row.tone),
+                (EN.cannot_send, StateTone::Attention)
+            );
             let banner = account_banner(&idle, &EN).unwrap();
             assert_eq!((banner.danger, banner.sign_in), (danger, sign_in));
         }
@@ -177,8 +205,10 @@ mod tests {
             (row.address.as_str(), row.state),
             ("me@pulse.example", "Up to date")
         );
-        assert!(!row.needs_attention);
-        assert!(account_row(&view(AccountActivity::NeedsSignIn), &EN).needs_attention);
+        assert_eq!((row.tone, row.initial.as_str()), (StateTone::Good, "M"));
+        let tone = |activity| account_row(&view(activity), &EN).tone;
+        assert_eq!(tone(AccountActivity::NeedsSignIn), StateTone::Attention);
+        assert_eq!(tone(AccountActivity::Offline), StateTone::Neutral);
     }
 
     #[test]

@@ -34,6 +34,7 @@
   --shadow-inset: inset 0 1px 2px rgba(11, 11, 12, 0.09);
   --shadow-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.22);
   --shadow-tile: 0 1px 3px rgba(11, 11, 12, 0.14);
+  --shadow-knob: 0 1px 3px rgba(11, 11, 12, 0.25);
   --shadow-logo: drop-shadow(0 10px 18px rgba(11, 11, 12, 0.16));
   --quote-on-accent: rgba(5, 12, 60, 0.28);
   --shadow-quote-on-accent: inset 0 1px 2px rgba(0, 0, 0, 0.22);
@@ -52,7 +53,7 @@
   --text-brand: 700 25px/1 var(--font);
   --text-control: 500 15px/20px var(--font);
   --text-connect: 700 36px/1.1 var(--font);
-  --text-connect-form: 700 34px/1.1 var(--font);
+  --text-page-title: 700 34px/1.1 var(--font);
   --text-connect-lead: 400 17px/1.5 var(--font);
   --text-subtitle: 600 20px/26px var(--font);
   --text-provider: 600 18px/24px var(--font);
@@ -63,6 +64,7 @@
   --text-hint-strong: 500 14px/20px var(--font);
   --text-note: 400 15px/21px var(--font);
   --text-pill: 600 16px/24px var(--font);
+  --text-button-row: 600 16px/22px var(--font);
   --text-paragraph: 400 16px/1.5 var(--font);
   --text-pane-title: 700 30px/44px var(--font);
   --text-address: 500 19px/26px var(--font);
@@ -91,6 +93,7 @@
   --radius-card: 30px;
   --radius-panel: 28px;
   --radius-nav: 26px;
+  --radius-group: 24px;
   --radius-bubble: 22px;
   --radius-search: 22px;
   --radius-field: 16px;
@@ -104,6 +107,7 @@
 
   /* Sizes and spacing (the desktop reference). */
   --control: 44px;
+  --control-small: 40px;
   --photo: 124px;
   --bar: 4px;
   --field: 52px;
@@ -118,6 +122,8 @@
   --avatar-row: 50px;
   --avatar-person: 46px;
   --avatar-header: 44px;
+  --avatar-small: 40px;
+  --avatar-large: 88px;
   --avatar-forward: 28px;
   --badge: 22px;
   --dot: 8px;
@@ -126,6 +132,8 @@
   --composer-max: 720px;
   --bubble-max: 400px;
   --welcome-max: 1200px;
+  --settings-max: 680px;
+  --segmented: 320px;
   --form-max: 440px;
   --connect-max: 480px;
   --connect-form-max: 520px;

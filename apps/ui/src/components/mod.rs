@@ -21,12 +21,13 @@ pub mod person_row;
 mod photo_grid;
 pub mod segmented;
 pub mod select;
+pub mod setting_row;
 pub mod switch;
 
 pub use avatar::{Avatar, AvatarSize};
 pub use banner::{Banner, BannerTone};
 pub use bubble::{Bubble, Quote};
-pub use buttons::{BackButton, IconButton, PrimaryButton, TextButton};
+pub use buttons::{BackButton, IconButton, PrimaryButton, SoftButton, TextButton};
 pub use chat_menu::ChatMenu;
 pub use chat_row::ChatRow;
 pub use chat_search::ChatSearchPanel;
@@ -40,7 +41,8 @@ pub use logo::Logo;
 pub use menu::{Menu, MenuItem};
 pub use person_row::PersonRow;
 pub use segmented::Segmented;
-pub use select::Select;
+pub use select::{PillSelect, Select};
+pub use setting_row::{SettingRow, SettingsGroup};
 pub use switch::Switch;
 
 #[cfg(test)]

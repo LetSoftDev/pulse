@@ -1,5 +1,6 @@
 //! Settings (plan U19, U26–U29, U35–U37): accounts, notifications,
-//! storage, remote images, theme and language, and the user's data.
+//! storage, remote images, theme and language, the user's data, and
+//! deleting it all.
 
 mod accounts;
 mod data;
@@ -18,8 +19,8 @@ use crate::view::removal::Removal;
 use crate::view::settings::SettingChange;
 
 use accounts::AccountsGroup;
-use data::DataGroup;
 pub use data::ExportInput;
+use data::{DangerGroup, DataGroup};
 use general::{AppearanceGroup, NotificationsGroup, StorageGroup};
 use images::ImageSendersGroup;
 
@@ -44,19 +45,21 @@ pub fn SettingsPane(
     onwipe: EventHandler<()>,
 ) -> Element {
     let s = use_strings();
+    let exporting = export.busy;
     rsx! {
         section { class: "conversation settings", "aria-label": s.settings,
-            h2 { class: "pane-title", {s.settings} }
-            if let Some(notice) = notice {
-                p { class: "notice settings-notice", role: "status", {notice} }
-            }
             div { class: "settings-body",
+                h2 { class: "settings-title", {s.settings} }
+                if let Some(notice) = notice {
+                    p { class: "notice settings-notice", role: "status", {notice} }
+                }
                 AccountsGroup { accounts, removals, onadd, onedit, onremove }
                 NotificationsGroup { notifications: settings.notifications, onchange }
                 StorageGroup { cache_bytes: settings.attachment_cache_bytes, onchange }
                 ImageSendersGroup { senders: image_senders, onforget }
                 AppearanceGroup { theme: settings.theme, language: settings.language, onchange }
-                DataGroup { export, onexport, onwipe }
+                DataGroup { export, onexport }
+                DangerGroup { busy: exporting, onwipe }
             }
         }
     }

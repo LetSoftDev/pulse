@@ -1,10 +1,10 @@
-//! The *Your data* group (plan U26–U29, U34): the export form, why
-//! import is not offered here (U27: only while Pulse has no account), and
-//! deleting all local data.
+//! The *Your data* group (plan U26–U29): the export form and why import
+//! is not offered here (U27: only while Pulse has no account); and the
+//! *Danger zone*, deleting all local data (U34).
 
 use dioxus::prelude::*;
 
-use crate::components::{FieldKind, TextButton, TextField};
+use crate::components::{FieldKind, IconName, SettingRow, SettingsGroup, SoftButton, TextField};
 use crate::context::use_strings;
 use crate::view::export::{ExportForm, PassphraseProblem};
 
@@ -22,35 +22,48 @@ pub enum ExportInput {
     Submit,
 }
 
-/// Export, the note on import, the saved file's name, and *Delete all
-/// data on this Mac…* (`onwipe`: the root asks first).
+/// Export with its form and the saved file's name, and the note on import.
 #[component]
-pub(super) fn DataGroup(
-    export: ExportForm,
-    onexport: EventHandler<ExportInput>,
-    onwipe: EventHandler<()>,
-) -> Element {
+pub(super) fn DataGroup(export: ExportForm, onexport: EventHandler<ExportInput>) -> Element {
     let s = use_strings();
     let saved = export.saved.clone();
-    let busy = export.busy;
     rsx! {
-        section { class: "settings-group", "aria-labelledby": "settings-data",
-            h3 { id: "settings-data", {s.your_data} }
-            TextButton {
-                label: s.export_open,
-                expanded: Some(export.open),
-                disabled: export.busy,
-                controls: "export-form",
-                onclick: move |()| onexport.call(ExportInput::Toggle),
+        SettingsGroup { id: "settings-data", title: s.your_data,
+            div { class: "settings-card",
+                SettingRow { title: s.export_title, note: s.export_about,
+                    SoftButton {
+                        label: s.export_open,
+                        icon: IconName::Upload,
+                        expanded: export.open,
+                        disabled: export.busy,
+                        controls: "export-form",
+                        onclick: move |()| onexport.call(ExportInput::Toggle),
+                    }
+                    if export.open {
+                        ExportFields { export, onexport }
+                    }
+                    if let Some(saved) = saved {
+                        p { class: "settings-saved", role: "status", {saved} }
+                    }
+                }
+                SettingRow { title: s.import_title, note: s.import_about }
             }
-            if export.open {
-                ExportFields { export, onexport }
+        }
+    }
+}
+
+/// *Delete all data on this Mac* (`onwipe`: the root asks first); not
+/// while an export (`busy`) reads that data.
+#[component]
+pub(super) fn DangerGroup(busy: bool, onwipe: EventHandler<()>) -> Element {
+    let s = use_strings();
+    rsx! {
+        SettingsGroup { id: "settings-danger", title: s.danger_zone,
+            div { class: "settings-card",
+                SettingRow { title: s.wipe_row_title, note: s.wipe_about,
+                    SoftButton { label: s.wipe_open, danger: true, disabled: busy, onclick: onwipe }
+                }
             }
-            if let Some(saved) = saved {
-                p { class: "setting-note", role: "status", {saved} }
-            }
-            p { class: "setting-note", {s.import_in_settings_note} }
-            TextButton { label: s.wipe_open, danger: true, disabled: busy, onclick: onwipe }
         }
     }
 }
@@ -72,7 +85,7 @@ fn ExportFields(export: ExportForm, onexport: EventHandler<ExportInput>) -> Elem
                 event.prevent_default();
                 onexport.call(ExportInput::Submit);
             },
-            p { class: "setting-note", {s.export_note} }
+            p { class: "settings-note", {s.export_note} }
             TextField {
                 id: "export-passphrase",
                 label: s.passphrase,

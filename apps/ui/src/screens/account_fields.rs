@@ -22,7 +22,7 @@ pub(super) fn HistoryField(
 ) -> Element {
     let s = use_strings();
     rsx! {
-        div { class: "setting",
+        div { class: "field",
             Select {
                 label: s.field_history,
                 options: HistoryDepth::CHOICES.map(|choice| choice.label(s).to_owned()).to_vec(),
@@ -30,7 +30,7 @@ pub(super) fn HistoryField(
                 disabled: busy,
                 onselect: move |index: usize| oninput.call((Input::History, index.to_string())),
             }
-            p { class: "setting-note", {s.field_history_hint} }
+            p { class: "field-hint", {s.field_history_hint} }
         }
     }
 }

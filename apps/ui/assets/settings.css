@@ -1,0 +1,273 @@
+/* Settings: titled cards of rows, one column. */
+
+.settings {
+  align-items: stretch;
+  overflow-y: auto;
+  padding: 36px 40px 48px;
+}
+
+.settings-body {
+  width: 100%;
+  max-width: var(--settings-max);
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+}
+
+.settings-title {
+  margin: 0 0 0 16px;
+  font: var(--text-page-title);
+  letter-spacing: var(--tracking-title);
+}
+
+.settings-notice {
+  margin: 0;
+}
+
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-group h3 {
+  margin: 0;
+  padding: 0 16px;
+  font: var(--text-label);
+  color: var(--muted);
+}
+
+.settings-note {
+  margin: 0;
+  padding: 0 16px;
+  font: var(--text-hint);
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.settings-card {
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-group);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+}
+
+/* A row: its text, then its control, which moves below when they do not
+   fit next to each other. */
+
+.setting-row {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-m) 16px;
+  min-height: 64px;
+  padding: var(--gap-m) 16px;
+}
+
+/* The line between two rows. */
+.setting-row + .setting-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16px;
+  right: 16px;
+  height: 1px;
+  background: var(--line);
+}
+
+.setting-text {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.setting-title {
+  font: var(--text-body);
+  font-weight: 500;
+}
+
+.setting-about {
+  font: var(--text-hint);
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.setting-text .address {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.setting-row .segmented {
+  flex: 0 1 var(--segmented);
+}
+
+.setting-row .segmented button {
+  font: var(--text-control);
+}
+
+.setting-row .segmented button[aria-checked="true"] {
+  font: var(--text-label);
+}
+
+/* Accounts. */
+
+.account-state {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.account-state.danger {
+  color: var(--danger);
+}
+
+.account-state .dot {
+  flex: none;
+  width: var(--dot);
+  height: var(--dot);
+  border-radius: var(--radius-round);
+  background: var(--success);
+}
+
+/* The avatar, the address and the menu stay on one line. */
+.setting-row:has(> .avatar) {
+  flex-wrap: nowrap;
+}
+
+.setting-row.removing {
+  opacity: 0.7;
+}
+
+.account-menu {
+  position: relative;
+  flex: none;
+}
+
+.account-menu .more {
+  width: var(--control-small);
+  height: var(--control-small);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.account-menu .menu {
+  top: calc(var(--control-small) + 4px);
+  right: 0;
+}
+
+.add-account {
+  min-height: 56px;
+  padding: 0;
+}
+
+.add-account button {
+  width: 100%;
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-row);
+  padding: 8px 16px;
+  border: 0;
+  border-radius: var(--radius-nav-item);
+  background: transparent;
+  color: var(--accent);
+  font: var(--text-button-row);
+  text-align: left;
+}
+
+.add-account-icon {
+  width: var(--control-small);
+  height: var(--control-small);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-round);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-inset);
+}
+
+/* The export form, inside its row. */
+
+.setting-row .data-form {
+  flex: 0 1 var(--form-max);
+  padding: var(--gap-s) 0;
+}
+
+.setting-row .settings-note {
+  padding: 0;
+}
+
+.settings-saved {
+  flex-basis: 100%;
+  margin: 0;
+  font: var(--text-hint);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+/* The on/off switch: a checkbox drawn as a track and a knob. */
+
+.switch {
+  flex-wrap: nowrap;
+}
+
+.switch input {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  position: relative;
+  width: 52px;
+  height: 32px;
+  margin: 0;
+  border-radius: 16px;
+  background: var(--line);
+  box-shadow: var(--shadow-inset);
+}
+
+.switch input::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-round);
+  background: var(--on-accent);
+  box-shadow: var(--shadow-knob);
+}
+
+.switch input:checked {
+  background: var(--accent);
+}
+
+.switch input:checked::before {
+  left: 23px;
+}
+
+.switch input:disabled {
+  opacity: 0.5;
+}
+
+@media (max-width: 860px) {
+  .settings {
+    padding: var(--gap-xl) var(--gap-m) var(--gap-section);
+  }
+
+  .setting-row .segmented {
+    flex-basis: 100%;
+  }
+}

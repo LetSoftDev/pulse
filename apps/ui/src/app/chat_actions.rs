@@ -14,6 +14,7 @@ use super::chat_search;
 use super::env::AppEnv;
 use super::original;
 use super::state::{AppState, Pane};
+use super::unsubscribe;
 use crate::components::{Banner, BannerTone, ConfirmDialog, TextButton};
 use crate::context::use_strings;
 use crate::i18n::{Strings, error_text};
@@ -81,6 +82,10 @@ pub async fn run(
         ChatAction::Unarchive => pulse.unarchive(conversation).await,
         ChatAction::MoveTo(category) => pulse.classify(conversation, Some(category)).await,
         ChatAction::SortAutomatically => pulse.classify(conversation, None).await,
+        ChatAction::Unsubscribe => {
+            unsubscribe::ask(pulse, conversation, state, s).await;
+            Ok(())
+        }
         ChatAction::Delete => {
             ask_delete(state, DeleteTarget::Chat(conversation));
             Ok(())
@@ -97,7 +102,7 @@ pub async fn run(
 
 /// Says that an action on `chat` failed where the user looks: the notice
 /// line of the open chat, or above the list for another one.
-fn report(state: AppState, chat: ConversationId, text: String) {
+pub(super) fn report(state: AppState, chat: ConversationId, text: String) {
     let mut line = if state.open_conversation() == Some(chat) {
         state.notice
     } else {

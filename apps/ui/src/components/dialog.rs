@@ -7,7 +7,9 @@ use crate::context::use_strings;
 
 /// A modal `alertdialog` over the whole window: `title`, `text`, an
 /// optional `warning` (in the danger colour), *Cancel* and the button
-/// labelled `confirm` (*Remove*, *Delete*; red when `danger`). Focus
+/// labelled `confirm` (*Remove*, *Delete*; red when `danger`). `cancel`
+/// renames *Cancel*; with `href`, `confirm` is a link that opens it in the
+/// browser (and still calls `onconfirm`). Focus
 /// moves to *Cancel* when it opens (the safe choice) and Escape cancels.
 /// While `busy` (the action runs) both buttons wait and Escape does
 /// nothing. One is shown at a time: the ids that label it are fixed.
@@ -17,6 +19,8 @@ pub fn ConfirmDialog(
     #[props(into)] text: String,
     #[props(into, default)] warning: Option<String>,
     #[props(into)] confirm: String,
+    #[props(default)] cancel: Option<String>,
+    #[props(default)] href: Option<String>,
     #[props(default)] danger: bool,
     #[props(default)] busy: bool,
     onconfirm: EventHandler<()>,
@@ -53,15 +57,19 @@ pub fn ConfirmDialog(
                             let _ = event.data().set_focus(true).await;
                         },
                         onclick: move |_| oncancel.call(()),
-                        {s.cancel}
+                        {cancel.unwrap_or_else(|| s.cancel.to_owned())}
                     }
-                    button {
-                        r#type: "button",
-                        class: if danger { "btn-primary danger" } else { "btn-primary" },
-                        disabled: busy,
-                        "aria-busy": if busy { "true" },
-                        onclick: move |_| onconfirm.call(()),
-                        {confirm}
+                    if let Some(href) = href {
+                        a { class: "btn-primary", href, onclick: move |_| onconfirm.call(()), {confirm} }
+                    } else {
+                        button {
+                            r#type: "button",
+                            class: if danger { "btn-primary danger" } else { "btn-primary" },
+                            disabled: busy,
+                            "aria-busy": if busy { "true" },
+                            onclick: move |_| onconfirm.call(()),
+                            {confirm}
+                        }
                     }
                 }
             }

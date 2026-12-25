@@ -8,6 +8,7 @@ mod conversations;
 mod dom;
 pub mod fixtures;
 pub mod gallery;
+mod newsletter;
 mod people;
 mod photos;
 mod threads;

@@ -26,6 +26,7 @@ pub mod refresh;
 pub mod removal;
 pub mod settings;
 pub mod timeline;
+pub mod unsubscribe;
 pub mod uploads;
 
 #[cfg(test)]

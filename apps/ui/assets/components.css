@@ -155,6 +155,10 @@ button:disabled {
   font: var(--text-button);
 }
 
+a.btn-primary {
+  text-decoration: none;
+}
+
 .btn-primary:disabled {
   opacity: 0.55;
 }
@@ -2108,8 +2112,10 @@ button:disabled {
   font: var(--text-body);
 }
 
+/* A host or a subject may be one very long word. */
 .dialog-text p {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .dialog-warning {

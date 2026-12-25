@@ -11,6 +11,7 @@ use super::chat_actions::DeleteQuestion;
 use super::forward::{Forward, Forwards};
 use super::original::ShownOriginal;
 use super::row_menu::RowMenu;
+use super::unsubscribe::Unsubscribing;
 use super::wipe::WipeStep;
 use crate::components::FileState;
 use crate::view::composer::Composer;
@@ -105,6 +106,8 @@ pub struct AppState {
     /// The open question before deleting a message or a chat on the
     /// server.
     pub delete_question: Signal<Option<DeleteQuestion>>,
+    /// Leaving a newsletter: the question, the wait, the outcome.
+    pub unsubscribing: Signal<Option<Unsubscribing>>,
     /// Forwards being sent, and those that failed out of sight.
     pub forwards: Signal<Forwards>,
     /// Deleting all local data: the question, the wait, the outcome.
@@ -141,6 +144,7 @@ impl AppState {
             removals: Signal::new(Vec::new()),
             removal_question: Signal::new(None),
             delete_question: Signal::new(None),
+            unsubscribing: Signal::new(None),
             forwards: Signal::new(Forwards::default()),
             wipe: Signal::new(WipeStep::Idle),
         }

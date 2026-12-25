@@ -221,6 +221,16 @@ pub const EN: Strings = Strings {
     delete_chat_warning: "Your draft, and messages that are only in Pulse, can’t be restored.",
     delete_chat_refused: "The chat was not deleted: a message in it is not sent yet or is still being sent, or this account is not connected or has no Trash folder on the server.",
     delete_chat_failed: "Could not finish deleting the chat.",
+    unsubscribe: "Unsubscribe",
+    unsubscribe_asking: "Asking your mail server how to unsubscribe…",
+    unsubscribe_warning: "The sender will learn that your address is in use. If you never subscribed, don’t unsubscribe.",
+    unsubscribe_not_offered: "Pulse can’t unsubscribe you from this newsletter. There may be a link at the bottom of the message.",
+    unsubscribe_gone: "This newsletter’s latest messages are no longer on the server, so Pulse can’t find out how to unsubscribe.",
+    unsubscribe_accepted_title: "Request accepted",
+    unsubscribe_accepted_text: "Mail may keep coming for a few days. You can also delete the chat: it holds all mail from this address.",
+    unsubscribe_failed_title: "Couldn’t unsubscribe",
+    open_page: "Open page",
+    done: "Done",
     show_earlier: "Show earlier messages",
     search_in_chat: "Search in chat",
     close_search: "Close search",
@@ -381,6 +391,23 @@ pub const EN: Strings = Strings {
     sending_failed: |address| format!("{address}: can’t send. Your messages wait"),
     not_sent_reason: |reason| format!("Reason: {reason}"),
     delete_chat_named: |title| format!("Delete the chat “{title}” from the server?"),
+    unsubscribe_from: |title| format!("Unsubscribe from “{title}”?"),
+    unsubscribe_one_click: |subject, date, host| {
+        format!("Offered in the message “{subject}” of {date}. The request goes to {host}.")
+    },
+    unsubscribe_on_page: |host| {
+        format!("You unsubscribe on a page of {host}. It opens in your browser.")
+    },
+    unsubscribe_refused: |host| {
+        format!(
+            "{host} did not accept the request. You can try its page; it opens in your browser."
+        )
+    },
+    unsubscribe_unanswered: |host| {
+        format!(
+            "{host} did not answer, though the request may have arrived. You can try its page; it opens in your browser."
+        )
+    },
     account_options_named: |address| format!("Options for {address}"),
     remove_account_named: |address| format!("Remove {address}"),
     remove_account_title: |address| format!("Remove {address}?"),

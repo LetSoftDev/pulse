@@ -14,6 +14,7 @@ pub mod original;
 pub mod people;
 pub mod settings;
 pub mod start_error;
+pub mod unsubscribe;
 pub mod welcome;
 
 pub use add_account::{AddAccountScreen, AddStep, BrowserSignIn};
@@ -28,6 +29,7 @@ pub use original::OriginalPane;
 pub use people::PeoplePane;
 pub use settings::{ExportInput, SettingsPane};
 pub use start_error::{StartErrorScreen, StartProblem};
+pub use unsubscribe::UnsubscribeDialog;
 pub use welcome::WelcomeScreen;
 
 #[cfg(test)]

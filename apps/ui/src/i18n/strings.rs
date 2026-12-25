@@ -431,6 +431,26 @@ strings! {
         delete_chat_refused,
         /// Deleting a chat failed, wholly or part-way; the error follows.
         delete_chat_failed,
+        /// Button, chat action and title: leave a newsletter.
+        unsubscribe,
+        /// While the user's mail server is asked how to leave it.
+        unsubscribe_asking,
+        /// Under every question about it: what the sender learns.
+        unsubscribe_warning,
+        /// The newsletter offers nothing Pulse can use.
+        unsubscribe_not_offered,
+        /// Notice: its mail is gone from the server, so nothing says how.
+        unsubscribe_gone,
+        /// Title: the sender took the request.
+        unsubscribe_accepted_title,
+        /// What to expect after that; the button next to it deletes the chat.
+        unsubscribe_accepted_text,
+        /// Title: the sender did not take the request.
+        unsubscribe_failed_title,
+        /// Button: opens a web page in the browser.
+        open_page,
+        /// Button: closes a dialog that reports something finished.
+        done,
         /// Button: older messages.
         show_earlier,
         /// Button and field: search inside the open chat.
@@ -742,6 +762,17 @@ strings! {
         not_sent_reason: fn(&str) -> String,
         /// The question before deleting a chat from the list, by its title.
         delete_chat_named: fn(&str) -> String,
+        /// The question before leaving a newsletter, by its chat's title.
+        unsubscribe_from: fn(&str) -> String,
+        /// What it does: by which message (subject, date), and the host the
+        /// request goes to.
+        unsubscribe_one_click: fn(&str, &str, &str) -> String,
+        /// It is done on a page of this host, in the browser.
+        unsubscribe_on_page: fn(&str) -> String,
+        /// This host refused the request.
+        unsubscribe_refused: fn(&str) -> String,
+        /// This host did not answer the request.
+        unsubscribe_unanswered: fn(&str) -> String,
         /// "Options for me@example.com": the accessible name of an account's
         /// menu.
         account_options_named: fn(&str) -> String,

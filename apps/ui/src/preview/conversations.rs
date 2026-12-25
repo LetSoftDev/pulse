@@ -8,6 +8,7 @@ use pulse_core::views::{OriginalView, SenderImages};
 
 use super::fixtures::{address, anna_timeline, chat_rows, forwarded_timeline};
 use super::gallery::list;
+use super::newsletter::{newsletter_header, newsletter_timeline};
 use super::photos::{draft_files, files_timeline, table};
 use super::threads::{thread_header, thread_recipients, thread_timeline};
 use crate::components::{Composer, ConfirmDialog};
@@ -36,6 +37,8 @@ enum Shown {
     Thread,
     /// Anna's conversation with files held over it.
     Drop,
+    /// The chat of a newsletter instead.
+    Newsletter,
 }
 
 pub(super) fn conversation() -> Element {
@@ -60,6 +63,10 @@ pub(super) fn conversation_files() -> Element {
 
 pub(super) fn conversation_thread() -> Element {
     conversation_screen(Shown::Thread)
+}
+
+pub(super) fn newsletter_screen() -> Element {
+    conversation_screen(Shown::Newsletter)
 }
 
 pub(super) fn conversation_drop() -> Element {
@@ -107,6 +114,7 @@ fn conversation_screen(shown: Shown) -> Element {
         Shown::Forwarded => forwarded_timeline(s),
         Shown::Files => files_timeline(s),
         Shown::Thread => thread_timeline(s),
+        Shown::Newsletter => newsletter_timeline(s),
         _ => anna_timeline(s),
     };
     let files = if shown == Shown::Files {
@@ -118,12 +126,25 @@ fn conversation_screen(shown: Shown) -> Element {
     let search = (shown == Shown::Search).then(|| friday_search(&items));
     let highlighted = search.as_ref().map(|search| search.hits[0].id);
     let thread = shown == Shown::Thread;
-    let (replying_to, quote) = anna_quote(&items).filter(|_| !thread).unzip();
-    let header = if thread {
-        thread_header(s)
-    } else {
-        rows[0].clone()
+    let annas = !matches!(shown, Shown::Thread | Shown::Newsletter);
+    let (replying_to, quote) = anna_quote(&items).filter(|_| annas).unzip();
+    let header = match shown {
+        Shown::Thread => thread_header(s),
+        Shown::Newsletter => newsletter_header(s),
+        _ => rows[0].clone(),
     };
+    let mut chat_actions = vec![
+        ChatAction::Unpin,
+        ChatAction::Mute,
+        ChatAction::Archive,
+        ChatAction::MoveTo(Category::OtherMail),
+        ChatAction::MoveTo(Category::Newsletter),
+        ChatAction::SortAutomatically,
+        ChatAction::Delete,
+    ];
+    if shown == Shown::Newsletter {
+        chat_actions.insert(2, ChatAction::Unsubscribe);
+    }
     rsx! {
         DesktopLayout {
             pane_open: true,
@@ -131,15 +152,7 @@ fn conversation_screen(shown: Shown) -> Element {
             pane: rsx! {
                 ConversationPane {
                     header,
-                    chat_actions: vec![
-                        ChatAction::Unpin,
-                        ChatAction::Mute,
-                        ChatAction::Archive,
-                        ChatAction::MoveTo(Category::OtherMail),
-                        ChatAction::MoveTo(Category::Newsletter),
-                        ChatAction::SortAutomatically,
-                        ChatAction::Delete,
-                    ],
+                    chat_actions,
                     menu_open,
                     dropping: shown == Shown::Drop,
                     search,

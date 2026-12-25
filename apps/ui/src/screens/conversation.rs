@@ -8,7 +8,7 @@ use pulse_core::{AttachmentId, MessageId, OutboxJobId};
 
 use crate::components::{
     Avatar, AvatarSize, Bubble, ChatMenu, ChatSearchPanel, DaySeparator, FileRequest, FileState,
-    Icon, IconButton, IconName, Logo, NewMarker,
+    Icon, IconButton, IconName, Logo, NewMarker, SoftButton,
 };
 use crate::context::use_strings;
 use crate::view::chat_menu::ChatAction;
@@ -174,8 +174,8 @@ fn Timeline(
     }
 }
 
-/// The conversation's avatar, title, the peer's address, search button and
-/// chat menu.
+/// The conversation's avatar, title, the peer's address, *Unsubscribe* for
+/// a newsletter, search button and chat menu.
 #[component]
 fn ConversationHeader(
     header: ChatRowView,
@@ -192,6 +192,12 @@ fn ConversationHeader(
                 h2 { class: "conversation-title", {header.title.clone()} }
                 if let Some(address) = header.address.clone() {
                     p { class: "conversation-address", {address} }
+                }
+            }
+            if chat_actions.contains(&ChatAction::Unsubscribe) {
+                SoftButton {
+                    label: s.unsubscribe,
+                    onclick: move |()| onchat.call(ChatAction::Unsubscribe),
                 }
             }
             IconButton {

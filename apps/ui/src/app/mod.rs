@@ -29,6 +29,7 @@ pub mod settings;
 pub mod state;
 pub mod take_back;
 pub mod unread;
+pub mod unsubscribe;
 pub mod welcome;
 pub mod wipe;
 
@@ -76,6 +77,8 @@ mod settings_tests;
 mod tests;
 #[cfg(test)]
 mod thread_tests;
+#[cfg(test)]
+mod unsubscribe_tests;
 #[cfg(test)]
 mod uploads_tests;
 #[cfg(test)]

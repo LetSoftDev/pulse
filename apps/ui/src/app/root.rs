@@ -22,6 +22,7 @@ use super::row_menu::RowMenuContainer;
 use super::settings::SettingsContainer;
 use super::state::{AppState, Pane};
 use super::unread::use_unread;
+use super::unsubscribe::UnsubscribeContainer;
 use super::welcome::WelcomeContainer;
 use super::wipe::WipeDialog;
 use crate::context::use_strings;
@@ -92,6 +93,7 @@ fn Running() -> Element {
                 Main {}
                 RowMenuContainer {}
                 DeleteQuestionDialog {}
+                UnsubscribeContainer {}
             }
             WipeDialog {}
         }

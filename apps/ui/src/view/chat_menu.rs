@@ -25,6 +25,8 @@ pub enum ChatAction {
     Mute,
     /// Show them again.
     Unmute,
+    /// Leave the newsletter (asks first).
+    Unsubscribe,
     /// Hide the chat in the archive.
     Archive,
     /// Bring it back from the archive.
@@ -49,6 +51,7 @@ impl ChatAction {
             Self::Unpin => s.unpin,
             Self::Mute => s.mute,
             Self::Unmute => s.unmute,
+            Self::Unsubscribe => s.unsubscribe,
             Self::Archive => s.archive,
             Self::Unarchive => s.unarchive,
             Self::MoveTo(Category::Chat) => s.move_to_chats,
@@ -68,8 +71,9 @@ impl ChatAction {
 
 /// What the menu offers for `chat`: *Mark as read* while it has unread
 /// mail, else *Mark as unread* if it has incoming mail (`has_incoming`);
-/// *Pin* (not in the archive) and *Mute*, or their opposites; *Archive* or *Unarchive*, a move to each other category, *Sort
-/// automatically* when the category was chosen by hand, and *Delete chat
+/// *Pin* (not in the archive) and *Mute*, or their opposites; *Unsubscribe* for the newsletters of one
+/// address (a thread belongs to several); *Archive* or *Unarchive*, a move
+/// to each other category, *Sort automatically* when the category was chosen by hand, and *Delete chat
 /// from server* last.
 #[must_use]
 pub fn chat_actions(chat: &ChatListItem, has_incoming: bool) -> Vec<ChatAction> {
@@ -89,6 +93,10 @@ pub fn chat_actions(chat: &ChatListItem, has_incoming: bool) -> Vec<ChatAction> 
     } else {
         ChatAction::Mute
     });
+    let newsletter = chat.category == Category::Newsletter && chat.peer.is_some();
+    if newsletter && has_incoming {
+        actions.push(ChatAction::Unsubscribe);
+    }
     actions.push(if chat.archived {
         ChatAction::Unarchive
     } else {
@@ -109,7 +117,7 @@ pub fn chat_actions(chat: &ChatListItem, has_incoming: bool) -> Vec<ChatAction> 
 
 #[cfg(test)]
 mod tests {
-    use pulse_core::{AccountId, ConversationId};
+    use pulse_core::{AccountId, ConversationId, EmailAddress};
 
     use super::*;
     use crate::i18n::{EN, RU};
@@ -188,6 +196,23 @@ mod tests {
     }
 
     #[test]
+    fn only_a_newsletter_of_one_address_offers_to_unsubscribe() {
+        let offers = |category, peer: Option<&str>, has_incoming| {
+            let chat = ChatListItem {
+                peer: peer.map(|peer| EmailAddress::parse(peer).unwrap()),
+                ..chat(category, false, false)
+            };
+            chat_actions(&chat, has_incoming).contains(&ChatAction::Unsubscribe)
+        };
+        let shop = Some("news@shop.example");
+        assert!(offers(Category::Newsletter, shop, true));
+        assert!(!offers(Category::Newsletter, None, true), "a thread");
+        assert!(!offers(Category::Newsletter, shop, false));
+        assert!(!offers(Category::Chat, shop, true));
+        assert!(!offers(Category::OtherMail, shop, true));
+    }
+
+    #[test]
     fn every_action_has_a_label_in_both_languages() {
         let all = [
             ChatAction::MarkRead,
@@ -196,6 +221,7 @@ mod tests {
             ChatAction::Unpin,
             ChatAction::Mute,
             ChatAction::Unmute,
+            ChatAction::Unsubscribe,
             ChatAction::Archive,
             ChatAction::Unarchive,
             ChatAction::MoveTo(Category::Chat),

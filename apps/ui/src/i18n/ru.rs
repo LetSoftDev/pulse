@@ -222,6 +222,16 @@ pub const RU: Strings = Strings {
     delete_chat_warning: "Черновик и сообщения, которые есть только в Pulse, восстановить нельзя.",
     delete_chat_refused: "Чат не удалён: в нём есть неотправленное или ещё отправляемое сообщение, либо аккаунт не подключён или у него нет Корзины на сервере.",
     delete_chat_failed: "Не удалось удалить чат до конца.",
+    unsubscribe: "Отписаться",
+    unsubscribe_asking: "Узнаём у почтового сервера, как отписаться…",
+    unsubscribe_warning: "Отправитель узнает, что ваш адрес действует. Если вы не подписывались, не отписывайтесь.",
+    unsubscribe_not_offered: "Эта рассылка не даёт отписаться из Pulse. Ссылка может быть внизу письма.",
+    unsubscribe_gone: "Последних писем этой рассылки уже нет на сервере, поэтому узнать, как отписаться, нельзя.",
+    unsubscribe_accepted_title: "Запрос принят",
+    unsubscribe_accepted_text: "Письма могут приходить ещё несколько дней. Можно удалить и чат: в нём все письма с этого адреса.",
+    unsubscribe_failed_title: "Отписаться не удалось",
+    open_page: "Открыть страницу",
+    done: "Готово",
     show_earlier: "Показать более ранние",
     search_in_chat: "Поиск в чате",
     close_search: "Закрыть поиск",
@@ -393,6 +403,19 @@ pub const RU: Strings = Strings {
     sending_failed: |address| format!("{address}: не удаётся отправить. Сообщения ждут"),
     not_sent_reason: |reason| format!("Причина: {reason}"),
     delete_chat_named: |title| format!("Удалить чат «{title}» с сервера?"),
+    unsubscribe_from: |title| format!("Отписаться от «{title}»?"),
+    unsubscribe_one_click: |subject, date, host| {
+        format!("По письму от {date} «{subject}». Запрос уйдёт на {host}.")
+    },
+    unsubscribe_on_page: |host| format!("Отписка — на странице {host}. Она откроется в браузере."),
+    unsubscribe_refused: |host| {
+        format!("{host} не принимает запрос. Попробуйте на странице: она откроется в браузере.")
+    },
+    unsubscribe_unanswered: |host| {
+        format!(
+            "{host} не отвечает, хотя запрос мог дойти. Попробуйте на странице: она откроется в браузере."
+        )
+    },
     account_options_named: |address| format!("Действия с {address}"),
     remove_account_named: |address| format!("Удалить {address}"),
     remove_account_title: |address| format!("Удалить {address}?"),

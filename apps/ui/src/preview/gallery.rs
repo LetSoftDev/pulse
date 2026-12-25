@@ -17,6 +17,10 @@ use super::conversations::{
     conversation_thread,
 };
 use super::fixtures::{account, address, chat_rows};
+use super::newsletter::{
+    unsubscribe_accepted, unsubscribe_asking, unsubscribe_failed, unsubscribe_not_offered,
+    unsubscribe_page, unsubscribe_question,
+};
 use super::people::{forward, forward_ready, new_chat, new_chat_accounts, people_card, people_tab};
 use crate::app::wipe::failed_text;
 use crate::components::{
@@ -70,6 +74,12 @@ pub const SCREENS: &[Screen] = &[
     ("conversation-files", conversation_files),
     ("conversation-thread", conversation_thread),
     ("conversation-drop", conversation_drop),
+    ("unsubscribe-asking", unsubscribe_asking),
+    ("unsubscribe", unsubscribe_question),
+    ("unsubscribe-page", unsubscribe_page),
+    ("unsubscribe-not-offered", unsubscribe_not_offered),
+    ("unsubscribe-accepted", unsubscribe_accepted),
+    ("unsubscribe-failed", unsubscribe_failed),
     ("conversation-original", conversation_original),
     ("conversation-original-text", conversation_original_text),
     (

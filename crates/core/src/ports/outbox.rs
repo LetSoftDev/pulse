@@ -31,6 +31,22 @@ pub struct QueuedSend {
     /// user kept typing) stays. Blobs are the caller's to delete: it knows
     /// which ones the MIME now holds.
     pub clears_draft: Option<Timestamp>,
+    /// What the user wrote; `None` for a forward, whose text is made up of
+    /// more than that.
+    pub typed: Option<Typed>,
+}
+
+/// The composer's text and reply target, kept with the job until it is
+/// done, so that taking the message back returns exactly them. The local
+/// copy would not do: it is the MIME parsed back, which moves whatever looks
+/// like a quote out of the text, and in a thread every message answers
+/// another. No `Debug`: it is mail text.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Typed {
+    /// The text.
+    pub text: String,
+    /// The message the user chose to answer.
+    pub reply_to: Option<MessageId>,
 }
 
 impl fmt::Debug for QueuedSend {
@@ -118,11 +134,11 @@ pub trait OutboxRepo: Send + Sync {
     /// The user's cancel (spec §2.3): deletes the job and its local
     /// message and puts `returned` (the message's text, Bcc and files)
     /// back into the conversation's draft, in one transaction, so the
-    /// text is never lost. An existing draft keeps its text and gets
+    /// text is never lost. What the user typed ([`QueuedSend::typed`]), if
+    /// kept, takes the place of `returned`'s text and reply target; the
+    /// target only while the conversation holds it. An existing draft keeps its text and gets
     /// `returned` added after it ([`Draft::merged_with`]); a draft that
-    /// replied to the cancelled message no longer does. Without another
-    /// reply target, the draft answers the message the cancelled one
-    /// answered, if the conversation still holds it. Returns the job's
+    /// replied to the cancelled message no longer does. Returns the job's
     /// MIME blob for the caller to delete. Only while
     /// [`OutboxJob::can_cancel`] (`Queued` or `Failed`); `Validation`
     /// otherwise, or if `returned` is for another conversation. `NotFound`
@@ -145,10 +161,15 @@ mod tests {
             now: Timestamp::from_millis(1),
             due: Timestamp::from_millis(1),
             clears_draft: None,
+            typed: Some(Typed {
+                text: "Secret plan".into(),
+                reply_to: None,
+            }),
         };
         let debug = format!("{send:?}");
         assert!(!debug.contains("anna"), "{debug}");
         assert!(!debug.contains("out@"), "{debug}");
+        assert!(!debug.contains("Secret plan"), "{debug}");
         assert!(debug.contains("mime_blob"), "{debug}");
     }
 }

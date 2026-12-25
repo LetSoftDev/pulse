@@ -138,7 +138,7 @@ macro_rules! store_contract_tests {
             cancel_is_refused_while_the_mail_may_be_out,
             enqueue_can_clear_the_draft,
             cancel_merges_into_the_draft_already_there,
-            cancel_keeps_the_message_replied_to,
+            cancel_returns_what_was_typed,
             delete_account_waits_for_sending_and_returns_draft_blobs,
             unreadable_messages_are_recorded_and_reset_with_the_folder,
             a_new_failure_keeps_the_tries_already_counted,

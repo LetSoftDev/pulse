@@ -62,8 +62,14 @@ pub fn confirm(platform: &Platform, state: AppState) {
     step.set(WipeStep::Running);
     let wiping = (platform.wipe)();
     let quit = platform.quit.clone();
+    let show_unread = platform.show_unread.clone();
     spawn(async move {
-        match wiping.await {
+        let wiped = wiping.await;
+        // The last words may stay on screen a while; the mail is gone.
+        if wiped.is_ok() {
+            show_unread(0);
+        }
+        match wiped {
             Ok(outcome) if outcome.files_left => step.set(WipeStep::Failed(outcome.keychain_left)),
             Ok(outcome) if outcome.keychain_left == 0 => quit(),
             Ok(outcome) => step.set(WipeStep::KeychainLeft(outcome.keychain_left)),

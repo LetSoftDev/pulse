@@ -5,7 +5,7 @@ use crate::model::{
     Account, Draft, DraftAttachment, FiledMessage, MessageStatus, OutboxJob, OutboxState,
     ProviderKind, SendOutcome,
 };
-use crate::ports::{QueuedSend, Store};
+use crate::ports::{QueuedSend, Store, Typed};
 use crate::testing::delete_whole;
 use crate::testing::fixtures::{OWNER, account_at, incoming, mailbox};
 use crate::{BlobId, ConversationId, CoreError, Timestamp};
@@ -21,6 +21,7 @@ pub(super) async fn queued(store: &dyn Store, account: &Account, id: &str, at: i
             now: Timestamp::from_millis(at),
             due: Timestamp::from_millis(at),
             clears_draft: None,
+            typed: None,
         })
         .await
         .unwrap()
@@ -215,6 +216,7 @@ pub async fn enqueue_can_clear_the_draft(store: &dyn Store) {
         now: Timestamp::from_millis(3_000),
         due: Timestamp::from_millis(3_000),
         clears_draft: revision,
+        typed: None,
     };
     // Made from an older revision: the user saved since, the draft stays.
     store
@@ -256,33 +258,39 @@ pub async fn cancel_merges_into_the_draft_already_there(store: &dyn Store) {
     );
 }
 
-/// A cancelled reply still answers the same message, unless the draft
-/// already there answers another one.
-pub async fn cancel_keeps_the_message_replied_to(store: &dyn Store) {
+/// Taking a message back returns the text as the user typed it, not as it
+/// was read back from the MIME, and the message they chose to answer,
+/// unless the draft already there answers another one.
+pub async fn cancel_returns_what_was_typed(store: &dyn Store) {
     let account = setup(store).await;
     let first = queued(store, &account, "first@pulse.example", 1_000).await;
     let other = queued(store, &account, "other@pulse.example", 2_000).await;
     let reply = |id: &str, at: i64| {
-        let mut message = incoming(id, account.address.as_str(), &["anna@pulse.example"], at);
-        message.in_reply_to = Some("first@pulse.example".into());
+        let to = &["anna@pulse.example"];
         QueuedSend {
             account_id: account.id,
-            message: FiledMessage::new(&account.address, message),
+            message: FiledMessage::new(
+                &account.address,
+                incoming(id, account.address.as_str(), to, at),
+            ),
             mime_blob: BlobId::new(),
             now: Timestamp::from_millis(at),
             due: Timestamp::from_millis(at),
             clears_draft: None,
+            typed: Some(Typed {
+                text: "Yes\n> all of it".into(),
+                reply_to: Some(first.message_id),
+            }),
         }
     };
     let chat = first.conversation_id;
     let returned = draft(&account, chat, "Yes", 0);
 
-    let job = store
-        .enqueue(&reply("r1@pulse.example", 3_000))
-        .await
-        .unwrap();
+    let sent = reply("r1@pulse.example", 3_000);
+    let job = store.enqueue(&sent).await.unwrap();
     store.cancel_job(job.id, &returned).await.unwrap();
     let back = store.draft(chat).await.unwrap().unwrap();
+    assert_eq!(back.body_text, "Yes\n> all of it");
     assert_eq!(back.reply_to, Some(first.message_id));
 
     let mut typing = draft(&account, chat, "Typing", 0);
@@ -295,6 +303,21 @@ pub async fn cancel_keeps_the_message_replied_to(store: &dyn Store) {
     store.cancel_job(job.id, &returned).await.unwrap();
     let merged = store.draft(chat).await.unwrap().unwrap();
     assert_eq!(merged.reply_to, Some(other.message_id));
+    store.delete_draft(chat).await.unwrap();
+
+    // The message answered is itself taken back: before the reply was
+    // queued, or after.
+    let queued_before = reply("r3@pulse.example", 5_000);
+    let before = store.enqueue(&queued_before).await.unwrap();
+    store.cancel_job(first.id, &returned).await.unwrap();
+    let queued_after = reply("r4@pulse.example", 6_000);
+    let after = store.enqueue(&queued_after).await.unwrap();
+    for job in [before, after] {
+        store.delete_draft(chat).await.unwrap();
+        store.cancel_job(job.id, &returned).await.unwrap();
+        let back = store.draft(chat).await.unwrap().unwrap();
+        assert_eq!(back.reply_to, None);
+    }
 }
 
 /// An account with an attempt in flight cannot be deleted; its draft

@@ -11,6 +11,7 @@ use std::time::Duration;
 use pulse_core::facade::{NewAccount, Pulse, SignIn};
 use pulse_core::model::{Endpoint, ProviderKind, SecretRef, Security};
 use pulse_core::ports::SecretStore;
+use pulse_core::services::SendRequest;
 use pulse_core::testing::{
     FakeAuthenticator, FakeServerFinder, InMemoryMailServer, InMemorySecretStore, RecordingNotifier,
 };
@@ -106,6 +107,32 @@ fn wipe_deletes_secrets_and_data() {
     assert!(world.secrets.is_empty(), "no sign-in and no master key");
     assert!(!dir.exists());
     assert_eq!(world.notifier.withdrawals(), 1, "no notice quotes mail");
+}
+
+/// Closing Pulse sends what waits for the undo window; a wipe must not.
+#[test]
+fn wipe_sends_nothing_that_could_still_be_taken_back() {
+    let world = World::new();
+    let (_parent, _dir, mut runtime, anna) = started(&world);
+    let pulse = runtime.pulse();
+    runtime.handle().block_on(async {
+        let to = "ben@pulse.example".to_owned();
+        let request = SendRequest {
+            conversation: pulse.start_chat(anna, to, None).await.unwrap(),
+            body_text: "Never mind".into(),
+            bcc: Vec::new(),
+            attachments: Vec::new(),
+            reply_to: None,
+            forward_of: None,
+            draft_revision: None,
+        };
+        pulse.send_message(request).await.unwrap();
+    });
+    drop(pulse);
+
+    runtime.wipe(WipeScope::WithMasterKey).unwrap();
+
+    assert!(world.server.sent().is_empty());
 }
 
 #[test]

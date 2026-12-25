@@ -9,7 +9,7 @@ use crate::events::{CoreEvent, EventBus};
 use crate::model::{
     Draft, DraftAttachment, FiledMessage, OutboxJob, OutboxState, OutgoingAttachment,
 };
-use crate::ports::{BlobStore, Clock, MimeCodec, QueuedSend, Store, WorkerControl};
+use crate::ports::{BlobStore, Clock, MimeCodec, QueuedSend, Store, Typed, WorkerControl};
 use crate::rules::Recipients;
 use crate::services::SendRequest;
 use crate::services::compose::{outgoing, recipients_of};
@@ -100,19 +100,26 @@ impl SendService {
         let mime = self.codec.build(message).await?;
         let mut local = self.codec.parse(mime.clone(), now).await?;
         local.bcc = bcc;
-        let due = if self.store.settings().await?.undo_send {
-            now.plus(Self::UNDO_WINDOW)
-        } else {
-            now
-        };
+        let undo = self.store.settings().await?.undo_send;
         let mime_blob = self.blobs.put(&mime).await?;
+        // Read again: building a message with large files takes a while, and
+        // the window opens when the user sees it in the chat.
+        let queued_at = self.clock.now();
         let send = QueuedSend {
             account_id: account.id,
             message: FiledMessage::new(&account.address, local),
             mime_blob,
             now,
-            due,
+            due: if undo {
+                queued_at.plus(Self::UNDO_WINDOW)
+            } else {
+                queued_at
+            },
             clears_draft: request.draft_revision,
+            typed: request.forward_of.is_none().then(|| Typed {
+                text: request.body_text.clone(),
+                reply_to: request.reply_to,
+            }),
         };
         let job = match self.store.enqueue(&send).await {
             Ok(job) => job,
@@ -212,7 +219,7 @@ impl SendService {
             conversation_id: job.conversation_id,
             account_id: job.account_id,
             body_text: message.body_text.clone(),
-            // The store finds the message it answered.
+            // The store puts back the text as typed and the reply target.
             reply_to: None,
             bcc: message.bcc.clone(),
             attachments,

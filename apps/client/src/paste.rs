@@ -6,7 +6,7 @@ use std::sync::Arc;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use dioxus::prelude::*;
-use pulse_ui::app::{PastedFile, PastedFiles};
+use pulse_ui::app::{Paste, PastedFile, PastedFiles};
 use pulse_ui::view::files::MAX_ATTACHMENT_BYTES;
 
 const SCRIPT: &str = include_str!("paste.js");
@@ -25,10 +25,13 @@ pub fn use_pasted_files(pasted: Option<PastedFiles>) {
             if script.send(MAX_ATTACHMENT_BYTES).is_err() {
                 return;
             }
-            while let Ok(files) = script.recv::<Vec<Sent>>().await {
+            while let Ok((conversation, files)) = script.recv::<(String, Vec<Sent>)>().await {
                 let files = files.into_iter().map(pasted_file).collect();
                 // Nobody listens while no conversation is open.
-                let _ = pasted.send(Arc::new(files));
+                let _ = pasted.send(Arc::new(Paste {
+                    conversation,
+                    files,
+                }));
             }
         });
     });

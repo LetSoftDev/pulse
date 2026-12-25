@@ -39,7 +39,7 @@ pub use blobs::BlobStore;
 pub use clock::Clock;
 pub use mime::MimeCodec;
 pub use notifier::Notifier;
-pub use outbox::{OutboxRepo, QueuedSend};
+pub use outbox::{OutboxRepo, QueuedSend, Typed};
 pub use read_marks::ReadMarkRepo;
 pub use search::{SearchHit, SearchIndex, SearchQuery};
 pub use secrets::SecretStore;

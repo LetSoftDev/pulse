@@ -24,7 +24,8 @@ closes.
   `src/paste.js` (run in Pulse's own page, never in an original's frame)
   reads them and `src/paste.rs` hands them to the open composer. No test
   covers the system clipboard: after changing it, paste a screenshot, a
-  file copied in Finder, plain text and a few cells of a table.
+  file copied in Finder, plain text, a few cells of a table and a picture
+  copied from a web page.
 - **Menu bar and Dock:** `src/menu.rs` builds the menu bar in the
   system's language and again whenever the app's language changes; its own
   commands (*New Chat* ⌘N, *Search* ⌘F, *Search All Chats* ⇧⌘F) go to the

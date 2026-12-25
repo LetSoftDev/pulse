@@ -6,7 +6,7 @@ use dioxus::prelude::*;
 use tokio::sync::broadcast::error::RecvError;
 
 use super::composer::{Owner, remember_pending, save_now};
-use super::env::{AppEnv, PastedFile};
+use super::env::{AppEnv, Paste};
 use super::state::AppState;
 use crate::i18n::{Strings, error_text};
 use crate::view::files::{check_attach_size, mime_for};
@@ -21,7 +21,7 @@ pub async fn attach(
     s: &'static Strings,
 ) {
     for file in picked {
-        let name = file.name();
+        let name = name_of(&file);
         if !size_fits(&name, file.size(), state, s) {
             continue;
         }
@@ -31,6 +31,14 @@ pub async fn attach(
     save_now(env, owner, state, None).await;
 }
 
+/// The file's name. Not `FileData::name`, which panics for a path without
+/// one: the startup disk can be dropped too.
+fn name_of(file: &FileData) -> String {
+    let path = file.path();
+    let name = path.file_name().unwrap_or(path.as_os_str());
+    name.to_string_lossy().into_owned()
+}
+
 /// Adds the files pasted into this conversation's composer while it shows.
 pub(super) fn use_pasted_files(env: AppEnv, owner: Owner, state: AppState, s: &'static Strings) {
     use_hook(|| {
@@ -38,7 +46,7 @@ pub(super) fn use_pasted_files(env: AppEnv, owner: Owner, state: AppState, s: &'
         spawn(async move {
             loop {
                 match pasted.recv().await {
-                    Ok(files) => attach_pasted(&env, owner, &files, state, s).await,
+                    Ok(paste) => attach_pasted(&env, owner, &paste, state, s).await,
                     Err(RecvError::Lagged(_)) => {}
                     Err(RecvError::Closed) => return,
                 }
@@ -51,11 +59,17 @@ pub(super) fn use_pasted_files(env: AppEnv, owner: Owner, state: AppState, s: &'
 async fn attach_pasted(
     env: &AppEnv,
     owner: Owner,
-    files: &[PastedFile],
+    paste: &Paste,
     state: AppState,
     s: &'static Strings,
 ) {
-    for file in files {
+    let mut notice = state.notice;
+    let here = paste.conversation == owner.0.to_string();
+    for file in &paste.files {
+        if !here {
+            notice.set(Some((s.file_not_attached)(&file.name)));
+            continue;
+        }
         if size_fits(&file.name, file.size, state, s) {
             let file = (file.name.clone(), file.content.clone());
             add(env, owner, file, state, s).await;
@@ -89,7 +103,7 @@ async fn add(
         return;
     };
     let mime = mime_for(&name).to_owned();
-    match env.pulse.attach_file(name, mime, content).await {
+    match env.pulse.attach_file(name.clone(), mime, content).await {
         Ok(attachment) => {
             // A file stored for a draft that is gone is collected at the
             // next start.
@@ -104,6 +118,9 @@ async fn add(
             };
             if accepted {
                 remember_pending(env, owner, state);
+            } else {
+                // A send is in flight, or another conversation opened.
+                notice.set(Some((s.file_not_attached)(&name)));
             }
         }
         Err(error) => notice.set(Some(error_text(s, &error).headline.to_owned())),

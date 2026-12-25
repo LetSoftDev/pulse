@@ -24,9 +24,9 @@ The encrypted local store (spec §2.2, §6).
   (tests) has one connection for both.
 - `SqliteStore` — implements every store port of `pulse-core`, the
   outbox (`OutboxRepo`) and the export rows (`ArchiveRepo`) included.
-  Categories an import restored for conversations not synced yet wait in
-  `conversation_choices`; `store/choices.rs` is the one place a new
-  conversation is made, and it takes them.
+  Categories, pins and mutes an import restored for conversations not
+  synced yet wait in `conversation_choices`; `store/choices.rs` is the
+  one place a new conversation is made, and it takes them.
 - `FileBlobStore` — encrypted files for attachments and outbox MIME.
 - `PassphraseArchiveCodec` — export files (ADR 0013): the archive as
   versioned JSON (`archive_file/format.rs`, apart from the domain types)

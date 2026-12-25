@@ -365,6 +365,7 @@ pub const EN: Strings = Strings {
     dismiss: "Dismiss",
     forward_failed: |address| format!("Not forwarded to {address}"),
     file_unreadable: |name| format!("{name} could not be read. A folder cannot be attached."),
+    file_not_attached: |name| format!("{name} was not attached. Try again."),
     file_too_large: |name| format!("{name} is larger than 25 MB"),
     account_offline: |address| format!("{address}: offline, showing saved mail"),
     account_needs_sign_in: |address| format!("{address}: sign in again"),

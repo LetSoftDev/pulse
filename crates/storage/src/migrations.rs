@@ -29,6 +29,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0012_image_senders.sql"),
     include_str!("../migrations/0013_server_seen.sql"),
     include_str!("../migrations/0014_pinned_and_muted.sql"),
+    include_str!("../migrations/0015_typed_text.sql"),
 ];
 
 /// Brings the schema up to date, one transaction per migration.

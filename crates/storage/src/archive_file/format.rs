@@ -41,6 +41,10 @@ pub(super) struct ExportFileV1 {
     contacts: Vec<ContactV1>,
     conversations: Vec<ConversationV1>,
     drafts: Vec<DraftV1>,
+    /// Pinned and muted chats without a category of their own. Apart from
+    /// `conversations`, where a Pulse without this list requires one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    marked: Vec<MarkedV1>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -96,11 +100,19 @@ struct KeyV1 {
 struct ConversationV1 {
     account: String,
     key: KeyV1,
-    category: Option<String>,
+    category: String,
     /// These two are missing in files of a Pulse that did not have them.
     #[serde(default)]
     pinned: bool,
     #[serde(default)]
+    muted: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+struct MarkedV1 {
+    account: String,
+    key: KeyV1,
+    pinned: bool,
     muted: bool,
 }
 
@@ -125,6 +137,7 @@ struct FileV1 {
 impl ExportFileV1 {
     /// The file for `archive`; moves its text and bytes, copies nothing.
     pub(super) fn from_archive(archive: Archive) -> Self {
+        let (conversations, marked) = conversations_to_file(archive.conversations);
         Self {
             format: FORMAT.to_owned(),
             version: VERSION,
@@ -138,20 +151,9 @@ impl ExportFileV1 {
                     name: contact.name,
                 })
                 .collect(),
-            conversations: archive
-                .conversations
-                .into_iter()
-                .map(|conversation| ConversationV1 {
-                    account: conversation.account.as_str().to_owned(),
-                    key: KeyV1::from(&conversation.key),
-                    category: conversation
-                        .category
-                        .map(|category| category.as_str().to_owned()),
-                    pinned: conversation.pinned,
-                    muted: conversation.muted,
-                })
-                .collect(),
+            conversations,
             drafts: archive.drafts.into_iter().map(DraftV1::from).collect(),
+            marked,
         }
     }
 
@@ -167,21 +169,62 @@ impl ExportFileV1 {
                     name: contact.name,
                 })
             })?,
-            conversations: collect(self.conversations, |conversation| {
-                Ok(ArchivedConversation {
-                    account: address(&conversation.account)?,
-                    key: conversation.key.try_into()?,
-                    category: conversation
-                        .category
-                        .map(|category| parsed(Category::parse(&category)))
-                        .transpose()?,
-                    pinned: conversation.pinned,
-                    muted: conversation.muted,
-                })
-            })?,
+            conversations: conversations_from_file(self.conversations, self.marked)?,
             drafts: collect(self.drafts, DraftV1::try_into)?,
         })
     }
+}
+
+fn conversations_to_file(
+    conversations: Vec<ArchivedConversation>,
+) -> (Vec<ConversationV1>, Vec<MarkedV1>) {
+    let (mut sorted, mut marked) = (Vec::new(), Vec::new());
+    for conversation in conversations {
+        let account = conversation.account.as_str().to_owned();
+        let key = KeyV1::from(&conversation.key);
+        let (pinned, muted) = (conversation.pinned, conversation.muted);
+        match conversation.category {
+            Some(category) => sorted.push(ConversationV1 {
+                account,
+                key,
+                category: category.as_str().to_owned(),
+                pinned,
+                muted,
+            }),
+            None => marked.push(MarkedV1 {
+                account,
+                key,
+                pinned,
+                muted,
+            }),
+        }
+    }
+    (sorted, marked)
+}
+
+fn conversations_from_file(
+    sorted: Vec<ConversationV1>,
+    marked: Vec<MarkedV1>,
+) -> Result<Vec<ArchivedConversation>, ExportFileError> {
+    let mut conversations = collect(sorted, |conversation| {
+        Ok(ArchivedConversation {
+            account: address(&conversation.account)?,
+            key: conversation.key.try_into()?,
+            category: Some(parsed(Category::parse(&conversation.category))?),
+            pinned: conversation.pinned,
+            muted: conversation.muted,
+        })
+    })?;
+    conversations.extend(collect(marked, |conversation| {
+        Ok(ArchivedConversation {
+            account: address(&conversation.account)?,
+            key: conversation.key.try_into()?,
+            category: None,
+            pinned: conversation.pinned,
+            muted: conversation.muted,
+        })
+    })?);
+    Ok(conversations)
 }
 
 impl From<Settings> for SettingsV1 {

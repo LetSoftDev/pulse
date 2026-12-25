@@ -867,3 +867,39 @@ async fn closing_offline_keeps_a_held_message_for_the_next_start() {
     eventually("sent", || async { inbox_of_anna(&h) == 1 }).await;
     workers.shutdown().await;
 }
+
+#[tokio::test(start_paused = true)]
+async fn closing_on_a_network_that_hangs_leaves_no_doubt_about_a_held_message() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let workers = h.start().await;
+    run_for(Duration::from_secs(1)).await;
+    let first = send_held(&h, &workers).await;
+    let second = send_held(&h, &workers).await;
+    h.server.hold_sends(true);
+    workers.send_held().await;
+    workers.shutdown().await;
+    for id in [first, second] {
+        assert_eq!(job(&h, id).await.unwrap().state, OutboxState::Queued);
+    }
+
+    h.server.hold_sends(false);
+    let workers = h.start().await;
+    eventually("both sent", || async { inbox_of_anna(&h) == 2 }).await;
+    run_for(Duration::from_secs(3_600)).await;
+    assert_eq!(inbox_of_anna(&h), 2);
+    workers.shutdown().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_does_not_wait_for_an_account_without_its_password() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let workers = h.start().await;
+    run_for(Duration::from_secs(1)).await;
+    let id = send_held(&h, &workers).await;
+    h.secrets.set_denied(true);
+    let asked = h.clock_elapsed();
+    workers.send_held().await;
+    assert!(h.clock_elapsed() - asked < Duration::from_secs(1));
+    workers.shutdown().await;
+    assert_eq!(job(&h, id).await.unwrap().state, OutboxState::Queued);
+}

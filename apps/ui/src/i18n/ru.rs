@@ -381,6 +381,7 @@ pub const RU: Strings = Strings {
     dismiss: "Скрыть",
     forward_failed: |address| format!("Не удалось переслать: {address}"),
     file_unreadable: |name| format!("Не удалось прочитать {name}. Папку прикрепить нельзя."),
+    file_not_attached: |name| format!("Файл {name} не прикреплён. Попробуйте ещё раз."),
     file_too_large: |name| format!("{name} больше 25 МБ"),
     account_offline: |address| format!("{address}: нет связи, показана сохранённая почта"),
     account_needs_sign_in: |address| format!("{address}: войдите снова"),

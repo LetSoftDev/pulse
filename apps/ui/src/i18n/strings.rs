@@ -722,6 +722,8 @@ strings! {
         forward_failed: fn(&str) -> String,
         /// Notice: a file could not be read (a folder, for one).
         file_unreadable: fn(&str) -> String,
+        /// Notice: the composer could not take a file just then.
+        file_not_attached: fn(&str) -> String,
         /// "Contract.pdf is larger than 25 MB".
         file_too_large: fn(&str) -> String,
         /// Banner: the account is offline.

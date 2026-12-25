@@ -4,7 +4,7 @@ use std::sync::LazyLock;
 
 use async_trait::async_trait;
 use pulse_core::model::{Direction, Draft, IngestBatch, MessageStatus, OutboxJob, OutboxState};
-use pulse_core::ports::{OutboxRepo, QueuedSend};
+use pulse_core::ports::{OutboxRepo, QueuedSend, Typed};
 use pulse_core::{AccountId, BlobId, CoreResult, MessageId, OutboxJobId, Timestamp};
 use rusqlite::{Connection, Row, params};
 
@@ -228,7 +228,10 @@ impl OutboxRepo for SqliteStore {
                         "the draft belongs to another conversation",
                     ));
                 }
-                returned.reply_to = answered_by(&transaction, &job)?;
+                if let Some(typed) = typed(&transaction, &job)? {
+                    returned.body_text = typed.text;
+                    returned.reply_to = typed.reply_to;
+                }
                 // Merged here, in the transaction: a draft saved between a
                 // caller's read and this write is never overwritten.
                 let mut draft = match load_draft(&transaction, job.conversation_id)? {
@@ -254,19 +257,22 @@ impl OutboxRepo for SqliteStore {
     }
 }
 
-/// The message the job's message answers, if its conversation holds it.
-fn answered_by(conn: &Connection, job: &OutboxJob) -> Result<Option<MessageId>, StorageError> {
+/// What the user typed for `job`, if it was kept. A reply target that was
+/// deleted meanwhile is `NULL` (its foreign key).
+fn typed(conn: &Connection, job: &OutboxJob) -> Result<Option<Typed>, StorageError> {
     first_row(
         &mut conn.prepare_cached(
-            "SELECT answered.id FROM messages sent
-             JOIN messages answered
-               ON answered.account_id = sent.account_id
-              AND answered.message_id_header = sent.in_reply_to
-              AND answered.conversation_id = sent.conversation_id
-             WHERE sent.id = ?1",
+            "SELECT typed_text, typed_reply_to FROM outbox_jobs
+             WHERE id = ?1 AND typed_text IS NOT NULL",
         )?,
-        [job.message_id.to_string()],
-        |row| parse(&text(row, 0)?, "message id"),
+        [job.id.to_string()],
+        |row| {
+            let reply_to: Option<String> = row.get(1)?;
+            Ok(Typed {
+                text: text(row, 0)?,
+                reply_to: reply_to.map(|id| parse(&id, "message id")).transpose()?,
+            })
+        },
     )
 }
 
@@ -327,6 +333,18 @@ fn enqueue(conn: &Connection, send: &QueuedSend) -> Result<OutboxJob, StorageErr
         job.last_error,
         job.created_at.as_millis(),
     ])?;
+    if let Some(typed) = &send.typed {
+        conn.execute(
+            "UPDATE outbox_jobs SET typed_text = ?2,
+                 typed_reply_to = (SELECT id FROM messages WHERE id = ?3)
+             WHERE id = ?1",
+            params![
+                job.id.to_string(),
+                typed.text,
+                typed.reply_to.map(|id| id.to_string()),
+            ],
+        )?;
+    }
     Ok(job)
 }
 

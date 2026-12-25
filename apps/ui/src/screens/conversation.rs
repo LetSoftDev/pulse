@@ -56,6 +56,7 @@ pub fn ConversationPane(
     ondropfiles: EventHandler<Vec<FileData>>,
 ) -> Element {
     let title = header.title.clone();
+    let conversation = header.id;
     let mut dropping = use_signal(|| dropping);
     rsx! {
         section {
@@ -96,7 +97,8 @@ pub fn ConversationPane(
             if let Some(notice) = notice {
                 p { class: "notice", role: "status", {notice} }
             }
-            div { class: "composer-slot", {composer} }
+            // `paste.js` reads which conversation it is in.
+            div { class: "composer-slot", "data-conversation": "{conversation}", {composer} }
             if dropping() {
                 DropHint { onleave: move |()| dropping.set(false) }
             }
@@ -110,7 +112,11 @@ pub fn ConversationPane(
 fn DropHint(onleave: EventHandler<()>) -> Element {
     let s = use_strings();
     rsx! {
-        div { class: "drop-hint", ondragleave: move |_| onleave.call(()),
+        div {
+            class: "drop-hint",
+            ondragleave: move |_| onleave.call(()),
+            // The mouse moves again: the drag ended without telling us.
+            onmousemove: move |_| onleave.call(()),
             p {
                 Icon { name: IconName::Plus }
                 {s.drop_files}

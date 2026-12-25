@@ -1,6 +1,7 @@
 //! Deleting all local data from Settings (plan U34), over a recording
 //! platform.
 
+use std::sync::PoisonError;
 use std::sync::atomic::Ordering;
 
 use dioxus::prelude::*;
@@ -76,6 +77,8 @@ async fn keychain_leftovers_are_shown_before_quitting() {
     assert!(html.contains(EN.wipe_done_title), "{html}");
     assert!(html.contains(EN.quit), "{html}");
     assert_eq!(app.wipes.counts(), (1, 0), "the user reads it first");
+    let badges = app.badges.lock().unwrap_or_else(PoisonError::into_inner);
+    assert_eq!(badges.last(), Some(&0), "no number of deleted mail stays");
 }
 
 #[tokio::test(flavor = "multi_thread")]

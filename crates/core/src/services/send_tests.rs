@@ -132,6 +132,34 @@ async fn a_message_can_be_taken_back_before_it_is_due() {
     assert_eq!(due_of("At once").await, (Some(now), false));
 }
 
+/// A clock that moves on by a second whenever it is read, like the time a
+/// message with large files takes to build.
+struct SlowWork(std::sync::atomic::AtomicI64);
+
+impl Clock for SlowWork {
+    fn now(&self) -> Timestamp {
+        let read = self.0.fetch_add(1_000, std::sync::atomic::Ordering::SeqCst);
+        Timestamp::from_millis(read)
+    }
+}
+
+#[tokio::test]
+async fn the_undo_window_opens_when_the_message_is_queued() {
+    let f = fixture().await;
+    let service = SendService::new(
+        f.store.clone(),
+        f.blobs.clone(),
+        Arc::new(FakeMimeCodec),
+        f.workers.clone(),
+        Arc::new(SlowWork(5_000.into())),
+        EventBus::default(),
+    );
+    let id = service.send(request(f.chat, "Large")).await.unwrap();
+    let job = f.store.outbox_job(id).await.unwrap();
+    let too_early = job.created_at.plus(SendService::UNDO_WINDOW);
+    assert!(job.next_attempt_at > Some(too_early), "building took time");
+}
+
 #[tokio::test]
 async fn nothing_to_send_is_refused_and_stores_nothing() {
     let f = fixture().await;

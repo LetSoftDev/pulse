@@ -50,6 +50,9 @@ impl OutboxRepo for InMemoryStore {
         )
         .due_at(send.due);
         state.outbox.push(job.clone());
+        if let Some(typed) = &send.typed {
+            state.typed.insert(job.id, typed.clone());
+        }
         let unchanged = state.drafts.iter().any(|d| {
             d.conversation_id == conversation_id && Some(d.updated_at) == send.clears_draft
         });
@@ -202,19 +205,16 @@ impl OutboxRepo for InMemoryStore {
                 "the draft belongs to another conversation".into(),
             ));
         }
-        let answered = state
-            .messages
-            .iter()
-            .find(|m| m.id == job.message_id)
-            .and_then(|sent| sent.in_reply_to.clone());
         let mut returned = returned.clone();
-        returned.reply_to = answered.and_then(|header| {
-            state
-                .messages
-                .iter()
-                .find(|m| m.conversation_id == job.conversation_id && m.message_id_header == header)
-                .map(|m| m.id)
-        });
+        if let Some(typed) = state.typed.get(&id).cloned() {
+            returned.body_text = typed.text;
+            returned.reply_to = typed.reply_to.filter(|answered| {
+                state
+                    .messages
+                    .iter()
+                    .any(|m| m.id == *answered && m.conversation_id == job.conversation_id)
+            });
+        }
         let mut draft = match state
             .drafts
             .iter()
@@ -229,6 +229,7 @@ impl OutboxRepo for InMemoryStore {
         check_draft(&state, &draft)?;
         replace_draft(&mut state, &draft);
         state.outbox.retain(|stored| stored.id != id);
+        state.typed.remove(&id);
         state.messages.retain(|m| m.id != job.message_id);
         state
             .locations

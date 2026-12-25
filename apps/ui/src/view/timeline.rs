@@ -40,7 +40,8 @@ pub struct BubbleView {
     /// The line under the bubble: `14:31`, or `14:31, sent` for the user's
     /// messages.
     pub time_line: String,
-    /// The send that can still be taken back: it has not begun.
+    /// The send that can still be taken back: it has not begun, and no
+    /// earlier one may have got through.
     pub cancel: Option<OutboxJobId>,
     /// The message this one replies to, when it is on the page.
     pub quote: Option<QuoteView>,
@@ -187,7 +188,7 @@ fn bubble(
         cancel: view
             .outbox
             .as_ref()
-            .filter(|job| job.state == OutboxState::Queued)
+            .filter(|job| job.state == OutboxState::Queued && !job.may_be_sent_already())
             .map(|job| job.id),
         quote,
         quoted_text,

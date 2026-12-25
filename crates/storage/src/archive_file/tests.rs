@@ -74,15 +74,26 @@ fn archive() -> Archive {
                 name: None,
             },
         ],
-        conversations: vec![ArchivedConversation {
-            account: addr("anna@corp.example"),
-            key: ConversationKey::Thread {
-                root: "root@pulse.example".into(),
+        conversations: vec![
+            ArchivedConversation {
+                account: addr("anna@corp.example"),
+                key: ConversationKey::Thread {
+                    root: "root@pulse.example".into(),
+                },
+                category: Some(Category::Newsletter),
+                pinned: true,
+                muted: true,
             },
-            category: Some(Category::Newsletter),
-            pinned: true,
-            muted: true,
-        }],
+            ArchivedConversation {
+                account: addr("anna@corp.example"),
+                key: ConversationKey::Direct {
+                    peer: addr("boris@pulse.example"),
+                },
+                category: None,
+                pinned: true,
+                muted: false,
+            },
+        ],
         drafts: vec![ArchivedDraft {
             account: addr("anna@corp.example"),
             key: ConversationKey::Direct {
@@ -261,6 +272,18 @@ async fn a_bad_address_or_enum_value_is_damage() {
     }
 }
 
+/// A Pulse from before pins and mutes requires a category in every
+/// conversation and skips lists it does not know.
+#[tokio::test]
+async fn a_mark_without_a_category_does_not_break_an_older_pulse() {
+    let json = sealed_json(archive()).await;
+    let file: serde_json::Value = serde_json::from_slice(&json).unwrap();
+    let listed = file["conversations"].as_array().unwrap();
+    assert_eq!(listed.len(), 1);
+    assert!(listed.iter().all(|chat| chat["category"].is_string()));
+    assert_eq!(file["marked"].as_array().unwrap().len(), 1);
+}
+
 /// Files written before undo send, pins and mutes open with the defaults.
 #[tokio::test]
 async fn a_file_without_the_later_fields_opens() {
@@ -273,10 +296,14 @@ async fn a_file_without_the_later_fields_opens() {
         assert!(json.contains(later), "{later}");
         json = json.replace(later, "");
     }
+    let marked = json.find(r#","marked":"#).unwrap();
+    json.replace_range(marked.., "}");
     let file = seal_with_passphrase(PASSPHRASE, json.as_bytes(), FAST).unwrap();
     let opened = codec().open(file, secret(PASSPHRASE)).await.unwrap();
     assert!(opened.settings.undo_send);
-    let conversation = &opened.conversations[0];
+    let [conversation] = &opened.conversations[..] else {
+        panic!("one conversation");
+    };
     assert_eq!(conversation.category, Some(Category::Newsletter));
     assert!(!conversation.pinned && !conversation.muted);
 }

@@ -7,9 +7,10 @@ use crate::model::{
     Account, Attachment, Contact, Conversation, ConversationKey, Draft, Folder, FolderCursor,
     ImageSender, Message, MessageLocation, OutboxJob, PendingChoice, Settings, UnreadableMessage,
 };
+use crate::ports::Typed;
 use crate::{
     AccountId, AttachmentId, ContactId, ConversationId, CoreError, CoreResult, EmailAddress,
-    Mailbox, MessageId, Timestamp,
+    Mailbox, MessageId, OutboxJobId, Timestamp,
 };
 
 /// Everything the store holds, behind one lock like a SQLite transaction.
@@ -25,6 +26,8 @@ pub(super) struct State {
     pub(super) folders: Vec<(AccountId, Folder)>,
     /// In creation order.
     pub(super) outbox: Vec<OutboxJob>,
+    /// What the user typed for the jobs that keep it.
+    pub(super) typed: HashMap<OutboxJobId, Typed>,
     pub(super) unreadable: Vec<(AccountId, UnreadableMessage)>,
     pub(super) drafts: Vec<Draft>,
     /// `None` until saved.

@@ -13,6 +13,8 @@ use crate::{Database, StorageError};
 /// Names its columns: the migration tests insert it into databases of
 /// every version, before and after `deleting` (0010) was added.
 pub(crate) const ACCOUNT: &str = "INSERT INTO accounts (id, address, display_name, provider, imap_host, imap_port, imap_security, smtp_host, smtp_port, smtp_security, auth_kind, auth_secret, history_days, created_at, login) VALUES ('a','a@pulse.example',NULL,'generic','imap.pulse.example',993,'tls','smtp.pulse.example',465,'tls','password','secret-a',NULL,0,NULL)";
+/// Names its columns, like [`ACCOUNT`]: 0015 added some.
+const INSERT_JOB: &str = "INSERT INTO outbox_jobs (id, account_id, conversation_id, message_id, message_id_header, mime_blob, state, attempts, next_attempt_at, reconcile_checks, last_error, created_at)";
 /// Names its columns, like [`ACCOUNT`]: 0014 added some.
 pub(crate) const CONVERSATION: &str = "INSERT INTO conversations (id, account_id, key_kind, key_value, title, category, category_source, archived, created_at, last_message_at, unread_count, message_count, has_direct, user_sent) VALUES ('c','a','direct','b@pulse.example',NULL,'chat','auto',0,0,NULL,0,0,0,0)";
 
@@ -250,7 +252,7 @@ async fn list_and_peer_indexes_exist() {
         .await
         .unwrap();
     assert_eq!(sql.len(), 2);
-    assert!(sql[0].contains("coalesce(last_message_at, created_at)"));
+    assert!(sql[0].contains("pinned, coalesce(last_message_at, created_at)"));
     assert!(sql[1].contains("WHERE key_kind = 'direct'"));
 }
 
@@ -390,7 +392,7 @@ fn outbox_rows(message_rows: usize) -> String {
         .enumerate()
         .map(|(i, state)| {
             format!(
-                "INSERT INTO outbox_jobs VALUES ('j{i}','a0','c0','m{i}','<{i}@pulse.example>','b','{state}',0,NULL,0,NULL,0);"
+                "{INSERT_JOB} VALUES ('j{i}','a0','c0','m{i}','<{i}@pulse.example>','b','{state}',0,NULL,0,NULL,0);"
             )
         })
         .collect()
@@ -400,7 +402,7 @@ fn outbox_rows(message_rows: usize) -> String {
 /// account `account`.
 fn outbox_job(account: &str) -> String {
     format!(
-        "INSERT INTO outbox_jobs VALUES ('j1','{account}','c','m1','<1@pulse.example>','b','sending',1,NULL,0,NULL,0)"
+        "{INSERT_JOB} VALUES ('j1','{account}','c','m1','<1@pulse.example>','b','sending',1,NULL,0,NULL,0)"
     )
 }
 

@@ -1,4 +1,4 @@
-use pulse_core::model::{Attachment, AttachmentMeta, OutboxState};
+use pulse_core::model::{Attachment, AttachmentMeta, OutboxState, ProviderKind, SendOutcome};
 
 use super::*;
 use crate::i18n::EN;
@@ -218,6 +218,21 @@ fn only_a_send_that_has_not_begun_can_be_cancelled() {
     ] {
         assert_eq!(cancel(begun), None, "{begun:?}");
     }
+}
+
+#[test]
+fn a_message_that_may_have_arrived_cannot_be_taken_back_when_sent_again() {
+    let mut view = with_job(
+        message("c@x.example", at(0, 8, 0), true),
+        OutboxState::Sending,
+    );
+    let job = view.outbox.as_mut().unwrap();
+    let lost = SendOutcome::Unknown("eof".into());
+    job.record_outcome(lost, at(0, 8, 1), ProviderKind::Generic)
+        .unwrap();
+    job.retry_by_user(at(0, 8, 2)).unwrap();
+    let items = build(&[view], None, at(0, 12, 0), &tz(), &EN);
+    assert_eq!(bubbles(&items)[0].cancel, None);
 }
 
 #[test]

@@ -9,11 +9,12 @@ use std::time::{Duration, Instant};
 
 use pulse_core::facade::{NewAccount, Pulse, SignIn};
 use pulse_core::model::{AccountActivity, Category, Endpoint, Notice, ProviderKind, Security};
+use pulse_core::services::SendRequest;
 use pulse_core::testing::{
     FakeAuthenticator, FakeServerFinder, InMemoryMailServer, InMemorySecretStore, RecordingNotifier,
 };
 use pulse_core::views::{ChatListItem, ChatListQuery};
-use pulse_core::{AccountId, Secret, Timestamp};
+use pulse_core::{AccountId, ConversationId, OutboxJobId, Secret, Timestamp};
 use pulse_runtime::{Adapters, PulseRuntime, StartError};
 
 const ANNA: &str = "anna@pulse.example";
@@ -197,4 +198,60 @@ fn a_runtime_dropped_without_shutdown_releases_the_data_dir() {
     let world = World::new();
     drop(world.start(dir.path()));
     world.start(dir.path()).shutdown();
+}
+
+/// What Anna types to Ben: a mail reader takes the last line for a quote.
+const TYPED: &str = "I will be there.\n\nThe plan was:\n> Lunch at noon";
+
+/// Sends [`TYPED`] with *undo send* on, as it is by default.
+fn send_to_ben(runtime: &PulseRuntime, account: AccountId) -> (ConversationId, OutboxJobId) {
+    let pulse = runtime.pulse();
+    runtime.handle().block_on(async {
+        let to = "ben@pulse.example".to_owned();
+        let chat = pulse.start_chat(account, to, None).await.unwrap();
+        let request = SendRequest {
+            conversation: chat,
+            body_text: TYPED.into(),
+            bcc: Vec::new(),
+            attachments: Vec::new(),
+            reply_to: None,
+            forward_of: None,
+            draft_revision: None,
+        };
+        (chat, pulse.send_message(request).await.unwrap())
+    })
+}
+
+#[test]
+fn a_message_taken_back_reads_as_it_was_typed() {
+    let dir = tempfile::tempdir().unwrap();
+    let world = World::new();
+    let runtime = world.start(dir.path());
+    let anna = add_anna(&runtime);
+    let (chat, job) = send_to_ben(&runtime, anna);
+    let pulse = runtime.pulse();
+    let draft = runtime.handle().block_on(async {
+        pulse.cancel_outbox(job).await.unwrap();
+        pulse.draft(chat).await.unwrap().unwrap()
+    });
+    assert_eq!(draft.body_text, TYPED);
+    assert!(world.server.sent().is_empty());
+    drop(pulse);
+    runtime.shutdown();
+}
+
+#[test]
+fn closing_sends_a_message_that_could_still_be_taken_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let world = World::new();
+    let runtime = world.start(dir.path());
+    let anna = add_anna(&runtime);
+    wait_for("idle", || activity(&runtime, anna) == AccountActivity::Idle);
+    send_to_ben(&runtime, anna);
+    assert!(
+        world.server.sent().is_empty(),
+        "it waits for a change of mind"
+    );
+    runtime.shutdown();
+    assert_eq!(world.server.sent().len(), 1);
 }

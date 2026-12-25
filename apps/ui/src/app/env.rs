@@ -61,9 +61,20 @@ pub struct PastedFile {
     pub content: Option<Vec<u8>>,
 }
 
-/// Files pasted into the message, one list per paste. The open composer
-/// subscribes; without one a paste is dropped, and nothing keeps it.
-pub type PastedFiles = broadcast::Sender<Arc<Vec<PastedFile>>>;
+/// Files pasted into the message at once. No `Debug`, like its files.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Paste {
+    /// The conversation they were pasted into, as the page names it
+    /// (`data-conversation`): another one may be open once a large file is
+    /// read.
+    pub conversation: String,
+    /// The files.
+    pub files: Vec<PastedFile>,
+}
+
+/// Pastes of files. The open composer subscribes; without one a paste is
+/// dropped, and nothing keeps it.
+pub type PastedFiles = broadcast::Sender<Arc<Paste>>;
 
 /// What the user chose in the menu bar, or by its keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -21,6 +21,7 @@ fn send(account: &Account, id: &str, at: i64) -> QueuedSend {
         now: Timestamp::from_millis(at),
         due: Timestamp::from_millis(at),
         clears_draft: None,
+        typed: None,
     }
 }
 

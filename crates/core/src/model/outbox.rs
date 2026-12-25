@@ -301,6 +301,13 @@ impl OutboxJob {
         self.reconcile_checks > 0
     }
 
+    /// Whether the last attempt was stopped before the server had the
+    /// message ([`SendOutcome::Stopped`]): nothing went wrong or out.
+    #[must_use]
+    pub fn was_stopped(&self) -> bool {
+        self.state == OutboxState::Failed && self.last_error.is_none()
+    }
+
     /// Whether the user may cancel the job as it is. Not while uncertain (the
     /// mail may be out), nor while sending: that attempt is stopped first
     /// (`WorkerControl::stop_send`).

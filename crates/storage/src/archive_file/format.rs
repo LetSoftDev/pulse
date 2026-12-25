@@ -12,10 +12,10 @@
 use pulse_core::model::{
     Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft, ArchivedFile,
     Category, ConversationKey, Endpoint, LanguageSetting, NotificationContent,
-    NotificationSettings, ProviderKind, Security, Settings, SignInKind, Theme,
+    NotificationSettings, ProviderKind, Reminder, Security, Settings, SignInKind, Theme,
 };
 use pulse_core::ports::ExportFileError;
-use pulse_core::{EmailAddress, Mailbox};
+use pulse_core::{EmailAddress, Mailbox, Timestamp};
 use serde::{Deserialize, Serialize};
 
 /// The `format` field of every export file.
@@ -101,11 +101,38 @@ struct ConversationV1 {
     account: String,
     key: KeyV1,
     category: String,
-    /// These two are missing in files of a Pulse that did not have them.
+    /// The rest is missing in files of a Pulse that did not have them.
     #[serde(default)]
     pinned: bool,
     #[serde(default)]
     muted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reminder: Option<ReminderV1>,
+}
+
+/// Unix milliseconds.
+#[derive(Serialize, Deserialize)]
+struct ReminderV1 {
+    at: i64,
+    set_at: i64,
+}
+
+impl From<Reminder> for ReminderV1 {
+    fn from(reminder: Reminder) -> Self {
+        Self {
+            at: reminder.at.as_millis(),
+            set_at: reminder.set_at.as_millis(),
+        }
+    }
+}
+
+impl From<ReminderV1> for Reminder {
+    fn from(reminder: ReminderV1) -> Self {
+        Self {
+            at: Timestamp::from_millis(reminder.at),
+            set_at: Timestamp::from_millis(reminder.set_at),
+        }
+    }
 }
 
 #[derive(Serialize, Deserialize)]
@@ -114,6 +141,8 @@ struct MarkedV1 {
     key: KeyV1,
     pinned: bool,
     muted: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reminder: Option<ReminderV1>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -183,6 +212,7 @@ fn conversations_to_file(
         let account = conversation.account.as_str().to_owned();
         let key = KeyV1::from(&conversation.key);
         let (pinned, muted) = (conversation.pinned, conversation.muted);
+        let reminder = conversation.reminder.map(ReminderV1::from);
         match conversation.category {
             Some(category) => sorted.push(ConversationV1 {
                 account,
@@ -190,12 +220,14 @@ fn conversations_to_file(
                 category: category.as_str().to_owned(),
                 pinned,
                 muted,
+                reminder,
             }),
             None => marked.push(MarkedV1 {
                 account,
                 key,
                 pinned,
                 muted,
+                reminder,
             }),
         }
     }
@@ -213,6 +245,7 @@ fn conversations_from_file(
             category: Some(parsed(Category::parse(&conversation.category))?),
             pinned: conversation.pinned,
             muted: conversation.muted,
+            reminder: conversation.reminder.map(Reminder::from),
         })
     })?;
     conversations.extend(collect(marked, |conversation| {
@@ -222,6 +255,7 @@ fn conversations_from_file(
             category: None,
             pinned: conversation.pinned,
             muted: conversation.muted,
+            reminder: conversation.reminder.map(Reminder::from),
         })
     })?);
     Ok(conversations)

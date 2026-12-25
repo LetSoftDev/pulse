@@ -2,7 +2,7 @@
 
 use async_trait::async_trait;
 use pulse_core::model::{
-    Category, CategorySource, Conversation, ConversationKey, Direction, MessageStatus,
+    Category, CategorySource, Conversation, ConversationKey, Direction, MessageStatus, Reminder,
 };
 use pulse_core::ports::ConversationRepo;
 use pulse_core::views::{ChatListItem, ChatListQuery, preview_of};
@@ -21,18 +21,20 @@ use super::rows::{
 };
 use crate::StorageError;
 
-/// Pinned first, then newest activity; the newest message (by date, then storage order)
-/// gives the preview.
+/// Pinned first, then newest activity (as `conversations_by_list` has it);
+/// the newest message (by date, then storage order) gives the preview.
 const CHAT_LIST_SQL: &str = "
     SELECT c.id, c.account_id, c.title, c.category, c.last_message_at, c.unread_count,
            m.body_text, m.direction, m.status, c.archived, c.category_source,
-           c.key_kind, c.key_value, c.pinned, c.muted
+           c.key_kind, c.key_value, c.pinned, c.muted, c.remind_at
     FROM conversations c
     LEFT JOIN messages m ON m.seq = (
         SELECT seq FROM messages WHERE conversation_id = c.id ORDER BY date DESC, seq DESC LIMIT 1)
     WHERE c.category = ?1 AND c.archived = ?2 AND (?3 IS NULL OR c.account_id = ?3)
       AND c.account_id IN (SELECT id FROM accounts WHERE deleting = 0)
-    ORDER BY c.pinned DESC, COALESCE(c.last_message_at, c.created_at) DESC
+    ORDER BY c.pinned DESC,
+        max(coalesce(c.last_message_at, c.created_at),
+            coalesce(c.remind_at, c.last_message_at, c.created_at)) DESC
     LIMIT ?4";
 
 const UNREAD_IN_CHATS_SQL: &str = "
@@ -140,6 +142,36 @@ impl ConversationRepo for SqliteStore {
         self.change(id, move |chat| chat.muted = muted).await
     }
 
+    async fn set_reminder(&self, id: ConversationId, reminder: Reminder) -> CoreResult<()> {
+        self.change(id, move |chat| chat.set_reminder(reminder))
+            .await
+    }
+
+    async fn bring_back_due(&self, now: Timestamp) -> CoreResult<Vec<Conversation>> {
+        Ok(self
+            .db
+            .call(move |conn| {
+                let transaction = conn.transaction()?;
+                let sql = format!(
+                    "SELECT {CONVERSATION_COLUMNS} FROM conversations
+                     WHERE archived = 1 AND remind_at <= ?1
+                       AND account_id IN (SELECT id FROM accounts WHERE deleting = 0)
+                     ORDER BY remind_at"
+                );
+                let mut due: Vec<Conversation> = transaction
+                    .prepare_cached(&sql)?
+                    .query_and_then([now.as_millis()], conversation_from_row)?
+                    .collect::<Result<_, _>>()?;
+                for chat in &mut due {
+                    chat.bring_back();
+                    save_conversation(&transaction, chat)?;
+                }
+                transaction.commit()?;
+                Ok(due)
+            })
+            .await?)
+    }
+
     async fn set_category(&self, id: ConversationId, category: Option<Category>) -> CoreResult<()> {
         self.change(id, move |chat| chat.set_manual_category(category))
             .await
@@ -206,7 +238,35 @@ fn chat_list_item(row: &Row<'_>) -> Result<ChatListItem, StorageError> {
         archived: row.get(9)?,
         pinned: row.get(13)?,
         muted: row.get(14)?,
+        remind_at: row.get::<_, Option<i64>>(15)?.map(Timestamp::from_millis),
         manual_category: enum_value(&text(row, 10)?, CategorySource::parse, "category source")?
             == CategorySource::Manual,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Database;
+
+    /// The chat list walks its index instead of sorting every chat: the two
+    /// must name the same expression.
+    #[tokio::test]
+    async fn the_chat_list_needs_no_sorting() {
+        let db = Database::open_in_memory().unwrap();
+        let steps: Vec<String> = db
+            .call(|conn| {
+                let sql = format!("EXPLAIN QUERY PLAN {CHAT_LIST_SQL}");
+                let mut statement = conn.prepare(&sql)?;
+                let steps =
+                    statement.query_map(("chat", false, None::<String>, 10), |row| row.get(3))?;
+                Ok(steps.collect::<Result<_, _>>()?)
+            })
+            .await
+            .unwrap();
+        assert!(
+            !steps.iter().any(|step| step.contains("ORDER BY")),
+            "{steps:?}"
+        );
+    }
 }

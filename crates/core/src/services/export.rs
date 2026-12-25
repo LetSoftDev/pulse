@@ -165,6 +165,7 @@ impl ExportService {
                     category: choice.category,
                     pinned: choice.pinned,
                     muted: choice.muted,
+                    reminder: choice.reminder,
                 })
             })
             .collect::<CoreResult<_>>()?;
@@ -295,6 +296,7 @@ fn restore_rows(
                 category: choice.category,
                 pinned: choice.pinned,
                 muted: choice.muted,
+                reminder: choice.reminder,
             })
         })
         .collect::<Result<_, ExportFileError>>()?;

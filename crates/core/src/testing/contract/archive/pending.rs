@@ -4,7 +4,7 @@
 
 use super::{RESTORED_AT, anna, choices, import_of, plan, restored};
 use crate::Timestamp;
-use crate::model::{Category, CategorySource, PendingChoice};
+use crate::model::{Category, CategorySource, PendingChoice, Reminder};
 use crate::ports::Store;
 use crate::testing::fixtures::{OWNER, account, batch, incoming, mailbox};
 
@@ -73,6 +73,40 @@ pub async fn a_pending_choice_applies_when_a_chat_is_opened(store: &dyn Store) {
     assert_eq!(choices(store).await, [(plan(), Category::Chat)]);
 }
 
+/// A pending reminder puts the new chat away; one overdue by then comes
+/// back at once.
+pub async fn a_pending_reminder_applies_to_the_new_chat(store: &dyn Store) {
+    let account = account();
+    let at = Timestamp::from_millis(RESTORED_AT.as_millis() - 1);
+    let reminder = Reminder {
+        at,
+        set_at: Timestamp::from_millis(1),
+    };
+    let choice = PendingChoice {
+        account_id: account.id,
+        key: anna(),
+        category: None,
+        pinned: false,
+        muted: false,
+        reminder: Some(reminder),
+    };
+    let mut rows = import_of(&account);
+    rows.choices = vec![choice.clone()];
+    store.restore(&rows, RESTORED_AT).await.unwrap();
+    assert_eq!(store.archive_rows().await.unwrap().choices, [choice]);
+
+    let peer = mailbox("anna@pulse.example", None);
+    let opened = store.open_direct(account.id, &peer, RESTORED_AT).await;
+    let opened = opened.unwrap();
+    assert!(opened.archived);
+    assert_eq!(opened.reminder, Some(reminder));
+    // Set on a chat, it is exported from there.
+    assert_eq!(store.archive_rows().await.unwrap().choices.len(), 1);
+    let back = store.bring_back_due(RESTORED_AT).await.unwrap();
+    assert_eq!(back.len(), 1);
+    assert_eq!(back[0].id, opened.id);
+}
+
 /// A pin and a mute without a category are pending like one: exported
 /// again while they wait, and set on the new chat, which stays sorted
 /// automatically.
@@ -84,6 +118,7 @@ pub async fn a_pending_pin_and_mute_apply_to_the_new_chat(store: &dyn Store) {
         category: None,
         pinned: true,
         muted: true,
+        reminder: None,
     };
     let mut rows = import_of(&account);
     rows.choices = vec![choice.clone()];

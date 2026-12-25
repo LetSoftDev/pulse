@@ -20,7 +20,7 @@ use crate::views::{
 };
 use crate::{
     AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, MessageId, OutboxJobId,
-    Secret,
+    Secret, Timestamp,
 };
 
 /// How a new account signs in.
@@ -204,8 +204,16 @@ pub trait Pulse: Send + Sync {
     async fn mark_unread(&self, conversation: ConversationId) -> CoreResult<()>;
     /// Moves the conversation to the archive.
     async fn archive(&self, conversation: ConversationId) -> CoreResult<()>;
-    /// Brings the conversation back from the archive.
+    /// Brings the conversation back from the archive, and ends its
+    /// reminder, waiting or already come.
     async fn unarchive(&self, conversation: ConversationId) -> CoreResult<()>;
+    /// Moves the conversation to the archive until `at`, or until new mail
+    /// comes in it. Then it is back in its list, marked
+    /// ([`ChatListItem::remind_at`]) until something happens in it; the
+    /// user is notified at `at`. This works only while Pulse runs: what
+    /// was missed comes back at the next start. Replaces a reminder.
+    /// `Validation` if `at` is not in the future.
+    async fn remind(&self, conversation: ConversationId, at: Timestamp) -> CoreResult<()>;
     /// Lists the conversation before the others of its category, or no
     /// longer. Pinning brings it back from the archive; archiving unpins.
     async fn set_pinned(&self, conversation: ConversationId, pinned: bool) -> CoreResult<()>;

@@ -76,6 +76,7 @@ pub async fn archive_rows_keep_pinned_and_muted_chats(store: &dyn Store) {
         category: None,
         pinned: true,
         muted: true,
+        reminder: None,
     };
     assert_eq!(store.archive_rows().await.unwrap().choices, [set]);
 }

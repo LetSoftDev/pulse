@@ -89,6 +89,7 @@ impl ConversationService {
             archived: conversation.archived,
             pinned: conversation.pinned,
             muted: conversation.muted,
+            remind_at: conversation.reminder.map(|reminder| reminder.at),
             manual_category: conversation.category_source == CategorySource::Manual,
         })
     }
@@ -146,7 +147,7 @@ impl ConversationService {
         Ok(())
     }
 
-    /// Brings an archived conversation back.
+    /// Brings an archived conversation back, and ends its reminder.
     /// Publishes `ConversationsChanged` even if nothing changed.
     pub async fn unarchive(&self, id: ConversationId) -> CoreResult<()> {
         let account = self.account_of(id).await?;

@@ -3,11 +3,11 @@
 use pulse_core::model::{
     Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft, ArchivedFile,
     Category, ConversationKey, Endpoint, LanguageSetting, NotificationContent,
-    NotificationSettings, ProviderKind, Security, Settings, SignInKind, Theme,
+    NotificationSettings, ProviderKind, Reminder, Security, Settings, SignInKind, Theme,
 };
 use pulse_core::ports::{ArchiveCodec, ExportFileError};
 use pulse_core::testing::fixtures::{addr, mailbox};
-use pulse_core::{CoreError, Secret};
+use pulse_core::{CoreError, Secret, Timestamp};
 use pulse_crypto::{KdfParams, seal_with_passphrase};
 
 use super::PassphraseArchiveCodec;
@@ -83,6 +83,10 @@ fn archive() -> Archive {
                 category: Some(Category::Newsletter),
                 pinned: true,
                 muted: true,
+                reminder: Some(Reminder {
+                    at: Timestamp::from_millis(7_000),
+                    set_at: Timestamp::from_millis(2_000),
+                }),
             },
             ArchivedConversation {
                 account: addr("anna@corp.example"),
@@ -92,6 +96,10 @@ fn archive() -> Archive {
                 category: None,
                 pinned: true,
                 muted: false,
+                reminder: Some(Reminder {
+                    at: Timestamp::from_millis(9_000),
+                    set_at: Timestamp::from_millis(1_000),
+                }),
             },
         ],
         drafts: vec![ArchivedDraft {
@@ -284,7 +292,7 @@ async fn a_mark_without_a_category_does_not_break_an_older_pulse() {
     assert_eq!(file["marked"].as_array().unwrap().len(), 1);
 }
 
-/// Files written before undo send, pins and mutes open with the defaults.
+/// Files written before undo send, pins, mutes and reminders open with the defaults.
 #[tokio::test]
 async fn a_file_without_the_later_fields_opens() {
     let mut json = String::from_utf8(sealed_json(archive()).await).unwrap();
@@ -292,6 +300,7 @@ async fn a_file_without_the_later_fields_opens() {
         r#""undo_send":false,"#,
         r#","pinned":true"#,
         r#","muted":true"#,
+        r#","reminder":{"at":7000,"set_at":2000}"#,
     ] {
         assert!(json.contains(later), "{later}");
         json = json.replace(later, "");
@@ -306,6 +315,7 @@ async fn a_file_without_the_later_fields_opens() {
     };
     assert_eq!(conversation.category, Some(Category::Newsletter));
     assert!(!conversation.pinned && !conversation.muted);
+    assert_eq!(conversation.reminder, None);
 }
 
 #[tokio::test]

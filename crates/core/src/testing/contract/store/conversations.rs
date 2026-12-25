@@ -1,7 +1,7 @@
 //! Conversation and chat-list cases of the [`Store`] contract.
 
 use super::setup;
-use crate::model::{Category, CategorySource, Direction, MessageStatus};
+use crate::model::{Category, CategorySource, Direction, MessageStatus, Reminder};
 use crate::ports::Store;
 use crate::testing::fixtures::{OWNER, batch, incoming, mailbox};
 use crate::views::{ChatListQuery, preview_of};
@@ -379,6 +379,68 @@ pub async fn pinned_chats_come_first_and_archiving_unpins(store: &dyn Store) {
     ] {
         assert!(matches!(changed, Err(CoreError::NotFound(_))));
     }
+}
+
+/// A chat with a reminder waits in the archive, comes back once when its
+/// time is there, and then stands by that time.
+pub async fn a_reminder_puts_a_chat_away_until_its_time(store: &dyn Store) {
+    let account = setup(store).await;
+    let at = Timestamp::from_millis;
+    let mut ids = Vec::new();
+    for (index, peer) in ["anna", "bob", "carl", "dora"].iter().enumerate() {
+        let peer = mailbox(&format!("{peer}@pulse.example"), None);
+        let made = at(100 + i64::try_from(index).unwrap());
+        let chat = store.open_direct(account.id, &peer, made).await.unwrap();
+        ids.push(chat.id);
+    }
+    let [anna, bob, carl, dora] = ids[..] else {
+        unreachable!("four chats");
+    };
+    let listed = async |query: ChatListQuery| -> Vec<_> {
+        let rows = store.chat_list(&query).await.unwrap();
+        rows.iter()
+            .map(|row| (row.conversation_id, row.remind_at))
+            .collect()
+    };
+    let main = ChatListQuery::new(Category::Chat);
+    let reminder = |millis| Reminder {
+        at: at(millis),
+        set_at: at(200),
+    };
+    store.set_archived(dora, true).await.unwrap();
+    store.set_reminder(anna, reminder(900)).await.unwrap();
+    store.set_reminder(bob, reminder(500)).await.unwrap();
+    assert_eq!(listed(main.clone()).await, [(carl, None)]);
+    let waiting = [(anna, Some(at(900))), (bob, Some(at(500))), (dora, None)];
+    assert_eq!(listed(main.clone().archived()).await, waiting);
+
+    assert_eq!(store.bring_back_due(at(499)).await.unwrap(), []);
+    let back = store.bring_back_due(at(900)).await.unwrap();
+    let back: Vec<_> = back.iter().map(|chat| (chat.id, chat.archived)).collect();
+    assert_eq!(back, [(bob, false), (anna, false)], "longest due first");
+    assert_eq!(store.bring_back_due(at(900)).await.unwrap(), []);
+    assert_eq!(
+        listed(main).await,
+        [(anna, Some(at(900))), (bob, Some(at(500))), (carl, None)]
+    );
+
+    // By hand it is over.
+    store.set_archived(anna, false).await.unwrap();
+    assert_eq!(store.conversation(anna).await.unwrap().reminder, None);
+    let missing = store.set_reminder(ConversationId::new(), reminder(1)).await;
+    assert!(matches!(missing, Err(CoreError::NotFound(_))));
+}
+
+/// Chats of an account being deleted stay away.
+pub async fn reminders_of_an_account_being_deleted_do_not_come(store: &dyn Store) {
+    let account = setup(store).await;
+    let at = Timestamp::from_millis(500);
+    let peer = mailbox("anna@pulse.example", None);
+    let chat = store.open_direct(account.id, &peer, at).await.unwrap();
+    let reminder = Reminder { at, set_at: at };
+    store.set_reminder(chat.id, reminder).await.unwrap();
+    store.begin_account_deletion(account.id).await.unwrap();
+    assert_eq!(store.bring_back_due(at).await.unwrap(), []);
 }
 
 /// Unread messages of every chat are counted together; other categories,

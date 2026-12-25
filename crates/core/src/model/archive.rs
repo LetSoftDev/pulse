@@ -14,7 +14,7 @@ use std::fmt;
 
 use crate::model::{
     AuthMethod, Category, CategorySource, Conversation, ConversationKey, Endpoint, ProviderKind,
-    SecretRef, Settings,
+    Reminder, SecretRef, Settings,
 };
 use crate::{AccountId, EmailAddress, Mailbox};
 
@@ -108,6 +108,8 @@ pub struct ArchivedConversation {
     pub pinned: bool,
     /// Whether it is muted.
     pub muted: bool,
+    /// Its reminder, waiting or already come.
+    pub reminder: Option<Reminder>,
 }
 
 /// A draft as exported, with what it needs to recreate its conversation.
@@ -140,8 +142,8 @@ pub struct ArchivedFile {
     pub content: Vec<u8>,
 }
 
-/// What the user set for a conversation by hand (category, pinned, muted),
-/// kept by its key: when a conversation with that key is created (by sync,
+/// What the user set for a conversation by hand (category, pinned, muted,
+/// a reminder), kept by its key: when a conversation with that key is created (by sync,
 /// by sending, or by opening a chat), it takes the choice, which is used
 /// up.
 #[derive(Clone, PartialEq, Eq)]
@@ -156,6 +158,9 @@ pub struct PendingChoice {
     pub pinned: bool,
     /// Whether it is muted.
     pub muted: bool,
+    /// Its reminder. A new conversation waits with it, also when the time
+    /// has passed: it comes back at once then.
+    pub reminder: Option<Reminder>,
 }
 
 impl PendingChoice {
@@ -164,13 +169,17 @@ impl PendingChoice {
     pub fn of(conversation: &Conversation) -> Option<Self> {
         let category = (conversation.category_source == CategorySource::Manual)
             .then_some(conversation.category);
-        let any = category.is_some() || conversation.pinned || conversation.muted;
+        let any = category.is_some()
+            || conversation.pinned
+            || conversation.muted
+            || conversation.reminder.is_some();
         any.then(|| Self {
             account_id: conversation.account_id,
             key: conversation.key.clone(),
             category,
             pinned: conversation.pinned,
             muted: conversation.muted,
+            reminder: conversation.reminder,
         })
     }
 
@@ -181,6 +190,9 @@ impl PendingChoice {
         }
         conversation.set_pinned(self.pinned);
         conversation.muted = self.muted;
+        if let Some(reminder) = self.reminder {
+            conversation.set_reminder(reminder);
+        }
     }
 }
 
@@ -300,6 +312,7 @@ mod tests {
                 category: Some(Category::Newsletter),
                 pinned: false,
                 muted: false,
+                reminder: None,
             }],
             drafts: vec![ArchivedDraft {
                 account: addr("anna@corp.example"),
@@ -354,6 +367,7 @@ mod tests {
                     category: Some(Category::Chat),
                     pinned: false,
                     muted: false,
+                    reminder: None,
                 }
             ),
         ];

@@ -53,6 +53,7 @@ fn choice(account: AccountId, key: ConversationKey, category: Category) -> Pendi
         category: Some(category),
         pinned: false,
         muted: false,
+        reminder: None,
     }
 }
 

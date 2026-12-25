@@ -26,6 +26,7 @@ mod outgoing;
 mod photo;
 mod presets;
 mod read_mark;
+mod reminder;
 mod remote;
 mod settings;
 mod sync_state;
@@ -61,6 +62,7 @@ pub use outgoing::{Composition, OriginalMessage, OutgoingAttachment, OutgoingMes
 pub use photo::{MAX_PHOTO_BYTES, PhotoPreview};
 pub use presets::ServerPreset;
 pub use read_mark::ReadMark;
+pub use reminder::Reminder;
 pub use remote::{
     Envelope, FetchLimits, FetchedBatch, FetchedContent, FetchedMessage, Flag, FlagBatch,
     FlagChange, FolderStatus, IdleBaseline, IdleOutcome, MessageFlags, PartialMessage, RemotePart,

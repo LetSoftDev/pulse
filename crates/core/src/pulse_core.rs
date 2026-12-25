@@ -19,8 +19,8 @@ use crate::ports::{
 use crate::rules::Recipients;
 use crate::services::{
     AccountPorts, AccountService, AttachmentService, ConversationService, CredentialService,
-    DeleteService, DraftService, ExportService, OriginalService, SendRequest, SendService,
-    UnsubscribeService, find_servers, people,
+    DeleteService, DraftService, ExportService, OriginalService, ReminderService, SendRequest,
+    SendService, UnsubscribeService, find_servers, people,
 };
 use crate::views::{
     AccountView, ChatListItem, ChatListQuery, Correspondence, ImportReport, MessageView,
@@ -28,7 +28,7 @@ use crate::views::{
 };
 use crate::{
     AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, MessageId, OutboxJobId,
-    Secret,
+    Secret, Timestamp,
 };
 
 /// Everything [`PulseCore`] is built from: the runtime fills it once.
@@ -77,6 +77,7 @@ pub struct PulseCore {
     originals: OriginalService,
     deletes: DeleteService,
     conversations: ConversationService,
+    reminders: ReminderService,
     drafts: DraftService,
     exports: ExportService,
     send: SendService,
@@ -146,6 +147,7 @@ impl PulseCore {
             ),
             deletes: DeleteService::new(store.clone(), blobs.clone(), sessions, events.clone()),
             conversations: ConversationService::new(store.clone(), clock.clone(), events.clone()),
+            reminders: ReminderService::new(store.clone(), clock.clone(), events.clone()),
             drafts: DraftService::new(store.clone(), blobs.clone(), codec.clone()),
             send: SendService::new(
                 store.clone(),
@@ -310,6 +312,10 @@ impl Pulse for PulseCore {
 
     async fn unarchive(&self, conversation: ConversationId) -> CoreResult<()> {
         self.conversations.unarchive(conversation).await
+    }
+
+    async fn remind(&self, conversation: ConversationId, at: Timestamp) -> CoreResult<()> {
+        self.reminders.remind(conversation, at).await
     }
 
     async fn set_pinned(&self, conversation: ConversationId, pinned: bool) -> CoreResult<()> {

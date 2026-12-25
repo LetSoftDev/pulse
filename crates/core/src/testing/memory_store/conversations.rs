@@ -6,7 +6,7 @@ use async_trait::async_trait;
 
 use super::InMemoryStore;
 use super::state::to_usize;
-use crate::model::{Category, CategorySource, Conversation, ConversationKey};
+use crate::model::{Category, CategorySource, Conversation, ConversationKey, Reminder};
 use crate::ports::ConversationRepo;
 use crate::views::{ChatListItem, ChatListQuery, preview_of};
 use crate::{AccountId, BlobId, ConversationId, CoreResult, Mailbox, Timestamp};
@@ -70,10 +70,12 @@ impl ConversationRepo for InMemoryStore {
                     archived: c.archived,
                     pinned: c.pinned,
                     muted: c.muted,
+                    remind_at: c.reminder.map(|reminder| reminder.at),
                     manual_category: c.category_source == CategorySource::Manual,
                 };
                 let activity = c.last_message_at.unwrap_or(c.created_at);
-                ((c.pinned, activity), item)
+                let reminded = c.reminder.map_or(activity, |reminder| reminder.at);
+                ((c.pinned, activity.max(reminded)), item)
             })
             .collect();
         rows.sort_by_key(|row| Reverse(row.0));
@@ -108,6 +110,31 @@ impl ConversationRepo for InMemoryStore {
     async fn set_muted(&self, id: ConversationId, muted: bool) -> CoreResult<()> {
         self.lock().conversation_mut(id)?.muted = muted;
         Ok(())
+    }
+
+    async fn set_reminder(&self, id: ConversationId, reminder: Reminder) -> CoreResult<()> {
+        self.lock().conversation_mut(id)?.set_reminder(reminder);
+        Ok(())
+    }
+
+    async fn bring_back_due(&self, now: Timestamp) -> CoreResult<Vec<Conversation>> {
+        let mut state = self.lock();
+        let deleting = state.deleting.clone();
+        let mut due: Vec<(Timestamp, &mut Conversation)> = state
+            .conversations
+            .iter_mut()
+            .filter(|c| c.archived && !deleting.contains(&c.account_id))
+            .filter_map(|c| Some((c.reminder?.at, c)))
+            .filter(|(at, _)| *at <= now)
+            .collect();
+        due.sort_by_key(|(at, _)| *at);
+        Ok(due
+            .into_iter()
+            .map(|(_, chat)| {
+                chat.bring_back();
+                chat.clone()
+            })
+            .collect())
     }
 
     async fn set_category(&self, id: ConversationId, category: Option<Category>) -> CoreResult<()> {

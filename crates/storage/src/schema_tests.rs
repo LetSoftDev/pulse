@@ -127,12 +127,15 @@ async fn pending_choices_are_checked_and_go_with_their_account() {
     let db = seeded().await;
     let choice = |account: &str, kind: &str, category: &str| {
         format!(
-            "INSERT INTO conversation_choices VALUES ('{account}','{kind}','b@pulse.example','{category}',0,0)"
+            "INSERT INTO conversation_choices VALUES ('{account}','{kind}','b@pulse.example','{category}',0,0,NULL,NULL)"
         )
     };
     assert!(run(&db, &choice("a", "group", "chat")).await.is_err());
     assert!(run(&db, &choice("a", "direct", "spam")).await.is_err());
     assert!(run(&db, &choice("x", "direct", "chat")).await.is_err());
+    // A reminder without the time it was set.
+    let half = choice("a", "direct", "chat").replace("NULL,NULL", "5,NULL");
+    assert!(run(&db, &half).await.is_err());
     run(&db, &choice("a", "direct", "chat")).await.unwrap();
     assert!(
         run(&db, &choice("a", "direct", "newsletter"))
@@ -252,7 +255,7 @@ async fn list_and_peer_indexes_exist() {
         .await
         .unwrap();
     assert_eq!(sql.len(), 2);
-    assert!(sql[0].contains("pinned, coalesce(last_message_at, created_at)"));
+    assert!(sql[0].contains("max(coalesce(last_message_at, created_at)"));
     assert!(sql[1].contains("WHERE key_kind = 'direct'"));
 }
 
@@ -345,7 +348,7 @@ async fn every_enum_variant_fits_its_check_list() {
     let conversation_rows = categories.len().max(sources.len()).max(key_kinds.len());
     for i in 0..conversation_rows {
         sql.push_str(&format!(
-            "INSERT INTO conversations VALUES ('c{i}','a0','{}','k{i}',NULL,'{}','{}',0,0,NULL,0,0,0,0,0,0);",
+            "INSERT INTO conversations VALUES ('c{i}','a0','{}','k{i}',NULL,'{}','{}',0,0,NULL,0,0,0,0,0,0,NULL,NULL);",
             key_kinds[i % key_kinds.len()],
             categories[i % categories.len()],
             sources[i % sources.len()],
@@ -353,7 +356,7 @@ async fn every_enum_variant_fits_its_check_list() {
     }
     for (i, category) in categories.iter().enumerate() {
         sql.push_str(&format!(
-            "INSERT INTO conversation_choices VALUES ('a0','{}','p{i}','{category}',0,0);",
+            "INSERT INTO conversation_choices VALUES ('a0','{}','p{i}','{category}',0,0,NULL,NULL);",
             key_kinds[i % key_kinds.len()],
         ));
     }

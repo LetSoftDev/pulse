@@ -232,6 +232,7 @@ mod tests {
             category: Some(Category::Chat),
             pinned: false,
             muted: false,
+            reminder: None,
         };
         let read = ArchiveRows {
             settings: Settings::default(),

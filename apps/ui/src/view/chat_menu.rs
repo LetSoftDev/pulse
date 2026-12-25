@@ -138,6 +138,7 @@ mod tests {
             archived,
             pinned: false,
             muted: false,
+            remind_at: None,
             manual_category,
         }
     }
@@ -190,6 +191,7 @@ mod tests {
         let set = ChatListItem {
             pinned: true,
             muted: true,
+            remind_at: None,
             ..chat(Category::Chat, false, false)
         };
         let actions = chat_actions(&set, false);

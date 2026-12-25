@@ -79,6 +79,8 @@ pub struct ChatListItem {
     pub pinned: bool,
     /// Whether its new mail shows no notices.
     pub muted: bool,
+    /// When its reminder brings it back, or did (then it is not archived).
+    pub remind_at: Option<Timestamp>,
     /// Whether the user chose its category by hand (the chat menu offers
     /// *Sort automatically*).
     pub manual_category: bool,
@@ -93,6 +95,7 @@ impl fmt::Debug for ChatListItem {
             .field("archived", &self.archived)
             .field("pinned", &self.pinned)
             .field("muted", &self.muted)
+            .field("remind_at", &self.remind_at)
             .field("manual_category", &self.manual_category)
             .finish_non_exhaustive()
     }

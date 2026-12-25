@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::model::{Direction, MessageKind};
+use crate::model::{Direction, MessageKind, Reminder};
 // Rules are pure functions over model types; the model only calls them to
 // recompute the automatic category, so this mutual reference is intentional.
 use crate::rules::auto_category;
@@ -146,6 +146,8 @@ pub struct Conversation {
     pub pinned: bool,
     /// New mail in it shows no notices.
     pub muted: bool,
+    /// When it comes back, or came back (then it is not archived).
+    pub reminder: Option<Reminder>,
     /// When Pulse created the conversation.
     pub created_at: Timestamp,
     /// Date of the newest message.
@@ -183,6 +185,7 @@ impl Conversation {
             archived: false,
             pinned: false,
             muted: false,
+            reminder: None,
             created_at: now,
             last_message_at: None,
             unread_count: 0,
@@ -200,26 +203,59 @@ impl Conversation {
         date: Timestamp,
     ) {
         self.stats.record(direction, kind);
-        if direction == Direction::Incoming {
-            if !seen {
-                self.unread_count = self.unread_count.saturating_add(1);
-            }
-            self.archived = false;
+        if direction == Direction::Incoming && !seen {
+            self.unread_count = self.unread_count.saturating_add(1);
         }
+        self.come_back_for(direction, seen, date);
         self.last_message_at = Some(self.last_message_at.map_or(date, |last| last.max(date)));
         self.recompute_category();
     }
 
-    /// Archives or brings back; an archived conversation is not pinned.
+    /// An incoming message brings the conversation back from the archive.
+    /// With a reminder only news does, and it ends the reminder.
+    fn come_back_for(&mut self, direction: Direction, seen: bool, date: Timestamp) {
+        let incoming = direction == Direction::Incoming;
+        let unread = incoming && !seen;
+        let news = match self.reminder {
+            None => incoming,
+            // The user's own message changes nothing: it is what they
+            // wait to be answered.
+            Some(reminder) if self.archived => unread || (incoming && date > reminder.set_at),
+            Some(reminder) => unread || date > reminder.at,
+        };
+        if news {
+            self.archived = false;
+            self.reminder = None;
+        }
+    }
+
+    /// Puts the conversation in the archive until `reminder.at`
+    /// ([`Self::bring_back`]).
+    pub fn set_reminder(&mut self, reminder: Reminder) {
+        self.set_archived(true);
+        self.reminder = Some(reminder);
+    }
+
+    /// The reminder's time has come: back in the list, still marked by it.
+    pub fn bring_back(&mut self) {
+        self.archived = false;
+    }
+
+    /// Archives or brings back by hand, which ends a reminder; an archived
+    /// conversation is not pinned.
     pub fn set_archived(&mut self, archived: bool) {
         self.archived = archived;
         self.pinned &= !archived;
+        self.reminder = None;
     }
 
     /// Pins or unpins; pinning brings it back from the archive.
     pub fn set_pinned(&mut self, pinned: bool) {
         self.pinned = pinned;
-        self.archived &= !pinned;
+        if pinned && self.archived {
+            self.set_archived(false);
+            self.pinned = true;
+        }
     }
 
     /// `Some` keeps a category chosen by the user; `None` returns to the
@@ -261,6 +297,7 @@ impl fmt::Debug for Conversation {
             .field("archived", &self.archived)
             .field("pinned", &self.pinned)
             .field("muted", &self.muted)
+            .field("reminder", &self.reminder)
             .field("unread_count", &self.unread_count)
             .finish_non_exhaustive()
     }
@@ -426,5 +463,66 @@ mod tests {
         let nameless = Mailbox::new(EmailAddress::parse("anna@pulse.example").unwrap(), None);
         conversation.update_title_from_peer(&nameless);
         assert_eq!(conversation.title.as_deref(), Some("Anna Nowak"));
+    }
+
+    fn reminded(set_at: i64, at: i64) -> Conversation {
+        let mut chat = direct("anna@pulse.example");
+        chat.set_pinned(true);
+        chat.set_reminder(Reminder {
+            at: Timestamp::from_millis(at),
+            set_at: Timestamp::from_millis(set_at),
+        });
+        assert!(chat.archived && !chat.pinned);
+        chat
+    }
+
+    /// Whether the message leaves the reminder set.
+    fn stays(chat: &Conversation, direction: Direction, seen: bool, date: i64) -> bool {
+        let mut chat = chat.clone();
+        let before = chat.archived;
+        let date = Timestamp::from_millis(date);
+        chat.record_message(direction, MessageKind::Direct, seen, date);
+        assert_eq!(chat.archived, before && chat.reminder.is_some());
+        chat.reminder.is_some()
+    }
+
+    #[test]
+    fn news_ends_a_waiting_reminder() {
+        let chat = reminded(1_000, 5_000);
+        let (incoming, outgoing) = (Direction::Incoming, Direction::Outgoing);
+        assert!(!stays(&chat, incoming, false, 2_000), "a reply");
+        assert!(!stays(&chat, incoming, true, 2_000), "read elsewhere");
+        assert!(
+            !stays(&chat, incoming, false, 500),
+            "never hide unread mail"
+        );
+        assert!(stays(&chat, incoming, true, 500), "history still loading");
+        assert!(stays(&chat, outgoing, true, 2_000), "waiting for an answer");
+    }
+
+    #[test]
+    fn a_reminder_that_came_marks_the_chat_until_something_happens() {
+        let mut chat = reminded(1_000, 5_000);
+        chat.bring_back();
+        assert!(!chat.archived && chat.reminder.is_some());
+        let (incoming, outgoing) = (Direction::Incoming, Direction::Outgoing);
+        assert!(!stays(&chat, incoming, false, 6_000));
+        assert!(!stays(&chat, outgoing, true, 6_000), "the user answered");
+        assert!(stays(&chat, outgoing, true, 2_000), "loaded late");
+        chat.set_pinned(true);
+        assert!(chat.reminder.is_some(), "pinning says nothing about it");
+    }
+
+    #[test]
+    fn archiving_unarchiving_and_pinning_end_a_waiting_reminder() {
+        for change in [
+            |chat: &mut Conversation| chat.set_archived(true),
+            |chat: &mut Conversation| chat.set_archived(false),
+            |chat: &mut Conversation| chat.set_pinned(true),
+        ] {
+            let mut chat = reminded(1_000, 5_000);
+            change(&mut chat);
+            assert_eq!(chat.reminder, None);
+        }
     }
 }

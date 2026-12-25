@@ -188,6 +188,7 @@ mod tests {
             archived: false,
             pinned: false,
             muted: false,
+            remind_at: None,
             manual_category: false,
         }
     }

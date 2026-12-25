@@ -320,6 +320,8 @@ pub const EN: Strings = Strings {
     cannot_send: "Can’t send",
 
     notice_new_message: "New message",
+    notice_reminder: "Reminder",
+    notice_no_reply: "No reply",
     notice_not_sent: "Not sent",
     notice_maybe_not_sent: "May not have been sent",
 
@@ -443,6 +445,13 @@ pub const EN: Strings = Strings {
             format!(
                 "{n} pictures inside this message can’t be shown here. Save the original to see them in another mail app."
             )
+        }
+    },
+    notice_reminders: |n| {
+        if n == 1 {
+            "1 reminder".to_owned()
+        } else {
+            format!("{n} reminders")
         }
     },
     notice_new_messages: |n| {

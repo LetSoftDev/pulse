@@ -1,7 +1,8 @@
 //! Whether and what to notify (spec §2.2 `Notifier`; M2.4 plan,
 //! decision 6): only mail that arrives, never the user's own or mail
-//! already read, never a muted chat or a category switched off; and sends that failed or
-//! may have failed. What a notice shows is narrowed here, to the user's
+//! already read, never a muted chat or a category switched off; sends that failed or
+//! may have failed; and reminders, which the user asked for, so neither a
+//! mute nor a category holds them back. What a notice shows is narrowed here, to the user's
 //! [`NotificationContent`], so no adapter can show more.
 
 use std::collections::HashMap;
@@ -86,6 +87,45 @@ impl NoticeService {
         Ok(())
     }
 
+    /// Notifies about `chats`, whose reminders just came: one notice each,
+    /// or one summary without content for more than
+    /// [`MAX_SINGLE`](Self::MAX_SINGLE).
+    pub async fn reminders(&self, chats: &[ConversationId]) -> CoreResult<()> {
+        if chats.is_empty() {
+            return Ok(());
+        }
+        if chats.len() > Self::MAX_SINGLE {
+            let count = u32::try_from(chats.len()).unwrap_or(u32::MAX);
+            return self.notifier.notify(Notice::Reminders { count }).await;
+        }
+        let content = self.store.settings().await?.notifications.content;
+        for conversation in chats.iter().copied() {
+            let newest = self.store.messages_page(conversation, None, 1).await?.pop();
+            let no_reply = newest
+                .as_ref()
+                .is_some_and(|message| message.direction == Direction::Outgoing);
+            let person = newest.as_ref().and_then(|message| {
+                if no_reply {
+                    first_recipient(message)
+                } else {
+                    Some(&message.from)
+                }
+            });
+            let (person, text) = match (person, &newest) {
+                (Some(person), Some(message)) => narrow(content, person, message),
+                _ => (None, None),
+            };
+            let notice = Notice::Reminder {
+                conversation,
+                no_reply,
+                person,
+                text,
+            };
+            self.notifier.notify(notice).await?;
+        }
+        Ok(())
+    }
+
     /// Notifies for a job that just became `Failed` or `Uncertain`; any
     /// other state is ignored. The user must act on both: try again, or
     /// decide whether to send again.
@@ -97,13 +137,7 @@ impl NoticeService {
         };
         let content = self.store.settings().await?.notifications.content;
         let message = self.store.message(job.message_id).await?;
-        let first = message
-            .to
-            .iter()
-            .chain(&message.cc)
-            .chain(&message.bcc)
-            .next();
-        let (recipient, text) = match first {
+        let (recipient, text) = match first_recipient(&message) {
             Some(recipient) => narrow(content, recipient, &message),
             None => (None, None),
         };
@@ -115,6 +149,11 @@ impl NoticeService {
         };
         self.notifier.notify(notice).await
     }
+}
+
+fn first_recipient(message: &Message) -> Option<&Mailbox> {
+    let mut all = message.to.iter().chain(&message.cc).chain(&message.bcc);
+    all.next()
 }
 
 /// The person and the start of `message`'s text, as far as `content`

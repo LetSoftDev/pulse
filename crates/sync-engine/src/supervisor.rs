@@ -20,10 +20,11 @@ use crate::guard::restarting;
 use crate::on_demand::{self, Job};
 use crate::outbox_shared::OutboxShared;
 use crate::outbox_worker::OutboxWorker;
+use crate::reminders;
 use crate::wake_watch::woken;
 
-/// Owns one sync task per started account, the outbox task and the
-/// on-demand workers ([`MailSessions`], ADR 0011), and restarts a worker
+/// Owns one sync task per started account, the outbox task, the reminder
+/// task and the on-demand workers ([`MailSessions`], ADR 0011), and restarts a worker
 /// that panicked.
 ///
 /// Create it inside the runtime that will run the workers: every worker
@@ -50,6 +51,8 @@ struct Tasks {
     /// running account and stopped with its sync worker.
     on_demand: HashMap<AccountId, (mpsc::Sender<Job>, Running)>,
     outbox: Option<Running>,
+    /// Brings back chats whose reminder is due.
+    reminders: Option<Running>,
     /// Syncs every account after the computer slept.
     wake_watch: Option<Running>,
     /// Set by `shutdown`: no worker starts afterwards.
@@ -102,8 +105,29 @@ impl Supervisor {
             cancel,
             handle,
         });
+        supervisor.lock().reminders = Some(supervisor.spawn_reminders());
         supervisor.lock().wake_watch = Some(supervisor.spawn_wake_watch());
         supervisor
+    }
+
+    fn spawn_reminders(&self) -> Running {
+        let cancel = CancellationToken::new();
+        let settings = &self.ctx.settings;
+        let backoff = Backoff::new(settings.retry_first, settings.retry_max, "reminders");
+        let (ctx, token) = (self.ctx.clone(), cancel.clone());
+        let handle = self.runtime.spawn(restarting(
+            "reminders",
+            backoff,
+            cancel.clone(),
+            || {},
+            move || reminders::run(ctx.clone(), token.clone()),
+        ));
+        Running {
+            account: None,
+            wake: Arc::new(Notify::new()),
+            cancel,
+            handle,
+        }
     }
 
     /// Spawns the task that syncs every account when the computer woke. It
@@ -147,6 +171,7 @@ impl Supervisor {
             let running: Vec<Running> = accounts
                 .chain(on_demand)
                 .chain(tasks.outbox.take())
+                .chain(tasks.reminders.take())
                 .chain(tasks.wake_watch.take())
                 .collect();
             for account in running.iter().filter_map(|r| r.account) {

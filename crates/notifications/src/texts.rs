@@ -19,6 +19,12 @@ pub struct NoticeTexts {
     /// The title of a summary of `count` messages (plural rules differ
     /// by language, hence a function).
     pub new_messages: fn(u32) -> String,
+    /// The title of a reminder.
+    pub reminder: String,
+    /// The title of a reminder about a message nobody answered.
+    pub no_reply: String,
+    /// The title of a summary of `count` reminders.
+    pub reminders: fn(u32) -> String,
     /// The title when a message was not sent.
     pub not_sent: String,
     /// The title when a message may not have been sent.
@@ -32,6 +38,9 @@ impl NoticeTexts {
         Self {
             new_message: "New message".into(),
             new_messages: |count| format!("{count} new messages"),
+            reminder: "Reminder".into(),
+            no_reply: "No reply".into(),
+            reminders: |count| format!("{count} reminders"),
             not_sent: "Not sent".into(),
             maybe_not_sent: "May not have been sent".into(),
         }
@@ -101,6 +110,20 @@ pub fn render(notice: &Notice, texts: &NoticeTexts) -> Rendered {
             text.clone().unwrap_or_default(),
         ),
         Notice::NewMessages { count } => ((texts.new_messages)(*count), String::new()),
+        Notice::Reminder {
+            no_reply,
+            person,
+            text,
+            ..
+        } => {
+            let title = if *no_reply {
+                &texts.no_reply
+            } else {
+                &texts.reminder
+            };
+            (title.clone(), quoted(person.as_ref(), text.as_ref()))
+        }
+        Notice::Reminders { count } => ((texts.reminders)(*count), String::new()),
         Notice::SendProblem {
             problem,
             recipient,
@@ -111,17 +134,21 @@ pub fn render(notice: &Notice, texts: &NoticeTexts) -> Rendered {
                 SendProblem::Failed => &texts.not_sent,
                 SendProblem::Uncertain => &texts.maybe_not_sent,
             };
-            let body = match (recipient, text) {
-                (Some(recipient), Some(text)) => format!("{recipient}: {text}"),
-                (Some(only), None) | (None, Some(only)) => only.clone(),
-                (None, None) => String::new(),
-            };
-            (title.clone(), body)
+            (title.clone(), quoted(recipient.as_ref(), text.as_ref()))
         }
     };
     Rendered {
         title: shorten(&title, MAX_TITLE_CHARS),
         body: shorten(&body, MAX_BODY_CHARS),
+    }
+}
+
+/// `Anna: the text`, or what there is of it.
+fn quoted(person: Option<&String>, text: Option<&String>) -> String {
+    match (person, text) {
+        (Some(person), Some(text)) => format!("{person}: {text}"),
+        (Some(only), None) | (None, Some(only)) => only.clone(),
+        (None, None) => String::new(),
     }
 }
 

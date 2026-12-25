@@ -631,6 +631,10 @@ strings! {
         // notifier whenever the app's language changes.
         /// Title of a notice whose sender is hidden.
         notice_new_message,
+        /// Title of a reminder's notice.
+        notice_reminder,
+        /// Title of a reminder's notice when nobody answered the user.
+        notice_no_reply,
         /// Title of a notice about a message that was not sent.
         notice_not_sent,
         /// Title of a notice about a message that may not have been sent.
@@ -802,5 +806,7 @@ strings! {
         wipe_keychain_left: fn(u32) -> String,
         /// Title of a notice summing up several new messages.
         notice_new_messages: fn(u32) -> String,
+        /// Title of a notice summing up several reminders.
+        notice_reminders: fn(u32) -> String,
     }
 }

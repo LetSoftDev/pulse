@@ -321,6 +321,8 @@ pub const RU: Strings = Strings {
     cannot_send: "Не отправляет",
 
     notice_new_message: "Новое сообщение",
+    notice_reminder: "Напоминание",
+    notice_no_reply: "Нет ответа",
     notice_not_sent: "Не отправлено",
     notice_maybe_not_sent: "Возможно, не отправлено",
 
@@ -463,6 +465,11 @@ pub const RU: Strings = Strings {
         RussianPlural::One => format!("{n} новое сообщение"),
         RussianPlural::Few => format!("{n} новых сообщения"),
         RussianPlural::Many => format!("{n} новых сообщений"),
+    },
+    notice_reminders: |n| match russian_plural(n) {
+        RussianPlural::One => format!("{n} напоминание"),
+        RussianPlural::Few => format!("{n} напоминания"),
+        RussianPlural::Many => format!("{n} напоминаний"),
     },
     wipe_keychain_left: |n| {
         let entries = match russian_plural(n) {

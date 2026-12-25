@@ -76,6 +76,7 @@ pub fn settings() -> SyncSettings {
         stop_grace: Duration::from_secs(5),
         on_demand_linger: Duration::from_secs(30),
         on_demand_timeout: Duration::from_secs(60),
+        reminder_check: Duration::from_secs(30),
     }
 }
 

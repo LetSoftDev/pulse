@@ -301,3 +301,65 @@ async fn new_mail_reads_its_messages_at_once() {
         vec![Notice::NewMessages { count: 10 }]
     );
 }
+
+/// A reminder is asked for by hand: a mute and a category switched off do
+/// not hold it back. It names who wrote last, as far as the setting allows.
+#[tokio::test]
+async fn a_reminder_names_who_wrote_last_even_in_a_quiet_chat() {
+    let f = fixture().await;
+    let id = f
+        .receive("m1@pulse.example", "anna@pulse.example", Some("Anna"), "Hi")
+        .await;
+    let chat = f.store.message(id).await.unwrap().conversation_id;
+    f.store.set_muted(chat, true).await.unwrap();
+    let mut settings = Settings::default();
+    settings.notifications.chats = false;
+    f.store.save_settings(&settings).await.unwrap();
+
+    let expected = |person: Option<&str>, text: Option<&str>| Notice::Reminder {
+        conversation: chat,
+        no_reply: false,
+        person: person.map(str::to_owned),
+        text: text.map(str::to_owned),
+    };
+    f.service.reminders(&[chat]).await.unwrap();
+    f.set_content(NotificationContent::SenderOnly).await;
+    f.service.reminders(&[chat]).await.unwrap();
+    f.set_content(NotificationContent::Nothing).await;
+    f.service.reminders(&[chat]).await.unwrap();
+    assert_eq!(
+        f.notifier.notices(),
+        [
+            expected(Some("Anna"), Some("Hi")),
+            expected(Some("Anna"), None),
+            expected(None, None),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_reminder_about_the_users_own_message_says_nobody_answered() {
+    let f = fixture().await;
+    let mut sent = incoming("s1@pulse.example", OWNER, &["anna@pulse.example"], 1_000);
+    sent.body_text = "Shall I say 10?".into();
+    let id = f.store_one(sent).await;
+    let conversation = f.store.message(id).await.unwrap().conversation_id;
+    f.service.reminders(&[conversation]).await.unwrap();
+    let expected = Notice::Reminder {
+        conversation,
+        no_reply: true,
+        person: Some("anna@pulse.example".into()),
+        text: Some("Shall I say 10?".into()),
+    };
+    assert_eq!(f.notifier.notices(), [expected]);
+}
+
+#[tokio::test]
+async fn many_reminders_make_one_summary_and_none_make_nothing() {
+    let f = fixture().await;
+    f.service.reminders(&[]).await.unwrap();
+    assert!(f.notifier.notices().is_empty());
+    let chats: Vec<_> = (0..4).map(|_| crate::ConversationId::new()).collect();
+    f.service.reminders(&chats).await.unwrap();
+    assert_eq!(f.notifier.notices(), [Notice::Reminders { count: 4 }]);
+}

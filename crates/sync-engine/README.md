@@ -1,9 +1,10 @@
 # pulse-sync
 
 Pulse's background work (spec §4, §5): one sync worker per account, the
-outbox worker, the on-demand IMAP sessions, and the `Supervisor` that runs
-them and implements `pulse_core::ports::WorkerControl` and `MailSessions`. The crate directory is
-`crates/sync-engine`; the package is `pulse-sync`.
+outbox worker, the reminder task, the on-demand IMAP sessions, and the
+`Supervisor` that runs them and implements `pulse_core::ports::WorkerControl`
+and `MailSessions`. The crate directory is `crates/sync-engine`; the package
+is `pulse-sync`.
 
 - **Sync worker:** connects, lists folders (fallback roles without
   SPECIAL-USE), syncs the account's plan (Gmail: All Mail; others: Sent,
@@ -37,6 +38,8 @@ them and implements `pulse_core::ports::WorkerControl` and `MailSessions`. The c
   arriving mail) and jobs that become `Failed` or `Uncertain` go to
   `NoticeService` and the `Notifier` port; never history backfill. A
   notice that cannot be shown is logged at `debug` and dropped.
+- **Reminder task:** every 30 seconds brings back the chats whose reminder
+  is due (ADR 0021) and shows a notice; no account has to be running.
 - **Supervisor:** spawns every worker on the runtime it was created in
   (so a worker started from the UI's runtime still gets the runtime's
   large stacks), and restarts a worker that panicked after a backoff,

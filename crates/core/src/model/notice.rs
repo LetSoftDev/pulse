@@ -26,6 +26,23 @@ pub enum Notice {
         /// How many.
         count: u32,
     },
+    /// A chat came back because its reminder was due.
+    Reminder {
+        /// The chat.
+        conversation: ConversationId,
+        /// The newest message is the user's own: nobody answered it.
+        no_reply: bool,
+        /// The other person of the newest message: its sender, or its first
+        /// recipient. The name, or the address when they have none.
+        person: Option<String>,
+        /// The start of its text.
+        text: Option<String>,
+    },
+    /// Several chats came back at once: never any content.
+    Reminders {
+        /// How many.
+        count: u32,
+    },
     /// A message the user sent did not go out, or may not have.
     SendProblem {
         /// Its conversation.
@@ -65,6 +82,19 @@ impl fmt::Debug for Notice {
             Self::NewMessages { count } => {
                 f.debug_struct("NewMessages").field("count", count).finish()
             }
+            Self::Reminder {
+                conversation,
+                no_reply,
+                person,
+                text,
+            } => f
+                .debug_struct("Reminder")
+                .field("conversation", conversation)
+                .field("no_reply", no_reply)
+                .field("person", &shown(person))
+                .field("text", &shown(text))
+                .finish(),
+            Self::Reminders { count } => f.debug_struct("Reminders").field("count", count).finish(),
             Self::SendProblem {
                 conversation,
                 problem,
@@ -91,6 +121,12 @@ mod tests {
             Notice::NewMessage {
                 conversation: ConversationId::new(),
                 sender: Some("Anna Secret".into()),
+                text: Some("the secret plan".into()),
+            },
+            Notice::Reminder {
+                conversation: ConversationId::new(),
+                no_reply: true,
+                person: Some("Anna Secret".into()),
                 text: Some("the secret plan".into()),
             },
             Notice::SendProblem {

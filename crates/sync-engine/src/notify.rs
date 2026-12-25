@@ -2,9 +2,9 @@
 //! `NoticeService` decides; a failure is logged and dropped, never
 //! holding up sync or sending.
 
-use pulse_core::MessageId;
 use pulse_core::model::OutboxJob;
 use pulse_core::services::NoticeService;
+use pulse_core::{ConversationId, MessageId};
 
 use crate::SyncContext;
 
@@ -15,6 +15,13 @@ pub(crate) async fn new_mail(ctx: &SyncContext, messages: &[MessageId]) {
     }
     if let Err(error) = service(ctx).new_mail(messages).await {
         tracing::debug!(?error, "new-mail notice not shown");
+    }
+}
+
+/// Notifies about `chats`, whose reminders just came.
+pub(crate) async fn reminders(ctx: &SyncContext, chats: &[ConversationId]) {
+    if let Err(error) = service(ctx).reminders(chats).await {
+        tracing::debug!(?error, "reminder notice not shown");
     }
 }
 

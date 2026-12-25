@@ -74,6 +74,8 @@ pub struct SyncSettings {
     /// The longest one on-demand task may run, from when it starts; the
     /// transport's own connect and inactivity limits apply too.
     pub on_demand_timeout: Duration,
+    /// How often due reminders are looked for: they come at most this late.
+    pub reminder_check: Duration,
 }
 
 impl Default for SyncSettings {
@@ -92,6 +94,7 @@ impl Default for SyncSettings {
             stop_grace: Duration::from_secs(10),
             on_demand_linger: Duration::from_secs(2 * 60),
             on_demand_timeout: Duration::from_secs(15 * 60),
+            reminder_check: Duration::from_secs(30),
         }
     }
 }

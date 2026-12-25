@@ -79,6 +79,24 @@ fn send_problems_name_the_recipient() {
 }
 
 #[test]
+fn a_reminder_says_whether_an_answer_is_missing() {
+    let reminder = |no_reply, person: Option<&str>, text: Option<&str>| Notice::Reminder {
+        conversation: ConversationId::new(),
+        no_reply,
+        person: person.map(str::to_owned),
+        text: text.map(str::to_owned),
+    };
+    let shown = english(&reminder(false, Some("Anna"), Some("See you")));
+    assert_eq!(shown, rendered("Reminder", "Anna: See you"));
+    let shown = english(&reminder(true, Some("Ben"), None));
+    assert_eq!(shown, rendered("No reply", "Ben"));
+    let shown = english(&reminder(true, None, None));
+    assert_eq!(shown, rendered("No reply", ""));
+    let several = english(&Notice::Reminders { count: 5 });
+    assert_eq!(several, rendered("5 reminders", ""));
+}
+
+#[test]
 fn long_or_multiline_text_is_kept_short() {
     let notice = Notice::NewMessage {
         conversation: ConversationId::new(),
@@ -162,6 +180,9 @@ fn other_words() -> NoticeTexts {
     NoticeTexts {
         new_message: "Новое сообщение".into(),
         new_messages: |count| format!("Новых сообщений: {count}"),
+        reminder: "Напоминание".into(),
+        no_reply: "Нет ответа".into(),
+        reminders: |count| format!("Напоминаний: {count}"),
         not_sent: "Не отправлено".into(),
         maybe_not_sent: "Возможно, не отправлено".into(),
     }

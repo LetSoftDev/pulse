@@ -25,6 +25,7 @@ mod outbox_submit;
 mod outbox_worker;
 mod proof;
 mod read_marks;
+mod reminders;
 mod retry;
 mod supervisor;
 mod vanished;

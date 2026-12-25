@@ -20,6 +20,12 @@ pub type OnNoticeClick = Arc<dyn Fn(Option<ConversationId>) + Send + Sync>;
 /// The identifier of the notice that only counts new messages.
 #[cfg(any(target_os = "macos", test))]
 const NEW_MAIL: &str = "pulse-new-mail";
+/// The identifier of the notice that only counts reminders.
+#[cfg(any(target_os = "macos", test))]
+const REMINDERS: &str = "pulse-reminders";
+/// What the identifier of a reminder starts with, like [`SEND`].
+#[cfg(any(target_os = "macos", test))]
+const REMINDER: &str = "remind-";
 /// What the identifier of a send problem starts with, so it does not
 /// replace the notice of new mail in the same chat.
 #[cfg(any(target_os = "macos", test))]
@@ -33,16 +39,19 @@ pub(crate) fn identifier(notice: &Notice) -> String {
     match notice {
         Notice::NewMessage { conversation, .. } => conversation.to_string(),
         Notice::NewMessages { .. } => NEW_MAIL.to_owned(),
+        Notice::Reminder { conversation, .. } => format!("{REMINDER}{conversation}"),
+        Notice::Reminders { .. } => REMINDERS.to_owned(),
         Notice::SendProblem { conversation, .. } => format!("{SEND}{conversation}"),
     }
 }
 
 /// The conversation behind an [`identifier`]; `None` for the counting
-/// notice, which belongs to no single chat, and for anything unknown.
+/// notices, which belong to no single chat, and for anything unknown.
 #[cfg(any(target_os = "macos", test))]
 pub(crate) fn conversation_of(identifier: &str) -> Option<ConversationId> {
     identifier
         .strip_prefix(SEND)
+        .or_else(|| identifier.strip_prefix(REMINDER))
         .unwrap_or(identifier)
         .parse()
         .ok()
@@ -77,6 +86,21 @@ mod tests {
         let id = identifier(&notice);
         assert_ne!(id, conversation.to_string());
         assert_eq!(conversation_of(&id), Some(conversation));
+    }
+
+    #[test]
+    fn a_reminder_leads_to_its_conversation_under_its_own_identifier() {
+        let conversation = ConversationId::new();
+        let id = identifier(&Notice::Reminder {
+            conversation,
+            no_reply: false,
+            person: None,
+            text: None,
+        });
+        assert_ne!(id, conversation.to_string());
+        assert_eq!(conversation_of(&id), Some(conversation));
+        let count = identifier(&Notice::Reminders { count: 5 });
+        assert_eq!(conversation_of(&count), None);
     }
 
     #[test]

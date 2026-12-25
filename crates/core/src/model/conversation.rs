@@ -233,6 +233,12 @@ impl Conversation {
         }
     }
 
+    /// The user's message written earlier for `date` (*Send later*) went
+    /// out: for a reminder that is as if it had been written then.
+    pub fn scheduled_message_sent(&mut self, date: Timestamp) {
+        self.come_back_for(Direction::Outgoing, date);
+    }
+
     /// Puts the conversation in the archive until `reminder.at`
     /// ([`Self::bring_back`]).
     pub fn set_reminder(&mut self, reminder: Reminder) {

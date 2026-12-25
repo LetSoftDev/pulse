@@ -62,9 +62,10 @@ impl SendService {
     /// The local copy is the built MIME parsed back, so the chat shows
     /// what recipients get, plus the Bcc list, which the MIME never holds.
     ///
-    /// `Validation` if there is nothing to send, `send_at` has passed, both `reply_to` and
-    /// `forward_of` are set, or they name a message the conversation (the
-    /// account) does not hold; `NotFound` if the conversation is missing.
+    /// `Validation` if there is nothing to send, `send_at` has passed, both
+    /// `reply_to` and `forward_of` are set, or they name a message the
+    /// conversation (the account) does not hold; `NotFound` if the
+    /// conversation is missing.
     /// A forward of a message with files goes through [`Self::forward`]:
     /// here it is refused (`Validation`).
     pub async fn send(&self, request: SendRequest) -> CoreResult<OutboxJobId> {

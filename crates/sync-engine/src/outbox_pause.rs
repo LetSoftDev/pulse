@@ -2,8 +2,8 @@
 //! list says about it: their server cannot be reached or refused the
 //! sign-in.
 
-use pulse_core::model::{OutboxJob, SendingState};
-use pulse_core::{AccountId, CoreError};
+use pulse_core::model::{OutboxJob, OutboxState, SendingState};
+use pulse_core::{AccountId, CoreError, CoreResult};
 
 use crate::backoff::Backoff;
 use crate::outbox_worker::OutboxWorker;
@@ -12,13 +12,29 @@ impl OutboxWorker {
     /// An account with nothing left to send has nothing that waits: the
     /// user hears no more of a server that refused it.
     pub(crate) async fn forget_settled_accounts(&self, accepted: &[OutboxJob]) {
-        for account in self.shared.state.not_default() {
-            let waits = accepted.iter().any(|job| job.account_id == account)
-                || !matches!(self.ctx.store.next_attempt_at(&[account]).await, Ok(None));
-            if !waits {
+        let troubled = self.shared.state.not_default();
+        if troubled.is_empty() {
+            return;
+        }
+        let Ok(open) = self.open_jobs().await else {
+            return;
+        };
+        for account in troubled {
+            let mut jobs = accepted.iter().chain(&open);
+            if !jobs.any(|job| job.account_id == account) {
                 self.shared.state.set(account, SendingState::Ready);
             }
         }
+    }
+
+    /// The jobs the worker still has something to do for. One that waits for
+    /// the time the user chose is not held up by its account.
+    async fn open_jobs(&self) -> CoreResult<Vec<OutboxJob>> {
+        let (store, now) = (&self.ctx.store, self.ctx.clock.now());
+        let mut open = store.jobs_in_state(OutboxState::Queued).await?;
+        open.extend(store.jobs_in_state(OutboxState::Uncertain).await?);
+        open.retain(|job| job.next_attempt_at.is_some() && job.waits_until(now).is_none());
+        Ok(open)
     }
 
     /// Started accounts whose pause (if any) has ended.

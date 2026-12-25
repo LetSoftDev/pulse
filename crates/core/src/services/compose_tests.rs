@@ -1,7 +1,8 @@
 //! Tests of how a [`SendRequest`] becomes a message.
 
 use super::*;
-use crate::ports::{AccountRepo, ConversationRepo, MessageRepo};
+use crate::model::{FiledMessage, OutboxJob, OutboxState};
+use crate::ports::{AccountRepo, ConversationRepo, MessageRepo, OutboxRepo, QueuedSend};
 use crate::testing::fixtures::{OWNER, account, batch, incoming, mailbox};
 use crate::testing::{InMemoryBlobStore, InMemoryStore};
 
@@ -27,6 +28,26 @@ impl Fixture {
         mail.subject = Some(subject.to_owned());
         let batch = batch(&self.account, vec![mail], None);
         self.store.ingest(&batch).await.unwrap().conversations[0]
+    }
+
+    /// A message to `to` that answers `parent` and waits for its time.
+    async fn scheduled(&self, id: &str, to: &[&str], parent: Option<&str>) -> OutboxJob {
+        let mut mail = incoming(id, OWNER, to, 5_000);
+        mail.subject = parent.is_none().then(|| "The surprise".to_owned());
+        mail.references = parent.into_iter().map(str::to_owned).collect();
+        mail.body_text = "The surprise is on Monday".into();
+        let at = Timestamp::from_millis(90_000);
+        let send = QueuedSend {
+            account_id: self.account.id,
+            message: FiledMessage::new(&self.account.address, mail),
+            mime_blob: crate::BlobId::new(),
+            now: Timestamp::from_millis(5_000),
+            due: at,
+            send_at: Some(at),
+            clears_draft: None,
+            typed: None,
+        };
+        self.store.enqueue(&send).await.unwrap()
     }
 
     async fn compose(&self, conversation: ConversationId, text: &str) -> OutgoingMessage {
@@ -103,4 +124,49 @@ async fn the_recipients_shown_are_the_recipients_used() {
     assert_eq!((&shown.to, &shown.cc), (&message.to, &message.cc));
     assert_eq!(shown.to[0].address.as_str(), ANNA);
     assert_eq!(shown.cc[0].address.as_str(), BEN);
+}
+
+/// What waits for Monday must not get out with today's message: neither
+/// quoted, nor as a subject, nor may it choose the recipients.
+#[tokio::test]
+async fn a_message_that_waits_is_not_quoted_in_a_thread() {
+    let f = fixture().await;
+    let thread = f
+        .received("t1@pulse.example", &[OWNER, BEN], "Plan", 1_000)
+        .await;
+    // More than `latest` reads at once.
+    for n in 0..=LOOK_BACK {
+        let id = format!("later{n}@pulse.example");
+        let mut job = f
+            .scheduled(&id, &[ANNA, BEN], Some("t1@pulse.example"))
+            .await;
+        assert_eq!(job.conversation_id, thread);
+        if n == 0 {
+            // Its time passed and it was not sent: still nobody has it.
+            job.miss().unwrap();
+            f.store.save_job(&job, OutboxState::Queued).await.unwrap();
+        }
+    }
+    let message = f.compose(thread, "Lunch today?").await;
+    let Composition::Reply {
+        original,
+        in_reply_to,
+        ..
+    } = &message.composition
+    else {
+        panic!("{:?}", message.composition);
+    };
+    assert!(!original.body_text.contains("surprise"));
+    assert_eq!(in_reply_to.as_deref(), Some("t1@pulse.example"));
+    assert_eq!(message.subject.as_deref(), Some("Re: Plan"));
+    assert_eq!(message.cc[0].address.as_str(), BEN, "everybody is asked");
+}
+
+#[tokio::test]
+async fn a_message_that_waits_does_not_name_the_chat() {
+    let f = fixture().await;
+    let job = f.scheduled("later@pulse.example", &[ANNA], None).await;
+    let message = f.compose(job.conversation_id, "Are you free today?").await;
+    assert_eq!(message.subject.as_deref(), Some("Are you free today?"));
+    assert_eq!(message.composition, Composition::New);
 }

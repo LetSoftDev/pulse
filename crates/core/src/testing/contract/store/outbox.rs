@@ -3,7 +3,7 @@
 use super::setup;
 use crate::model::{
     Account, Category, Direction, FiledMessage, MessageStatus, OutboxJob, OutboxState,
-    ProviderKind, SendOutcome,
+    ProviderKind, Reminder, SendOutcome,
 };
 use crate::ports::{QueuedSend, Store};
 use crate::testing::delete_whole;
@@ -85,6 +85,31 @@ pub async fn a_scheduled_message_moves_to_its_time(store: &dyn Store) {
     start(store, &mut job).await;
     let message = store.message(job.message_id).await.unwrap();
     assert_eq!(message.date, chosen);
+}
+
+/// A reminder that came before the message went out has done its work, as
+/// if the message had been written then; one that did not go out changes
+/// nothing.
+pub async fn a_scheduled_message_answers_a_reminder_when_it_goes_out(store: &dyn Store) {
+    let account = setup(store).await;
+    let at = Timestamp::from_millis;
+    let mut later = send(&account, "later@pulse.example", 5_000);
+    (later.due, later.send_at) = (at(90_000), Some(at(90_000)));
+    let mut job = store.enqueue(&later).await.unwrap();
+    let chat = job.conversation_id;
+    let reminder = Reminder::new(at(60_000), at(6_000));
+    store.set_reminder(chat, reminder).await.unwrap();
+    store.bring_back_due(at(60_000)).await.unwrap();
+    let reminded = async || {
+        let chat = store.conversation(chat).await.unwrap();
+        chat.reminder.is_some()
+    };
+    start(store, &mut job).await;
+    assert!(reminded().await, "not out yet");
+    job.record_outcome(SendOutcome::Accepted, at(90_000), ProviderKind::Generic)
+        .unwrap();
+    store.save_job(&job, OutboxState::Sending).await.unwrap();
+    assert!(!reminded().await);
 }
 
 /// The message appears at once, `Sending`, in its chat, with a queued job

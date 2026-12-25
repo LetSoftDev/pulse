@@ -9,8 +9,8 @@ use crate::context::use_strings;
 use crate::view::when::WhenView;
 
 /// A modal dialog: one button per offered time, a day of the user's
-/// choice (with a time, if the view has one), *Cancel*. The focus moves to the first time when it opens;
-/// Escape cancels.
+/// choice (with a time, if the view has one), *Cancel*. The focus moves to
+/// the first time when it opens; Escape cancels.
 #[component]
 pub fn WhenDialog(
     view: WhenView,

@@ -14,7 +14,8 @@ use crate::i18n::{Strings, error_text};
 use crate::view::refresh::Refresh;
 use crate::view::removal::{Removal, RemovalQuestion, removal_failure};
 
-/// Reads what of the account's outgoing mail would be lost, then opens the question (or says why it cannot).
+/// Reads what of the account's outgoing mail would be lost, then opens
+/// the question (or says why it cannot).
 pub fn ask(
     pulse: Arc<dyn Pulse>,
     state: AppState,

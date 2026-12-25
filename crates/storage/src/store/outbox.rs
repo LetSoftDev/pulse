@@ -6,24 +6,15 @@ use async_trait::async_trait;
 use pulse_core::model::{Direction, Draft, IngestBatch, MessageStatus, OutboxJob, OutboxState};
 use pulse_core::ports::{OutboxRepo, QueuedSend, Typed};
 use pulse_core::{AccountId, BlobId, CoreResult, MessageId, OutboxJobId, Timestamp};
-use rusqlite::{Connection, Row, params};
+use rusqlite::{Connection, params};
 
 use super::SqliteStore;
 use super::accounts::require_account;
-use super::codec::{enum_value, first_row, id_list, limit, parse, text};
+use super::codec::{first_row, id_list, limit, parse, text};
 use super::drafts::{check_draft, draft_updated_at, load_draft, replace_draft, take_draft};
 use super::ingest::{existing_seq, insert_new};
+use super::outbox_rows::{INSERT_JOB_SQL, JOB_COLUMNS, job_from_row, save_job, set_status};
 use crate::StorageError;
-
-const JOB_COLUMNS: &str = "id, account_id, conversation_id, message_id, message_id_header, \
-     mime_blob, state, attempts, next_attempt_at, reconcile_checks, last_error, created_at, send_at";
-
-static INSERT_JOB_SQL: LazyLock<String> = LazyLock::new(|| {
-    format!(
-        "INSERT INTO outbox_jobs ({JOB_COLUMNS})
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)"
-    )
-});
 
 /// Insertion order (`rowid`) breaks ties, like the in-memory store.
 static DUE_JOBS_SQL: LazyLock<String> = LazyLock::new(|| {
@@ -38,13 +29,6 @@ static DUE_JOBS_SQL: LazyLock<String> = LazyLock::new(|| {
 static JOBS_IN_STATE_SQL: LazyLock<String> = LazyLock::new(|| {
     format!("SELECT {JOB_COLUMNS} FROM outbox_jobs WHERE state = ?1 ORDER BY created_at, rowid")
 });
-
-/// The compare-and-set of [`OutboxRepo::save_job`]: `?7` is the state the
-/// caller expects to replace.
-const SAVE_JOB_SQL: &str = "\
-    UPDATE outbox_jobs SET state = ?2, attempts = ?3, next_attempt_at = ?4,
-        reconcile_checks = ?5, last_error = ?6, send_at = ?8
-    WHERE id = ?1 AND state = ?7";
 
 #[async_trait]
 impl OutboxRepo for SqliteStore {
@@ -276,21 +260,6 @@ fn typed(conn: &Connection, job: &OutboxJob) -> Result<Option<Typed>, StorageErr
     )
 }
 
-/// A scheduled message's own date, and its conversation's last date with it
-/// ([`OutboxJob::message_date`]).
-fn set_date(conn: &Connection, message: MessageId, date: Timestamp) -> Result<(), StorageError> {
-    let message = message.to_string();
-    conn.prepare_cached("UPDATE messages SET date = ?2 WHERE id = ?1")?
-        .execute(params![message, date.as_millis()])?;
-    conn.prepare_cached(
-        "UPDATE conversations SET last_message_at =
-             (SELECT max(date) FROM messages WHERE conversation_id = conversations.id)
-         WHERE id = (SELECT conversation_id FROM messages WHERE id = ?1)",
-    )?
-    .execute([message])?;
-    Ok(())
-}
-
 /// A conversation's counters after one of its messages was deleted.
 /// `has_direct` and `user_sent` stay: they only ever decide the category
 /// towards "Chat", which writing to someone asked for anyway.
@@ -363,68 +332,4 @@ fn enqueue(conn: &Connection, send: &QueuedSend) -> Result<OutboxJob, StorageErr
         )?;
     }
     Ok(job)
-}
-
-/// The contract of [`OutboxRepo::save_job`], inside the caller's
-/// transaction.
-fn save_job(conn: &Connection, job: &OutboxJob, expected: OutboxState) -> Result<(), StorageError> {
-    if !expected.may_become(job.state) {
-        return Err(StorageError::InvalidValue(
-            "the outbox state machine forbids this move",
-        ));
-    }
-    let changed = conn.prepare_cached(SAVE_JOB_SQL)?.execute(params![
-        job.id.to_string(),
-        job.state.as_str(),
-        job.attempts,
-        job.next_attempt_at.map(Timestamp::as_millis),
-        job.reconcile_checks,
-        job.last_error,
-        expected.as_str(),
-        job.send_at.map(Timestamp::as_millis),
-    ])?;
-    if changed == 0 {
-        let exists = first_row(
-            &mut conn.prepare_cached("SELECT 1 FROM outbox_jobs WHERE id = ?1")?,
-            [job.id.to_string()],
-            |_| Ok(()),
-        )?;
-        return Err(match exists {
-            Some(()) => StorageError::InvalidValue("outbox job changed meanwhile"),
-            None => StorageError::NotFound("outbox job"),
-        });
-    }
-    let message: String = conn
-        .prepare_cached("SELECT message_id FROM outbox_jobs WHERE id = ?1")?
-        .query_row([job.id.to_string()], |row| row.get(0))?;
-    let message = parse(&message, "message id")?;
-    set_status(conn, message, job.message_status())?;
-    match job.message_date() {
-        Some(date) => set_date(conn, message, date),
-        None => Ok(()),
-    }
-}
-
-fn set_status(conn: &Connection, id: MessageId, status: MessageStatus) -> Result<(), StorageError> {
-    conn.prepare_cached("UPDATE messages SET status = ?2 WHERE id = ?1")?
-        .execute(params![id.to_string(), status.as_str()])?;
-    Ok(())
-}
-
-fn job_from_row(row: &Row<'_>) -> Result<OutboxJob, StorageError> {
-    Ok(OutboxJob {
-        id: parse(&text(row, 0)?, "outbox job id")?,
-        account_id: parse(&text(row, 1)?, "account id")?,
-        conversation_id: parse(&text(row, 2)?, "conversation id")?,
-        message_id: parse(&text(row, 3)?, "message id")?,
-        message_id_header: row.get(4)?,
-        mime_blob: parse(&text(row, 5)?, "blob id")?,
-        state: enum_value(&text(row, 6)?, OutboxState::parse, "outbox state")?,
-        attempts: row.get(7)?,
-        next_attempt_at: row.get::<_, Option<i64>>(8)?.map(Timestamp::from_millis),
-        reconcile_checks: row.get(9)?,
-        last_error: row.get(10)?,
-        created_at: Timestamp::from_millis(row.get(11)?),
-        send_at: row.get::<_, Option<i64>>(12)?.map(Timestamp::from_millis),
-    })
 }

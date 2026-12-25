@@ -148,6 +148,10 @@ async fn composition(
     }
 }
 
+/// How many messages [`latest`] reads at once: more than one only when
+/// several wait to be sent.
+const LOOK_BACK: u32 = 10;
+
 /// The subject of a message that carries on a chat without answering one
 /// message. A chat that never had one gets it from the text.
 fn continued_subject(newest: &Message, text: &str) -> Option<String> {
@@ -157,8 +161,27 @@ fn continued_subject(newest: &Message, text: &str) -> Option<String> {
     }
 }
 
+/// The newest message that others have, or are about to. One that waits
+/// for its time or was not sent is passed over: its text, subject and
+/// recipients must not get out with the next message.
 async fn latest(store: &dyn Store, conversation: ConversationId) -> CoreResult<Option<Message>> {
-    Ok(store.messages_page(conversation, None, 1).await?.pop())
+    let mut before = None;
+    loop {
+        let page = store.messages_page(conversation, before, LOOK_BACK).await?;
+        let Some(oldest) = page.first() else {
+            return Ok(None);
+        };
+        before = Some(oldest.id);
+        let ids: Vec<_> = page.iter().map(|message| message.id).collect();
+        let jobs = store.jobs_for_messages(&ids).await?;
+        let kept_back = |message: &Message| {
+            jobs.iter()
+                .any(|job| job.message_id == message.id && job.is_kept_back())
+        };
+        if let Some(newest) = page.into_iter().rfind(|message| !kept_back(message)) {
+            return Ok(Some(newest));
+        }
+    }
 }
 
 #[cfg(test)]

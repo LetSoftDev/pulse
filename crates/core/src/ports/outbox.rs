@@ -123,7 +123,9 @@ pub trait OutboxRepo: Send + Sync {
     /// `NotFound` if the job is missing.
     ///
     /// The message takes the date [`OutboxJob::message_date`] says, and
-    /// its conversation's last date follows.
+    /// its conversation's last date follows; once it is `Accepted`, a
+    /// reminder that came before that date ends
+    /// ([`Conversation::scheduled_message_sent`](crate::model::Conversation::scheduled_message_sent)).
     ///
     /// The check compares states only. A job that went `Failed` → `Queued`
     /// → `Sending` → `Failed` between the caller's read and this write

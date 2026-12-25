@@ -283,8 +283,9 @@ pub async fn save_now(
     }
 }
 
-/// Sends the composer's message, now or at `send_at`. The composer is read-only meanwhile; on
-/// success it is emptied, on failure the text stays and the error shows.
+/// Sends the composer's message, now or at `send_at`. The composer is
+/// read-only meanwhile; on success it is emptied, on failure the text stays
+/// and the error shows.
 pub async fn send(
     env: AppEnv,
     conversation: ConversationId,

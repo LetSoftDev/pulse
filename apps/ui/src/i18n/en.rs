@@ -322,7 +322,7 @@ pub const EN: Strings = Strings {
     wipe_open: "Delete…",
     wipe_title: "Delete all of Pulse’s data on this Mac?",
     wipe_text: "Pulse removes your sign-ins from the keychain and deletes the saved mail, attachments, drafts, settings, the files you opened from Pulse and its logs, then quits. Mail on your servers stays.",
-    wipe_warning: "This can’t be undone. To keep your settings and drafts, export them first.",
+    wipe_warning: "This can’t be undone. To keep your settings and drafts, export them first. Messages that have not gone out yet will not be sent.",
     wipe_confirm: "Delete everything",
     wipe_done_title: "Pulse’s data is deleted",
     wipe_failed_title: "Not everything was deleted",

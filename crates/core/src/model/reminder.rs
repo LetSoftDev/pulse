@@ -1,5 +1,6 @@
 //! Reminders: a chat put away until later (ADR 0021).
 
+use super::MessageStatus;
 use crate::Timestamp;
 
 /// When a chat comes back, and once back in its list, why it is there.
@@ -24,6 +25,15 @@ impl Reminder {
             set_at,
             came_at: None,
         }
+    }
+
+    /// Whether a reminder for `at` finds the chat without an answer, if its
+    /// last message, dated `date`, is in `status`: it went out before the
+    /// reminder came. One sent at that very time (*Send later*) is not yet
+    /// unanswered.
+    #[must_use]
+    pub fn finds_no_reply(at: Timestamp, status: MessageStatus, date: Timestamp) -> bool {
+        status == MessageStatus::Sent && date < at
     }
 
     /// What the chat list sorts by, if it is later than the last message.

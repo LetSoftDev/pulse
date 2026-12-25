@@ -1,7 +1,7 @@
 //! A chat-list row as the list shows it.
 
 use jiff::tz::TimeZone;
-use pulse_core::model::{Direction, MessageStatus};
+use pulse_core::model::{Direction, MessageStatus, Reminder};
 use pulse_core::views::ChatListItem;
 use pulse_core::{ConversationId, Timestamp};
 
@@ -129,9 +129,9 @@ fn time(item: &ChatListItem, now: Timestamp, tz: &TimeZone, s: &Strings) -> Stri
 /// The mark of a chat whose reminder came: nobody answered the user's last
 /// message, or just that.
 fn reminder(item: &ChatListItem, s: &Strings) -> Option<&'static str> {
-    if item.archived || item.remind_at.is_none() {
-        None
-    } else if item.last_status == Some(MessageStatus::Sent) {
+    let at = item.remind_at.filter(|_| !item.archived)?;
+    let last = item.last_status.zip(item.last_message_at);
+    if last.is_some_and(|(status, date)| Reminder::finds_no_reply(at, status, date)) {
         Some(s.no_reply)
     } else {
         Some(s.reminder)
@@ -249,6 +249,8 @@ mod tests {
         assert_eq!(render(&item).reminder, Some("Reminder"), "never went out");
         item.last_status = Some(MessageStatus::Sent);
         assert_eq!(render(&item).reminder, Some("No reply"));
+        item.remind_at = item.last_message_at;
+        assert_eq!(render(&item).reminder, Some("Reminder"), "sent just then");
         item.remind_at = None;
         assert_eq!(render(&item).reminder, None);
     }

@@ -123,6 +123,7 @@ macro_rules! store_contract_tests {
             enqueue_files_the_message_as_sending,
             a_held_message_is_due_later,
             a_scheduled_message_moves_to_its_time,
+            a_scheduled_message_answers_a_reminder_when_it_goes_out,
             enqueue_rejects_what_cannot_be_sent,
             save_job_is_compare_and_set,
             save_job_rejects_moves_the_state_machine_forbids,

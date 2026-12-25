@@ -9,9 +9,10 @@ mod support;
 use std::sync::Arc;
 use std::time::Duration;
 
+use pulse_core::CoreError;
 use pulse_core::OutboxJobId;
-use pulse_core::model::{Notice, OutboxJob, OutboxState, ProviderKind, SendProblem};
-use pulse_core::ports::OutboxRepo;
+use pulse_core::model::{Notice, OutboxJob, OutboxState, ProviderKind, SendProblem, SendingState};
+use pulse_core::ports::{OutboxRepo, WorkerControl};
 use pulse_sync::Supervisor;
 use support::{Harness, eventually, run_for};
 
@@ -102,5 +103,27 @@ async fn offline_past_the_limit_it_is_given_up_too() {
     h.server.set_offline(false);
     run_for(HOUR).await;
     assert_eq!(h.server.sent().len(), 0);
+    workers.shutdown().await;
+}
+
+/// It waits for its time, not for the account: once nothing else does, the
+/// user hears no more of the network that was away.
+#[tokio::test(start_paused = true)]
+async fn it_does_not_keep_an_old_problem_on_the_account() {
+    let (h, workers, id) = scheduled().await;
+    let account = h.account.id;
+    h.server
+        .set_smtp_error(Some(CoreError::Network("no answer".into())));
+    let send = h.send_service(workers.clone());
+    let request = Harness::request(h.chat().await, "Now");
+    let now = send.send(request).await.unwrap();
+    eventually("offline", || async {
+        workers.sending(account) == SendingState::Offline
+    })
+    .await;
+    send.cancel(now).await.unwrap();
+    run_for(Duration::from_secs(1)).await;
+    assert_eq!(workers.sending(account), SendingState::Ready);
+    assert!(job(&h, id).await.is_some());
     workers.shutdown().await;
 }

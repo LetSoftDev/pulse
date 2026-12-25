@@ -30,6 +30,18 @@ impl OutboxJob {
             .filter(|at| self.state == OutboxState::Queued && *at > now)
     }
 
+    /// Whether nobody but the user may see its message yet: it waits for
+    /// its time, or was not sent. A message written meanwhile must not
+    /// quote it.
+    #[must_use]
+    pub const fn is_kept_back(&self) -> bool {
+        match self.state {
+            OutboxState::Queued => self.send_at.is_some(),
+            OutboxState::Failed => true,
+            OutboxState::Sending | OutboxState::Accepted | OutboxState::Uncertain => false,
+        }
+    }
+
     /// Whether the time the user chose is so long ago that only they can
     /// tell if the message should still go out: Pulse was closed, the
     /// computer asleep or offline.
@@ -42,12 +54,15 @@ impl OutboxJob {
     }
 
     /// Gives up on a job that [is too late](Self::is_too_late): it waits
-    /// for the user.
+    /// for the user. If a server refused it before, its answer stays: that
+    /// is why the message did not go out in time.
     pub fn miss(&mut self) -> Result<(), InvalidTransition> {
         self.require(&MISS)?;
         self.state = OutboxState::Failed;
         self.next_attempt_at = None;
-        self.last_error = Some(Self::MISSED.into());
+        if self.attempts == 0 {
+            self.last_error = Some(Self::MISSED.into());
+        }
         Ok(())
     }
 
@@ -127,6 +142,47 @@ mod tests {
         job.release(at(11), "offline".into()).unwrap();
         assert!(!job.is_too_late(at(11)));
         assert!(job.is_too_late(at(23)));
+    }
+
+    #[test]
+    fn a_servers_own_answer_stays_the_reason() {
+        let mut job = job();
+        job.start_sending().unwrap();
+        let busy = SendOutcome::Transient("451 try later".into());
+        job.record_outcome(busy, at(10), ProviderKind::Generic)
+            .unwrap();
+        job.miss().unwrap();
+        assert!(!job.has_missed_its_time());
+        assert_eq!(job.last_error.as_deref(), Some("451 try later"));
+    }
+
+    #[test]
+    fn it_is_kept_back_until_it_is_on_its_way() {
+        let mut job = job();
+        assert!(job.is_kept_back());
+        let mut missed = job.clone();
+        missed.miss().unwrap();
+        assert!(missed.is_kept_back());
+        job.start_sending().unwrap();
+        assert!(!job.is_kept_back());
+        let mut now = self::job().scheduled_at(None);
+        assert!(!now.is_kept_back(), "one sent at once is quoted as before");
+        now.start_sending().unwrap();
+        assert!(!now.is_kept_back());
+    }
+
+    /// The program ended in the middle of the send: it may have gone out.
+    #[test]
+    fn an_interrupted_one_keeps_its_date_and_is_never_too_late() {
+        let mut job = job();
+        job.start_sending().unwrap();
+        job.recover_interrupted(at(11), ProviderKind::Generic)
+            .unwrap();
+        assert_eq!(job.message_date(), Some(at(10)));
+        assert!(!job.is_too_late(at(100)));
+        job.retry_by_user(at(100)).unwrap();
+        assert_eq!(job.send_at, None);
+        assert!(job.may_be_sent_already(), "looked for in Sent first");
     }
 
     #[test]

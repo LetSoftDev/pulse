@@ -345,14 +345,21 @@ async fn a_reminder_about_the_users_own_message_says_nobody_answered() {
     sent.body_text = "Shall I say 10?".into();
     let id = f.store_one(sent).await;
     let conversation = f.store.message(id).await.unwrap().conversation_id;
-    f.service.reminders(&[conversation]).await.unwrap();
-    let expected = Notice::Reminder {
+    let expected = |no_reply| Notice::Reminder {
         conversation,
-        no_reply: true,
+        no_reply,
         person: Some("anna@pulse.example".into()),
         text: Some("Shall I say 10?".into()),
     };
-    assert_eq!(f.notifier.notices(), [expected]);
+    // The second: the message went out at the very time of the reminder
+    // (*Send later*); nobody had time to answer.
+    for at in [2_000, 1_000] {
+        let at = Timestamp::from_millis(at);
+        let reminder = crate::model::Reminder::new(at, Timestamp::from_millis(500));
+        f.store.set_reminder(conversation, reminder).await.unwrap();
+        f.service.reminders(&[conversation]).await.unwrap();
+    }
+    assert_eq!(f.notifier.notices(), [expected(true), expected(false)]);
 }
 
 #[tokio::test]

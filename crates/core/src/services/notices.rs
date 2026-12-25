@@ -10,8 +10,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::model::{
-    Direction, Message, MessageStatus, Notice, NotificationContent, OutboxJob, OutboxState,
-    SendProblem,
+    Direction, Message, Notice, NotificationContent, OutboxJob, OutboxState, Reminder, SendProblem,
 };
 use crate::ports::{Notifier, Store};
 use crate::views::preview_of;
@@ -121,8 +120,11 @@ impl NoticeService {
         let newest = self.store.messages_page(conversation, None, 1).await?.pop();
         let (mut person, mut text, mut no_reply) = (None, None, false);
         if let Some(message) = &newest {
-            // Only a message that went out can lack an answer.
-            no_reply = message.status == MessageStatus::Sent;
+            let reminder = self.store.conversation(conversation).await?.reminder;
+            // Without one: it was cleared since.
+            no_reply = reminder.is_some_and(|reminder| {
+                Reminder::finds_no_reply(reminder.at, message.status, message.date)
+            });
             let other = match message.direction {
                 Direction::Incoming => Some(&message.from),
                 Direction::Outgoing => first_recipient(message),

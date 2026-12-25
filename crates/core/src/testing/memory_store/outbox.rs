@@ -177,6 +177,11 @@ impl OutboxRepo for InMemoryStore {
         if let Some(date) = job.message_date() {
             set_date(&mut state, message, date);
             refresh_last_message(&mut state, conversation)?;
+            if job.state == OutboxState::Accepted {
+                state
+                    .conversation_mut(conversation)?
+                    .scheduled_message_sent(date);
+            }
         }
         Ok(())
     }

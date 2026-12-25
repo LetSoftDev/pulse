@@ -4054,7 +4054,7 @@ name = "pulse-client"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "base64 0.22.1",
+ "base64 0.23.1",
  "dioxus",
  "dioxus-desktop",
  "dioxus-document",
@@ -4140,7 +4140,7 @@ version = "0.1.0"
 dependencies = [
  "ammonia",
  "async-trait",
- "base64 0.22.1",
+ "base64 0.23.1",
  "html5ever 0.40.1",
  "image",
  "mail-builder",
@@ -4203,7 +4203,7 @@ name = "pulse-storage"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "base64 0.22.1",
+ "base64 0.23.1",
  "icu_normalizer",
  "pulse-core",
  "pulse-crypto",
@@ -4232,7 +4232,7 @@ dependencies = [
 name = "pulse-ui"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "dioxus",
  "dioxus-ssr",
  "futures-util",

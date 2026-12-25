@@ -411,6 +411,7 @@ mod tests {
                 reply_to: None,
                 forward_of: None,
                 draft_revision: None,
+                send_at: None,
             })
             .await
             .unwrap();

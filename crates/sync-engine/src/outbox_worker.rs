@@ -204,6 +204,9 @@ impl OutboxWorker {
         if !self.shared.is_enabled(account_id) || self.is_paused(account_id) {
             return Step::Skipped;
         }
+        if job.is_too_late(self.ctx.clock.now()) {
+            return self.miss(job).await;
+        }
         // Held until the result is recorded: whoever waits for it then sees
         // the account's state too.
         let _busy = self.shared.mark_busy(account_id);
@@ -232,6 +235,16 @@ impl OutboxWorker {
                 self.pause(account_id, &error);
                 Step::Skipped
             }
+        }
+    }
+
+    /// Leaves a scheduled message that is too late to the user. Needs no
+    /// server, so it says nothing about the account's state.
+    async fn miss(&mut self, mut job: OutboxJob) -> Step {
+        if job.miss().is_ok() && self.save(&job, OutboxState::Queued).await {
+            Step::Progress
+        } else {
+            Step::Skipped
         }
     }
 

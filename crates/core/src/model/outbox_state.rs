@@ -85,6 +85,13 @@ pub(super) const RELEASE: Operation = Operation {
     to: &[OutboxState::Queued],
 };
 
+/// [`OutboxJob::miss`](super::OutboxJob::miss).
+pub(super) const MISS: Operation = Operation {
+    action: "miss the time of",
+    from: &[OutboxState::Queued],
+    to: &[OutboxState::Failed],
+};
+
 /// [`OutboxJob::postpone`](super::OutboxJob::postpone) of a queued job.
 pub(super) const POSTPONE_QUEUED: Operation = Operation {
     action: "postpone",
@@ -115,12 +122,13 @@ pub(super) const CONFIRM: Operation = Operation {
 };
 
 /// Every operation, for [`OutboxState::may_become`].
-const OPERATIONS: [&Operation; 9] = [
+const OPERATIONS: [&Operation; 10] = [
     &START_SENDING,
     &RECORD_OUTCOME,
     &RELEASE,
     &RECOVER,
     &RECONCILE,
+    &MISS,
     &POSTPONE_QUEUED,
     &POSTPONE_UNCERTAIN,
     &RETRY,
@@ -208,6 +216,9 @@ mod tests {
         let mut job = job_in(Uncertain);
         job.confirm_by_user().unwrap();
         moves.push((Uncertain, job.state));
+        let mut job = job_in(Queued);
+        job.miss().unwrap();
+        moves.push((Queued, job.state));
         for state in [Queued, Uncertain] {
             let mut job = job_in(state);
             job.postpone(at(60)).unwrap();

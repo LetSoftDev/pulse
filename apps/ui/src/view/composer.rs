@@ -97,6 +97,7 @@ impl Composer {
             reply_to: self.reply_to,
             forward_of: None,
             draft_revision: self.revision,
+            send_at: None,
         };
         request.has_content().then_some(request)
     }

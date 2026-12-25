@@ -192,6 +192,7 @@ pub(super) fn request(chat: crate::ConversationId) -> SendRequest {
         reply_to: None,
         forward_of: None,
         draft_revision: None,
+        send_at: None,
     }
 }
 

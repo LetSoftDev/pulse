@@ -26,6 +26,8 @@ pub struct QueuedSend {
     /// When the job is due: `now`, or later while the user may still take
     /// the message back.
     pub due: Timestamp,
+    /// The time the user chose for it (*Send later*): `due` is the same.
+    pub send_at: Option<Timestamp>,
     /// The `updated_at` of the draft the message was made from: that
     /// draft is deleted in the same transaction. A draft saved since (the
     /// user kept typing) stays. Blobs are the caller's to delete: it knows
@@ -54,6 +56,7 @@ impl fmt::Debug for QueuedSend {
         f.debug_struct("QueuedSend")
             .field("account_id", &self.account_id)
             .field("mime_blob", &self.mime_blob)
+            .field("send_at", &self.send_at)
             .field("clears_draft", &self.clears_draft)
             .finish_non_exhaustive()
     }
@@ -119,6 +122,9 @@ pub trait OutboxRepo: Send + Sync {
     /// from `expected` to `job.state` ([`OutboxState::may_become`]);
     /// `NotFound` if the job is missing.
     ///
+    /// The message takes the date [`OutboxJob::message_date`] says, and
+    /// its conversation's last date follows.
+    ///
     /// The check compares states only. A job that went `Failed` → `Queued`
     /// → `Sending` → `Failed` between the caller's read and this write
     /// passes it (the ABA problem), and the write then replaces the newer
@@ -160,6 +166,7 @@ mod tests {
             mime_blob: BlobId::new(),
             now: Timestamp::from_millis(1),
             due: Timestamp::from_millis(1),
+            send_at: None,
             clears_draft: None,
             typed: Some(Typed {
                 text: "Secret plan".into(),

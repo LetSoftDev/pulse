@@ -219,6 +219,7 @@ fn send_to_ben(runtime: &PulseRuntime, account: AccountId) -> (ConversationId, O
             reply_to: None,
             forward_of: None,
             draft_revision: None,
+            send_at: None,
         };
         (chat, pulse.send_message(request).await.unwrap())
     })

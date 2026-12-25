@@ -230,6 +230,7 @@ async fn failed_and_uncertain_sends_notify() {
             reply_to: None,
             forward_of: None,
             draft_revision: None,
+            send_at: None,
         })
         .await
         .unwrap();

@@ -20,6 +20,7 @@ fn send(account: &Account, id: &str, at: i64) -> QueuedSend {
         mime_blob: BlobId::new(),
         now: Timestamp::from_millis(at),
         due: Timestamp::from_millis(at),
+        send_at: None,
         clears_draft: None,
         typed: None,
     }
@@ -47,6 +48,43 @@ pub async fn a_held_message_is_due_later(store: &dyn Store) {
     };
     assert_eq!(due(9_999).await, []);
     assert_eq!(due(10_000).await, [job]);
+}
+
+/// A message for later stands where it was written until its time has come,
+/// then at that time; a retry forgets the time, the message stays there.
+pub async fn a_scheduled_message_moves_to_its_time(store: &dyn Store) {
+    let account = setup(store).await;
+    let (written, chosen) = (
+        Timestamp::from_millis(5_000),
+        Timestamp::from_millis(90_000),
+    );
+    let mut later = send(&account, "later@pulse.example", 5_000);
+    (later.due, later.send_at) = (chosen, Some(chosen));
+    let mut job = store.enqueue(&later).await.unwrap();
+    assert_eq!(job.send_at, Some(chosen));
+    assert_eq!(store.outbox_job(job.id).await.unwrap(), job);
+    let dates = async || {
+        let message = store.message(job.message_id).await.unwrap();
+        let chat = store.conversation(message.conversation_id).await.unwrap();
+        (message.date, chat.last_message_at.unwrap())
+    };
+    assert_eq!(dates().await, (written, written));
+
+    let mut missed = job.clone();
+    missed.miss().unwrap();
+    store.save_job(&missed, OutboxState::Queued).await.unwrap();
+    assert_eq!(store.outbox_job(job.id).await.unwrap(), missed);
+    assert_eq!(dates().await, (chosen, chosen));
+
+    missed
+        .retry_by_user(Timestamp::from_millis(99_000))
+        .unwrap();
+    store.save_job(&missed, OutboxState::Failed).await.unwrap();
+    job = store.outbox_job(job.id).await.unwrap();
+    assert_eq!(job.send_at, None);
+    start(store, &mut job).await;
+    let message = store.message(job.message_id).await.unwrap();
+    assert_eq!(message.date, chosen);
 }
 
 /// The message appears at once, `Sending`, in its chat, with a queued job

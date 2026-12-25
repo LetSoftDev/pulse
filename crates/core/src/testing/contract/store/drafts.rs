@@ -20,6 +20,7 @@ pub(super) async fn queued(store: &dyn Store, account: &Account, id: &str, at: i
             mime_blob: BlobId::new(),
             now: Timestamp::from_millis(at),
             due: Timestamp::from_millis(at),
+            send_at: None,
             clears_draft: None,
             typed: None,
         })
@@ -215,6 +216,7 @@ pub async fn enqueue_can_clear_the_draft(store: &dyn Store) {
         mime_blob: BlobId::new(),
         now: Timestamp::from_millis(3_000),
         due: Timestamp::from_millis(3_000),
+        send_at: None,
         clears_draft: revision,
         typed: None,
     };
@@ -276,6 +278,7 @@ pub async fn cancel_returns_what_was_typed(store: &dyn Store) {
             mime_blob: BlobId::new(),
             now: Timestamp::from_millis(at),
             due: Timestamp::from_millis(at),
+            send_at: None,
             clears_draft: None,
             typed: Some(Typed {
                 text: "Yes\n> all of it".into(),

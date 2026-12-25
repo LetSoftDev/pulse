@@ -67,6 +67,9 @@ pub struct OutboxJob {
     /// When to act next (send or check Sent); `None` when waiting for the
     /// user or done.
     pub next_attempt_at: Option<Timestamp>,
+    /// When the user wants it to go out (*Send later*, ADR 0022); `None`
+    /// for a message sent at once, and once the user tries it again.
+    pub send_at: Option<Timestamp>,
     /// Sent-folder checks done while uncertain. Not zero on a queued job: it
     /// was uncertain before ([`Self::may_be_sent_already`]).
     pub reconcile_checks: u8,
@@ -109,6 +112,7 @@ impl OutboxJob {
             state: OutboxState::Queued,
             attempts: 0,
             next_attempt_at: Some(now),
+            send_at: None,
             reconcile_checks: 0,
             last_error: None,
             created_at: now,
@@ -123,11 +127,12 @@ impl OutboxJob {
         self
     }
 
-    /// Whether the job waits for its first attempt, which is still ahead:
-    /// the message can be taken back, and nothing went wrong.
+    /// Whether the job waits only so the user can take the message back:
+    /// its first attempt is still ahead, and they chose no time for it.
     #[must_use]
     pub fn is_held(&self, now: Timestamp) -> bool {
         self.state == OutboxState::Queued
+            && self.send_at.is_none()
             && self.attempts == 0
             && self.last_error.is_none()
             && self.next_attempt_at.is_some_and(|at| at > now)
@@ -280,6 +285,8 @@ impl OutboxJob {
         self.state = OutboxState::Queued;
         self.attempts = 0;
         self.next_attempt_at = Some(now);
+        // The time is now: it can no longer be too late.
+        self.send_at = None;
         self.last_error = None;
         Ok(())
     }
@@ -329,7 +336,7 @@ impl OutboxJob {
 
     /// Fails with [`InvalidTransition`] unless `operation` may start from
     /// the job's state.
-    fn require(&self, operation: &Operation) -> Result<(), InvalidTransition> {
+    pub(super) fn require(&self, operation: &Operation) -> Result<(), InvalidTransition> {
         if operation.from.contains(&self.state) {
             Ok(())
         } else {
@@ -360,6 +367,7 @@ impl std::fmt::Debug for OutboxJob {
             .field("state", &self.state)
             .field("attempts", &self.attempts)
             .field("next_attempt_at", &self.next_attempt_at)
+            .field("send_at", &self.send_at)
             .field("reconcile_checks", &self.reconcile_checks)
             .finish_non_exhaustive()
     }

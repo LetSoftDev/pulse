@@ -64,6 +64,7 @@ fn send_file(runtime: &PulseRuntime, chat: ConversationId, text: String, content
                 reply_to: None,
                 forward_of: None,
                 draft_revision: None,
+                send_at: None,
             })
             .await
             .unwrap();

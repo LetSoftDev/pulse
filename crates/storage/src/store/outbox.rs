@@ -16,12 +16,12 @@ use super::ingest::{existing_seq, insert_new};
 use crate::StorageError;
 
 const JOB_COLUMNS: &str = "id, account_id, conversation_id, message_id, message_id_header, \
-     mime_blob, state, attempts, next_attempt_at, reconcile_checks, last_error, created_at";
+     mime_blob, state, attempts, next_attempt_at, reconcile_checks, last_error, created_at, send_at";
 
 static INSERT_JOB_SQL: LazyLock<String> = LazyLock::new(|| {
     format!(
         "INSERT INTO outbox_jobs ({JOB_COLUMNS})
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)"
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)"
     )
 });
 
@@ -43,7 +43,7 @@ static JOBS_IN_STATE_SQL: LazyLock<String> = LazyLock::new(|| {
 /// caller expects to replace.
 const SAVE_JOB_SQL: &str = "\
     UPDATE outbox_jobs SET state = ?2, attempts = ?3, next_attempt_at = ?4,
-        reconcile_checks = ?5, last_error = ?6
+        reconcile_checks = ?5, last_error = ?6, send_at = ?8
     WHERE id = ?1 AND state = ?7";
 
 #[async_trait]
@@ -276,6 +276,21 @@ fn typed(conn: &Connection, job: &OutboxJob) -> Result<Option<Typed>, StorageErr
     )
 }
 
+/// A scheduled message's own date, and its conversation's last date with it
+/// ([`OutboxJob::message_date`]).
+fn set_date(conn: &Connection, message: MessageId, date: Timestamp) -> Result<(), StorageError> {
+    let message = message.to_string();
+    conn.prepare_cached("UPDATE messages SET date = ?2 WHERE id = ?1")?
+        .execute(params![message, date.as_millis()])?;
+    conn.prepare_cached(
+        "UPDATE conversations SET last_message_at =
+             (SELECT max(date) FROM messages WHERE conversation_id = conversations.id)
+         WHERE id = (SELECT conversation_id FROM messages WHERE id = ?1)",
+    )?
+    .execute([message])?;
+    Ok(())
+}
+
 /// A conversation's counters after one of its messages was deleted.
 /// `has_direct` and `user_sent` stay: they only ever decide the category
 /// towards "Chat", which writing to someone asked for anyway.
@@ -318,7 +333,8 @@ fn enqueue(conn: &Connection, send: &QueuedSend) -> Result<OutboxJob, StorageErr
         send.mime_blob,
         send.now,
     )
-    .due_at(send.due);
+    .due_at(send.due)
+    .scheduled_at(send.send_at);
     conn.prepare_cached(&INSERT_JOB_SQL)?.execute(params![
         job.id.to_string(),
         job.account_id.to_string(),
@@ -332,6 +348,7 @@ fn enqueue(conn: &Connection, send: &QueuedSend) -> Result<OutboxJob, StorageErr
         job.reconcile_checks,
         job.last_error,
         job.created_at.as_millis(),
+        job.send_at.map(Timestamp::as_millis),
     ])?;
     if let Some(typed) = &send.typed {
         conn.execute(
@@ -364,6 +381,7 @@ fn save_job(conn: &Connection, job: &OutboxJob, expected: OutboxState) -> Result
         job.reconcile_checks,
         job.last_error,
         expected.as_str(),
+        job.send_at.map(Timestamp::as_millis),
     ])?;
     if changed == 0 {
         let exists = first_row(
@@ -379,7 +397,12 @@ fn save_job(conn: &Connection, job: &OutboxJob, expected: OutboxState) -> Result
     let message: String = conn
         .prepare_cached("SELECT message_id FROM outbox_jobs WHERE id = ?1")?
         .query_row([job.id.to_string()], |row| row.get(0))?;
-    set_status(conn, parse(&message, "message id")?, job.message_status())
+    let message = parse(&message, "message id")?;
+    set_status(conn, message, job.message_status())?;
+    match job.message_date() {
+        Some(date) => set_date(conn, message, date),
+        None => Ok(()),
+    }
 }
 
 fn set_status(conn: &Connection, id: MessageId, status: MessageStatus) -> Result<(), StorageError> {
@@ -402,5 +425,6 @@ fn job_from_row(row: &Row<'_>) -> Result<OutboxJob, StorageError> {
         reconcile_checks: row.get(9)?,
         last_error: row.get(10)?,
         created_at: Timestamp::from_millis(row.get(11)?),
+        send_at: row.get::<_, Option<i64>>(12)?.map(Timestamp::from_millis),
     })
 }

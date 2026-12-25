@@ -21,6 +21,7 @@ mod mail_servers;
 mod message;
 mod notice;
 mod outbox;
+mod outbox_schedule;
 mod outbox_state;
 mod outgoing;
 mod photo;

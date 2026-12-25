@@ -152,6 +152,7 @@ async fn send_and_draft(pulse: &dyn Pulse, account: AccountId, chat: Conversatio
             reply_to: None,
             forward_of: None,
             draft_revision: None,
+            send_at: None,
         })
         .await
         .unwrap();

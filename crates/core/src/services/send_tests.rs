@@ -63,6 +63,7 @@ fn request(chat: ConversationId, text: &str) -> SendRequest {
         reply_to: None,
         forward_of: None,
         draft_revision: None,
+        send_at: None,
     }
 }
 
@@ -471,4 +472,38 @@ async fn a_draft_saved_after_the_composer_read_it_is_kept() {
     f.store.save_draft(&newer).await.unwrap();
     f.service.send(sent).await.unwrap();
     assert_eq!(f.store.draft(f.chat).await.unwrap(), Some(newer));
+}
+
+/// *Send later*: the recipient sees the chosen time as the date, the chat
+/// the time it was written until then.
+#[tokio::test]
+async fn a_message_for_later_is_due_and_dated_at_its_time() {
+    let f = fixture().await;
+    let (now, later) = (5_000, Timestamp::from_millis(3_600_000));
+    let mut sent = request(f.chat, "Good morning");
+    sent.send_at = Some(later);
+    let id = f.service.send(sent).await.unwrap();
+    let job = f.store.outbox_job(id).await.unwrap();
+    assert_eq!(
+        (job.next_attempt_at, job.send_at),
+        (Some(later), Some(later))
+    );
+    let mime = f.blobs.get(job.mime_blob).await.unwrap();
+    let built = FakeMimeCodec.parse(mime, Timestamp::from_millis(0)).await;
+    assert_eq!(built.unwrap().date, later);
+    let message = f.store.message(job.message_id).await.unwrap();
+    assert_eq!(message.date, Timestamp::from_millis(now));
+}
+
+#[tokio::test]
+async fn a_time_that_has_passed_sends_nothing() {
+    let f = fixture().await;
+    for passed in [4_999, 5_000] {
+        let mut sent = request(f.chat, "Good morning");
+        sent.send_at = Some(Timestamp::from_millis(passed));
+        let refused = f.service.send(sent).await;
+        assert!(matches!(refused, Err(CoreError::Validation(_))));
+    }
+    assert!(f.store.all_messages().is_empty());
+    assert_eq!(f.workers.calls(), []);
 }

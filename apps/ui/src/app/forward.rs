@@ -202,6 +202,7 @@ async fn deliver(pulse: &dyn Pulse, forward: &Forward) -> CoreResult<Conversatio
             forward_of: Some(forward.message),
             // A draft in that chat is not part of this: it stays.
             draft_revision: None,
+            send_at: None,
         })
         .await?;
     Ok(chat)

@@ -55,12 +55,13 @@ impl SendService {
     /// copy (`Sending`) in one transaction that also deletes the draft it
     /// was made from (`request.draft_revision`; a newer one saved
     /// meanwhile stays), then wakes the outbox worker. With *undo send* on,
-    /// the job is due only after [`Self::UNDO_WINDOW`].
+    /// the job is due only after [`Self::UNDO_WINDOW`]; with
+    /// `request.send_at`, at that time.
     ///
     /// The local copy is the built MIME parsed back, so the chat shows
     /// what recipients get, plus the Bcc list, which the MIME never holds.
     ///
-    /// `Validation` if there is nothing to send, both `reply_to` and
+    /// `Validation` if there is nothing to send, `send_at` has passed, both `reply_to` and
     /// `forward_of` are set, or they name a message the conversation (the
     /// account) does not hold; `NotFound` if the conversation is missing.
     /// A forward of a message with files goes through [`Self::forward`]:
@@ -86,13 +87,18 @@ impl SendService {
         // one the composer showed (`request.draft_revision`).
         let draft = self.store.draft(conversation.id).await?;
         let now = self.clock.now();
+        if request.send_at.is_some_and(|at| at <= now) {
+            return Err(CoreError::Validation(
+                "the time to send it has passed".into(),
+            ));
+        }
         let message = outgoing(
             self.store.as_ref(),
             self.blobs.as_ref(),
             &request,
             &conversation,
             &account,
-            now,
+            request.send_at.unwrap_or(now),
             files,
         )
         .await?;
@@ -100,6 +106,10 @@ impl SendService {
         let mime = self.codec.build(message).await?;
         let mut local = self.codec.parse(mime.clone(), now).await?;
         local.bcc = bcc;
+        if request.send_at.is_some() {
+            // Its own date comes with its time (`OutboxJob::message_date`).
+            local.date = now;
+        }
         let undo = self.store.settings().await?.undo_send;
         let mime_blob = self.blobs.put(&mime).await?;
         // Read again: building a message with large files takes a while, and
@@ -110,11 +120,12 @@ impl SendService {
             message: FiledMessage::new(&account.address, local),
             mime_blob,
             now,
-            due: if undo {
-                queued_at.plus(Self::UNDO_WINDOW)
-            } else {
-                queued_at
+            due: match request.send_at {
+                Some(at) => at,
+                None if undo => queued_at.plus(Self::UNDO_WINDOW),
+                None => queued_at,
             },
+            send_at: request.send_at,
             clears_draft: request.draft_revision,
             typed: request.forward_of.is_none().then(|| Typed {
                 text: request.body_text.clone(),

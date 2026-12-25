@@ -45,6 +45,7 @@ async fn seed_uncertain_send(fake: &FakeCore) -> OutboxJobId {
             reply_to: None,
             forward_of: None,
             draft_revision: None,
+            send_at: None,
         })
         .await
         .unwrap_or_else(|error| panic!("{error:?}"));

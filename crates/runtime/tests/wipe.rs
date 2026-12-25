@@ -127,6 +127,7 @@ fn wipe_sends_nothing_that_could_still_be_taken_back() {
             reply_to: None,
             forward_of: None,
             draft_revision: None,
+            send_at: None,
         };
         pulse.send_message(request).await.unwrap();
     });

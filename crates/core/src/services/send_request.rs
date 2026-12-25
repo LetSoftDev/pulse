@@ -32,6 +32,8 @@ pub struct SendRequest {
     /// the enqueue ([`QueuedSend::clears_draft`](crate::ports::QueuedSend));
     /// a draft saved after it (an autosave that raced the send) stays.
     pub draft_revision: Option<Timestamp>,
+    /// When it goes out (*Send later*, ADR 0022); `None` for now.
+    pub send_at: Option<Timestamp>,
 }
 
 impl SendRequest {
@@ -53,6 +55,7 @@ impl fmt::Debug for SendRequest {
             .field("reply_to", &self.reply_to)
             .field("forward_of", &self.forward_of)
             .field("draft_revision", &self.draft_revision)
+            .field("send_at", &self.send_at)
             .finish_non_exhaustive()
     }
 }
@@ -77,6 +80,7 @@ mod tests {
             reply_to: None,
             forward_of: None,
             draft_revision: None,
+            send_at: None,
         };
         let debug = format!("{request:?}");
         assert!(

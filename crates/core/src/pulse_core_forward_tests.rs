@@ -30,6 +30,7 @@ fn forward(original: MessageId, to: ConversationId) -> SendRequest {
         reply_to: None,
         forward_of: Some(original),
         draft_revision: None,
+        send_at: None,
     }
 }
 

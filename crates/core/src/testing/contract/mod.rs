@@ -122,6 +122,7 @@ macro_rules! store_contract_tests {
             invalid_folder_lists_are_rejected,
             enqueue_files_the_message_as_sending,
             a_held_message_is_due_later,
+            a_scheduled_message_moves_to_its_time,
             enqueue_rejects_what_cannot_be_sent,
             save_job_is_compare_and_set,
             save_job_rejects_moves_the_state_machine_forbids,

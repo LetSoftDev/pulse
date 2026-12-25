@@ -8,7 +8,9 @@ use super::messages::ingest;
 use super::state::{State, to_usize};
 use crate::model::{Direction, Draft, IngestBatch, MessageStatus, OutboxJob, OutboxState};
 use crate::ports::{OutboxRepo, QueuedSend};
-use crate::{AccountId, BlobId, CoreError, CoreResult, MessageId, OutboxJobId, Timestamp};
+use crate::{
+    AccountId, BlobId, ConversationId, CoreError, CoreResult, MessageId, OutboxJobId, Timestamp,
+};
 
 #[async_trait]
 impl OutboxRepo for InMemoryStore {
@@ -48,7 +50,8 @@ impl OutboxRepo for InMemoryStore {
             send.mime_blob,
             send.now,
         )
-        .due_at(send.due);
+        .due_at(send.due)
+        .scheduled_at(send.send_at);
         state.outbox.push(job.clone());
         if let Some(typed) = &send.typed {
             state.typed.insert(job.id, typed.clone());
@@ -166,10 +169,16 @@ impl OutboxRepo for InMemoryStore {
         stored.state = job.state;
         stored.attempts = job.attempts;
         stored.next_attempt_at = job.next_attempt_at;
+        stored.send_at = job.send_at;
         stored.reconcile_checks = job.reconcile_checks;
         stored.last_error.clone_from(&job.last_error);
-        let message = stored.message_id;
-        set_status(&mut state, message, job.message_status())
+        let (message, conversation) = (stored.message_id, stored.conversation_id);
+        set_status(&mut state, message, job.message_status())?;
+        if let Some(date) = job.message_date() {
+            set_date(&mut state, message, date);
+            refresh_last_message(&mut state, conversation)?;
+        }
+        Ok(())
     }
 
     async fn remove_job(&self, id: OutboxJobId) -> CoreResult<BlobId> {
@@ -234,17 +243,27 @@ impl OutboxRepo for InMemoryStore {
         state
             .locations
             .retain(|(_, _, message)| *message != job.message_id);
-        let last = state
-            .messages
-            .iter()
-            .filter(|m| m.conversation_id == job.conversation_id)
-            .map(|m| m.date)
-            .max();
         let conversation = state.conversation_mut(job.conversation_id)?;
         conversation.stats.message_count = conversation.stats.message_count.saturating_sub(1);
-        conversation.last_message_at = last;
+        refresh_last_message(&mut state, job.conversation_id)?;
         Ok(job.mime_blob)
     }
+}
+
+/// Sets the date of a stored message.
+fn set_date(state: &mut State, id: MessageId, date: Timestamp) {
+    for message in state.messages.iter_mut().filter(|m| m.id == id) {
+        message.date = date;
+    }
+}
+
+/// A conversation's last date after one of its messages was deleted or got
+/// another date.
+fn refresh_last_message(state: &mut State, id: ConversationId) -> CoreResult<()> {
+    let dates = state.messages.iter().filter(|m| m.conversation_id == id);
+    let last = dates.map(|m| m.date).max();
+    state.conversation_mut(id)?.last_message_at = last;
+    Ok(())
 }
 
 /// Sets the status of a stored message.

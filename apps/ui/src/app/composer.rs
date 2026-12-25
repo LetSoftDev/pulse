@@ -122,6 +122,7 @@ fn use_recipients(
                 reply_to,
                 forward_of: None,
                 draft_revision: None,
+                send_at: None,
             };
             pulse.recipients(request).await.ok()
         }

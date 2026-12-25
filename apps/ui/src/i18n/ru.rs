@@ -104,6 +104,7 @@ pub const RU: Strings = Strings {
     category_newsletters: "Рассылки",
     search: "Поиск",
     search_no_results: "Ничего не найдено",
+    message_further_back: "Это сообщение ещё дальше в переписке. Выберите его снова, чтобы продолжить.",
     search_note: "Pulse ищет в письмах, загруженных на этот Mac.",
     reset_filters: "Сбросить фильтры",
     search_filters: "Фильтры поиска",

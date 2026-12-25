@@ -33,7 +33,7 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
     let env = use_context::<AppEnv>();
     let state = use_context::<AppState>();
     let s = use_strings();
-    let query = search::use_query(state);
+    let query = search::use_query(state.search);
     let (pulse, clock, time_zone) = (env.pulse.clone(), env.clock.clone(), env.time_zone.clone());
     let items = use_resource(move || {
         let list = ((state.category)(), (state.archive)());
@@ -86,15 +86,9 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
             },
             filters: rsx! { SearchFilters { query } },
             onreset: (state.search_filters)().is_set().then(|| EventHandler::new(move |()| search::reset(state))),
-            onopen: move |id| {
-                let hit = match &*items.peek() {
-                    Some(Ok(listed)) => listed.hit(id).cloned(),
-                    _ => None,
-                };
-                match hit {
-                    Some(hit) => search::open(state, hit.conversation_id, hit.message_id),
-                    None => open(state, id),
-                }
+            onopen: move |id| match &*items.peek() {
+                Some(Ok(listed)) => listed.open(state, id),
+                _ => open(state, id),
             },
             menu_for: (state.row_menu)().map(|menu| menu.chat),
             onmenu: move |(id, at)| row_menu::open(state, id, at),
@@ -138,11 +132,13 @@ fn switch_tab(state: AppState, tab: Tab) {
 /// new one loads its own.
 pub fn open(state: AppState, id: ConversationId) {
     let (mut pane, mut notice, mut files) = (state.pane, state.notice, state.files);
+    // It would hide the message to be shown.
+    original::close(state);
     if *pane.peek() == Pane::Conversation(id) {
         return;
     }
     notice.set(None);
-    files.write().clear();
+    files.write().retain(|_, file| file.is_busy());
     // Nor does a question about the last chat, or about removing an account
     // (a clicked notification leaves Settings under it).
     chat_actions::cancel_delete(state);
@@ -152,7 +148,6 @@ pub fn open(state: AppState, id: ConversationId) {
     let mut removal = state.removal_question;
     removal.set(None);
     chat_search::close(state);
-    original::close(state);
     pane.set(Pane::Conversation(id));
 }
 
@@ -191,12 +186,19 @@ impl Listed {
         }
     }
 
-    /// The message that chat `id` was found by.
-    fn hit(&self, id: ConversationId) -> Option<&SearchHit> {
-        let Self::Found(found) = self else {
-            return None;
+    /// Opens chat `id`, at the message it was found by if it was.
+    fn open(&self, state: AppState, id: ConversationId) {
+        let hit = match self {
+            Self::Chats(_) => None,
+            Self::Found(found) => found.iter().find(|(item, _)| item.conversation_id == id),
         };
-        let (_, hit) = found.iter().find(|(item, _)| item.conversation_id == id)?;
-        Some(hit)
+        match hit {
+            Some((_, hit)) => search::open(state, id, hit.message_id),
+            None => open(state, id),
+        }
     }
 }
+
+#[cfg(test)]
+#[path = "chats_tests.rs"]
+mod tests;

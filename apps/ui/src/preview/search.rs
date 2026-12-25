@@ -2,12 +2,11 @@
 //! them, and a search that found nothing.
 
 use dioxus::prelude::*;
-use pulse_core::MessageId;
 use pulse_core::model::{Category, Direction, MessageStatus};
 use pulse_core::ports::SearchHit;
-use pulse_core::testing::fixtures::mailbox;
+use pulse_core::{Mailbox, MessageId};
 
-use super::fixtures::{NOW, at, item, zone};
+use super::fixtures::{NOW, address, at, item, zone};
 use crate::components::SearchFilterBar;
 use crate::context::use_strings;
 use crate::i18n::Strings;
@@ -49,8 +48,8 @@ fn found_rows(s: &Strings) -> Vec<ChatRowView> {
 
 fn screen(rows: Vec<ChatRowView>, filters: &SearchFilters, s: &Strings) -> Element {
     let senders = [
-        mailbox("julia@pulse.example", Some("Julia")),
-        mailbox("anna@pulse.example", Some("Anna")),
+        Mailbox::new(address("julia@pulse.example"), Some("Julia".into())),
+        Mailbox::new(address("anna@pulse.example"), Some("Anna".into())),
     ];
     let onreset = filters.is_set().then(|| EventHandler::new(|()| {}));
     let view = search_filters_view(filters, &senders, s);

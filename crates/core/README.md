@@ -63,6 +63,8 @@ implement, and the services the UI calls.
   conversation with and marks the *services*: addresses whose
   conversations hold only automatic mail, never got an answer and were
   not moved to Chats (`Conversation::is_with_a_service`).
+- **Files:** `FileQuery::matches` says which files the *Files* tab lists
+  (name or sender, photos or documents); the stores only apply it.
 - **Notices:** `NoticeService` decides which events become desktop
   notifications (mail that arrived, sends that failed or may have) and
   narrows each `Notice` to the user's content setting before any

@@ -31,11 +31,11 @@ pub enum Period {
     /// No limit.
     #[default]
     Any,
-    /// The last seven days.
+    /// Since the same day last week.
     Week,
-    /// The last month.
+    /// Since the same day last month.
     Month,
-    /// The last year.
+    /// Since the same day last year.
     Year,
     /// From one day to another, both included. As the date fields hold them:
     /// an empty or unfinished one is no limit.

@@ -16,7 +16,7 @@ use crate::components::{Composer, ConfirmDialog};
 use crate::context::use_strings;
 use crate::screens::{ConversationPane, DesktopLayout, OriginalPane, Tab};
 use crate::view::chat_menu::ChatAction;
-use crate::view::chat_search::{ChatSearchView, HitRow};
+use crate::view::chat_search::{ChatSearchView, Highlight, HitRow};
 use crate::view::original::{Pictures, original_screen};
 use crate::view::recipients::recipients_view;
 use crate::view::timeline::{QuoteView, TimelineItem};
@@ -132,7 +132,10 @@ fn conversation_screen(shown: Shown) -> Element {
     };
     let menu_open = shown == Shown::Menu;
     let search = (shown == Shown::Search).then(|| friday_search(&items));
-    let highlighted = search.as_ref().map(|search| search.hits[0].id);
+    let highlighted = search.as_ref().map(|search| Highlight {
+        message: search.hits[0].id,
+        turn: 0,
+    });
     let thread = shown == Shown::Thread;
     let annas = !matches!(shown, Shown::Thread | Shown::Newsletter);
     let (replying_to, quote) = anna_quote(&items).filter(|_| annas).unzip();

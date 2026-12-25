@@ -66,15 +66,20 @@ static SEARCH_SQL: LazyLock<String> = LazyLock::new(|| {
     )
 });
 
-/// Next to `max()` SQLite reads the other columns from the row that has the
-/// maximum: the name comes from the sender's newest message.
+/// The name comes from the sender's newest message.
 static SENDERS_SQL: LazyLock<String> = LazyLock::new(|| {
     format!(
         "
-    SELECT m.from_address, m.from_name, max(m.date)
-    {MATCHING}
-    GROUP BY m.from_address
-    ORDER BY count(*) DESC, m.from_address
+    WITH found AS (
+        SELECT m.from_address AS address, m.from_name AS name,
+            count(*) OVER (PARTITION BY m.from_address) AS messages,
+            row_number() OVER (
+                PARTITION BY m.from_address ORDER BY m.date DESC, m.seq DESC
+            ) AS place
+        {MATCHING}
+    )
+    SELECT address, name FROM found WHERE place = 1
+    ORDER BY messages DESC, address
     LIMIT :limit"
     )
 });

@@ -6,7 +6,9 @@ use std::collections::HashMap;
 use dioxus::prelude::*;
 use pulse_core::{AttachmentId, ConversationId, MessageId};
 
-use crate::components::{FileAction, FileCard, FileRequest, FileState, SearchField, Segmented};
+use crate::components::{
+    FileAction, FileCard, FileRequest, FileState, NothingFound, SearchField, Segmented,
+};
 use crate::context::use_strings;
 use crate::view::file_list::{FileMonth, FileRowView, KINDS, kind_names};
 use crate::view::files::opens_safely;
@@ -44,7 +46,11 @@ pub fn FilesPane(
                     p { class: "notice", role: "status", {notice} }
                 }
                 if months.as_ref().is_some_and(Vec::is_empty) {
-                    p { class: "empty", if narrowed { {s.search_no_results} } else { {s.no_files} } }
+                    if narrowed {
+                        NothingFound {}
+                    } else {
+                        p { class: "empty", {s.no_files} }
+                    }
                 }
                 for (index, month) in months.into_iter().flatten().enumerate() {
                     section { key: "{month.title}", class: "people-section", "aria-labelledby": "files-{index}",

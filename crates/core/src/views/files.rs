@@ -2,11 +2,10 @@
 
 use std::fmt;
 
-use icu_normalizer::ComposingNormalizerBorrowed;
+use icu_normalizer::DecomposingNormalizerBorrowed;
 
 use super::SharedFile;
 use crate::model::{AttachmentMeta, Direction};
-use crate::rules::fold_for_search;
 use crate::{ConversationId, Mailbox, MessageId};
 
 /// Which files.
@@ -42,8 +41,7 @@ impl fmt::Debug for FileQuery {
 
 impl FileQuery {
     /// Whether a file `from` sent is one of those asked for, but for the
-    /// limit. Letters match in any case, and as search folds them (`отчет`
-    /// finds `Отчёт`).
+    /// limit. Case and accents do not count (`отчет` finds `Отчёт`).
     #[must_use]
     pub fn matches(&self, file: &AttachmentMeta, from: &Mailbox) -> bool {
         let fits = match self.kind {
@@ -60,11 +58,15 @@ impl FileQuery {
     }
 }
 
-/// Macs write `й` in a file name as two characters, a keyboard types one:
-/// NFC makes them the same.
+/// Lowercase letters without their accents. Macs write `й` in a file name as
+/// two characters, a keyboard types one: taken apart, both read the same.
 fn fold(text: &str) -> String {
-    let text = ComposingNormalizerBorrowed::new_nfc().normalize(text);
-    fold_for_search(&text).to_lowercase()
+    DecomposingNormalizerBorrowed::new_nfd()
+        .normalize(text)
+        .chars()
+        .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 /// A file someone sent the user, or the user sent.
@@ -125,6 +127,8 @@ mod tests {
         assert!(query("край", None).matches(&decomposed, &from));
         let composed = meta("Край.pdf", "application/pdf");
         assert!(query("краи\u{306}", None).matches(&composed, &from));
+        let french = meta("Résumé.pdf", "application/pdf");
+        assert!(query("resume", None).matches(&french, &from));
     }
 
     #[test]

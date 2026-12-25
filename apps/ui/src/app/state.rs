@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use dioxus::prelude::*;
 use pulse_core::model::Category;
-use pulse_core::{AccountId, AttachmentId, ConversationId, MessageId};
+use pulse_core::{AccountId, AttachmentId, ConversationId};
 
 use super::chat_actions::DeleteQuestion;
 use super::forward::{Forward, Forwards};
@@ -16,6 +16,7 @@ use super::send_later::SendingLater;
 use super::unsubscribe::Unsubscribing;
 use super::wipe::WipeStep;
 use crate::components::FileState;
+use crate::view::chat_search::Highlight;
 use crate::view::composer::Composer;
 use crate::view::refresh::Refresh;
 use crate::view::removal::{Removal, RemovalQuestion};
@@ -73,7 +74,7 @@ pub struct AppState {
     pub chat_search_focus: Signal<u64>,
     /// The message the open chat scrolls to and highlights (a chosen
     /// search hit).
-    pub highlight: Signal<Option<MessageId>>,
+    pub highlight: Signal<Option<Highlight>>,
     /// The original shown over the open chat (plan U30); `None` while
     /// the chat shows.
     pub original: Signal<Option<ShownOriginal>>,
@@ -102,7 +103,7 @@ pub struct AppState {
     pub list_notice: Signal<Option<String>>,
     /// The menu a right click opened on a chat-list row.
     pub row_menu: Signal<Option<RowMenu>>,
-    /// Downloads of the open conversation's files.
+    /// Where the downloads of the files on screen stand.
     pub files: Signal<HashMap<AttachmentId, FileState>>,
     /// How much of the messages being sent is out.
     pub uploads: Signal<Uploads>,

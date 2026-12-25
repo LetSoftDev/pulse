@@ -21,12 +21,12 @@ use crate::view::search_filters::{SearchFilters as Filters, search_filters_view}
 /// How long typing pauses before a search runs.
 pub(super) const SEARCH_PAUSE: Duration = Duration::from_millis(250);
 
-/// The search text, once typing pauses for [`SEARCH_PAUSE`] (at once when
+/// The text of a search field, once typing pauses for [`SEARCH_PAUSE`] (at once when
 /// it is cleared). A resource of its own, so a busy sync refreshing the
 /// list cannot keep restarting the pause.
-pub(super) fn use_query(state: AppState) -> Resource<String> {
+pub(super) fn use_query(field: Signal<String>) -> Resource<String> {
     use_resource(move || {
-        let text = (state.search)().trim().to_owned();
+        let text = field().trim().to_owned();
         async move {
             if !text.is_empty() {
                 tokio::time::sleep(SEARCH_PAUSE).await;
@@ -61,6 +61,7 @@ pub(super) fn SearchFilters(query: Resource<String>) -> Element {
     let s = use_strings();
     let mut filters = state.search_filters;
     let senders = use_resource(move || {
+        let _ = (state.chats)();
         let text = query.read().clone().unwrap_or_default();
         let query = filters().query(&text, env.clock.now(), &env.time_zone);
         let pulse = env.pulse.clone();

@@ -143,7 +143,8 @@ pub trait SearchIndex: Send + Sync {
     /// Messages matching every word of `query.text` (prefix match, case
     /// ignored, Latin diacritics ignored, and the letters of
     /// [`SEARCH_FOLDS`](crate::rules::SEARCH_FOLDS) folded, so `отчет`
-    /// finds `Отчёт`) and every filter `query` sets, newest first, at most `query.limit` of those; of each conversation
+    /// finds `Отчёт`) and every filter `query` sets, newest first, at most
+    /// `query.limit` of those; of each conversation
     /// only the newest if `query.newest_per_chat`. A query without words
     /// returns nothing.
     ///

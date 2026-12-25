@@ -13,10 +13,11 @@ use super::conversation::{Pages, load_older};
 use super::search::SEARCH_PAUSE;
 use super::state::AppState;
 use crate::i18n::{Strings, error_text};
-use crate::view::chat_search::{ChatSearchEvent, ChatSearchView, hit_rows};
+use crate::view::chat_search::{ChatSearchEvent, ChatSearchView, Highlight, hit_rows};
 
 /// How many older pages a jump loads at most before it gives up: a hit
-/// further back stays unshown rather than loading the whole history.
+/// further back waits until the user chooses it again, rather than loading
+/// the whole history at once.
 const MAX_JUMP_PAGES: usize = 20;
 
 /// The header's search button and ⌘F: shows the empty field, or goes back
@@ -36,10 +37,12 @@ pub fn set_text(state: AppState, text: String) {
     search.set(Some(text));
 }
 
-/// A hit was chosen: the chat loads back to it and highlights it.
+/// A hit was chosen: the chat loads back to it and highlights it, again if
+/// it was the last one chosen.
 pub fn choose(state: AppState, message: MessageId) {
     let mut highlight = state.highlight;
-    highlight.set(Some(message));
+    let turn = highlight.peek().map_or(0, |last| last.turn + 1);
+    highlight.set(Some(Highlight { message, turn }));
 }
 
 /// Closes the search and drops the highlight (also when another chat
@@ -110,27 +113,31 @@ pub fn view(
 }
 
 /// Loads older pages of conversation `id` while the highlighted message
-/// is not among them, at most [`MAX_JUMP_PAGES`]; the bubble scrolls
+/// is not among them, at most [`MAX_JUMP_PAGES`], then says so; the bubble scrolls
 /// itself into view once it shows. In a chat that just opened it waits for
 /// the first page.
-pub(super) fn use_jump(pulse: Arc<dyn Pulse>, id: ConversationId, pages: Pages, state: AppState) {
+pub(super) fn use_jump(
+    pulse: Arc<dyn Pulse>,
+    id: ConversationId,
+    pages: Pages,
+    state: AppState,
+    s: &'static Strings,
+) {
     let _jump = use_resource(move || {
         let target = (state.highlight)().filter(|_| pages.loaded());
-        let pulse = pulse.clone();
+        let (pulse, mut notice) = (pulse.clone(), state.notice);
         async move {
-            let Some(target) = target else {
+            let Some(Highlight { message, .. }) = target else {
                 return;
             };
             for _ in 0..MAX_JUMP_PAGES {
-                let shown = pages
-                    .messages
-                    .peek()
-                    .iter()
-                    .any(|view| view.message.id == target);
-                if shown || !*pages.more.peek() {
+                if pages.has(message) || !*pages.more.peek() {
                     return;
                 }
                 load_older(pulse.clone(), id, pages).await;
+            }
+            if !pages.has(message) {
+                notice.set(Some(s.message_further_back.to_owned()));
             }
         }
     });

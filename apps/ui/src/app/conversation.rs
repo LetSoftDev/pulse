@@ -55,6 +55,12 @@ impl Pages {
     pub(super) fn loaded(self) -> bool {
         self.new_from.read().is_some()
     }
+
+    /// Whether `message` is loaded.
+    pub(super) fn has(self, message: MessageId) -> bool {
+        let messages = self.messages.peek();
+        messages.iter().any(|view| view.message.id == message)
+    }
 }
 
 /// The conversation pane for `id` (keyed by `id`: opening another
@@ -69,7 +75,7 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
     use_mark_read(env.pulse.clone(), id, (header, pages), state);
     let photos = use_photos(env.pulse.clone(), pages.messages);
     let hits = chat_search::use_hits(env.pulse.clone(), id, state, s);
-    chat_search::use_jump(env.pulse.clone(), id, pages, state);
+    chat_search::use_jump(env.pulse.clone(), id, pages, state, s);
     let reply_to = use_memo(move || state.composer.read().reply_to);
     let item = match &*header.read() {
         Some(Ok(item)) => item.clone(),
@@ -286,25 +292,44 @@ fn use_pages(pulse: Arc<dyn Pulse>, id: ConversationId, state: AppState) -> Page
     pages
 }
 
+/// Says that a page is loading while it lives: a jump that is given up in
+/// the middle of one must not leave the chat loading for ever.
+struct Loading(Signal<bool>);
+
+impl Loading {
+    fn start(mut loading: Signal<bool>) -> Self {
+        loading.set(true);
+        Self(loading)
+    }
+}
+
+impl Drop for Loading {
+    fn drop(&mut self) {
+        // The chat may be gone, and its signals with it.
+        if let Ok(mut loading) = self.0.try_write() {
+            *loading = false;
+        }
+    }
+}
+
 /// *Show earlier messages* (and a jump to a search hit).
 pub(super) async fn load_older(pulse: Arc<dyn Pulse>, id: ConversationId, pages: Pages) {
     let Pages {
         mut messages,
         mut more,
-        mut loading,
+        loading,
         ..
     } = pages;
     if *loading.peek() {
         return;
     }
-    loading.set(true);
+    let _loading = Loading::start(loading);
     let oldest = messages.peek().first().map(|view| view.message.id);
     if let Ok(page) = pulse.conversation_page(id, oldest, PAGE_SIZE).await {
         more.set(has_more(page.len(), PAGE_SIZE));
         let merged = merge_older(&messages.peek(), page);
         messages.set(merged);
     }
-    loading.set(false);
 }
 
 /// Marks the conversation read when it shows new unread messages and the

@@ -103,6 +103,7 @@ pub const EN: Strings = Strings {
     category_newsletters: "Newsletters",
     search: "Search",
     search_no_results: "Nothing found",
+    message_further_back: "This message is further back. Choose it again to keep looking.",
     search_note: "Pulse searches the mail it has loaded on this Mac.",
     reset_filters: "Reset filters",
     search_filters: "Search filters",

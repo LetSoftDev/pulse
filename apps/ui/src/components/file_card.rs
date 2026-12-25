@@ -23,6 +23,14 @@ pub enum FileState {
     Failed(String),
 }
 
+impl FileState {
+    /// Whether it is being downloaded.
+    #[must_use]
+    pub const fn is_busy(&self) -> bool {
+        matches!(self, Self::Working | Self::Opening)
+    }
+}
+
 /// What the card's button does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FileAction {
@@ -78,7 +86,7 @@ pub fn FileCard(
         FileState::Failed(reason) => (reason.clone(), icon),
     };
     let failed = matches!(state, FileState::Failed(_));
-    let busy = matches!(state, FileState::Working | FileState::Opening);
+    let busy = state.is_busy();
     rsx! {
         div { class: if on_accent { "file-card on-accent" } else { "file-card" },
             span { class: "file-tile", "aria-hidden": "true",

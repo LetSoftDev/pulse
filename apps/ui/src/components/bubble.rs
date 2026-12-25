@@ -24,7 +24,7 @@ use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 #[component]
 pub fn Bubble(
     bubble: BubbleView,
-    #[props(default)] highlighted: bool,
+    #[props(default)] highlighted: Option<u64>,
     #[props(default)] replying: bool,
     #[props(default)] file_states: HashMap<AttachmentId, FileState>,
     onreply: EventHandler<()>,
@@ -47,7 +47,7 @@ pub fn Bubble(
             class: "message {side}",
             class: if has_files { "with-files" },
             class: if has_forward { "with-forward" },
-            "data-highlight": if highlighted { "true" },
+            "data-highlight": if highlighted.is_some() { "true" },
             "data-replying": if replying { "true" },
             onmounted,
             if let Some(author) = bubble.author.clone() {
@@ -97,15 +97,15 @@ pub fn Bubble(
     }
 }
 
-/// Scrolls the bubble to the middle of the timeline each time it becomes
-/// `highlighted`; the returned handler goes on its `onmounted`.
-fn use_scroll_into_view(highlighted: bool) -> impl FnMut(MountedEvent) {
+/// Scrolls the bubble to the middle of the timeline each time it is
+/// `highlighted` anew (the number differs); the returned handler goes on its `onmounted`.
+fn use_scroll_into_view(highlighted: Option<u64>) -> impl FnMut(MountedEvent) {
     let mut element = use_signal(|| None::<Rc<MountedData>>);
     use_effect(use_reactive!(|highlighted| {
         let Some(element) = element() else {
             return;
         };
-        if highlighted {
+        if highlighted.is_some() {
             spawn(async move {
                 let options = ScrollToOptions {
                     behavior: ScrollBehavior::Smooth,

@@ -22,31 +22,31 @@ pub fn FilesContainer() -> Element {
     let env = use_context::<AppEnv>();
     let state = use_context::<AppState>();
     let s = use_strings();
-    let mut search = use_signal(String::new);
+    let mut field = use_signal(String::new);
     let mut kind = use_signal(|| 0_usize);
     let mut shown = use_signal(|| PAGE);
+    let text = search::use_query(field);
     let pulse = env.pulse.clone();
     let found = use_resource(move || {
         let _ = (state.chats)();
+        let limit = shown();
         let query = FileQuery {
-            text: search().trim().to_owned(),
+            text: text.read().clone().unwrap_or_default(),
             kind: KINDS.get(kind()).copied().flatten(),
             // One more tells whether there are more.
-            limit: u32::try_from(shown() + 1).unwrap_or(u32::MAX),
+            limit: u32::try_from(limit + 1).unwrap_or(u32::MAX),
         };
         let pulse = pulse.clone();
-        async move { pulse.files(query).await }
+        async move { (limit, pulse.files(query).await) }
     });
-    let (files, error) = match &*found.read() {
-        Some(Ok(files)) => (Some(files.clone()), None),
-        Some(Err(error)) => (None, Some(error_text(s, error).headline.to_owned())),
-        None => (None, None),
+    let (files, more, error) = match &*found.read() {
+        Some((limit, Ok(files))) => {
+            let shown = files.iter().take(*limit).cloned().collect::<Vec<_>>();
+            (Some(shown), files.len() > *limit, None)
+        }
+        Some((_, Err(error))) => (None, false, Some(error_text(s, error).headline.to_owned())),
+        None => (None, false, None),
     };
-    let more = files.as_ref().is_some_and(|files| files.len() > shown());
-    let files = files.map(|mut files| {
-        files.truncate(shown());
-        files
-    });
     let names: Vec<_> = files
         .iter()
         .flatten()
@@ -58,14 +58,14 @@ pub fn FilesContainer() -> Element {
     };
     rsx! {
         FilesPane {
-            search: search(),
+            search: field(),
             kind: kind(),
             months: files.map(|files| file_months(&files, env.clock.now(), &env.time_zone, s)),
             file_states: (state.files)(),
             notice: error.or_else(|| (state.notice)()),
             onsearch: move |text| {
                 shown.set(PAGE);
-                search.set(text);
+                field.set(text);
             },
             onkind: move |index| {
                 shown.set(PAGE);

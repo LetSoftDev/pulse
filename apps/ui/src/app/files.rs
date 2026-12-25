@@ -4,6 +4,7 @@
 
 use std::sync::Arc;
 
+use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use pulse_core::AttachmentId;
 use pulse_core::facade::Pulse;
@@ -15,7 +16,8 @@ use crate::components::{FileRequest, FileState};
 use crate::i18n::{Strings, error_text};
 use crate::view::files::opens_safely;
 
-/// What a file card's buttons do; `name_of` finds an attachment's
+/// What a file card's buttons do. The work goes on when the user leaves the
+/// pane, or its card would say *Saving…* for ever. `name_of` finds an attachment's
 /// (sanitized) name among those the pane shows.
 pub(super) fn handler(
     env: &AppEnv,
@@ -31,12 +33,12 @@ pub(super) fn handler(
             FileRequest::Download(attachment) => {
                 let name = name_of(attachment);
                 let save = env.platform.save_download.clone();
-                spawn(save_attachment(pulse, save, attachment, name, state, s));
+                spawn_forever(save_attachment(pulse, save, attachment, name, state, s));
             }
             FileRequest::Open(attachment) => {
                 let name = name_of(attachment);
                 let open = env.platform.open_file.clone();
-                spawn(open_attachment(pulse, open, attachment, name, state, s));
+                spawn_forever(open_attachment(pulse, open, attachment, name, state, s));
             }
         }
     })

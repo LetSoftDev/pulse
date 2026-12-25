@@ -23,6 +23,16 @@ pub struct ChatSearchView {
     pub focus: u64,
 }
 
+/// The message a chat scrolls to and marks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Highlight {
+    /// The message.
+    pub message: MessageId,
+    /// Differs each time a message is chosen: choosing the same one again
+    /// scrolls to it again.
+    pub turn: u64,
+}
+
 /// One hit under the search field. No `Debug`: it holds mail text.
 #[derive(Clone, PartialEq, Eq)]
 pub struct HitRow {

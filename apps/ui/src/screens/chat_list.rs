@@ -8,9 +8,10 @@ use dioxus::prelude::*;
 use pulse_core::ConversationId;
 use pulse_core::model::Category;
 
-use crate::components::{ChatRow, Icon, IconButton, IconName, MenuPoint, SearchField, Segmented};
+use crate::components::{
+    ChatRow, Icon, IconButton, IconName, MenuPoint, NothingFound, SearchField, Segmented,
+};
 use crate::context::use_strings;
-use crate::i18n::Strings;
 use crate::view::chat_rows::ChatRowView;
 use crate::view::keys::{NavKey, list_move};
 
@@ -141,13 +142,7 @@ fn ChatRows(
                 button { r#type: "button", class: "btn-text archive-toggle", onclick: move |_| onarchive.call(false), {s.back_to_chats} }
             }
             if rows.is_empty() {
-                p { class: "empty", {empty_text(searching, archive, s)} }
-                if searching {
-                    p { class: "empty-note", {s.search_note} }
-                    if let Some(onreset) = onreset {
-                        button { r#type: "button", class: "btn-text archive-toggle", onclick: move |_| onreset.call(()), {s.reset_filters} }
-                    }
-                }
+                NoRows { searching, onreset, archive }
             }
             for (index, row) in rows.into_iter().enumerate() {
                 ChatRow {
@@ -199,14 +194,19 @@ fn move_focus(
     }
 }
 
-/// What an empty list says.
-const fn empty_text(searching: bool, archive: bool, s: &Strings) -> &'static str {
-    if searching {
-        s.search_no_results
-    } else if archive {
-        s.archive_empty
-    } else {
-        s.no_chats
+/// In place of an empty list; after a search with filters, *Reset filters*.
+#[component]
+fn NoRows(searching: bool, onreset: Option<EventHandler<()>>, archive: bool) -> Element {
+    let s = use_strings();
+    rsx! {
+        if searching {
+            NothingFound {}
+            if let Some(onreset) = onreset {
+                button { r#type: "button", class: "btn-text archive-toggle", onclick: move |_| onreset.call(()), {s.reset_filters} }
+            }
+        } else {
+            p { class: "empty", if archive { {s.archive_empty} } else { {s.no_chats} } }
+        }
     }
 }
 

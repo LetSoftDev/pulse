@@ -7,7 +7,6 @@ use pulse_core::model::{
     Endpoint, Message, MessageKind, MessageStatus, OutboxJob, OutboxState, ProviderKind, SecretRef,
     Security, SendingState,
 };
-use pulse_core::testing::fixtures::mailbox;
 use pulse_core::views::{
     AccountView, ChatListItem, ContactKind, Correspondence, FileItem, MessageView, PersonView,
     SharedFile, preview_of,
@@ -402,7 +401,10 @@ pub fn file_item(name: &str, from: &str, direction: Direction, date: Timestamp) 
         message_id: MessageId::new(),
         conversation_id: ConversationId::new(),
         direction,
-        from: mailbox("sender@pulse.example", (!from.is_empty()).then_some(from)),
+        from: Mailbox::new(
+            address("sender@pulse.example"),
+            (!from.is_empty()).then(|| from.to_owned()),
+        ),
     }
 }
 

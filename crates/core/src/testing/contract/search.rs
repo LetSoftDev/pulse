@@ -296,6 +296,12 @@ pub async fn filters_narrow_the_hits(store: &dyn Store, search: &dyn SearchIndex
         ..query()
     };
     assert_eq!(dates(search, files).await, [4]);
+    // Of a chat whose newest hit is filtered out, the newest that is left.
+    let early = SearchQuery {
+        before: Some(Timestamp::from_millis(4)),
+        ..query().newest_per_chat()
+    };
+    assert_eq!(dates(search, early).await, [3, 1]);
     let none = SearchQuery {
         with_files: true,
         before: Some(Timestamp::from_millis(4)),
@@ -322,6 +328,21 @@ pub async fn senders_are_those_who_wrote_the_hits(store: &dyn Store, search: &dy
     ];
     assert_eq!(found, expected);
     assert_eq!(search.senders(&query, 1).await.unwrap().len(), 1);
-    let nothing = SearchQuery::new("dinner");
+
+    // Of two messages of one second, the one stored later is newer.
+    let account = store.accounts().await.unwrap().remove(0);
+    let twins = ["Ann", "Anna"].map(|name| {
+        let id = format!("{name}@pulse.example");
+        let mut message = incoming(&id, "anna@pulse.example", &[OWNER], 9);
+        message.body_text = "The dinner".into();
+        message.from.name = Some(name.into());
+        message
+    });
+    let twins = batch(&account, twins.to_vec(), None);
+    store.ingest(&twins).await.unwrap();
+    let dinner = SearchQuery::new("dinner");
+    let found = search.senders(&dinner, 10).await.unwrap();
+    assert_eq!(found[0].name.as_deref(), Some("Anna"));
+    let nothing = SearchQuery::new("lunch");
     assert!(search.senders(&nothing, 10).await.unwrap().is_empty());
 }

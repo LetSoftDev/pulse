@@ -7,7 +7,9 @@ use pulse_core::facade::Pulse;
 use pulse_core::testing::FakeCore;
 
 use super::harness::Harness;
+use super::state::{AppState, Pane};
 use super::{chats, files};
+use crate::components::{FileRequest, FileState};
 use crate::i18n::EN;
 
 fn pulse(fake: &FakeCore) -> Arc<dyn Pulse> {
@@ -72,6 +74,51 @@ async fn a_name_outside_the_allow_list_is_never_opened() {
     });
     app.run_for(std::time::Duration::from_millis(200)).await;
     assert!(app_opened(&app).is_empty());
+}
+
+/// A download goes on when the user leaves the pane it was started in; its
+/// card would say *Saving…* for ever otherwise.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_download_outlives_its_pane() {
+    let fake = FakeCore::new().await;
+    let (chat, file) = fake
+        .seed_with_attachment("f1@pulse.example", b"%PDF-1.7")
+        .await;
+    let mut app = Harness::running(&fake, true);
+    let show = |pane: Pane| {
+        move |state: AppState| {
+            let mut shown = state.pane;
+            shown.set(pane);
+        }
+    };
+    app.act(show(Pane::Files));
+    app.until("the file", |html| html.contains("person-files"))
+        .await;
+    let (finish, finished) = tokio::sync::watch::channel(false);
+    let mut env = app.env();
+    env.platform.save_download = Arc::new(move |name, _| {
+        let mut finished = finished.clone();
+        Box::pin(async move {
+            let _ = finished.wait_for(|done| *done).await;
+            Ok(name)
+        })
+    });
+    app.act_in("FilesContainer", |state| {
+        let name_of = |_| Some("plan.pdf".to_owned());
+        files::handler(&env, state, name_of, &EN).call(FileRequest::Download(file));
+    });
+    let is = move |expected: FileState| {
+        move |state: AppState| state.files.peek().get(&file) == Some(&expected)
+    };
+    app.until_state("the download running", is(FileState::Working))
+        .await;
+    app.act(show(Pane::Settings));
+    app.run_for(std::time::Duration::from_millis(50)).await;
+    app.act(|state| chats::open(state, chat));
+    assert!(app.act(is(FileState::Working)), "still running");
+    finish.send_replace(true);
+    app.until_state("the file saved", is(FileState::Saved))
+        .await;
 }
 
 fn app_opened(app: &Harness) -> Vec<(String, Vec<u8>)> {

@@ -225,6 +225,21 @@ impl Harness {
             .in_scope(ScopeId::APP, || f(consume_context::<AppState>()))
     }
 
+    /// Runs `f` in the scope of `component`, which must be shown: what its
+    /// event handlers do.
+    pub fn act_in<T>(&self, component: &str, f: impl FnOnce(AppState) -> T) -> T {
+        // Dioxus tells a component's name, with its path, only in the `Debug`
+        // of its scope.
+        let name = format!("::{component}\"");
+        let shown = (0..10_000)
+            .map(ScopeId)
+            .filter(|id| self.dom.get_scope(*id).is_some())
+            .find(|id| self.dom.in_runtime(|| format!("{id:?}")).contains(&name))
+            .unwrap_or_else(|| panic!("{component} is not shown"));
+        self.dom
+            .in_scope(shown, || f(consume_context::<AppState>()))
+    }
+
     /// Lets the app work until its HTML satisfies `done`, for at most
     /// five seconds; returns that HTML.
     pub async fn until(&mut self, what: &str, done: impl Fn(&str) -> bool) -> String {

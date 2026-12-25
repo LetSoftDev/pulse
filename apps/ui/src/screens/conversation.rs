@@ -13,7 +13,7 @@ use crate::components::{
 use crate::context::use_strings;
 use crate::view::chat_menu::ChatAction;
 use crate::view::chat_rows::ChatRowView;
-use crate::view::chat_search::{ChatSearchEvent, ChatSearchView};
+use crate::view::chat_search::{ChatSearchEvent, ChatSearchView, Highlight};
 use crate::view::timeline::{BubbleView, TimelineItem};
 
 /// The conversation pane; `composer` is the composer element (its
@@ -33,7 +33,7 @@ pub fn ConversationPane(
     chat_actions: Vec<ChatAction>,
     #[props(default)] menu_open: bool,
     #[props(default)] search: Option<ChatSearchView>,
-    #[props(default)] highlighted: Option<MessageId>,
+    #[props(default)] highlighted: Option<Highlight>,
     #[props(default)] replying_to: Option<MessageId>,
     items: Vec<TimelineItem>,
     has_more: bool,
@@ -129,7 +129,7 @@ fn DropHint(onleave: EventHandler<()>) -> Element {
 #[component]
 fn Timeline(
     items: Vec<TimelineItem>,
-    highlighted: Option<MessageId>,
+    highlighted: Option<Highlight>,
     replying_to: Option<MessageId>,
     file_states: HashMap<AttachmentId, FileState>,
     onreply: EventHandler<MessageId>,
@@ -154,7 +154,7 @@ fn Timeline(
                         Bubble {
                             key: "{id}",
                             bubble: *bubble,
-                            highlighted: highlighted == Some(id),
+                            highlighted: highlighted.filter(|chosen| chosen.message == id).map(|chosen| chosen.turn),
                             replying: replying_to == Some(id),
                             file_states: states,
                             onreply: move |()| onreply.call(id),

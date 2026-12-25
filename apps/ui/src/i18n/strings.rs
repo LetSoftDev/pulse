@@ -229,6 +229,9 @@ strings! {
         search_no_results,
         /// Under *Nothing found*: where Pulse looked.
         search_note,
+        /// Notice: the chat loaded many pages, and the message chosen in a
+        /// search is older still.
+        message_further_back,
         /// Button: search without filters again.
         reset_filters,
         /// Spoken name of the filters under the search field.

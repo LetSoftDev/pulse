@@ -1,12 +1,15 @@
 //! Search inside a chat over `FakeCore` (plan U42).
 
 use pulse_core::facade::Pulse;
-use pulse_core::ports::SearchQuery;
+use pulse_core::ports::{MessageRepo, SearchQuery};
 use pulse_core::testing::FakeCore;
+use pulse_core::testing::fixtures::{OWNER, batch, incoming};
 
 use super::chat_search;
 use super::chats;
 use super::harness::Harness;
+use super::search;
+use crate::i18n::EN;
 
 /// The hit list under the in-chat search field.
 fn hits_of(html: &str) -> &str {
@@ -103,4 +106,36 @@ async fn choosing_a_hit_loads_older_pages_until_it_shows() {
         1,
         "{html}"
     );
+}
+
+/// A message more than twenty pages back is found in two goes, and the
+/// first one says so.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_far_back_is_reached_by_choosing_it_again() {
+    let fake = FakeCore::new().await;
+    let anna = "anna@pulse.example";
+    let account = fake.world.account.clone();
+    let mail = (0..1_100_i64).map(|n| {
+        let id = format!("m{n}@pulse.example");
+        let mut message = incoming(&id, anna, &[OWNER], 1_000 + n);
+        message.body_text = if n == 0 { "The needle" } else { "Hay" }.into();
+        message
+    });
+    let mail = batch(&account, mail.collect(), None);
+    fake.world
+        .store
+        .ingest(&mail)
+        .await
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    let hits = fake.core.search(SearchQuery::new("needle")).await;
+    let hit = hits.unwrap_or_else(|e| panic!("{e:?}")).remove(0);
+    let mut app = Harness::running(&fake, true);
+    app.act(|state| search::open(state, hit.conversation_id, hit.message_id));
+    app.until("the notice", |html| html.contains(EN.message_further_back))
+        .await;
+    app.act(|state| chat_search::choose(state, hit.message_id));
+    app.until("the message", |html| {
+        html.contains(r#"data-highlight="true""#)
+    })
+    .await;
 }

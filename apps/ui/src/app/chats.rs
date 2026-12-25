@@ -1,12 +1,11 @@
 //! The chat list over the facade: a category, or search results.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
 use pulse_core::model::Category;
-use pulse_core::ports::SearchQuery;
+use pulse_core::ports::SearchHit;
 use pulse_core::views::{AccountView, ChatListItem, ChatListQuery};
 use pulse_core::{ConversationId, CoreResult};
 
@@ -19,15 +18,14 @@ use super::menu_commands::use_menu_commands;
 use super::new_chat;
 use super::original;
 use super::row_menu;
+use super::search;
 use super::state::{AppState, Pane};
 use super::{remind, send_later, unsubscribe};
 use crate::context::use_strings;
 use crate::i18n::Strings;
 use crate::screens::{ChatListPanel, Tab};
 use crate::view::chat_rows::{ChatRowView, row};
-
-/// How long typing pauses before a search runs.
-pub(super) const SEARCH_PAUSE: Duration = Duration::from_millis(250);
+use crate::view::search::found_row;
 
 /// The chat-list column.
 #[component]
@@ -35,18 +33,18 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
     let env = use_context::<AppEnv>();
     let state = use_context::<AppState>();
     let s = use_strings();
-    let query = use_query(state);
+    let query = search::use_query(state);
     let pulse = env.pulse.clone();
     let items = use_resource(move || {
         let list = ((state.category)(), (state.archive)());
         let _ = (state.chats)();
         let text = query.read().clone().unwrap_or_default();
         let pulse = pulse.clone();
-        async move { load_rows(pulse, list, text).await }
+        async move { Listed::load(pulse, list, text).await }
     });
     use_menu_commands(&env, state);
     let rows = match &*items.read() {
-        Some(Ok(items)) => rows_of(items, &env, s),
+        Some(Ok(listed)) => listed.rows(&env, s),
         _ => Vec::new(),
     };
     let pane = (state.pane)();
@@ -84,7 +82,16 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
                 let mut search = state.search;
                 search.set(text);
             },
-            onopen: move |id| open(state, id),
+            onopen: move |id| {
+                let hit = match &*items.peek() {
+                    Some(Ok(listed)) => listed.hit(id).cloned(),
+                    _ => None,
+                };
+                match hit {
+                    Some(hit) => search::open(state, &hit),
+                    None => open(state, id),
+                }
+            },
             menu_for: (state.row_menu)().map(|menu| menu.chat),
             onmenu: move |(id, at)| row_menu::open(state, id, at),
             onarchive: move |shown| show_archive(state, shown),
@@ -92,15 +99,6 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
             onnew_chat: move |()| new_chat::open(state, String::new()),
         }
     }
-}
-
-/// The list's rows as they show now.
-fn rows_of(items: &[ChatListItem], env: &AppEnv, s: &'static Strings) -> Vec<ChatRowView> {
-    let now = env.clock.now();
-    items
-        .iter()
-        .map(|item| row(item, now, &env.time_zone, s))
-        .collect()
 }
 
 /// *Show archive* (`true`) and *Back to chats* (`false`): the list shows
@@ -153,46 +151,47 @@ pub fn open(state: AppState, id: ConversationId) {
     pane.set(Pane::Conversation(id));
 }
 
-/// The search text, once typing pauses for [`SEARCH_PAUSE`] (at once when
-/// it is cleared). A resource of its own, so a busy sync refreshing the
-/// list cannot keep restarting the pause.
-fn use_query(state: AppState) -> Resource<String> {
-    use_resource(move || {
-        let text = (state.search)().trim().to_owned();
-        async move {
-            if !text.is_empty() {
-                tokio::time::sleep(SEARCH_PAUSE).await;
-            }
-            text
-        }
-    })
+/// The chats the list shows.
+enum Listed {
+    /// The category's main list or its archive.
+    Chats(Vec<ChatListItem>),
+    /// What the search found.
+    Found(Vec<(ChatListItem, SearchHit)>),
 }
 
-/// The rows to show: search results (archived chats too) while there is
-/// text, else the category's main list or its archive.
-async fn load_rows(
-    pulse: Arc<dyn Pulse>,
-    (category, archive): (Category, bool),
-    text: String,
-) -> CoreResult<Vec<ChatListItem>> {
-    if text.is_empty() {
+impl Listed {
+    /// Search results while there is `text`, else the category's list.
+    async fn load(
+        pulse: Arc<dyn Pulse>,
+        (category, archive): (Category, bool),
+        text: String,
+    ) -> CoreResult<Self> {
+        if !text.is_empty() {
+            return search::find(pulse, text).await.map(Self::Found);
+        }
         let list = ChatListQuery::new(category);
         let list = if archive { list.archived() } else { list };
-        return pulse.chat_list(list).await;
+        pulse.chat_list(list).await.map(Self::Chats)
     }
-    let hits = pulse.search(SearchQuery::new(text)).await?;
-    let mut seen = Vec::new();
-    let mut rows = Vec::new();
-    for hit in hits {
-        if seen.contains(&hit.conversation_id) {
-            continue;
-        }
-        seen.push(hit.conversation_id);
-        // A hit in a conversation that is gone (or whose account is being
-        // removed) is skipped.
-        if let Ok(item) = pulse.chat(hit.conversation_id).await {
-            rows.push(item);
+
+    /// The rows as they show now.
+    fn rows(&self, env: &AppEnv, s: &'static Strings) -> Vec<ChatRowView> {
+        let (now, tz) = (env.clock.now(), &env.time_zone);
+        match self {
+            Self::Chats(items) => items.iter().map(|item| row(item, now, tz, s)).collect(),
+            Self::Found(found) => found
+                .iter()
+                .map(|(item, hit)| found_row(item, hit, now, tz, s))
+                .collect(),
         }
     }
-    Ok(rows)
+
+    /// The message that chat `id` was found by.
+    fn hit(&self, id: ConversationId) -> Option<&SearchHit> {
+        let Self::Found(found) = self else {
+            return None;
+        };
+        let (_, hit) = found.iter().find(|(item, _)| item.conversation_id == id)?;
+        Some(hit)
+    }
 }

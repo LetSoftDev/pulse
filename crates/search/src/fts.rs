@@ -11,36 +11,48 @@ use rusqlite::{Row, params};
 use crate::snippet::restore_snippet;
 use crate::to_match_expression;
 
-/// Two steps so the expensive `snippet()` runs only for the returned rows:
-/// `top` picks the newest `?2` matches, then the outer query joins the index
-/// again to build their snippets. Computing it in a single query would build
-/// a snippet for every match before `LIMIT` (seconds for a one-letter query).
-/// Column `-1` lets FTS5 pick the best column, so a subject-only match gets a
-/// subject snippet. `?3` is the account filter (`NULL` for every account)
-/// and `?4` the conversation filter (`NULL` for every conversation); both
-/// sit inside `top`, so `LIMIT ?2` counts only the hits they keep.
+/// Three steps, so that only the returned rows cost more than a look:
+/// `found` numbers the matches of each conversation, newest first; `top`
+/// picks the newest `?2` of them; then the outer query reads their text and
+/// joins the index again to build their snippets. A snippet for every match
+/// before `LIMIT` would take seconds for a one-letter query, and so would
+/// carrying every body through the sort. Column `-1` lets FTS5 pick the best
+/// column, so a subject-only match gets a subject snippet.
+///
+/// `?3` is the account filter (`NULL` for every account), `?4` the
+/// conversation filter (`NULL` for every conversation) and `?5` whether only
+/// the newest hit of a conversation counts. All sit before `LIMIT ?2`, so it
+/// counts only the hits they keep.
+///
 /// The snippet is built from folded text, so the original
 /// subject and body come along to restore the user's spelling
 /// ([`restore_snippet`]). The query text only ever reaches SQLite as the
 /// bound parameter `?1`.
 const SEARCH_SQL: &str = "
-    WITH top AS (
-        SELECT m.seq, m.id, m.conversation_id, m.account_id, m.date, m.subject, m.body_text
+    WITH found AS (
+        SELECT m.seq, m.date, row_number() OVER (
+            PARTITION BY m.conversation_id ORDER BY m.date DESC, m.seq DESC
+        ) AS place
         FROM messages_fts
         JOIN messages m ON m.seq = messages_fts.rowid
         JOIN accounts a ON a.id = m.account_id AND a.deleting = 0
         WHERE messages_fts MATCH ?1
             AND (?3 IS NULL OR m.account_id = ?3)
             AND (?4 IS NULL OR m.conversation_id = ?4)
-        ORDER BY m.date DESC, m.seq DESC
+    ),
+    top AS (
+        SELECT seq FROM found
+        WHERE place = 1 OR NOT ?5
+        ORDER BY date DESC, seq DESC
         LIMIT ?2
     )
-    SELECT top.id, top.conversation_id, top.account_id,
-        snippet(messages_fts, -1, '', '', '…', 12), top.date, top.subject, top.body_text
+    SELECT m.id, m.conversation_id, m.account_id,
+        snippet(messages_fts, -1, '', '', '…', 12), m.date, m.subject, m.body_text
     FROM top
+    JOIN messages m ON m.seq = top.seq
     JOIN messages_fts ON messages_fts.rowid = top.seq
     WHERE messages_fts MATCH ?1
-    ORDER BY top.date DESC, top.seq DESC";
+    ORDER BY m.date DESC, m.seq DESC";
 
 /// The most hits one search returns, whatever `limit` asks for: every hit
 /// costs a snippet, so this bounds the work one query can cause.
@@ -70,12 +82,13 @@ impl SearchIndex for FtsSearch {
         let limit = query.limit.min(MAX_RESULTS);
         let account = query.account.map(|id| id.to_string());
         let conversation = query.conversation.map(|id| id.to_string());
+        let newest = query.newest_per_chat;
         Ok(self
             .db
             .read(move |conn| {
                 conn.prepare_cached(SEARCH_SQL)?
                     .query_and_then(
-                        params![expression, i64::from(limit), account, conversation],
+                        params![expression, i64::from(limit), account, conversation, newest],
                         hit_from_row,
                     )?
                     .collect()

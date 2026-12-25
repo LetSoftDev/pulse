@@ -19,6 +19,9 @@ pub struct SearchQuery {
     /// Only messages of this conversation; `None` searches every
     /// conversation. `limit` then counts only this conversation's hits.
     pub conversation: Option<ConversationId>,
+    /// Only the newest hit of every conversation; `limit` then counts
+    /// conversations, so one that is full of hits hides no other.
+    pub newest_per_chat: bool,
     /// Maximum number of hits; adapters may cap it further.
     pub limit: u32,
 }
@@ -34,6 +37,7 @@ impl SearchQuery {
             text: text.into(),
             account: None,
             conversation: None,
+            newest_per_chat: false,
             limit: Self::DEFAULT_LIMIT,
         }
     }
@@ -52,6 +56,13 @@ impl SearchQuery {
         self
     }
 
+    /// The same search with one hit, the newest, for every conversation.
+    #[must_use]
+    pub const fn newest_per_chat(mut self) -> Self {
+        self.newest_per_chat = true;
+        self
+    }
+
     /// The same search returning at most `limit` hits.
     #[must_use]
     pub const fn with_limit(mut self, limit: u32) -> Self {
@@ -65,6 +76,7 @@ impl fmt::Debug for SearchQuery {
         f.debug_struct("SearchQuery")
             .field("account", &self.account)
             .field("conversation", &self.conversation)
+            .field("newest_per_chat", &self.newest_per_chat)
             .field("limit", &self.limit)
             .finish_non_exhaustive()
     }
@@ -105,7 +117,8 @@ pub trait SearchIndex: Send + Sync {
     /// ignored, Latin diacritics ignored, and the letters of
     /// [`SEARCH_FOLDS`](crate::rules::SEARCH_FOLDS) folded, so `отчет`
     /// finds `Отчёт`), in `query.account` and `query.conversation` if set,
-    /// newest first, at most `query.limit` of those. A query without words
+    /// newest first, at most `query.limit` of those; of each conversation
+    /// only the newest if `query.newest_per_chat`. A query without words
     /// returns nothing.
     ///
     /// Queries are bounded: only the first words count and each is cut short

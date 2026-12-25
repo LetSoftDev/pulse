@@ -9,8 +9,8 @@ use pulse_core::facade::Pulse;
 use pulse_core::ports::{SearchHit, SearchQuery};
 use pulse_core::{ConversationId, MessageId, Timestamp};
 
-use super::chats::SEARCH_PAUSE;
 use super::conversation::{Pages, load_older};
+use super::search::SEARCH_PAUSE;
 use super::state::AppState;
 use crate::i18n::{Strings, error_text};
 use crate::view::chat_search::{ChatSearchEvent, ChatSearchView, hit_rows};
@@ -111,10 +111,11 @@ pub fn view(
 
 /// Loads older pages of conversation `id` while the highlighted message
 /// is not among them, at most [`MAX_JUMP_PAGES`]; the bubble scrolls
-/// itself into view once it shows.
+/// itself into view once it shows. In a chat that just opened it waits for
+/// the first page.
 pub(super) fn use_jump(pulse: Arc<dyn Pulse>, id: ConversationId, pages: Pages, state: AppState) {
     let _jump = use_resource(move || {
-        let target = (state.highlight)();
+        let target = (state.highlight)().filter(|_| pages.loaded());
         let pulse = pulse.clone();
         async move {
             let Some(target) = target else {

@@ -4,6 +4,7 @@
 //! database, the fake searches the store's own messages.
 
 use std::cmp::Reverse;
+use std::collections::HashSet;
 
 use async_trait::async_trait;
 
@@ -48,6 +49,10 @@ impl SearchIndex for InMemoryStore {
             .collect();
         // Newest first; storage order breaks ties, like `seq` in SQLite.
         hits.sort_by_key(|hit| Reverse((hit.0, hit.1)));
+        if query.newest_per_chat {
+            let mut seen = HashSet::new();
+            hits.retain(|(_, _, hit)| seen.insert(hit.conversation_id));
+        }
         hits.truncate(to_usize(query.limit));
         Ok(hits.into_iter().map(|(_, _, hit)| hit).collect())
     }

@@ -234,7 +234,7 @@ fn conversation_id(n: u8) -> ConversationId {
 }
 
 /// The `n`th sample chat-list item.
-pub(super) fn item(
+pub(crate) fn item(
     n: u8,
     title: &str,
     preview: &str,

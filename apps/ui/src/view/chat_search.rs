@@ -7,6 +7,7 @@ use pulse_core::{MessageId, Timestamp};
 
 use crate::i18n::Strings;
 use crate::view::format::list_time;
+use crate::view::search::one_line;
 
 /// The search inside the open chat, as the pane shows it. No `Debug`: it
 /// holds what the user typed and mail text.
@@ -53,7 +54,7 @@ pub fn hit_rows(hits: &[SearchHit], now: Timestamp, tz: &TimeZone, s: &Strings) 
     hits.iter()
         .map(|hit| HitRow {
             id: hit.message_id,
-            snippet: hit.snippet.split_whitespace().collect::<Vec<_>>().join(" "),
+            snippet: one_line(&hit.snippet),
             date: list_time(hit.date, now, tz, s),
         })
         .collect()

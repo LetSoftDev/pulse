@@ -49,6 +49,14 @@ pub(super) struct Pages {
     loading: Signal<bool>,
 }
 
+impl Pages {
+    /// Whether the first page is there (read in a reactive scope: it runs
+    /// again once it is).
+    pub(super) fn loaded(self) -> bool {
+        self.new_from.read().is_some()
+    }
+}
+
 /// The conversation pane for `id` (keyed by `id`: opening another
 /// conversation mounts a fresh one).
 #[component]

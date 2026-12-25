@@ -30,6 +30,9 @@ Behaviour to know about:
 - Each query holds the store's single connection, so the runtime should
   debounce type-ahead searches.
 
+`SearchQuery::newest_per_chat` gives one hit, the newest, per conversation
+(the list of chats); a search inside a chat wants them all.
+
 Scope: a search covers every account in the database unless
 `SearchQuery::in_account` limits it; every hit names its account. Snippets
 come only from the matched message.

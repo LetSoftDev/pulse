@@ -216,3 +216,31 @@ pub async fn search_can_be_limited_to_a_conversation(store: &dyn Store, search: 
     assert_eq!(dates, [1]);
     assert_eq!(hits[0].conversation_id, anna);
 }
+
+/// One hit a conversation, its newest. A conversation full of hits hides no
+/// other, and the limit counts conversations.
+pub async fn search_can_give_the_newest_hit_of_every_chat(
+    store: &dyn Store,
+    search: &dyn SearchIndex,
+) {
+    let account = seed(
+        store,
+        &[
+            ("a1@pulse.example", 1, "Budget", "numbers"),
+            ("a2@pulse.example", 2, "Budget", "more numbers"),
+        ],
+    )
+    .await;
+    let boris: Vec<IncomingMessage> = (3..=8)
+        .map(|date| {
+            let id = format!("b{date}@pulse.example");
+            let mut message = incoming(&id, "boris@pulse.example", &[OWNER], date);
+            message.subject = Some("Budget".into());
+            message
+        })
+        .collect();
+    store.ingest(&batch(&account, boris, None)).await.unwrap();
+    let query = SearchQuery::new("budget").newest_per_chat();
+    assert_eq!(dates(search, query.clone().with_limit(2)).await, [8, 2]);
+    assert_eq!(dates(search, query.with_limit(1)).await, [8]);
+}

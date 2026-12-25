@@ -40,6 +40,9 @@ impl MessageRepo for InMemoryStore {
         before: Option<MessageId>,
         limit: u32,
     ) -> CoreResult<Vec<Message>> {
+        // The real store reads on another thread: a caller that expects the
+        // page at once would work only here.
+        tokio::task::yield_now().await;
         let state = self.lock();
         // Conversation order is (date, storage order); the index in
         // `messages` is the storage order, like `seq` in SQLite.

@@ -196,6 +196,16 @@ async fn measure(pulse: &dyn Pulse) -> bool {
     .await;
     ok &= slowest("search: one letter typed", SEARCH_LIMIT, hits, search("в")).await;
     ok &= slowest(
+        "search: the newest hit of every chat",
+        SEARCH_LIMIT,
+        hits.min(chats.len()),
+        || async {
+            let query = SearchQuery::new("в").newest_per_chat();
+            pulse.search(query).await.unwrap().len()
+        },
+    )
+    .await;
+    ok &= slowest(
         "search: two words",
         SEARCH_LIMIT,
         hits,

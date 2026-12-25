@@ -206,22 +206,26 @@ impl Conversation {
         if direction == Direction::Incoming && !seen {
             self.unread_count = self.unread_count.saturating_add(1);
         }
-        self.come_back_for(direction, seen, date);
+        self.come_back_for(direction, date);
         self.last_message_at = Some(self.last_message_at.map_or(date, |last| last.max(date)));
         self.recompute_category();
     }
 
     /// An incoming message brings the conversation back from the archive.
-    /// With a reminder only news does, and it ends the reminder.
-    fn come_back_for(&mut self, direction: Direction, seen: bool, date: Timestamp) {
+    /// With a reminder only news does, and it ends the reminder. Called
+    /// before `last_message_at` takes the message in.
+    fn come_back_for(&mut self, direction: Direction, date: Timestamp) {
         let incoming = direction == Direction::Incoming;
-        let unread = incoming && !seen;
         let news = match self.reminder {
             None => incoming,
-            // The user's own message changes nothing: it is what they
-            // wait to be answered.
-            Some(reminder) if self.archived => unread || (incoming && date > reminder.set_at),
-            Some(reminder) => unread || date > reminder.at,
+            // Newer than what the user saw when asking, read or not. Older
+            // mail is history that sync still loads.
+            Some(reminder) if incoming => {
+                date > reminder.set_at || self.last_message_at.is_some_and(|last| date > last)
+            }
+            // The user's own message changes nothing while the chat waits:
+            // it is what they wait to be answered.
+            Some(reminder) => reminder.came_at.is_some() && date > reminder.at,
         };
         if news {
             self.archived = false;
@@ -236,9 +240,13 @@ impl Conversation {
         self.reminder = Some(reminder);
     }
 
-    /// The reminder's time has come: back in the list, still marked by it.
-    pub fn bring_back(&mut self) {
+    /// The reminder's time has come: back in the list at `now`, still marked
+    /// by it.
+    pub fn bring_back(&mut self, now: Timestamp) {
         self.archived = false;
+        if let Some(reminder) = &mut self.reminder {
+            reminder.came_at = Some(now);
+        }
     }
 
     /// Archives or brings back by hand, which ends a reminder; an archived
@@ -468,10 +476,9 @@ mod tests {
     fn reminded(set_at: i64, at: i64) -> Conversation {
         let mut chat = direct("anna@pulse.example");
         chat.set_pinned(true);
-        chat.set_reminder(Reminder {
-            at: Timestamp::from_millis(at),
-            set_at: Timestamp::from_millis(set_at),
-        });
+        chat.last_message_at = Some(Timestamp::from_millis(600));
+        let millis = Timestamp::from_millis;
+        chat.set_reminder(Reminder::new(millis(at), millis(set_at)));
         assert!(chat.archived && !chat.pinned);
         chat
     }
@@ -492,21 +499,24 @@ mod tests {
         let (incoming, outgoing) = (Direction::Incoming, Direction::Outgoing);
         assert!(!stays(&chat, incoming, false, 2_000), "a reply");
         assert!(!stays(&chat, incoming, true, 2_000), "read elsewhere");
-        assert!(
-            !stays(&chat, incoming, false, 500),
-            "never hide unread mail"
-        );
-        assert!(stays(&chat, incoming, true, 500), "history still loading");
+        assert!(!stays(&chat, incoming, false, 700), "it took a while");
+        for seen in [false, true] {
+            assert!(stays(&chat, incoming, seen, 500), "history still loading");
+        }
         assert!(stays(&chat, outgoing, true, 2_000), "waiting for an answer");
     }
 
     #[test]
     fn a_reminder_that_came_marks_the_chat_until_something_happens() {
         let mut chat = reminded(1_000, 5_000);
-        chat.bring_back();
-        assert!(!chat.archived && chat.reminder.is_some());
+        chat.bring_back(Timestamp::from_millis(9_000));
+        let came_at = chat.reminder.unwrap().came_at;
+        assert_eq!(came_at, Some(Timestamp::from_millis(9_000)));
+        assert!(!chat.archived);
         let (incoming, outgoing) = (Direction::Incoming, Direction::Outgoing);
         assert!(!stays(&chat, incoming, false, 6_000));
+        assert!(!stays(&chat, incoming, true, 2_000), "answered before it");
+        assert!(stays(&chat, incoming, false, 500), "history still loading");
         assert!(!stays(&chat, outgoing, true, 6_000), "the user answered");
         assert!(stays(&chat, outgoing, true, 2_000), "loaded late");
         chat.set_pinned(true);

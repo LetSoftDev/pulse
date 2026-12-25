@@ -143,9 +143,9 @@ pub struct ArchivedFile {
 }
 
 /// What the user set for a conversation by hand (category, pinned, muted,
-/// a reminder), kept by its key: when a conversation with that key is created (by sync,
-/// by sending, or by opening a chat), it takes the choice, which is used
-/// up.
+/// a reminder), kept by its key: when a conversation with that key is
+/// created (by sync, by sending, or by opening a chat), it takes the
+/// choice, which is used up.
 #[derive(Clone, PartialEq, Eq)]
 pub struct PendingChoice {
     /// The conversation's account.
@@ -158,8 +158,8 @@ pub struct PendingChoice {
     pub pinned: bool,
     /// Whether it is muted.
     pub muted: bool,
-    /// Its reminder. A new conversation waits with it, also when the time
-    /// has passed: it comes back at once then.
+    /// Its reminder. If it did not come yet, a new conversation waits with
+    /// it, also when the time has passed: it comes back soon then.
     pub reminder: Option<Reminder>,
 }
 
@@ -190,8 +190,10 @@ impl PendingChoice {
         }
         conversation.set_pinned(self.pinned);
         conversation.muted = self.muted;
-        if let Some(reminder) = self.reminder {
-            conversation.set_reminder(reminder);
+        match self.reminder {
+            Some(reminder) if reminder.came_at.is_none() => conversation.set_reminder(reminder),
+            // It came: the chat stays in its list, perhaps pinned.
+            came => conversation.reminder = came,
         }
     }
 }

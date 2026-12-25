@@ -19,7 +19,7 @@ ADR 0010).
   wipe calls it, so no notice quotes deleted mail).
   A click on a notice calls the app's `OnNoticeClick` with the notice's
   conversation (read back from the notice's identifier; `None` for the
-  "N new messages" notice), also when the click started Pulse; macOS
+  notices that only count, "N new messages" and "N reminders"), also when the click started Pulse; macOS
   itself brings the app to the front.
 - **What it does not decide:** whether a notice is shown and what it may
   say. `NoticeService` in the core applies the user's settings and leaves

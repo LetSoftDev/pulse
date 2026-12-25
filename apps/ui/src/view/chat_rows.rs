@@ -131,7 +131,7 @@ fn time(item: &ChatListItem, now: Timestamp, tz: &TimeZone, s: &Strings) -> Stri
 fn reminder(item: &ChatListItem, s: &Strings) -> Option<&'static str> {
     if item.archived || item.remind_at.is_none() {
         None
-    } else if item.last_direction == Some(Direction::Outgoing) {
+    } else if item.last_status == Some(MessageStatus::Sent) {
         Some(s.no_reply)
     } else {
         Some(s.reminder)
@@ -245,6 +245,9 @@ mod tests {
         assert_eq!(render(&item).time, "00:00");
         assert_eq!(render(&item).reminder, Some("Reminder"));
         item.last_direction = Some(Direction::Outgoing);
+        item.last_status = Some(MessageStatus::Failed);
+        assert_eq!(render(&item).reminder, Some("Reminder"), "never went out");
+        item.last_status = Some(MessageStatus::Sent);
         assert_eq!(render(&item).reminder, Some("No reply"));
         item.remind_at = None;
         assert_eq!(render(&item).reminder, None);

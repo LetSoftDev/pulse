@@ -363,3 +363,19 @@ async fn many_reminders_make_one_summary_and_none_make_nothing() {
     f.service.reminders(&chats).await.unwrap();
     assert_eq!(f.notifier.notices(), [Notice::Reminders { count: 4 }]);
 }
+
+/// One chat's failure keeps no other from being shown: they are back in
+/// the list and are not looked for again.
+#[tokio::test]
+async fn a_failed_reminder_notice_does_not_stop_the_next() {
+    let f = fixture().await;
+    let chats = [crate::ConversationId::new(), crate::ConversationId::new()];
+    f.notifier
+        .fail_next(CoreError::Protocol("no notification center".into()));
+    assert!(f.service.reminders(&chats).await.is_err());
+    let notices = f.notifier.notices();
+    assert_eq!(notices.len(), 1, "{notices:?}");
+    assert!(
+        matches!(&notices[0], Notice::Reminder { conversation, .. } if *conversation == chats[1])
+    );
+}

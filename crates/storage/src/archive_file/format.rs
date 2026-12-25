@@ -115,6 +115,8 @@ struct ConversationV1 {
 struct ReminderV1 {
     at: i64,
     set_at: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    came_at: Option<i64>,
 }
 
 impl From<Reminder> for ReminderV1 {
@@ -122,6 +124,7 @@ impl From<Reminder> for ReminderV1 {
         Self {
             at: reminder.at.as_millis(),
             set_at: reminder.set_at.as_millis(),
+            came_at: reminder.came_at.map(Timestamp::as_millis),
         }
     }
 }
@@ -131,6 +134,7 @@ impl From<ReminderV1> for Reminder {
         Self {
             at: Timestamp::from_millis(reminder.at),
             set_at: Timestamp::from_millis(reminder.set_at),
+            came_at: reminder.came_at.map(Timestamp::from_millis),
         }
     }
 }

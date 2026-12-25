@@ -7,7 +7,7 @@ use pulse_core::{AccountId, Timestamp};
 use rusqlite::{Connection, Row, params};
 
 use super::codec::{enum_value, first_row, parse, text};
-use super::rows::reminder;
+use super::rows::{came_at, reminder};
 use crate::StorageError;
 
 /// A new conversation of `account` with `key`, not saved yet. Every path
@@ -35,7 +35,7 @@ const TAKE_CHOICE_SQL: &str = "\
     DELETE FROM conversation_choices
     WHERE account_id = ?1 AND key_kind = ?2 AND key_value = ?3
     RETURNING account_id, key_kind, key_value, category, pinned, muted,
-              remind_at, remind_set_at";
+              remind_at, remind_set_at, remind_came_at";
 
 /// Deletes the pending choice for `key` and returns it.
 fn take_pending_choice(
@@ -57,11 +57,13 @@ pub(super) fn save_pending_choice(
 ) -> Result<(), StorageError> {
     conn.prepare_cached(
         "INSERT INTO conversation_choices
-             (account_id, key_kind, key_value, category, pinned, muted, remind_at, remind_set_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             (account_id, key_kind, key_value, category, pinned, muted, remind_at, remind_set_at,
+              remind_came_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
          ON CONFLICT (account_id, key_kind, key_value) DO UPDATE SET
              category = excluded.category, pinned = excluded.pinned, muted = excluded.muted,
-             remind_at = excluded.remind_at, remind_set_at = excluded.remind_set_at",
+             remind_at = excluded.remind_at, remind_set_at = excluded.remind_set_at,
+             remind_came_at = excluded.remind_came_at",
     )?
     .execute(params![
         choice.account_id.to_string(),
@@ -72,6 +74,7 @@ pub(super) fn save_pending_choice(
         choice.muted,
         choice.reminder.map(|reminder| reminder.at.as_millis()),
         choice.reminder.map(|reminder| reminder.set_at.as_millis()),
+        came_at(choice.reminder),
     ])?;
     Ok(())
 }
@@ -81,12 +84,13 @@ pub(super) fn save_pending_choice(
 const CHOICES_SQL: &str = "\
     SELECT account_id, key_kind, key_value,
            CASE category_source WHEN 'manual' THEN category END, pinned, muted,
-           remind_at, remind_set_at
+           remind_at, remind_set_at, remind_came_at
     FROM conversations
     WHERE (category_source = 'manual' OR pinned = 1 OR muted = 1 OR remind_at IS NOT NULL)
       AND account_id IN (SELECT id FROM accounts WHERE deleting = 0)
     UNION ALL
-    SELECT account_id, key_kind, key_value, category, pinned, muted, remind_at, remind_set_at
+    SELECT account_id, key_kind, key_value, category, pinned, muted,
+           remind_at, remind_set_at, remind_came_at
     FROM conversation_choices
     WHERE account_id IN (SELECT id FROM accounts WHERE deleting = 0)";
 

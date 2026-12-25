@@ -78,10 +78,7 @@ pub async fn a_pending_choice_applies_when_a_chat_is_opened(store: &dyn Store) {
 pub async fn a_pending_reminder_applies_to_the_new_chat(store: &dyn Store) {
     let account = account();
     let at = Timestamp::from_millis(RESTORED_AT.as_millis() - 1);
-    let reminder = Reminder {
-        at,
-        set_at: Timestamp::from_millis(1),
-    };
+    let reminder = Reminder::new(at, Timestamp::from_millis(1));
     let choice = PendingChoice {
         account_id: account.id,
         key: anna(),
@@ -105,6 +102,34 @@ pub async fn a_pending_reminder_applies_to_the_new_chat(store: &dyn Store) {
     let back = store.bring_back_due(RESTORED_AT).await.unwrap();
     assert_eq!(back.len(), 1);
     assert_eq!(back[0].id, opened.id);
+}
+
+/// A reminder that came before the export is not repeated: the new chat
+/// stands in its list, marked and still pinned.
+pub async fn a_pending_reminder_that_came_only_marks_the_new_chat(store: &dyn Store) {
+    let account = account();
+    let at = Timestamp::from_millis;
+    let reminder = Reminder {
+        came_at: Some(at(700)),
+        ..Reminder::new(at(500), at(1))
+    };
+    let choice = PendingChoice {
+        account_id: account.id,
+        key: anna(),
+        category: None,
+        pinned: true,
+        muted: false,
+        reminder: Some(reminder),
+    };
+    let mut rows = import_of(&account);
+    rows.choices = vec![choice];
+    store.restore(&rows, RESTORED_AT).await.unwrap();
+    let peer = mailbox("anna@pulse.example", None);
+    let opened = store.open_direct(account.id, &peer, RESTORED_AT).await;
+    let opened = opened.unwrap();
+    assert!(!opened.archived && opened.pinned);
+    assert_eq!(opened.reminder, Some(reminder));
+    assert_eq!(store.bring_back_due(RESTORED_AT).await.unwrap(), []);
 }
 
 /// A pin and a mute without a category are pending like one: exported

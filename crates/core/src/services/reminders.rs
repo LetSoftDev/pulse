@@ -40,7 +40,9 @@ impl ReminderService {
                 "a reminder needs a later time".into(),
             ));
         }
-        self.store.set_reminder(id, Reminder { at, set_at }).await?;
+        self.store
+            .set_reminder(id, Reminder::new(at, set_at))
+            .await?;
         self.events
             .publish(CoreEvent::ConversationsChanged { account });
         Ok(())

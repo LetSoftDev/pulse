@@ -74,7 +74,7 @@ impl ConversationRepo for InMemoryStore {
                     manual_category: c.category_source == CategorySource::Manual,
                 };
                 let activity = c.last_message_at.unwrap_or(c.created_at);
-                let reminded = c.reminder.map_or(activity, |reminder| reminder.at);
+                let reminded = c.reminder.map_or(activity, |reminder| reminder.listed_at());
                 ((c.pinned, activity.max(reminded)), item)
             })
             .collect();
@@ -131,7 +131,7 @@ impl ConversationRepo for InMemoryStore {
         Ok(due
             .into_iter()
             .map(|(_, chat)| {
-                chat.bring_back();
+                chat.bring_back(now);
                 chat.clone()
             })
             .collect())

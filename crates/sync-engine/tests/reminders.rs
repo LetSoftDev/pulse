@@ -7,12 +7,13 @@ mod support;
 
 use std::time::Duration;
 
+use pulse_core::ConversationId;
 use pulse_core::events::EventBus;
 use pulse_core::model::{Notice, ProviderKind};
 use pulse_core::ports::ConversationRepo;
 use pulse_core::services::ReminderService;
-use pulse_core::testing::fixtures::mailbox;
-use pulse_core::{ConversationId, Timestamp};
+use pulse_core::testing::FakeMimeCodec;
+use pulse_core::testing::fixtures::{OWNER, mailbox};
 use pulse_sync::Supervisor;
 
 use support::{DAY, Harness, PEER, START, eventually};
@@ -61,13 +62,13 @@ async fn a_chat_comes_back_in_time_with_one_notice() {
 
 /// The time passed while Pulse did not run.
 #[tokio::test(start_paused = true)]
-async fn an_overdue_reminder_comes_at_the_start() {
+async fn an_overdue_reminder_comes_soon_after_the_start() {
     let h = Harness::new(ProviderKind::Generic).await;
     let chat = reminded(&h, Duration::from_secs(60)).await;
     h.sleep_computer(DAY);
     let supervisor = Supervisor::start(h.ctx.clone());
-    eventually("back", || async { !is_away(&h, chat).await }).await;
-    assert!(h.clock.now_for_tests() < Timestamp::plus(START, DAY + Duration::from_secs(5)));
+    tokio::time::sleep(h.ctx.settings.reminder_check + Duration::from_secs(1)).await;
+    assert!(!is_away(&h, chat).await);
     supervisor.shutdown().await;
 }
 
@@ -79,10 +80,40 @@ async fn a_reminder_due_during_a_sleep_comes_on_waking() {
     let chat = reminded(&h, DAY).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
     h.sleep_computer(DAY);
-    tokio::time::sleep(h.ctx.settings.reminder_check).await;
     eventually("notified", || async {
         h.notices.notices() == [notice(chat)]
     })
     .await;
     supervisor.shutdown().await;
+}
+
+/// The answer came while Pulse was closed: it brings the chat back, and
+/// nobody is told that there was none.
+#[tokio::test(start_paused = true)]
+async fn an_answer_found_at_the_start_comes_before_the_reminder() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let chat = reminded(&h, DAY / 2).await;
+    h.sleep_computer(DAY);
+    let answered = START.plus(DAY / 4).as_millis();
+    let raw = FakeMimeCodec::mail("a1@pulse.example", PEER, &[OWNER], answered);
+    h.deliver_raw("INBOX", raw, DAY / 4 * 3);
+    let supervisor = h.start().await;
+    tokio::time::sleep(h.ctx.settings.reminder_check * 3).await;
+    let back = h.store.conversation(chat).await.unwrap();
+    assert!(!back.archived);
+    assert_eq!(back.reminder, None);
+    let notices = h.notices.notices();
+    let reminded = |notice: &Notice| matches!(notice, Notice::Reminder { .. });
+    assert!(!notices.iter().any(reminded), "{notices:?}");
+    supervisor.shutdown().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_reminder_comes_after_the_shutdown() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let supervisor = Supervisor::start(h.ctx.clone());
+    let chat = reminded(&h, Duration::from_secs(60)).await;
+    supervisor.shutdown().await;
+    tokio::time::sleep(DAY).await;
+    assert!(is_away(&h, chat).await);
 }

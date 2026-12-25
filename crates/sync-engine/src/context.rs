@@ -74,7 +74,8 @@ pub struct SyncSettings {
     /// The longest one on-demand task may run, from when it starts; the
     /// transport's own connect and inactivity limits apply too.
     pub on_demand_timeout: Duration,
-    /// How often due reminders are looked for: they come at most this late.
+    /// How often due reminders are looked for: they come at most this late,
+    /// after a start or a sleep at most twice this.
     pub reminder_check: Duration,
 }
 

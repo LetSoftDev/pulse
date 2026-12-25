@@ -75,6 +75,7 @@ macro_rules! store_contract_tests {
             incoming_message_unarchives,
             pinned_chats_come_first_and_archiving_unpins,
             a_reminder_puts_a_chat_away_until_its_time,
+            an_overdue_reminder_puts_its_chat_on_top,
             reminders_of_an_account_being_deleted_do_not_come,
             unread_in_chats_leaves_out_quiet_ones,
             chat_rows_say_archived_and_manual,
@@ -179,6 +180,7 @@ macro_rules! archive_contract_tests {
             a_pending_choice_applies_when_a_chat_is_opened,
             a_pending_pin_and_mute_apply_to_the_new_chat,
             a_pending_reminder_applies_to_the_new_chat,
+            a_pending_reminder_that_came_only_marks_the_new_chat,
         );
     };
 }

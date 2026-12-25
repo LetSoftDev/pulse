@@ -40,6 +40,8 @@ is `pulse-sync`.
   notice that cannot be shown is logged at `debug` and dropped.
 - **Reminder task:** every 30 seconds brings back the chats whose reminder
   is due (ADR 0021) and shows a notice; no account has to be running.
+  After a start or a sleep it leaves sync that time first, so an answer
+  that arrived meanwhile ends its reminder.
 - **Supervisor:** spawns every worker on the runtime it was created in
   (so a worker started from the UI's runtime still gets the runtime's
   large stacks), and restarts a worker that panicked after a backoff,

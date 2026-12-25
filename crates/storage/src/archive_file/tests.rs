@@ -86,6 +86,7 @@ fn archive() -> Archive {
                 reminder: Some(Reminder {
                     at: Timestamp::from_millis(7_000),
                     set_at: Timestamp::from_millis(2_000),
+                    came_at: None,
                 }),
             },
             ArchivedConversation {
@@ -99,6 +100,7 @@ fn archive() -> Archive {
                 reminder: Some(Reminder {
                     at: Timestamp::from_millis(9_000),
                     set_at: Timestamp::from_millis(1_000),
+                    came_at: Some(Timestamp::from_millis(9_500)),
                 }),
             },
         ],

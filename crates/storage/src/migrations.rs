@@ -343,6 +343,36 @@ mod tests {
     }
 
     #[test]
+    fn a_version_15_database_keeps_its_chats_and_their_order_when_upgraded() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        register_search_fold(&connection).unwrap();
+        apply(&mut connection, &MIGRATIONS[..15]).unwrap();
+        let newer = CONVERSATION
+            .replacen("'c'", "'d'", 1)
+            .replacen("b@pulse.example", "d@pulse.example", 1)
+            .replacen("NULL,0,0,0,0)", "5000,0,0,0,0)", 1);
+        connection
+            .execute_batch(&format!("{ACCOUNT}; {CONVERSATION}; {newer}"))
+            .unwrap();
+
+        migrate(&mut connection).unwrap();
+
+        let rows: Vec<(String, Option<i64>)> = connection
+            .prepare(
+                "SELECT id, remind_at FROM conversations INDEXED BY conversations_by_list
+                 WHERE category = 'chat' AND archived = 0
+                 ORDER BY pinned DESC, max(coalesce(last_message_at, created_at),
+                     coalesce(remind_came_at, remind_at, last_message_at, created_at)) DESC",
+            )
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(rows, [("d".into(), None), ("c".into(), None)]);
+    }
+
+    #[test]
     fn newer_schema_is_refused() {
         let mut connection = Connection::open_in_memory().unwrap();
         connection.pragma_update(None, "user_version", 99).unwrap();

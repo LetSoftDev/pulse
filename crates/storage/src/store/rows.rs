@@ -51,14 +51,22 @@ pub(super) fn contact_from_row(row: &Row<'_>) -> Result<Contact, StorageError> {
     })
 }
 
-/// The reminder in the columns `first` (when) and the next one (set when).
+/// The reminder in the columns `first` (when) and the next two (set when,
+/// came when).
 pub(super) fn reminder(row: &Row<'_>, first: usize) -> rusqlite::Result<Option<Reminder>> {
     let at: Option<i64> = row.get(first)?;
     let set_at: Option<i64> = row.get(first + 1)?;
+    let came_at: Option<i64> = row.get(first + 2)?;
     Ok(at.zip(set_at).map(|(at, set_at)| Reminder {
         at: Timestamp::from_millis(at),
         set_at: Timestamp::from_millis(set_at),
+        came_at: came_at.map(Timestamp::from_millis),
     }))
+}
+
+/// The third column of a [`reminder`].
+pub(super) fn came_at(reminder: Option<Reminder>) -> Option<i64> {
+    reminder?.came_at.map(Timestamp::as_millis)
 }
 
 /// Columns read into a `Conversation`, by position in `conversation_from_row`.
@@ -67,7 +75,7 @@ pub(super) fn reminder(row: &Row<'_>, first: usize) -> rusqlite::Result<Option<R
 pub(super) const CONVERSATION_COLUMNS: &str = "id, account_id, key_kind, key_value, title, \
      category, category_source, archived, created_at, last_message_at, unread_count, \
      message_count, has_direct, user_sent, pinned, muted, \
-     remind_at, remind_set_at";
+     remind_at, remind_set_at, remind_came_at";
 
 pub(super) fn conversation_from_row(row: &Row<'_>) -> Result<Conversation, StorageError> {
     Ok(Conversation {
@@ -99,16 +107,17 @@ const SAVE_CONVERSATION_SQL: &str = "\
     INSERT INTO conversations (id, account_id, key_kind, key_value, title, category,
         category_source, archived, created_at, last_message_at, unread_count,
         message_count, has_direct, user_sent, pinned, muted,
-        remind_at, remind_set_at)
+        remind_at, remind_set_at, remind_came_at)
     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-        ?17, ?18)
+        ?17, ?18, ?19)
     ON CONFLICT (id) DO UPDATE SET
         title = excluded.title, category = excluded.category,
         category_source = excluded.category_source, archived = excluded.archived,
         last_message_at = excluded.last_message_at, unread_count = excluded.unread_count,
         message_count = excluded.message_count, has_direct = excluded.has_direct,
         user_sent = excluded.user_sent, pinned = excluded.pinned, muted = excluded.muted,
-        remind_at = excluded.remind_at, remind_set_at = excluded.remind_set_at";
+        remind_at = excluded.remind_at, remind_set_at = excluded.remind_set_at,
+        remind_came_at = excluded.remind_came_at";
 
 /// Inserts or updates a conversation. Never use `INSERT OR REPLACE` here:
 /// a replace deletes the row first and would cascade-delete its messages.
@@ -133,6 +142,7 @@ pub(super) fn save_conversation(conn: &Connection, c: &Conversation) -> Result<(
             c.muted,
             c.reminder.map(|reminder| reminder.at.as_millis()),
             c.reminder.map(|reminder| reminder.set_at.as_millis()),
+            came_at(c.reminder),
         ])?;
     Ok(())
 }

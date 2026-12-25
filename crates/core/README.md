@@ -47,7 +47,9 @@ implement, and the services the UI calls.
   "Show original", and keeps the choice whose remote images load there.
   `UnsubscribeService` reads how to leave a newsletter from the headers
   of its newest mail and, once the user agreed, asks its sender through
-  the `Unsubscriber` port (ADR 0020).
+  the `Unsubscriber` port (ADR 0020). `ReminderService` puts a chat away
+  until a time and brings back those that are due; new mail ends a
+  reminder in `Conversation::record_message` (ADR 0021).
   `DeleteService` moves messages to
   the provider's Trash and then deletes them here; it refuses while a
   send may be out, for mail not on the server yet, and without a Trash.

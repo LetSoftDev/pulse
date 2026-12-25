@@ -34,7 +34,7 @@ const CHAT_LIST_SQL: &str = "
       AND c.account_id IN (SELECT id FROM accounts WHERE deleting = 0)
     ORDER BY c.pinned DESC,
         max(coalesce(c.last_message_at, c.created_at),
-            coalesce(c.remind_at, c.last_message_at, c.created_at)) DESC
+            coalesce(c.remind_came_at, c.remind_at, c.last_message_at, c.created_at)) DESC
     LIMIT ?4";
 
 const UNREAD_IN_CHATS_SQL: &str = "
@@ -163,7 +163,7 @@ impl ConversationRepo for SqliteStore {
                     .query_and_then([now.as_millis()], conversation_from_row)?
                     .collect::<Result<_, _>>()?;
                 for chat in &mut due {
-                    chat.bring_back();
+                    chat.bring_back(now);
                     save_conversation(&transaction, chat)?;
                 }
                 transaction.commit()?;

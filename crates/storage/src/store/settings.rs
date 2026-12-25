@@ -16,6 +16,7 @@ const CHATS: &str = "notifications.chats";
 const OTHER_MAIL: &str = "notifications.other_mail";
 const NEWSLETTERS: &str = "notifications.newsletters";
 const CACHE_BYTES: &str = "attachments.cache_bytes";
+const UNDO_SEND: &str = "sending.undo";
 const THEME: &str = "appearance.theme";
 const LANGUAGE: &str = "appearance.language";
 
@@ -70,6 +71,7 @@ pub(super) fn load_settings(conn: &Connection) -> Result<Settings, StorageError>
             OTHER_MAIL => notifications.other_mail = flag(&value, OTHER_MAIL)?,
             NEWSLETTERS => notifications.newsletters = flag(&value, NEWSLETTERS)?,
             CACHE_BYTES => settings.attachment_cache_bytes = parse(&value, CACHE_BYTES)?,
+            UNDO_SEND => settings.undo_send = flag(&value, UNDO_SEND)?,
             THEME => settings.theme = enum_value(&value, Theme::parse, THEME)?,
             LANGUAGE => settings.language = enum_value(&value, LanguageSetting::parse, LANGUAGE)?,
             _ => {}
@@ -78,7 +80,7 @@ pub(super) fn load_settings(conn: &Connection) -> Result<Settings, StorageError>
     Ok(settings)
 }
 
-fn rows(settings: &Settings) -> [(&'static str, String); 7] {
+fn rows(settings: &Settings) -> [(&'static str, String); 8] {
     let n = &settings.notifications;
     let flag = |on: bool| if on { "1" } else { "0" }.to_owned();
     [
@@ -87,6 +89,7 @@ fn rows(settings: &Settings) -> [(&'static str, String); 7] {
         (OTHER_MAIL, flag(n.other_mail)),
         (NEWSLETTERS, flag(n.newsletters)),
         (CACHE_BYTES, settings.attachment_cache_bytes.to_string()),
+        (UNDO_SEND, flag(settings.undo_send)),
         (THEME, settings.theme.as_str().to_owned()),
         (LANGUAGE, settings.language.as_str().to_owned()),
     ]

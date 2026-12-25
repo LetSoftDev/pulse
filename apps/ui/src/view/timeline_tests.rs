@@ -202,6 +202,25 @@ fn sent_and_sending_time_lines() {
 }
 
 #[test]
+fn only_a_send_that_has_not_begun_can_be_cancelled() {
+    let cancel = |state| {
+        let view = with_job(message("c@x.example", at(0, 8, 0), true), state);
+        let job = view.outbox.as_ref().map(|job| job.id);
+        let items = build(&[view], None, at(0, 12, 0), &tz(), &EN);
+        bubbles(&items)[0].cancel.map(|id| Some(id) == job)
+    };
+    assert_eq!(cancel(OutboxState::Queued), Some(true));
+    for begun in [
+        OutboxState::Sending,
+        OutboxState::Accepted,
+        OutboxState::Failed,
+        OutboxState::Uncertain,
+    ] {
+        assert_eq!(cancel(begun), None, "{begun:?}");
+    }
+}
+
+#[test]
 fn incoming_files_are_listed_with_size_and_badge() {
     let mut view = message("f@x.example", at(0, 8, 0), false);
     view.message.attachments.push(Attachment::from_meta(

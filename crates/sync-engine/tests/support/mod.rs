@@ -9,8 +9,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use pulse_core::events::EventBus;
-use pulse_core::model::{Account, Message, ProviderKind};
-use pulse_core::ports::{AccountRepo, Clock, ConversationRepo, Store, WorkerControl};
+use pulse_core::model::{Account, Message, ProviderKind, Settings};
+use pulse_core::ports::{AccountRepo, Clock, ConversationRepo, SettingsRepo, Store, WorkerControl};
 use pulse_core::services::{CredentialService, SendRequest, SendService};
 use pulse_core::testing::fixtures::{OWNER, account, mailbox};
 use pulse_core::testing::{
@@ -99,6 +99,12 @@ impl Harness {
         account.provider = provider;
         account.history_days = Some(30);
         store.insert_account(&account).await.unwrap();
+        // What is queued is due at once, unless a test is about the wait.
+        let at_once = Settings {
+            undo_send: false,
+            ..Settings::default()
+        };
+        store.save_settings(&at_once).await.unwrap();
         let secrets = Arc::new(InMemorySecretStore::new());
         let credentials = Arc::new(CredentialService::new(
             secrets.clone(),

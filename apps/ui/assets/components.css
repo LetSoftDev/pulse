@@ -680,6 +680,9 @@ button:disabled {
 }
 
 .time-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--gap-s);
   padding: 0 6px;
   font: var(--text-meta);
   color: var(--muted);

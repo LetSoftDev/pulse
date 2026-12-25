@@ -50,8 +50,15 @@ struct SettingsV1 {
     notify_other_mail: bool,
     notify_newsletters: bool,
     attachment_cache_bytes: u64,
+    /// Missing in files of a Pulse that did not have it: its default.
+    #[serde(default = "undo_send_default")]
+    undo_send: bool,
     theme: String,
     language: String,
+}
+
+fn undo_send_default() -> bool {
+    Settings::default().undo_send
 }
 
 #[derive(Serialize, Deserialize)]
@@ -171,6 +178,7 @@ impl From<Settings> for SettingsV1 {
             notify_other_mail: settings.notifications.other_mail,
             notify_newsletters: settings.notifications.newsletters,
             attachment_cache_bytes: settings.attachment_cache_bytes,
+            undo_send: settings.undo_send,
             theme: settings.theme.as_str().to_owned(),
             language: settings.language.as_str().to_owned(),
         }
@@ -189,6 +197,7 @@ impl TryFrom<SettingsV1> for Settings {
                 newsletters: settings.notify_newsletters,
             },
             attachment_cache_bytes: settings.attachment_cache_bytes,
+            undo_send: settings.undo_send,
             theme: parsed(Theme::parse(&settings.theme))?,
             language: parsed(LanguageSetting::parse(&settings.language))?,
         })

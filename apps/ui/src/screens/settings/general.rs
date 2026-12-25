@@ -1,4 +1,4 @@
-//! The *Notifications*, *Storage* and *Appearance* groups.
+//! The *Messages*, *Notifications*, *Storage* and *Appearance* groups.
 
 use dioxus::prelude::*;
 use pulse_core::model::{Category, LanguageSetting, NotificationSettings, Theme};
@@ -48,6 +48,24 @@ pub(super) fn NotificationsGroup(
                         checked: notifications.notifies(category),
                         onchange: move |on: bool| onchange.call(SettingChange::Notify(category, on)),
                     }
+                }
+            }
+        }
+    }
+}
+
+/// How messages are sent.
+#[component]
+pub(super) fn MessagesGroup(undo_send: bool, onchange: EventHandler<SettingChange>) -> Element {
+    let s = use_strings();
+    rsx! {
+        SettingsGroup { id: "settings-messages", title: s.messages,
+            div { class: "settings-card",
+                Switch {
+                    label: s.undo_send,
+                    note: s.undo_send_about,
+                    checked: undo_send,
+                    onchange: move |on: bool| onchange.call(SettingChange::UndoSend(on)),
                 }
             }
         }

@@ -63,7 +63,7 @@ async fn notification_level_and_category_switches_are_saved() {
                     .contains("checked")
             })
             .count()
-            == 2
+            == 3
     })
     .await;
 }

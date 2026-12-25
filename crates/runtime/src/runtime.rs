@@ -101,7 +101,8 @@ impl PulseRuntime {
             .clone()
     }
 
-    /// Stops the workers (each within its grace period, so a send in
+    /// Sends what waits only to be taken back, stops the workers (each
+    /// within its grace period, so a send in
     /// progress gets its result), then the runtime; after a wipe only the
     /// runtime. The data directory is released once no facade handle is
     /// left.
@@ -186,7 +187,10 @@ impl PulseRuntime {
             return;
         }
         if let Some(running) = running {
-            runtime.block_on(running.supervisor.shutdown());
+            runtime.block_on(async {
+                running.supervisor.send_held().await;
+                running.supervisor.shutdown().await;
+            });
         }
         runtime.shutdown_timeout(BLOCKING_GRACE);
         tracing::info!("Pulse stopped");

@@ -15,6 +15,7 @@ mod context;
 mod fetch;
 mod folder_sync;
 mod guard;
+mod held_sends;
 mod notify;
 mod on_demand;
 mod outbox_job;

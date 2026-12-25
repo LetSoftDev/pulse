@@ -19,6 +19,7 @@ pub(super) async fn queued(store: &dyn Store, account: &Account, id: &str, at: i
             message: FiledMessage::new(&account.address, message),
             mime_blob: BlobId::new(),
             now: Timestamp::from_millis(at),
+            due: Timestamp::from_millis(at),
             clears_draft: None,
         })
         .await
@@ -212,6 +213,7 @@ pub async fn enqueue_can_clear_the_draft(store: &dyn Store) {
         ),
         mime_blob: BlobId::new(),
         now: Timestamp::from_millis(3_000),
+        due: Timestamp::from_millis(3_000),
         clears_draft: revision,
     };
     // Made from an older revision: the user saved since, the draft stays.
@@ -252,6 +254,47 @@ pub async fn cancel_merges_into_the_draft_already_there(store: &dyn Store) {
         merged.attachments,
         [typing.attachments.clone(), returned.attachments.clone()].concat()
     );
+}
+
+/// A cancelled reply still answers the same message, unless the draft
+/// already there answers another one.
+pub async fn cancel_keeps_the_message_replied_to(store: &dyn Store) {
+    let account = setup(store).await;
+    let first = queued(store, &account, "first@pulse.example", 1_000).await;
+    let other = queued(store, &account, "other@pulse.example", 2_000).await;
+    let reply = |id: &str, at: i64| {
+        let mut message = incoming(id, account.address.as_str(), &["anna@pulse.example"], at);
+        message.in_reply_to = Some("first@pulse.example".into());
+        QueuedSend {
+            account_id: account.id,
+            message: FiledMessage::new(&account.address, message),
+            mime_blob: BlobId::new(),
+            now: Timestamp::from_millis(at),
+            due: Timestamp::from_millis(at),
+            clears_draft: None,
+        }
+    };
+    let chat = first.conversation_id;
+    let returned = draft(&account, chat, "Yes", 0);
+
+    let job = store
+        .enqueue(&reply("r1@pulse.example", 3_000))
+        .await
+        .unwrap();
+    store.cancel_job(job.id, &returned).await.unwrap();
+    let back = store.draft(chat).await.unwrap().unwrap();
+    assert_eq!(back.reply_to, Some(first.message_id));
+
+    let mut typing = draft(&account, chat, "Typing", 0);
+    typing.reply_to = Some(other.message_id);
+    store.save_draft(&typing).await.unwrap();
+    let job = store
+        .enqueue(&reply("r2@pulse.example", 4_000))
+        .await
+        .unwrap();
+    store.cancel_job(job.id, &returned).await.unwrap();
+    let merged = store.draft(chat).await.unwrap().unwrap();
+    assert_eq!(merged.reply_to, Some(other.message_id));
 }
 
 /// An account with an attempt in flight cannot be deleted; its draft

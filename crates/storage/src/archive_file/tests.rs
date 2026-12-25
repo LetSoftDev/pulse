@@ -50,6 +50,7 @@ fn archive() -> Archive {
                 newsletters: true,
             },
             attachment_cache_bytes: 5 * 1024 * 1024 * 1024,
+            undo_send: false,
             theme: Theme::Dark,
             language: LanguageSetting::Russian,
         },

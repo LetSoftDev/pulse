@@ -38,6 +38,8 @@ pub enum SettingChange {
     Notify(Category, bool),
     /// The attachment cache limit, in bytes.
     CacheBytes(u64),
+    /// Whether a sent message can be taken back for a moment.
+    UndoSend(bool),
     /// The theme.
     Theme(Theme),
     /// The language.
@@ -54,6 +56,7 @@ impl SettingChange {
             Self::Notify(Category::OtherMail, on) => notifications.other_mail = on,
             Self::Notify(Category::Newsletter, on) => notifications.newsletters = on,
             Self::CacheBytes(bytes) => settings.attachment_cache_bytes = bytes,
+            Self::UndoSend(on) => settings.undo_send = on,
             Self::Theme(theme) => settings.theme = theme,
             Self::Language(language) => settings.language = language,
         }
@@ -122,10 +125,12 @@ mod tests {
         SettingChange::Notify(Category::Newsletter, false).apply(&mut settings);
         SettingChange::Content(NotificationContent::Nothing).apply(&mut settings);
         SettingChange::CacheBytes(GIB).apply(&mut settings);
+        SettingChange::UndoSend(false).apply(&mut settings);
         let notifications = settings.notifications;
         assert!(notifications.chats && notifications.other_mail && !notifications.newsletters);
         assert_eq!(notifications.content, NotificationContent::Nothing);
         assert_eq!(settings.attachment_cache_bytes, GIB);
+        assert!(!settings.undo_send);
         assert_eq!(settings.theme, Theme::System, "the rest is kept");
     }
 }

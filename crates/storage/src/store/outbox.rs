@@ -206,7 +206,7 @@ impl OutboxRepo for SqliteStore {
     }
 
     async fn cancel_job(&self, id: OutboxJobId, returned: &Draft) -> CoreResult<BlobId> {
-        let returned = returned.clone();
+        let mut returned = returned.clone();
         Ok(self
             .db
             .call(move |conn| {
@@ -228,6 +228,7 @@ impl OutboxRepo for SqliteStore {
                         "the draft belongs to another conversation",
                     ));
                 }
+                returned.reply_to = answered_by(&transaction, &job)?;
                 // Merged here, in the transaction: a draft saved between a
                 // caller's read and this write is never overwritten.
                 let mut draft = match load_draft(&transaction, job.conversation_id)? {
@@ -251,6 +252,22 @@ impl OutboxRepo for SqliteStore {
             })
             .await?)
     }
+}
+
+/// The message the job's message answers, if its conversation holds it.
+fn answered_by(conn: &Connection, job: &OutboxJob) -> Result<Option<MessageId>, StorageError> {
+    first_row(
+        &mut conn.prepare_cached(
+            "SELECT answered.id FROM messages sent
+             JOIN messages answered
+               ON answered.account_id = sent.account_id
+              AND answered.message_id_header = sent.in_reply_to
+              AND answered.conversation_id = sent.conversation_id
+             WHERE sent.id = ?1",
+        )?,
+        [job.message_id.to_string()],
+        |row| parse(&text(row, 0)?, "message id"),
+    )
 }
 
 /// A conversation's counters after one of its messages was deleted.
@@ -294,7 +311,8 @@ fn enqueue(conn: &Connection, send: &QueuedSend) -> Result<OutboxJob, StorageErr
         header.clone(),
         send.mime_blob,
         send.now,
-    );
+    )
+    .due_at(send.due);
     conn.prepare_cached(&INSERT_JOB_SQL)?.execute(params![
         job.id.to_string(),
         job.account_id.to_string(),

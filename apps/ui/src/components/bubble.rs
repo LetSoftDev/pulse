@@ -17,7 +17,7 @@ use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 /// A bubble. Incoming bubbles are white on the left, the user's are
 /// accent on the right. The actions button opens *Reply*, *Forward…*,
 /// *Show original*, *Save original* and *Delete from server…*; a failed send
-/// offers *Try again* and *Edit*, one being sent *Cancel sending* on its
+/// offers *Try again* and *Edit*, one not begun *Undo* (`onedit`), one being sent *Cancel sending* on its
 /// files (`onedit` too: the message goes back to the composer), an uncertain one *Send again* after a
 /// warning, and *It arrived*. A `highlighted` bubble (a chosen search hit) is marked and scrolls
 /// itself into view; a `replying` one (the composer answers it) is marked.
@@ -37,6 +37,7 @@ pub fn Bubble(
     onedit: EventHandler<OutboxJobId>,
     onconfirm: EventHandler<OutboxJobId>,
 ) -> Element {
+    let s = use_strings();
     let side = if bubble.outgoing { "out" } else { "in" };
     let has_files = !bubble.files.is_empty();
     let has_forward = bubble.forwarded.is_some();
@@ -80,7 +81,17 @@ pub fn Bubble(
             if let Some(problem) = bubble.problem {
                 Problem { problem, reason: bubble.problem_reason.clone(), onretry, onedit, onconfirm }
             } else {
-                span { class: "time-line", {bubble.time_line.clone()} }
+                div { class: "time-line",
+                    span { {bubble.time_line.clone()} }
+                    if let Some(job) = bubble.cancel {
+                        button {
+                            r#type: "button",
+                            class: "btn-link",
+                            onclick: move |_| onedit.call(job),
+                            {s.undo}
+                        }
+                    }
+                }
             }
         }
     }

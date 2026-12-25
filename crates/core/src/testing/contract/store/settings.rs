@@ -15,6 +15,7 @@ pub async fn settings_default_then_roundtrip(store: &dyn Store) {
             newsletters: false,
         },
         attachment_cache_bytes: 300 * 1024 * 1024,
+        undo_send: false,
         theme: Theme::Dark,
         language: LanguageSetting::Russian,
     };
@@ -28,6 +29,7 @@ pub async fn settings_default_then_roundtrip(store: &dyn Store) {
             newsletters: true,
         },
         attachment_cache_bytes: u64::MAX,
+        undo_send: true,
         theme: Theme::Light,
         language: LanguageSetting::English,
     };

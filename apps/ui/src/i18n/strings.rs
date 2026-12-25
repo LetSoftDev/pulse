@@ -322,6 +322,8 @@ strings! {
         check_servers,
         /// Button: take back a message that is being sent.
         cancel_sending,
+        /// Button under a message that has not left yet: take it back.
+        undo,
         /// Notice: a message could not be taken back.
         too_late_to_cancel,
         /// Button: send an uncertain message again.
@@ -483,6 +485,12 @@ strings! {
         notify_sender_only,
         /// Notifications show neither.
         notify_nothing,
+        /// Section: how messages are sent.
+        messages,
+        /// Setting: sent messages can be taken back for a moment.
+        undo_send,
+        /// Under it: how long, and what happens.
+        undo_send_about,
         /// Section: storage.
         storage,
         /// Setting: the attachment cache limit.

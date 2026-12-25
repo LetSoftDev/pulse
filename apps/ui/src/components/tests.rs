@@ -40,6 +40,7 @@ pub(super) fn bubble(outgoing: bool) -> BubbleView {
         outgoing,
         text: "Quiet is all I need".into(),
         time_line: "14:31, sent".into(),
+        cancel: None,
         quote: None,
         quoted_text: None,
         files: Vec::new(),
@@ -201,6 +202,20 @@ fn a_failed_send_offers_try_again() {
         !html.contains("14:31, sent"),
         "the problem row replaces the time line"
     );
+}
+
+#[test]
+fn a_send_that_has_not_begun_offers_undo() {
+    let html = render(|| {
+        let mut waiting = bubble(true);
+        waiting.time_line = "14:31, sending".into();
+        waiting.cancel = Some(OutboxJobId::new());
+        rsx! {
+            Bubble { bubble: waiting, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {}, onconfirm: |_| {} }
+        }
+    });
+    assert!(html.contains("14:31, sending"), "{html}");
+    assert!(html.contains(">Undo</button>"), "{html}");
 }
 
 #[test]

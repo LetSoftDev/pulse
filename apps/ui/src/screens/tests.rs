@@ -309,6 +309,8 @@ fn settings_shows_notification_and_storage_choices() {
     for text in [
         EN.notifications,
         EN.notify_content,
+        EN.undo_send,
+        EN.undo_send_about,
         EN.notify_sender_only,
         EN.notify_chats_about,
         EN.category_newsletters,
@@ -319,7 +321,7 @@ fn settings_shows_notification_and_storage_choices() {
     ] {
         assert!(html.contains(text), "{text}: {html}");
     }
-    assert_eq!(html.matches(r#"role="switch""#).count(), 3, "{html}");
+    assert_eq!(html.matches(r#"role="switch""#).count(), 4, "{html}");
     let selected: Vec<_> = html
         .split("<option")
         .skip(1)

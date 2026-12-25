@@ -35,11 +35,11 @@ use crate::wake_watch::woken;
 /// (`MimeCodec`), which `max_blocking_threads` bounds. Call
 /// [`Self::shutdown`] before the runtime ends.
 pub struct Supervisor {
-    ctx: Arc<SyncContext>,
+    pub(crate) ctx: Arc<SyncContext>,
     /// The runtime the workers run on.
     runtime: Handle,
     activity: Arc<ActivityBoard>,
-    outbox: Arc<OutboxShared>,
+    pub(crate) outbox: Arc<OutboxShared>,
     tasks: Mutex<Tasks>,
 }
 

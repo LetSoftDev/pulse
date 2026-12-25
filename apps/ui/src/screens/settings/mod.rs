@@ -21,7 +21,7 @@ use crate::view::settings::SettingChange;
 use accounts::AccountsGroup;
 pub use data::ExportInput;
 use data::{DangerGroup, DataGroup};
-use general::{AppearanceGroup, NotificationsGroup, StorageGroup};
+use general::{AppearanceGroup, MessagesGroup, NotificationsGroup, StorageGroup};
 use images::ImageSendersGroup;
 
 /// The settings pane. `removals` are accounts being removed (they have
@@ -54,6 +54,7 @@ pub fn SettingsPane(
                     p { class: "notice settings-notice", role: "status", {notice} }
                 }
                 AccountsGroup { accounts, removals, onadd, onedit, onremove }
+                MessagesGroup { undo_send: settings.undo_send, onchange }
                 NotificationsGroup { notifications: settings.notifications, onchange }
                 StorageGroup { cache_bytes: settings.attachment_cache_bytes, onchange }
                 ImageSendersGroup { senders: image_senders, onforget }

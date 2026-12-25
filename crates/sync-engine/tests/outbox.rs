@@ -12,11 +12,12 @@ use std::time::Duration;
 use pulse_core::events::CoreEvent;
 use pulse_core::model::{
     FolderRole, MessageStatus, Notice, OutboxJob, OutboxState, ProviderKind, SendOutcome,
-    SendProblem, SendingState,
+    SendProblem, SendingState, Settings,
 };
 use pulse_core::ports::{
-    AccountRepo, DraftRepo, MessageRepo, OutboxRepo, SyncStateRepo, WorkerControl,
+    AccountRepo, DraftRepo, MessageRepo, OutboxRepo, SettingsRepo, SyncStateRepo, WorkerControl,
 };
+use pulse_core::services::SendService;
 use pulse_core::testing::fixtures::OWNER;
 use pulse_core::testing::{FakeMimeCodec, RecordingWorkers};
 use pulse_core::{CoreError, CoreResult, OutboxJobId};
@@ -27,6 +28,15 @@ use support::{Harness, PEER, START, eventually, run_for};
 async fn queue(h: &Harness) -> OutboxJobId {
     let send = h.send_service(Arc::new(RecordingWorkers::new()));
     send.send(Harness::request(h.chat().await, "Hi Anna"))
+        .await
+        .unwrap()
+}
+
+/// Sends "Hi Anna" as the app does, with *undo send* on.
+async fn send_held(h: &Harness, workers: &Arc<Supervisor>) -> OutboxJobId {
+    h.store.save_settings(&Settings::default()).await.unwrap();
+    h.send_service(workers.clone())
+        .send(Harness::request(h.chat().await, "Hi Anna"))
         .await
         .unwrap()
 }
@@ -802,5 +812,58 @@ async fn an_outbox_worker_that_panics_mid_send_is_restarted_and_never_sends_twic
     .await;
     run_for(Duration::from_secs(3_600)).await;
     assert_eq!(inbox_of_anna(&h), 1, "the uncertain one is never re-sent");
+    workers.shutdown().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_message_goes_out_after_the_undo_window() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let workers = h.start().await;
+    let id = send_held(&h, &workers).await;
+    run_for(SendService::UNDO_WINDOW - Duration::from_millis(100)).await;
+    assert_eq!(job(&h, id).await.unwrap().state, OutboxState::Queued);
+    assert_eq!(inbox_of_anna(&h), 0);
+    run_for(Duration::from_secs(1)).await;
+    assert_eq!(inbox_of_anna(&h), 1, "nothing else had to wake the worker");
+    workers.shutdown().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_sends_a_held_message_at_once() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let workers = h.start().await;
+    run_for(Duration::from_secs(1)).await;
+    let id = send_held(&h, &workers).await;
+    let asked = h.clock_elapsed();
+    workers.send_held().await;
+    assert!(h.clock_elapsed() - asked < Duration::from_secs(1));
+    assert_eq!(inbox_of_anna(&h), 1);
+    workers.shutdown().await;
+    let left = job(&h, id).await.map(|job| job.state);
+    assert!(
+        matches!(left, Err(_) | Ok(OutboxState::Accepted)),
+        "{left:?}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn closing_offline_keeps_a_held_message_for_the_next_start() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let workers = h.start().await;
+    run_for(Duration::from_secs(1)).await;
+    let id = send_held(&h, &workers).await;
+    h.server.set_offline(true);
+    let asked = h.clock_elapsed();
+    workers.send_held().await;
+    assert!(
+        h.clock_elapsed() - asked < Duration::from_secs(1),
+        "a server that is not there is not waited for"
+    );
+    workers.shutdown().await;
+    assert_eq!(job(&h, id).await.unwrap().state, OutboxState::Queued);
+
+    h.server.set_offline(false);
+    let workers = h.start().await;
+    eventually("sent", || async { inbox_of_anna(&h) == 1 }).await;
     workers.shutdown().await;
 }

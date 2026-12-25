@@ -21,8 +21,11 @@ pub struct QueuedSend {
     /// The built MIME message in the [`BlobStore`](crate::ports::BlobStore),
     /// so a retry sends exactly the same bytes (same Message-ID).
     pub mime_blob: BlobId,
-    /// "Now": when the job is due and the conversation's creation time.
+    /// "Now": when the job and, if it is new, the conversation are created.
     pub now: Timestamp,
+    /// When the job is due: `now`, or later while the user may still take
+    /// the message back.
+    pub due: Timestamp,
     /// The `updated_at` of the draft the message was made from: that
     /// draft is deleted in the same transaction. A draft saved since (the
     /// user kept typing) stays. Blobs are the caller's to delete: it knows
@@ -58,7 +61,7 @@ impl fmt::Debug for QueuedSend {
 pub trait OutboxRepo: Send + Sync {
     /// Files `send.message` into its conversation like
     /// [`MessageRepo::ingest`](crate::ports::MessageRepo::ingest), with
-    /// status `Sending`, and queues a job for it, due at `send.now`; one
+    /// status `Sending`, and queues a job for it, due at `send.due`; one
     /// transaction. `Validation` if the message is not outgoing or its
     /// Message-ID is already stored in the account; `NotFound` if the
     /// account is missing.
@@ -117,7 +120,9 @@ pub trait OutboxRepo: Send + Sync {
     /// back into the conversation's draft, in one transaction, so the
     /// text is never lost. An existing draft keeps its text and gets
     /// `returned` added after it ([`Draft::merged_with`]); a draft that
-    /// replied to the cancelled message no longer does. Returns the job's
+    /// replied to the cancelled message no longer does. Without another
+    /// reply target, the draft answers the message the cancelled one
+    /// answered, if the conversation still holds it. Returns the job's
     /// MIME blob for the caller to delete. Only while
     /// [`OutboxJob::can_cancel`] (`Queued` or `Failed`); `Validation`
     /// otherwise, or if `returned` is for another conversation. `NotFound`
@@ -138,6 +143,7 @@ mod tests {
             message: FiledMessage::new(&addr(OWNER), message),
             mime_blob: BlobId::new(),
             now: Timestamp::from_millis(1),
+            due: Timestamp::from_millis(1),
             clears_draft: None,
         };
         let debug = format!("{send:?}");

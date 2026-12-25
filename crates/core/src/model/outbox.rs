@@ -115,6 +115,24 @@ impl OutboxJob {
         }
     }
 
+    /// The job, due at `at` instead: the user may take the message back
+    /// until then.
+    #[must_use]
+    pub const fn due_at(mut self, at: Timestamp) -> Self {
+        self.next_attempt_at = Some(at);
+        self
+    }
+
+    /// Whether the job waits for its first attempt, which is still ahead:
+    /// the message can be taken back, and nothing went wrong.
+    #[must_use]
+    pub fn is_held(&self, now: Timestamp) -> bool {
+        self.state == OutboxState::Queued
+            && self.attempts == 0
+            && self.last_error.is_none()
+            && self.next_attempt_at.is_some_and(|at| at > now)
+    }
+
     /// Whether the worker should act on this job at `now`: send a queued job
     /// or check Sent for an uncertain one.
     #[must_use]

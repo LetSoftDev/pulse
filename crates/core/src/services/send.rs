@@ -3,6 +3,7 @@
 
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::time::Duration;
 
 use crate::events::{CoreEvent, EventBus};
 use crate::model::{
@@ -25,6 +26,11 @@ pub struct SendService {
 }
 
 impl SendService {
+    /// How long a message waits before it goes out while
+    /// [`Settings::undo_send`](crate::model::Settings::undo_send) is on:
+    /// long enough to see the mistake, short enough not to notice.
+    pub const UNDO_WINDOW: Duration = Duration::from_secs(5);
+
     /// Creates the service.
     #[must_use]
     pub fn new(
@@ -48,7 +54,8 @@ impl SendService {
     /// Builds the message, stores its MIME, queues it and files the local
     /// copy (`Sending`) in one transaction that also deletes the draft it
     /// was made from (`request.draft_revision`; a newer one saved
-    /// meanwhile stays), then wakes the outbox worker.
+    /// meanwhile stays), then wakes the outbox worker. With *undo send* on,
+    /// the job is due only after [`Self::UNDO_WINDOW`].
     ///
     /// The local copy is the built MIME parsed back, so the chat shows
     /// what recipients get, plus the Bcc list, which the MIME never holds.
@@ -93,12 +100,18 @@ impl SendService {
         let mime = self.codec.build(message).await?;
         let mut local = self.codec.parse(mime.clone(), now).await?;
         local.bcc = bcc;
+        let due = if self.store.settings().await?.undo_send {
+            now.plus(Self::UNDO_WINDOW)
+        } else {
+            now
+        };
         let mime_blob = self.blobs.put(&mime).await?;
         let send = QueuedSend {
             account_id: account.id,
             message: FiledMessage::new(&account.address, local),
             mime_blob,
             now,
+            due,
             clears_draft: request.draft_revision,
         };
         let job = match self.store.enqueue(&send).await {
@@ -150,8 +163,8 @@ impl SendService {
     }
 
     /// Cancels a job: its message leaves the chat and comes back into the
-    /// conversation's draft (after any text already there), with its Bcc
-    /// and its files. One that is being sent is stopped first.
+    /// conversation's draft (after any text already there), with its Bcc,
+    /// its files and the message it answered. One that is being sent is stopped first.
     /// `Validation` if the mail may already be out.
     pub async fn cancel(&self, id: OutboxJobId) -> CoreResult<()> {
         let queued = self.store.outbox_job(id).await?.state == OutboxState::Queued;
@@ -199,6 +212,7 @@ impl SendService {
             conversation_id: job.conversation_id,
             account_id: job.account_id,
             body_text: message.body_text.clone(),
+            // The store finds the message it answered.
             reply_to: None,
             bcc: message.bcc.clone(),
             attachments,

@@ -2,8 +2,10 @@
 
 use super::*;
 use crate::model::DraftAttachment;
-use crate::model::{MessageStatus, OutboxState, ProviderKind, SendOutcome};
-use crate::ports::{AccountRepo, ConversationRepo, DraftRepo, MessageRepo, OutboxRepo};
+use crate::model::{MessageStatus, OutboxState, ProviderKind, SendOutcome, Settings};
+use crate::ports::{
+    AccountRepo, ConversationRepo, DraftRepo, MessageRepo, OutboxRepo, SettingsRepo,
+};
 use crate::services::SendRequest;
 use crate::testing::fixtures::{account, mailbox};
 use crate::testing::{
@@ -108,6 +110,26 @@ async fn send_queues_files_and_wakes_the_worker() {
     ));
     assert!(f.blobs.get(job.mime_blob).await.is_ok());
     assert_eq!(f.workers.calls(), vec![WorkerCall::WakeOutbox]);
+}
+
+#[tokio::test]
+async fn a_message_can_be_taken_back_before_it_is_due() {
+    let f = fixture().await;
+    let now = Timestamp::from_millis(5_000);
+    let due_of = async |text: &str| {
+        let id = f.service.send(request(f.chat, text)).await.unwrap();
+        let job = f.store.outbox_job(id).await.unwrap();
+        (job.next_attempt_at, job.is_held(now))
+    };
+    let later = now.plus(SendService::UNDO_WINDOW);
+    assert_eq!(due_of("Oops").await, (Some(later), true));
+
+    let settings = Settings {
+        undo_send: false,
+        ..Settings::default()
+    };
+    f.store.save_settings(&settings).await.unwrap();
+    assert_eq!(due_of("At once").await, (Some(now), false));
 }
 
 #[tokio::test]

@@ -19,6 +19,7 @@ fn send(account: &Account, id: &str, at: i64) -> QueuedSend {
         message: FiledMessage::new(&account.address, message),
         mime_blob: BlobId::new(),
         now: Timestamp::from_millis(at),
+        due: Timestamp::from_millis(at),
         clears_draft: None,
     }
 }
@@ -27,6 +28,24 @@ fn send(account: &Account, id: &str, at: i64) -> QueuedSend {
 async fn start(store: &dyn Store, job: &mut OutboxJob) {
     job.start_sending().unwrap();
     store.save_job(job, OutboxState::Queued).await.unwrap();
+}
+
+/// A message the user may still take back is due later; everything else
+/// about it is as if it were due now.
+pub async fn a_held_message_is_due_later(store: &dyn Store) {
+    let account = setup(store).await;
+    let mut held = send(&account, "held@pulse.example", 5_000);
+    held.due = Timestamp::from_millis(10_000);
+    let job = store.enqueue(&held).await.unwrap();
+    assert_eq!(job.created_at, held.now);
+    assert_eq!(job.next_attempt_at, Some(held.due));
+    assert_eq!(store.outbox_job(job.id).await.unwrap(), job);
+    let due = async |at| {
+        let now = Timestamp::from_millis(at);
+        store.due_jobs(now, 10, &[account.id]).await.unwrap()
+    };
+    assert_eq!(due(9_999).await, []);
+    assert_eq!(due(10_000).await, [job]);
 }
 
 /// The message appears at once, `Sending`, in its chat, with a queued job

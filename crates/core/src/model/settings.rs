@@ -92,6 +92,10 @@ pub struct Settings {
     /// recently used are evicted beyond it (spec §6). Outbox and draft
     /// files never count and are never evicted.
     pub attachment_cache_bytes: u64,
+    /// Whether a sent message waits a moment before it goes out, so it can
+    /// be taken back
+    /// ([`SendService::UNDO_WINDOW`](crate::services::SendService::UNDO_WINDOW)).
+    pub undo_send: bool,
     /// How the app looks.
     pub theme: Theme,
     /// The language of the app.
@@ -122,6 +126,7 @@ impl Default for Settings {
         Self {
             notifications: NotificationSettings::default(),
             attachment_cache_bytes: Self::DEFAULT_ATTACHMENT_CACHE_BYTES,
+            undo_send: true,
             theme: Theme::System,
             language: LanguageSetting::System,
         }

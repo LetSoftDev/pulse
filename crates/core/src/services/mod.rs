@@ -22,6 +22,7 @@ mod photo_cache;
 mod send;
 mod send_request;
 mod server_fetch;
+mod unsubscribe;
 
 pub use accounts::{AccountPorts, AccountService};
 pub use attachments::AttachmentService;
@@ -40,3 +41,4 @@ pub use people::people;
 pub use send::SendService;
 pub use send_request::SendRequest;
 pub use server_fetch::MAX_FETCH_BYTES;
+pub use unsubscribe::UnsubscribeService;

@@ -13,7 +13,8 @@ use pulse_core::model::{Endpoint, ProviderKind, SecretRef, Security};
 use pulse_core::ports::SecretStore;
 use pulse_core::services::SendRequest;
 use pulse_core::testing::{
-    FakeAuthenticator, FakeServerFinder, InMemoryMailServer, InMemorySecretStore, RecordingNotifier,
+    FakeAuthenticator, FakeServerFinder, FakeUnsubscriber, InMemoryMailServer, InMemorySecretStore,
+    RecordingNotifier,
 };
 use pulse_core::{AccountId, Secret};
 use pulse_runtime::{Adapters, PulseRuntime, WipeError, WipeScope};
@@ -42,6 +43,7 @@ impl World {
             secrets: self.secrets.clone(),
             transport: self.server.clone(),
             finder: Arc::new(FakeServerFinder::new()),
+            unsubscriber: Arc::new(FakeUnsubscriber::new()),
             authenticator: Arc::new(FakeAuthenticator::new()),
             notifier: self.notifier.clone(),
         };

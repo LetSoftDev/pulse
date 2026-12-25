@@ -14,17 +14,17 @@ use crate::model::{
 };
 use crate::ports::{
     ArchiveCodec, BlobStore, Clock, MailSessions, MailTransport, MimeCodec, Notifier, SearchHit,
-    SearchIndex, SearchQuery, ServerFinder, Store, WorkerControl,
+    SearchIndex, SearchQuery, ServerFinder, Store, Unsubscriber, WorkerControl,
 };
 use crate::rules::Recipients;
 use crate::services::{
     AccountPorts, AccountService, AttachmentService, ConversationService, CredentialService,
     DeleteService, DraftService, ExportService, OriginalService, SendRequest, SendService,
-    find_servers, people,
+    UnsubscribeService, find_servers, people,
 };
 use crate::views::{
     AccountView, ChatListItem, ChatListQuery, Correspondence, ImportReport, MessageView,
-    OriginalView, PersonView, SenderImages,
+    OriginalView, PersonView, SenderImages, UnsubscribeOffer,
 };
 use crate::{
     AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, MessageId, OutboxJobId,
@@ -43,6 +43,8 @@ pub struct CorePorts {
     pub transport: Arc<dyn MailTransport>,
     /// Finds the servers of a new account.
     pub finder: Arc<dyn ServerFinder>,
+    /// Asks a newsletter's sender to stop it.
+    pub unsubscriber: Arc<dyn Unsubscriber>,
     /// Builds outgoing MIME.
     pub codec: Arc<dyn MimeCodec>,
     /// Seals and opens export files.
@@ -78,6 +80,7 @@ pub struct PulseCore {
     drafts: DraftService,
     exports: ExportService,
     send: SendService,
+    unsubscribes: UnsubscribeService,
 }
 
 impl PulseCore {
@@ -102,6 +105,7 @@ impl PulseCore {
             search,
             transport,
             finder,
+            unsubscriber,
             codec,
             archive,
             credentials,
@@ -133,6 +137,12 @@ impl PulseCore {
                 blobs.clone(),
                 sessions.clone(),
                 codec.clone(),
+            ),
+            unsubscribes: UnsubscribeService::new(
+                store.clone(),
+                sessions.clone(),
+                codec.clone(),
+                unsubscriber,
             ),
             deletes: DeleteService::new(store.clone(), blobs.clone(), sessions, events.clone()),
             conversations: ConversationService::new(store.clone(), clock.clone(), events.clone()),
@@ -453,6 +463,17 @@ impl Pulse for PulseCore {
 
     async fn embedded_images(&self, message: MessageId) -> CoreResult<EmbeddedImages> {
         self.originals.embedded_images(message).await
+    }
+
+    async fn unsubscribe_offer(
+        &self,
+        conversation: ConversationId,
+    ) -> CoreResult<UnsubscribeOffer> {
+        self.unsubscribes.offer(conversation).await
+    }
+
+    async fn unsubscribe(&self, offer: UnsubscribeOffer) -> CoreResult<()> {
+        self.unsubscribes.unsubscribe(&offer).await
     }
 
     async fn delete_on_provider(&self, messages: Vec<MessageId>) -> CoreResult<()> {

@@ -45,6 +45,9 @@ implement, and the services the UI calls.
   recently used out first. `OriginalService` fetches a message's
   original for "Save original (.eml)" and the pictures inside it for
   "Show original", and keeps the choice whose remote images load there.
+  `UnsubscribeService` reads how to leave a newsletter from the headers
+  of its newest mail and, once the user agreed, asks its sender through
+  the `Unsubscriber` port (ADR 0020).
   `DeleteService` moves messages to
   the provider's Trash and then deletes them here; it refuses while a
   send may be out, for mail not on the server yet, and without a Trash.

@@ -13,7 +13,8 @@ use crate::services::IngestService;
 use crate::testing::fixtures::{OWNER, incoming};
 use crate::testing::server_fixture::{ServerFixture, with_file, with_photo};
 use crate::testing::{
-    FakeArchiveCodec, FakeMimeCodec, FakeServerFinder, RecordingNotifier, RecordingWorkers,
+    FakeArchiveCodec, FakeMimeCodec, FakeServerFinder, FakeUnsubscriber, RecordingNotifier,
+    RecordingWorkers,
 };
 use crate::{AttachmentId, ConversationId, CorePorts, MessageId, PulseCore, Timestamp};
 
@@ -28,6 +29,8 @@ pub struct FakeCore {
     pub workers: Arc<RecordingWorkers>,
     /// The servers domains announce, for a new account.
     pub finder: Arc<FakeServerFinder>,
+    /// The unsubscribe requests senders got.
+    pub unsubscriber: Arc<FakeUnsubscriber>,
     /// The export files the facade sealed; seal an archive here to have
     /// a file to import.
     pub archives: Arc<FakeArchiveCodec>,
@@ -62,12 +65,14 @@ impl FakeCore {
     fn with_archives(world: ServerFixture, archives: Arc<FakeArchiveCodec>) -> Self {
         let workers = Arc::new(RecordingWorkers::new());
         let finder = Arc::new(FakeServerFinder::new());
+        let unsubscriber = Arc::new(FakeUnsubscriber::new());
         let core = Arc::new(PulseCore::new(CorePorts {
             store: world.store.clone(),
             blobs: world.blobs.clone(),
             search: world.store.clone(),
             transport: world.server.clone(),
             finder: finder.clone(),
+            unsubscriber: unsubscriber.clone(),
             codec: Arc::new(FakeMimeCodec),
             archive: archives.clone(),
             credentials: world.credentials.clone(),
@@ -87,6 +92,7 @@ impl FakeCore {
             world,
             workers,
             finder,
+            unsubscriber,
             archives,
             ingest,
         }
@@ -146,6 +152,27 @@ impl FakeCore {
         let conversation = self.arrive(message).await;
         let page = self.world.store.messages_page(conversation, None, 1).await;
         (conversation, page.unwrap()[0].id)
+    }
+
+    /// An issue of the newsletter of `news@shop.example`, subject `Weekly
+    /// offers`, on the server's INBOX. `links` is the value of its
+    /// `List-Unsubscribe` (separated by spaces). Returns its conversation.
+    pub async fn seed_newsletter(
+        &self,
+        message_id: &str,
+        links: &str,
+        one_click: bool,
+    ) -> ConversationId {
+        let from = "news@shop.example";
+        let mail = FakeMimeCodec::mail(message_id, from, &[OWNER], 1_000);
+        let post = if one_click { "yes" } else { "no" };
+        let header = format!("List-Unsubscribe: {links}\r\nList-Unsubscribe-Post: {post}\r\n");
+        let mut message = incoming(message_id, from, &[OWNER], 1_000);
+        message.subject = Some("Weekly offers".into());
+        message.headers.list_unsubscribe = true;
+        let raw = [header.as_bytes(), &mail].concat();
+        message.location = Some(self.world.deliver("INBOX", &raw));
+        self.arrive(message).await
     }
 
     /// A message from Anna with one attachment (`plan.pdf`, `content`),
@@ -222,6 +249,16 @@ mod tests {
             .unwrap();
         assert_eq!(rows[0].conversation_id, chat);
         assert_eq!(rows[0].preview.as_deref(), Some("Hi"));
+
+        let news = fake.seed_newsletter("n1@shop.example", "https://news.example/u", true);
+        let news = news.await;
+        let rows = fake
+            .core
+            .chat_list(ChatListQuery::new(Category::Newsletter));
+        assert_eq!(rows.await.unwrap()[0].conversation_id, news);
+        let offer = fake.core.unsubscribe_offer(news).await.unwrap();
+        fake.core.unsubscribe(offer).await.unwrap();
+        assert_eq!(fake.unsubscriber.asked(), ["https://news.example/u"]);
 
         let (_, file) = fake.seed_with_attachment("f1@pulse.example", b"%PDF").await;
         assert_eq!(fake.core.attachment_content(file).await.unwrap(), b"%PDF");

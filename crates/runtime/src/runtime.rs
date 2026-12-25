@@ -226,6 +226,7 @@ async fn compose(
         secrets,
         transport,
         finder,
+        unsubscriber,
         authenticator,
         notifier,
     } = adapters;
@@ -269,6 +270,7 @@ async fn compose(
         search,
         transport,
         finder,
+        unsubscriber,
         codec,
         archive: Arc::new(PassphraseArchiveCodec::default()),
         credentials,

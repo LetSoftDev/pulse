@@ -17,7 +17,8 @@ use pulse_core::model::{
 use pulse_core::ports::SearchQuery;
 use pulse_core::services::SendRequest;
 use pulse_core::testing::{
-    FakeAuthenticator, FakeServerFinder, InMemoryMailServer, InMemorySecretStore, RecordingNotifier,
+    FakeAuthenticator, FakeServerFinder, FakeUnsubscriber, InMemoryMailServer, InMemorySecretStore,
+    RecordingNotifier,
 };
 use pulse_core::{AccountId, ConversationId, Secret, Timestamp};
 use pulse_runtime::{Adapters, PulseRuntime};
@@ -87,6 +88,7 @@ fn world() -> (Arc<InMemoryMailServer>, Adapters) {
         secrets: Arc::new(InMemorySecretStore::new()),
         transport: server.clone(),
         finder: Arc::new(FakeServerFinder::new()),
+        unsubscriber: Arc::new(FakeUnsubscriber::new()),
         authenticator: Arc::new(FakeAuthenticator::new()),
         notifier: Arc::new(RecordingNotifier::new()),
     };

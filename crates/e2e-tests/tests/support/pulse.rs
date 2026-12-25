@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use pulse_core::facade::{NewAccount, SignIn};
 use pulse_core::model::{AccountActivity, Endpoint, ProviderKind, Security};
 use pulse_core::testing::{
-    FakeAuthenticator, FakeServerFinder, InMemorySecretStore, RecordingNotifier,
+    FakeAuthenticator, FakeServerFinder, FakeUnsubscriber, InMemorySecretStore, RecordingNotifier,
 };
 use pulse_core::views::MessageView;
 use pulse_core::{AccountId, Secret};
@@ -57,6 +57,7 @@ impl Machine {
                 ..TransportConfig::default()
             })),
             finder: Arc::new(FakeServerFinder::new()),
+            unsubscriber: Arc::new(FakeUnsubscriber::new()),
             authenticator: Arc::new(FakeAuthenticator::new()),
             notifier: self.notices.clone(),
         };

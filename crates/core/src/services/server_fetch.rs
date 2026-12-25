@@ -32,6 +32,24 @@ pub(crate) async fn fetch_whole(
     Err(gone())
 }
 
+/// The raw header of the message at the first of `locations` that still has
+/// it; its body is not fetched. `NotFound` as for [`fetch_whole`].
+pub(crate) async fn fetch_header(
+    session: &mut dyn MailSession,
+    locations: &[MessageLocation],
+) -> CoreResult<Vec<u8>> {
+    for location in locations {
+        // A limit of 0 brings the header, never the body.
+        match fetch_one(session, location, 0).await? {
+            Some(FetchedContent::HeaderOnly { header, .. }) => return Ok(header),
+            // An empty message comes whole.
+            Some(FetchedContent::Full(raw)) => return Ok(raw),
+            None => {}
+        }
+    }
+    Err(gone())
+}
+
 /// The raw body and transfer encoding of part `part_path` of the message
 /// at the first location that still has it, found through the message's
 /// structure. Errors as for [`fetch_whole`]; `Validation` if the part is

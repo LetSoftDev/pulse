@@ -30,8 +30,9 @@ End-to-end encryption, other platforms and the mobile apps come later.
 Letsoft, the company behind Pulse, never receives mail content, names,
 addresses, contacts, passwords, OAuth tokens, keys or company data. The
 personal client works without any Letsoft server: it connects to your mail
-servers and to your provider's sign-in page, and tests check which code may
-use the network. All local data is encrypted (SQLCipher for the database,
+servers, to your provider's sign-in page and, when you unsubscribe from a
+newsletter, to the address it names. Tests check which code may use the
+network. All local data is encrypted (SQLCipher for the database,
 XChaCha20-Poly1305 for files); the key, passwords and tokens are kept in the
 macOS Keychain. Logs stay on your Mac and hold no mail. See
 [`docs/architecture.md`](docs/architecture.md),

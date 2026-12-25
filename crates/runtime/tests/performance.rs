@@ -14,7 +14,8 @@ use pulse_core::model::{Category, IncomingMessage, SecretRef};
 use pulse_core::ports::{AccountRepo, MessageRepo, SearchQuery, SecretStore};
 use pulse_core::testing::fixtures::{OWNER, account, batch, incoming};
 use pulse_core::testing::{
-    FakeAuthenticator, FakeServerFinder, InMemoryMailServer, InMemorySecretStore, RecordingNotifier,
+    FakeAuthenticator, FakeServerFinder, FakeUnsubscriber, InMemoryMailServer, InMemorySecretStore,
+    RecordingNotifier,
 };
 use pulse_core::views::ChatListQuery;
 use pulse_core::{ConversationId, Secret};
@@ -109,6 +110,7 @@ fn start(dir: &Path, secrets: Arc<InMemorySecretStore>) -> PulseRuntime {
         secrets,
         transport: Arc::new(server),
         finder: Arc::new(FakeServerFinder::new()),
+        unsubscriber: Arc::new(FakeUnsubscriber::new()),
         authenticator: Arc::new(FakeAuthenticator::new()),
         notifier: Arc::new(RecordingNotifier::new()),
     };

@@ -16,7 +16,7 @@ use crate::rules::Recipients;
 use crate::services::SendRequest;
 use crate::views::{
     AccountView, ChatListItem, ChatListQuery, Correspondence, ImportReport, MessageView,
-    OriginalView, PersonView, SenderImages,
+    OriginalView, PersonView, SenderImages, UnsubscribeOffer,
 };
 use crate::{
     AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, MessageId, OutboxJobId,
@@ -365,6 +365,21 @@ pub trait Pulse: Send + Sync {
     /// [`download_attachment`](Self::download_attachment), and `Protocol`
     /// if the server's copy cannot be read as a message.
     async fn embedded_images(&self, message: MessageId) -> CoreResult<EmbeddedImages>;
+    /// How the newsletter in `conversation` lets its reader leave (ADR
+    /// 0020), as the headers of its newest mail say, fetched from the
+    /// user's own mail server: its sender learns nothing. Nothing is
+    /// stored. `NotFound` if that mail is no longer on the server;
+    /// `Network`, `Auth` or `Validation` (the account is not running) as
+    /// for [`download_attachment`](Self::download_attachment).
+    async fn unsubscribe_offer(&self, conversation: ConversationId)
+    -> CoreResult<UnsubscribeOffer>;
+    /// Asks the sender to stop the newsletter: one request to the host in
+    /// [`UnsubscribeWay::OneClick`](crate::views::UnsubscribeWay::OneClick).
+    /// Call it only after the user saw that host and agreed: the sender
+    /// learns that the address is read. It is not repeated. `Network` if
+    /// the host did not answer (it may have got the request); `Protocol`
+    /// if it refused; `Validation` for an offer without one-click.
+    async fn unsubscribe(&self, offer: UnsubscribeOffer) -> CoreResult<()>;
     /// Moves the messages to the provider's Trash and deletes them here.
     /// Call it only after the user confirmed (spec §2.3). `Validation`,
     /// changing nothing, if one is being sent or may have been (`Sending`,

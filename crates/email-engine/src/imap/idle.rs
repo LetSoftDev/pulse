@@ -2,6 +2,7 @@
 //! or the end of the wait, then end IDLE cleanly so the session stays
 //! usable.
 
+use std::iter;
 use std::time::Duration;
 
 use async_imap::extensions::idle::IdleResponse;
@@ -57,20 +58,11 @@ impl<S: Stream + 'static> ImapSession<S> {
     /// Whether the server reported a change to the selected folder since
     /// the last command (`EXISTS`, `EXPUNGE`, `RECENT` or a `FETCH`).
     fn drain_changes(&mut self) -> bool {
-        let Some(session) = self.session.as_mut() else {
-            return false;
-        };
-        let mut changed = false;
-        while let Ok(response) = session.unsolicited_responses.try_recv() {
-            changed |= match response {
-                UnsolicitedResponse::Exists(_)
-                | UnsolicitedResponse::Expunge(_)
-                | UnsolicitedResponse::Recent(_) => true,
-                UnsolicitedResponse::Other(data) => matches!(data.parsed(), Response::Fetch(..)),
-                _ => false,
-            };
-        }
-        changed
+        self.session.as_ref().is_some_and(|session| {
+            any_change(iter::from_fn(|| {
+                session.unsolicited_responses.try_recv().ok()
+            }))
+        })
     }
 
     /// `IDLE` … `DONE`. Starting and ending IDLE run under the inactivity
@@ -83,12 +75,19 @@ impl<S: Stream + 'static> ImapSession<S> {
         let session = self.session.take().ok_or(EmailError::SessionClosed)?;
         let selected = self.selected.take();
         let progress = self.progress.clone();
+        let pushed = session.unsolicited_responses.clone();
         let mut handle = session.idle();
         until_idle(handle.init(), &progress, self.timeout)
             .await?
             .map_err(imap)?;
         let deadline = tokio::time::Instant::now() + max_wait;
+        // Changes announced between our `IDLE` and the server's `+` went to
+        // `pushed`, not to the wait below, and are not announced again.
+        let already_changed = any_change(iter::from_fn(|| pushed.try_recv().ok()));
         let outcome = loop {
+            if already_changed {
+                break IdleOutcome::Changed;
+            }
             let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
             // Dropping the stop source interrupts the wait: keep it alive.
             let (wait, _stop) = handle.wait_with_timeout(remaining);
@@ -118,6 +117,21 @@ impl<S: Stream + 'static> ImapSession<S> {
         self.selected = selected;
         Ok(outcome)
     }
+}
+
+/// Whether any of `responses` reports a change to the folder. Takes them
+/// all, so none is left to be taken for a later change.
+fn any_change(responses: impl Iterator<Item = UnsolicitedResponse>) -> bool {
+    responses.fold(false, |changed, response| {
+        changed
+            | match response {
+                UnsolicitedResponse::Exists(_)
+                | UnsolicitedResponse::Expunge(_)
+                | UnsolicitedResponse::Recent(_) => true,
+                UnsolicitedResponse::Other(data) => matches!(data.parsed(), Response::Fetch(..)),
+                _ => false,
+            }
+    })
 }
 
 #[cfg(test)]
@@ -175,6 +189,25 @@ mod tests {
             .unwrap();
         assert_eq!(outcome, IdleOutcome::Changed);
         server.await.unwrap();
+    }
+
+    /// The server may announce mail between our `IDLE` and its `+ idling`.
+    /// It is not announced again, so waiting on would miss it.
+    #[tokio::test]
+    async fn mail_announced_while_idle_starts_is_reported() {
+        let (mut session, server) = scripted(
+            FULL,
+            vec![SELECT_INBOX, ("IDLE", "{tag} OK idle done\r\n")],
+            Some("{now}* 4 EXISTS\r\n"),
+        )
+        .await;
+        let outcome = session
+            .idle("INBOX", SYNCED, Duration::from_secs(2), &Notify::new())
+            .await
+            .unwrap();
+        assert_eq!(outcome, IdleOutcome::Changed);
+        let seen = server.await.unwrap();
+        assert_eq!(seen.last().map(String::as_str), Some("DONE"), "{seen:?}");
     }
 
     /// Mail that arrived after the caller's STATUS shows in SELECT's

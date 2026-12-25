@@ -146,7 +146,8 @@ pub(crate) type ImapStep = (&'static str, &'static str);
 /// answers each step in order. `AUTHENTICATE` and `APPEND` get a
 /// continuation and their data is read, unless an `APPEND` reply starts
 /// with `{now}`: then it is sent instead of the continuation; `IDLE` gets `+ idling`, then
-/// `idle_push` (if any), and waits for `DONE`. A reply may contain
+/// `idle_push` (if any; before `+ idling` if it starts with `{now}`), and
+/// waits for `DONE`. A reply may contain
 /// `{pause}` (200 ms of silence) or be `{stall}` (5 s of silence, then the
 /// end). Returns the lines received.
 pub(crate) async fn imap_server(
@@ -191,10 +192,12 @@ pub(crate) async fn imap_server(
                 let mut literal = vec![0; size + 2];
                 read.read_exact(&mut literal).await.unwrap();
             } else if expected.starts_with("IDLE") {
-                write.write_all(b"+ idling\r\n").await.unwrap();
-                if let Some(push) = idle_push {
-                    write.write_all(push.as_bytes()).await.unwrap();
-                }
+                let push = idle_push.unwrap_or_default();
+                let answer = match push.strip_prefix("{now}") {
+                    Some(early) => format!("{early}+ idling\r\n"),
+                    None => format!("+ idling\r\n{push}"),
+                };
+                write.write_all(answer.as_bytes()).await.unwrap();
                 let mut done = String::new();
                 read.read_line(&mut done).await.unwrap();
                 seen.push(done.trim_end().to_owned());

@@ -23,6 +23,7 @@ pub mod photos;
 pub mod read_marks;
 pub mod recipients;
 pub mod refresh;
+pub mod remind;
 pub mod removal;
 pub mod settings;
 pub mod timeline;

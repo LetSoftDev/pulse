@@ -10,6 +10,7 @@ use pulse_core::{AccountId, AttachmentId, ConversationId, MessageId};
 use super::chat_actions::DeleteQuestion;
 use super::forward::{Forward, Forwards};
 use super::original::ShownOriginal;
+use super::remind::Reminding;
 use super::row_menu::RowMenu;
 use super::unsubscribe::Unsubscribing;
 use super::wipe::WipeStep;
@@ -106,6 +107,8 @@ pub struct AppState {
     /// The open question before deleting a message or a chat on the
     /// server.
     pub delete_question: Signal<Option<DeleteQuestion>>,
+    /// The open dialog that asks when a chat comes back.
+    pub reminding: Signal<Option<Reminding>>,
     /// Leaving a newsletter: the question, the wait, the outcome.
     pub unsubscribing: Signal<Option<Unsubscribing>>,
     /// Forwards being sent, and those that failed out of sight.
@@ -144,6 +147,7 @@ impl AppState {
             removals: Signal::new(Vec::new()),
             removal_question: Signal::new(None),
             delete_question: Signal::new(None),
+            reminding: Signal::new(None),
             unsubscribing: Signal::new(None),
             forwards: Signal::new(Forwards::default()),
             wipe: Signal::new(WipeStep::Idle),

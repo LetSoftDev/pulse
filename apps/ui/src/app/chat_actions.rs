@@ -14,7 +14,7 @@ use super::chat_search;
 use super::env::AppEnv;
 use super::original;
 use super::state::{AppState, Pane};
-use super::unsubscribe;
+use super::{remind, unsubscribe};
 use crate::components::{Banner, BannerTone, ConfirmDialog, TextButton};
 use crate::context::use_strings;
 use crate::i18n::{Strings, error_text};
@@ -79,7 +79,11 @@ pub async fn run(
         ChatAction::Mute => pulse.set_muted(conversation, true).await,
         ChatAction::Unmute => pulse.set_muted(conversation, false).await,
         ChatAction::Archive => pulse.archive(conversation).await,
-        ChatAction::Unarchive => pulse.unarchive(conversation).await,
+        // Out of the archive, or listed by its mail again: a reminder is over.
+        ChatAction::Unarchive | ChatAction::ClearReminder => pulse.unarchive(conversation).await,
+        ChatAction::Remind | ChatAction::RemindAgain => {
+            remind::ask(pulse, conversation, state, s).await
+        }
         ChatAction::MoveTo(category) => pulse.classify(conversation, Some(category)).await,
         ChatAction::SortAutomatically => pulse.classify(conversation, None).await,
         ChatAction::Unsubscribe => {

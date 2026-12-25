@@ -11,6 +11,7 @@ pub mod gallery;
 mod newsletter;
 mod people;
 mod photos;
+mod reminders;
 mod threads;
 
 pub use dom::dom;

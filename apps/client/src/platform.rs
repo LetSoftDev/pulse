@@ -112,8 +112,8 @@ pub fn system_texts(shared: SharedNoticeTexts) -> SetSystemTexts {
         shared.set(NoticeTexts {
             new_message: strings.notice_new_message.to_owned(),
             new_messages: strings.notice_new_messages,
-            reminder: strings.notice_reminder.to_owned(),
-            no_reply: strings.notice_no_reply.to_owned(),
+            reminder: strings.reminder.to_owned(),
+            no_reply: strings.no_reply.to_owned(),
             reminders: strings.notice_reminders,
             not_sent: strings.notice_not_sent.to_owned(),
             maybe_not_sent: strings.notice_maybe_not_sent.to_owned(),

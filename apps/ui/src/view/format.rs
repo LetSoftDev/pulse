@@ -49,6 +49,12 @@ pub fn date(at: Timestamp, now: Timestamp, tz: &TimeZone, s: &Strings) -> String
     date_text(local(at, tz).date(), local(now, tz).date(), s)
 }
 
+/// The date and the time: `29 Dec, 09:00`.
+#[must_use]
+pub fn moment(at: Timestamp, now: Timestamp, tz: &TimeZone, s: &Strings) -> String {
+    format!("{}, {}", date(at, now, tz, s), bubble_time(at, tz))
+}
+
 /// The time under a bubble: `14:52`.
 #[must_use]
 pub fn bubble_time(at: Timestamp, tz: &TimeZone) -> String {

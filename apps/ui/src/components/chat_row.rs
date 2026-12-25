@@ -67,6 +67,9 @@ pub fn ChatRow(
                     span { class: "time", {row.time} }
                 }
                 span { class: "chat-row-bottom",
+                    if let Some(reminder) = row.reminder {
+                        span { class: "chat-tag", {reminder} }
+                    }
                     span { class: preview_class, {row.preview} }
                     if let Some(badge) = row.unread {
                         span { class: if row.muted { "badge muted" } else { "badge" }, "aria-label": "{badge.label}", {badge.count} }

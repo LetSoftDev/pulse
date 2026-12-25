@@ -6,7 +6,7 @@ use pulse_core::views::ChatListItem;
 use pulse_core::{ConversationId, Timestamp};
 
 use crate::i18n::Strings;
-use crate::view::format::list_time;
+use crate::view::format::{list_time, moment};
 
 /// The color of an avatar; stable per conversation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -65,8 +65,11 @@ pub struct ChatRowView {
     pub initial: String,
     /// The avatar color.
     pub tone: AvatarTone,
-    /// The time of the last message; empty for an empty chat.
+    /// The time of the last message (empty for an empty chat), or until
+    /// when the chat is put away.
     pub time: String,
+    /// Why it stands above newer chats: its reminder came.
+    pub reminder: Option<&'static str>,
     /// The preview line.
     pub preview: String,
     /// How the preview reads.
@@ -103,16 +106,35 @@ pub fn row(item: &ChatListItem, now: Timestamp, tz: &TimeZone, s: &Strings) -> C
             .filter(|address| *address != title),
         initial: initial(&title),
         tone: tone_of(item.conversation_id),
-        time: item
-            .last_message_at
-            .map(|at| list_time(at, now, tz, s))
-            .unwrap_or_default(),
+        time: time(item, now, tz, s),
+        reminder: reminder(item, s),
         preview,
         preview_tone,
         title,
         unread,
         pinned: item.pinned,
         muted: item.muted,
+    }
+}
+
+/// The time of the last message; for a chat put away, when it comes back.
+fn time(item: &ChatListItem, now: Timestamp, tz: &TimeZone, s: &Strings) -> String {
+    match (item.remind_at, item.last_message_at) {
+        (Some(at), _) if item.archived => (s.remind_until)(&moment(at, now, tz, s)),
+        (_, Some(at)) => list_time(at, now, tz, s),
+        (_, None) => String::new(),
+    }
+}
+
+/// The mark of a chat whose reminder came: nobody answered the user's last
+/// message, or just that.
+fn reminder(item: &ChatListItem, s: &Strings) -> Option<&'static str> {
+    if item.archived || item.remind_at.is_none() {
+        None
+    } else if item.last_direction == Some(Direction::Outgoing) {
+        Some(s.no_reply)
+    } else {
+        Some(s.reminder)
     }
 }
 
@@ -210,6 +232,22 @@ mod tests {
         assert_eq!(shown("anna@pulse.example"), None, "the title says it");
         let thread = row(&item(), Timestamp::from_millis(0), &TimeZone::UTC, &EN);
         assert_eq!(thread.address, None);
+    }
+
+    #[test]
+    fn a_chat_put_away_says_until_when_and_a_returned_one_why() {
+        let mut item = item();
+        item.remind_at = Some(Timestamp::from_millis(2 * 86_400_000));
+        item.archived = true;
+        assert_eq!(render(&item).time, "until 3 Jan, 00:00");
+        assert_eq!(render(&item).reminder, None);
+        item.archived = false;
+        assert_eq!(render(&item).time, "00:00");
+        assert_eq!(render(&item).reminder, Some("Reminder"));
+        item.last_direction = Some(Direction::Outgoing);
+        assert_eq!(render(&item).reminder, Some("No reply"));
+        item.remind_at = None;
+        assert_eq!(render(&item).reminder, None);
     }
 
     #[test]

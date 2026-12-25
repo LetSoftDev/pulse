@@ -36,7 +36,7 @@ async fn a_right_click_opens_the_chats_menu_and_leaves_the_chat_alone() {
 
     let menu = menu_of(&html);
     assert!(
-        menu.contains("--menu-x: 120px; --menu-y: 300px; --menu-items: 7"),
+        menu.contains("--menu-x: 120px; --menu-y: 300px; --menu-items: 8"),
         "{menu}"
     );
     for item in [

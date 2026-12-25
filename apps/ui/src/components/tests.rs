@@ -27,6 +27,7 @@ fn row(unread: bool) -> ChatRowView {
         tone: AvatarTone::Accent,
         time: "14:52".into(),
         preview: "See you".into(),
+        reminder: None,
         preview_tone: PreviewTone::Normal,
         unread: unread.then(|| UnreadBadge {
             count: "2".into(),

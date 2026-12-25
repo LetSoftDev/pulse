@@ -21,6 +21,8 @@ pub enum FieldKind {
     NewPassword,
     /// A port number.
     Number,
+    /// A day, as `2026-12-29`; the system's calendar picks it.
+    Date,
 }
 
 impl FieldKind {
@@ -30,6 +32,7 @@ impl FieldKind {
             Self::Email => "email",
             Self::Password | Self::NewPassword => "password",
             Self::Number => "text",
+            Self::Date => "date",
         }
     }
 
@@ -37,7 +40,7 @@ impl FieldKind {
         match self {
             Self::Password => "current-password",
             Self::NewPassword => "new-password",
-            Self::Text | Self::Email | Self::Number => "off",
+            Self::Text | Self::Email | Self::Number | Self::Date => "off",
         }
     }
 }

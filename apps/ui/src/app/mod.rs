@@ -22,6 +22,7 @@ pub mod notice_clicks;
 pub mod original;
 pub mod people;
 mod photos;
+pub mod remind;
 pub mod removal;
 pub mod root;
 pub mod row_menu;
@@ -67,6 +68,8 @@ mod pending_tests;
 mod people_tests;
 #[cfg(test)]
 mod photos_tests;
+#[cfg(test)]
+mod remind_tests;
 #[cfg(test)]
 mod removal_tests;
 #[cfg(test)]

@@ -22,6 +22,7 @@ use super::newsletter::{
     unsubscribe_page, unsubscribe_question,
 };
 use super::people::{forward, forward_ready, new_chat, new_chat_accounts, people_card, people_tab};
+use super::reminders::{archived_rows, remind};
 use crate::app::wipe::failed_text;
 use crate::components::{
     Banner, BannerTone, ChatContextMenu, ConfirmDialog, InfoDialog, MenuPoint, TextButton,
@@ -74,6 +75,7 @@ pub const SCREENS: &[Screen] = &[
     ("conversation-files", conversation_files),
     ("conversation-thread", conversation_thread),
     ("conversation-drop", conversation_drop),
+    ("remind", remind),
     ("unsubscribe-asking", unsubscribe_asking),
     ("unsubscribe", unsubscribe_question),
     ("unsubscribe-page", unsubscribe_page),
@@ -140,10 +142,11 @@ pub(super) fn list(selected: bool, tab: Tab) -> Element {
 /// The chat list; with `archive`, the archive of one chat.
 fn list_of(selected: bool, tab: Tab, archive: bool) -> Element {
     let s = use_strings();
-    let mut rows = chat_rows(s);
-    if archive {
-        rows.truncate(1);
-    }
+    let rows = if archive {
+        archived_rows(s)
+    } else {
+        chat_rows(s)
+    };
     let selected = selected.then(|| rows[0].id);
     let offline = account("me@pulse.example", AccountActivity::NeedsSignIn);
     let banner = account_banner(&offline, s);
@@ -175,7 +178,7 @@ fn list_of(selected: bool, tab: Tab, archive: bool) -> Element {
     }
 }
 
-fn chats() -> Element {
+pub(super) fn chats() -> Element {
     rsx! {
         DesktopLayout { pane_open: false, list: list(false, Tab::Chats), pane: rsx! { EmptyPane {} } }
     }
@@ -197,6 +200,7 @@ fn chats_menu() -> Element {
                 ChatAction::MarkRead,
                 ChatAction::Unpin,
                 ChatAction::Mute,
+                ChatAction::Remind,
                 ChatAction::Archive,
                 ChatAction::MoveTo(Category::OtherMail),
                 ChatAction::MoveTo(Category::Newsletter),

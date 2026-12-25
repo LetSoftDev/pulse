@@ -18,6 +18,7 @@ use super::forward::ForwardContainer;
 use super::new_chat::NewChatContainer;
 use super::notice_clicks::use_notice_clicks;
 use super::people::PeopleContainer;
+use super::remind::RemindContainer;
 use super::row_menu::RowMenuContainer;
 use super::settings::SettingsContainer;
 use super::state::{AppState, Pane};
@@ -93,6 +94,7 @@ fn Running() -> Element {
                 Main {}
                 RowMenuContainer {}
                 DeleteQuestionDialog {}
+                RemindContainer {}
                 UnsubscribeContainer {}
             }
             WipeDialog {}

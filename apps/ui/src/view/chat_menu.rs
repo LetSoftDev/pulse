@@ -27,6 +27,12 @@ pub enum ChatAction {
     Unmute,
     /// Leave the newsletter (asks first).
     Unsubscribe,
+    /// Put the chat away until later (asks when).
+    Remind,
+    /// The same for a chat already put away.
+    RemindAgain,
+    /// Take the mark of a reminder that came off the chat.
+    ClearReminder,
     /// Hide the chat in the archive.
     Archive,
     /// Bring it back from the archive.
@@ -52,6 +58,9 @@ impl ChatAction {
             Self::Mute => s.mute,
             Self::Unmute => s.unmute,
             Self::Unsubscribe => s.unsubscribe,
+            Self::Remind => s.remind,
+            Self::RemindAgain => s.remind_again,
+            Self::ClearReminder => s.remind_clear,
             Self::Archive => s.archive,
             Self::Unarchive => s.unarchive,
             Self::MoveTo(Category::Chat) => s.move_to_chats,
@@ -73,7 +82,8 @@ impl ChatAction {
 /// mail, else *Mark as unread* if it has incoming mail (`has_incoming`);
 /// *Pin* (not in the archive) and *Mute*, or their opposites; *Unsubscribe*
 /// for the newsletters of one address (a thread belongs to several);
-/// *Archive* or *Unarchive*, a move to each other category, *Sort
+/// *Remind me*, or for a chat put away *Change reminder*, and *Clear
+/// reminder* once it came; *Archive* or *Unarchive*, a move to each other category, *Sort
 /// automatically* when the category was chosen by hand, and *Delete chat
 /// from server* last.
 #[must_use]
@@ -97,6 +107,15 @@ pub fn chat_actions(chat: &ChatListItem, has_incoming: bool) -> Vec<ChatAction> 
     let newsletter = chat.category == Category::Newsletter && chat.peer.is_some();
     if newsletter && has_incoming {
         actions.push(ChatAction::Unsubscribe);
+    }
+    let reminded = chat.remind_at.is_some();
+    actions.push(if reminded && chat.archived {
+        ChatAction::RemindAgain
+    } else {
+        ChatAction::Remind
+    });
+    if reminded && !chat.archived {
+        actions.push(ChatAction::ClearReminder);
     }
     actions.push(if chat.archived {
         ChatAction::Unarchive
@@ -150,6 +169,7 @@ mod tests {
             [
                 ChatAction::Pin,
                 ChatAction::Mute,
+                ChatAction::Remind,
                 ChatAction::Archive,
                 ChatAction::MoveTo(Category::OtherMail),
                 ChatAction::MoveTo(Category::Newsletter),
@@ -164,6 +184,7 @@ mod tests {
             chat_actions(&chat(Category::Newsletter, true, true), false),
             [
                 ChatAction::Mute,
+                ChatAction::Remind,
                 ChatAction::Unarchive,
                 ChatAction::MoveTo(Category::Chat),
                 ChatAction::MoveTo(Category::OtherMail),
@@ -191,11 +212,38 @@ mod tests {
         let set = ChatListItem {
             pinned: true,
             muted: true,
-            remind_at: None,
             ..chat(Category::Chat, false, false)
         };
         let actions = chat_actions(&set, false);
         assert_eq!(actions[..2], [ChatAction::Unpin, ChatAction::Unmute]);
+    }
+
+    #[test]
+    fn a_reminder_can_be_changed_while_it_waits_and_cleared_once_it_came() {
+        let about_reminders = |archived| {
+            let chat = ChatListItem {
+                remind_at: Some(pulse_core::Timestamp::from_millis(1)),
+                ..chat(Category::Chat, archived, false)
+            };
+            let mut actions = chat_actions(&chat, false);
+            actions.retain(|action| {
+                !matches!(action, ChatAction::MoveTo(_) | ChatAction::Delete)
+                    && !matches!(action, ChatAction::Pin | ChatAction::Mute)
+            });
+            actions
+        };
+        assert_eq!(
+            about_reminders(true),
+            [ChatAction::RemindAgain, ChatAction::Unarchive]
+        );
+        assert_eq!(
+            about_reminders(false),
+            [
+                ChatAction::Remind,
+                ChatAction::ClearReminder,
+                ChatAction::Archive
+            ]
+        );
     }
 
     #[test]
@@ -225,6 +273,9 @@ mod tests {
             ChatAction::Mute,
             ChatAction::Unmute,
             ChatAction::Unsubscribe,
+            ChatAction::Remind,
+            ChatAction::RemindAgain,
+            ChatAction::ClearReminder,
             ChatAction::Archive,
             ChatAction::Unarchive,
             ChatAction::MoveTo(Category::Chat),

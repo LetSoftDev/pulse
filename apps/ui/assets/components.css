@@ -511,8 +511,16 @@ a.btn-primary {
 }
 
 .chat-row-top .time {
+  flex: none;
   font: var(--text-meta);
   color: var(--muted);
+}
+
+/* Why a chat came back: its reminder. */
+.chat-tag {
+  flex: none;
+  font: var(--text-meta-strong);
+  color: var(--ink);
 }
 
 .chat-row-bottom {
@@ -2132,6 +2140,51 @@ a.btn-primary {
   align-items: center;
   gap: var(--gap-m);
   margin-top: var(--gap-s);
+}
+
+/* The times a reminder can have. */
+
+.remind-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-2xs);
+}
+
+.remind-choice {
+  min-height: var(--control);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-m);
+  padding: var(--gap-s) var(--gap-m);
+  border: 0;
+  border-radius: var(--radius-tile);
+  background: transparent;
+  color: var(--ink);
+  font: var(--text-body);
+  text-align: left;
+}
+
+.remind-choice:hover {
+  background: var(--surface-2);
+}
+
+.remind-choice .when,
+.remind-note {
+  color: var(--muted);
+  font: var(--text-meta);
+}
+
+.remind-note {
+  margin: 0;
+}
+
+.remind-day {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--gap-s);
+  padding: 0 var(--gap-m);
 }
 
 .btn-primary.danger {

@@ -234,7 +234,7 @@ fn conversation_id(n: u8) -> ConversationId {
 }
 
 /// The `n`th sample chat-list item.
-fn item(
+pub(super) fn item(
     n: u8,
     title: &str,
     preview: &str,
@@ -310,9 +310,10 @@ pub fn chat_rows(s: &Strings) -> Vec<ChatRowView> {
             received,
         ),
     ];
-    // Anna is pinned, Marek muted.
+    // Anna is pinned, Marek muted; Elena did not answer in time.
     items[0].pinned = true;
     items[1].muted = true;
+    items[2].remind_at = Some(at(0, 13, 0));
     items
         .iter()
         .map(|item| row(item, NOW, &zone(), s))

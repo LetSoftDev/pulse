@@ -407,6 +407,29 @@ strings! {
         pinned,
         /// In a chat row, for screen readers: the crossed bell.
         muted,
+        /// Chat action: put the chat away until later (asks when).
+        remind,
+        /// Chat action: another time for a chat put away.
+        remind_again,
+        /// Chat action: take the mark of a reminder that came off the row.
+        remind_clear,
+        /// The reminder dialog: today at 18:00.
+        remind_evening,
+        /// The reminder dialog: tomorrow at 9:00.
+        remind_tomorrow,
+        /// The reminder dialog: in three days at 9:00.
+        remind_in_3_days,
+        /// The reminder dialog: in seven days at 9:00.
+        remind_in_a_week,
+        /// Label of its date field.
+        remind_pick_day,
+        /// The button that takes the picked day.
+        remind_set,
+        /// Under the times: what else brings the chat back, and what the
+        /// reminder needs.
+        remind_note,
+        /// The chosen time is not ahead.
+        remind_passed,
         /// Chat action: archive.
         archive,
         /// Chat action: bring back from the archive.
@@ -631,10 +654,10 @@ strings! {
         // notifier whenever the app's language changes.
         /// Title of a notice whose sender is hidden.
         notice_new_message,
-        /// Title of a reminder's notice.
-        notice_reminder,
-        /// Title of a reminder's notice when nobody answered the user.
-        notice_no_reply,
+        /// Title of a reminder's notice, and the mark on its chat's row.
+        reminder,
+        /// The same when nobody answered the user's last message.
+        no_reply,
         /// Title of a notice about a message that was not sent.
         notice_not_sent,
         /// Title of a notice about a message that may not have been sent.
@@ -766,6 +789,10 @@ strings! {
         not_sent_reason: fn(&str) -> String,
         /// The question before deleting a chat from the list, by its title.
         delete_chat_named: fn(&str) -> String,
+        /// Title of the reminder dialog, by the chat's title.
+        remind_about: fn(&str) -> String,
+        /// The time on the row of a chat put away: when it comes back.
+        remind_until: fn(&str) -> String,
         /// The question before leaving a newsletter, by its chat's title.
         unsubscribe_from: fn(&str) -> String,
         /// What it does: the host the request goes to.

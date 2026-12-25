@@ -75,6 +75,10 @@ pub struct ChatListItem {
     pub last_status: Option<MessageStatus>,
     /// Whether it is in the archive (the chat menu offers *Unarchive*).
     pub archived: bool,
+    /// Whether it is listed before the others.
+    pub pinned: bool,
+    /// Whether its new mail shows no notices.
+    pub muted: bool,
     /// Whether the user chose its category by hand (the chat menu offers
     /// *Sort automatically*).
     pub manual_category: bool,
@@ -87,6 +91,8 @@ impl fmt::Debug for ChatListItem {
             .field("category", &self.category)
             .field("unread_count", &self.unread_count)
             .field("archived", &self.archived)
+            .field("pinned", &self.pinned)
+            .field("muted", &self.muted)
             .field("manual_category", &self.manual_category)
             .finish_non_exhaustive()
     }

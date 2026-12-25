@@ -3,7 +3,9 @@
 use dioxus::prelude::*;
 
 use super::avatar::{Avatar, AvatarSize};
+use super::icon::{Icon, IconName};
 use super::menu::MenuPoint;
+use crate::context::use_strings;
 use crate::view::chat_rows::{ChatRowView, PreviewTone};
 use crate::view::keys::NavKey;
 
@@ -22,6 +24,7 @@ pub fn ChatRow(
     onkey: EventHandler<NavKey>,
     onmounted: Option<EventHandler<MountedEvent>>,
 ) -> Element {
+    let s = use_strings();
     let preview_class = match row.preview_tone {
         PreviewTone::Normal => "preview",
         PreviewTone::Muted => "preview muted",
@@ -55,15 +58,32 @@ pub fn ChatRow(
             span { class: "chat-row-text",
                 span { class: "chat-row-top",
                     span { class: "title", {row.title} }
+                    if row.muted {
+                        Mark { icon: IconName::Muted, label: s.muted }
+                    }
+                    if row.pinned {
+                        Mark { icon: IconName::Pin, label: s.pinned }
+                    }
                     span { class: "time", {row.time} }
                 }
                 span { class: "chat-row-bottom",
                     span { class: preview_class, {row.preview} }
                     if let Some(badge) = row.unread {
-                        span { class: "badge", "aria-label": "{badge.label}", {badge.count} }
+                        span { class: if row.muted { "badge muted" } else { "badge" }, "aria-label": "{badge.label}", {badge.count} }
                     }
                 }
             }
+        }
+    }
+}
+
+/// A small icon after the title that says how the chat is set.
+#[component]
+fn Mark(icon: IconName, label: &'static str) -> Element {
+    rsx! {
+        span { class: "chat-mark",
+            Icon { name: icon, size: 14 }
+            span { class: "visually-hidden", {label} }
         }
     }
 }

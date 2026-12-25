@@ -109,7 +109,7 @@ async fn export_then_import_into_an_empty_core_restores_everything() {
     }
     assert_eq!(after.choices.len(), 1);
     assert_eq!(after.choices[0].key, before.choices[0].key);
-    assert_eq!(after.choices[0].category, Category::Newsletter);
+    assert_eq!(after.choices[0].category, Some(Category::Newsletter));
     assert_eq!(after.drafts.len(), 1);
     assert_eq!(after.drafts[0].key, before.drafts[0].key);
     assert_eq!(after.drafts[0].draft.body_text, "The plan");

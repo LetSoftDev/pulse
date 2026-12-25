@@ -4,7 +4,7 @@ use async_trait::async_trait;
 
 use super::InMemoryStore;
 use super::state::State;
-use crate::model::{Account, ArchivedContact, CategorySource, Contact, Draft, PendingChoice};
+use crate::model::{Account, ArchivedContact, Contact, Draft, PendingChoice};
 use crate::ports::{ArchiveRepo, ArchiveRows, DraftRow, RestoreRows};
 use crate::{AccountId, ContactId, CoreError, CoreResult, Timestamp};
 
@@ -24,15 +24,11 @@ impl ArchiveRepo for InMemoryStore {
         accounts.sort_by_key(|account| account.created_at);
         let mut contacts = state.contacts.clone();
         contacts.sort_by_key(Contact::sort_key);
-        let manual = state
+        let set = state
             .conversations
             .iter()
-            .filter(|c| live(c.account_id) && c.category_source == CategorySource::Manual)
-            .map(|c| PendingChoice {
-                account_id: c.account_id,
-                key: c.key.clone(),
-                category: c.category,
-            });
+            .filter(|c| live(c.account_id))
+            .filter_map(PendingChoice::of);
         let pending = state
             .pending_choices
             .iter()
@@ -55,7 +51,7 @@ impl ArchiveRepo for InMemoryStore {
             settings: state.settings.unwrap_or_default(),
             accounts,
             contacts,
-            choices: manual.chain(pending).collect(),
+            choices: set.chain(pending).collect(),
             drafts,
         })
     }

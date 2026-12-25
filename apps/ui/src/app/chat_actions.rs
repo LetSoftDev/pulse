@@ -73,6 +73,10 @@ pub async fn run(
             }
             marked
         }
+        ChatAction::Pin => pulse.set_pinned(conversation, true).await,
+        ChatAction::Unpin => pulse.set_pinned(conversation, false).await,
+        ChatAction::Mute => pulse.set_muted(conversation, true).await,
+        ChatAction::Unmute => pulse.set_muted(conversation, false).await,
         ChatAction::Archive => pulse.archive(conversation).await,
         ChatAction::Unarchive => pulse.unarchive(conversation).await,
         ChatAction::MoveTo(category) => pulse.classify(conversation, Some(category)).await,

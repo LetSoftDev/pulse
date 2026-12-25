@@ -28,6 +28,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0011_pending_choices.sql"),
     include_str!("../migrations/0012_image_senders.sql"),
     include_str!("../migrations/0013_server_seen.sql"),
+    include_str!("../migrations/0014_pinned_and_muted.sql"),
 ];
 
 /// Brings the schema up to date, one transaction per migration.
@@ -301,6 +302,42 @@ mod tests {
             )
             .unwrap();
         assert_eq!(cursor, (7, None));
+    }
+
+    /// 0014 rebuilds the pending choices: those of schema version 13 stay,
+    /// neither pinned nor muted, like the conversations.
+    #[test]
+    fn a_version_13_database_keeps_its_pending_choices_when_upgraded() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        register_search_fold(&connection).unwrap();
+        apply(&mut connection, &MIGRATIONS[..13]).unwrap();
+        connection
+            .execute_batch(&format!(
+                "{ACCOUNT}; {CONVERSATION};
+                 INSERT INTO conversation_choices
+                     VALUES ('a', 'direct', 'z@pulse.example', 'newsletter');"
+            ))
+            .unwrap();
+
+        migrate(&mut connection).unwrap();
+
+        let choice: (String, String, bool, bool) = connection
+            .query_row(
+                "SELECT key_value, category, pinned, muted FROM conversation_choices",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .unwrap();
+        assert_eq!(
+            choice,
+            ("z@pulse.example".into(), "newsletter".into(), false, false)
+        );
+        let marks: (bool, bool) = connection
+            .query_row("SELECT pinned, muted FROM conversations", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(marks, (false, false));
     }
 
     #[test]

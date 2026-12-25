@@ -254,6 +254,8 @@ fn item(
         last_direction: Some(last.0),
         last_status: Some(last.1),
         archived: false,
+        pinned: false,
+        muted: false,
         manual_category: false,
     }
 }
@@ -270,7 +272,7 @@ fn peer_address(name: &str) -> String {
 pub fn chat_rows(s: &Strings) -> Vec<ChatRowView> {
     let received = (Direction::Incoming, MessageStatus::Received);
     let sent = (Direction::Outgoing, MessageStatus::Sent);
-    let items = [
+    let mut items = [
         item(1, "Anna", "Shall I say 10?", at(0, 14, 52), 2, received),
         item(
             2,
@@ -307,6 +309,9 @@ pub fn chat_rows(s: &Strings) -> Vec<ChatRowView> {
             received,
         ),
     ];
+    // Anna is pinned, Marek muted.
+    items[0].pinned = true;
+    items[1].muted = true;
     items
         .iter()
         .map(|item| row(item, NOW, &zone(), s))

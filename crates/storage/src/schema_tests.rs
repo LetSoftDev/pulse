@@ -13,7 +13,8 @@ use crate::{Database, StorageError};
 /// Names its columns: the migration tests insert it into databases of
 /// every version, before and after `deleting` (0010) was added.
 pub(crate) const ACCOUNT: &str = "INSERT INTO accounts (id, address, display_name, provider, imap_host, imap_port, imap_security, smtp_host, smtp_port, smtp_security, auth_kind, auth_secret, history_days, created_at, login) VALUES ('a','a@pulse.example',NULL,'generic','imap.pulse.example',993,'tls','smtp.pulse.example',465,'tls','password','secret-a',NULL,0,NULL)";
-pub(crate) const CONVERSATION: &str = "INSERT INTO conversations VALUES ('c','a','direct','b@pulse.example',NULL,'chat','auto',0,0,NULL,0,0,0,0)";
+/// Names its columns, like [`ACCOUNT`]: 0014 added some.
+pub(crate) const CONVERSATION: &str = "INSERT INTO conversations (id, account_id, key_kind, key_value, title, category, category_source, archived, created_at, last_message_at, unread_count, message_count, has_direct, user_sent) VALUES ('c','a','direct','b@pulse.example',NULL,'chat','auto',0,0,NULL,0,0,0,0)";
 
 pub(crate) fn message(seq: i64, id: &str, header: &str, subject: &str, body: &str) -> String {
     format!(
@@ -124,7 +125,7 @@ async fn pending_choices_are_checked_and_go_with_their_account() {
     let db = seeded().await;
     let choice = |account: &str, kind: &str, category: &str| {
         format!(
-            "INSERT INTO conversation_choices VALUES ('{account}','{kind}','b@pulse.example','{category}')"
+            "INSERT INTO conversation_choices VALUES ('{account}','{kind}','b@pulse.example','{category}',0,0)"
         )
     };
     assert!(run(&db, &choice("a", "group", "chat")).await.is_err());
@@ -342,7 +343,7 @@ async fn every_enum_variant_fits_its_check_list() {
     let conversation_rows = categories.len().max(sources.len()).max(key_kinds.len());
     for i in 0..conversation_rows {
         sql.push_str(&format!(
-            "INSERT INTO conversations VALUES ('c{i}','a0','{}','k{i}',NULL,'{}','{}',0,0,NULL,0,0,0,0);",
+            "INSERT INTO conversations VALUES ('c{i}','a0','{}','k{i}',NULL,'{}','{}',0,0,NULL,0,0,0,0,0,0);",
             key_kinds[i % key_kinds.len()],
             categories[i % categories.len()],
             sources[i % sources.len()],
@@ -350,7 +351,7 @@ async fn every_enum_variant_fits_its_check_list() {
     }
     for (i, category) in categories.iter().enumerate() {
         sql.push_str(&format!(
-            "INSERT INTO conversation_choices VALUES ('a0','{}','p{i}','{category}');",
+            "INSERT INTO conversation_choices VALUES ('a0','{}','p{i}','{category}',0,0);",
             key_kinds[i % key_kinds.len()],
         ));
     }

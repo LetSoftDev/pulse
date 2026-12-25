@@ -6,6 +6,7 @@ use pulse_core::model::Theme;
 use pulse_core::{ConversationId, MessageId, OutboxJobId};
 
 use super::*;
+use crate::i18n::EN;
 use crate::i18n::Language;
 use crate::preview::dom;
 use crate::view::chat_rows::{AvatarTone, ChatRowView, PreviewTone, UnreadBadge};
@@ -31,7 +32,24 @@ fn row(unread: bool) -> ChatRowView {
             count: "2".into(),
             label: "2 new".into(),
         }),
+        pinned: false,
+        muted: false,
     }
+}
+
+#[test]
+fn a_pinned_and_muted_row_says_so() {
+    let html = render(|| {
+        let mut set = row(true);
+        set.pinned = true;
+        set.muted = true;
+        rsx! {
+            ChatRow { row: set, selected: false, focusable: true, onopen: |()| {}, onmenu: |_| {}, onkey: |_| {} }
+        }
+    });
+    assert!(html.contains(EN.pinned), "{html}");
+    assert!(html.contains(EN.muted), "{html}");
+    assert!(html.contains(r#"class="badge muted""#), "{html}");
 }
 
 pub(super) fn bubble(outgoing: bool) -> BubbleView {

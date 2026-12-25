@@ -79,7 +79,9 @@ fn archive() -> Archive {
             key: ConversationKey::Thread {
                 root: "root@pulse.example".into(),
             },
-            category: Category::Newsletter,
+            category: Some(Category::Newsletter),
+            pinned: true,
+            muted: true,
         }],
         drafts: vec![ArchivedDraft {
             account: addr("anna@corp.example"),
@@ -257,6 +259,26 @@ async fn a_bad_address_or_enum_value_is_damage() {
         let error = codec().open(file, secret(PASSPHRASE)).await.unwrap_err();
         assert_eq!(error, validation(ExportFileError::Damaged), "{from}");
     }
+}
+
+/// Files written before undo send, pins and mutes open with the defaults.
+#[tokio::test]
+async fn a_file_without_the_later_fields_opens() {
+    let mut json = String::from_utf8(sealed_json(archive()).await).unwrap();
+    for later in [
+        r#""undo_send":false,"#,
+        r#","pinned":true"#,
+        r#","muted":true"#,
+    ] {
+        assert!(json.contains(later), "{later}");
+        json = json.replace(later, "");
+    }
+    let file = seal_with_passphrase(PASSPHRASE, json.as_bytes(), FAST).unwrap();
+    let opened = codec().open(file, secret(PASSPHRASE)).await.unwrap();
+    assert!(opened.settings.undo_send);
+    let conversation = &opened.conversations[0];
+    assert_eq!(conversation.category, Some(Category::Newsletter));
+    assert!(!conversation.pinned && !conversation.muted);
 }
 
 #[tokio::test]

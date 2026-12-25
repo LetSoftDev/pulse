@@ -73,6 +73,7 @@ macro_rules! store_contract_tests {
             multi_party_messages_form_a_thread,
             manual_category_is_sticky,
             incoming_message_unarchives,
+            pinned_chats_come_first_and_archiving_unpins,
             chat_rows_say_archived_and_manual,
             mark_read_returns_unread_messages,
             messages_page_is_oldest_first_and_paginates,
@@ -165,6 +166,7 @@ macro_rules! archive_contract_tests {
     ($make:expr) => {
         $crate::archive_contract_tests!(@cases $make;
             archive_rows_lists_only_what_the_user_changed,
+            archive_rows_keep_pinned_and_muted_chats,
             archive_rows_leave_out_accounts_being_deleted,
             restore_writes_everything_in_one_go,
             restore_into_a_pulse_with_accounts_is_refused,
@@ -172,6 +174,7 @@ macro_rules! archive_contract_tests {
             restore_creates_conversations_only_for_drafts,
             a_pending_choice_applies_when_sync_creates_the_conversation,
             a_pending_choice_applies_when_a_chat_is_opened,
+            a_pending_pin_and_mute_apply_to_the_new_chat,
         );
     };
 }

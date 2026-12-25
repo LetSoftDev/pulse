@@ -142,6 +142,10 @@ pub struct Conversation {
     pub category_source: CategorySource,
     /// Hidden from the main lists (local only, spec §2.3).
     pub archived: bool,
+    /// Listed before the others of its category; never while archived.
+    pub pinned: bool,
+    /// New mail in it shows no notices.
+    pub muted: bool,
     /// When Pulse created the conversation.
     pub created_at: Timestamp,
     /// Date of the newest message.
@@ -177,6 +181,8 @@ impl Conversation {
             title,
             category_source: CategorySource::Auto,
             archived: false,
+            pinned: false,
+            muted: false,
             created_at: now,
             last_message_at: None,
             unread_count: 0,
@@ -204,7 +210,19 @@ impl Conversation {
         self.recompute_category();
     }
 
-    /// `Some` pins a category chosen by the user; `None` returns to the
+    /// Archives or brings back; an archived conversation is not pinned.
+    pub fn set_archived(&mut self, archived: bool) {
+        self.archived = archived;
+        self.pinned &= !archived;
+    }
+
+    /// Pins or unpins; pinning brings it back from the archive.
+    pub fn set_pinned(&mut self, pinned: bool) {
+        self.pinned = pinned;
+        self.archived &= !pinned;
+    }
+
+    /// `Some` keeps a category chosen by the user; `None` returns to the
     /// automatic category.
     pub fn set_manual_category(&mut self, category: Option<Category>) {
         match category {
@@ -241,6 +259,8 @@ impl fmt::Debug for Conversation {
             .field("category", &self.category)
             .field("category_source", &self.category_source)
             .field("archived", &self.archived)
+            .field("pinned", &self.pinned)
+            .field("muted", &self.muted)
             .field("unread_count", &self.unread_count)
             .finish_non_exhaustive()
     }
@@ -359,6 +379,19 @@ mod tests {
         conversation.set_manual_category(None);
         assert_eq!(conversation.category, Category::Newsletter);
         assert_eq!(conversation.category_source, CategorySource::Auto);
+    }
+
+    #[test]
+    fn a_conversation_is_never_both_pinned_and_archived() {
+        let mut conversation = direct("anna@pulse.example");
+        conversation.set_pinned(true);
+        conversation.set_archived(true);
+        assert!(conversation.archived && !conversation.pinned);
+        conversation.set_archived(false);
+        assert!(!conversation.pinned, "unarchiving does not pin again");
+        conversation.set_archived(true);
+        conversation.set_pinned(true);
+        assert!(conversation.pinned && !conversation.archived);
     }
 
     #[test]

@@ -163,6 +163,8 @@ impl ExportService {
                     account: address_of(choice.account_id)?,
                     key: choice.key,
                     category: choice.category,
+                    pinned: choice.pinned,
+                    muted: choice.muted,
                 })
             })
             .collect::<CoreResult<_>>()?;
@@ -291,6 +293,8 @@ fn restore_rows(
                 account_id: id_of(&choice.account)?,
                 key: choice.key,
                 category: choice.category,
+                pinned: choice.pinned,
+                muted: choice.muted,
             })
         })
         .collect::<Result<_, ExportFileError>>()?;

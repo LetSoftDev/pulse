@@ -138,7 +138,7 @@ impl State {
             .position(|choice| choice.account_id == account && choice.key == *key)
         {
             let choice = self.pending_choices.remove(index);
-            conversation.set_manual_category(Some(choice.category));
+            choice.apply_to(&mut conversation);
         }
         self.conversations.push(conversation);
         self.conversations.len() - 1

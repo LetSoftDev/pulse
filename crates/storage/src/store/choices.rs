@@ -1,4 +1,4 @@
-//! Pending choices (`conversation_choices`, ADR 0013): categories an import
+//! Pending choices (`conversation_choices`, ADR 0013): what an import
 //! restored for conversations that do not exist yet, and the one place a
 //! new conversation is made, which takes them.
 
@@ -12,7 +12,7 @@ use crate::StorageError;
 /// A new conversation of `account` with `key`, not saved yet. Every path
 /// that creates a conversation (ingest and the outbox's local copy, *New
 /// chat*, restore) comes through here: it takes the pending choice for
-/// `key` as a manual category and deletes it, in the caller's transaction.
+/// `key` and deletes it, in the caller's transaction.
 /// The caller applies its first message after this, so the manual
 /// category is not recomputed away.
 pub(super) fn new_conversation(
@@ -24,8 +24,8 @@ pub(super) fn new_conversation(
 ) -> Result<Conversation, StorageError> {
     let chosen = take_pending_choice(conn, account, &key)?;
     let mut conversation = Conversation::new(account, key, title, now);
-    if let Some(category) = chosen {
-        conversation.set_manual_category(Some(category));
+    if let Some(choice) = chosen {
+        choice.apply_to(&mut conversation);
     }
     Ok(conversation)
 }
@@ -33,18 +33,18 @@ pub(super) fn new_conversation(
 const TAKE_CHOICE_SQL: &str = "\
     DELETE FROM conversation_choices
     WHERE account_id = ?1 AND key_kind = ?2 AND key_value = ?3
-    RETURNING category";
+    RETURNING account_id, key_kind, key_value, category, pinned, muted";
 
-/// Deletes the pending choice for `key` and returns its category.
+/// Deletes the pending choice for `key` and returns it.
 fn take_pending_choice(
     conn: &Connection,
     account: AccountId,
     key: &ConversationKey,
-) -> Result<Option<Category>, StorageError> {
+) -> Result<Option<PendingChoice>, StorageError> {
     first_row(
         &mut conn.prepare_cached(TAKE_CHOICE_SQL)?,
         params![account.to_string(), key.kind_str(), key.value()],
-        |row| enum_value(&text(row, 0)?, Category::parse, "category"),
+        choice_from_row,
     )
 }
 
@@ -54,30 +54,35 @@ pub(super) fn save_pending_choice(
     choice: &PendingChoice,
 ) -> Result<(), StorageError> {
     conn.prepare_cached(
-        "INSERT INTO conversation_choices (account_id, key_kind, key_value, category)
-         VALUES (?1, ?2, ?3, ?4)
-         ON CONFLICT (account_id, key_kind, key_value) DO UPDATE SET category = excluded.category",
+        "INSERT INTO conversation_choices (account_id, key_kind, key_value, category, pinned, muted)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+         ON CONFLICT (account_id, key_kind, key_value) DO UPDATE SET
+             category = excluded.category, pinned = excluded.pinned, muted = excluded.muted",
     )?
     .execute(params![
         choice.account_id.to_string(),
         choice.key.kind_str(),
         choice.key.value(),
-        choice.category.as_str(),
+        choice.category.map(Category::as_str),
+        choice.pinned,
+        choice.muted,
     ])?;
     Ok(())
 }
 
-/// The manual categories of conversations of accounts not being deleted,
-/// then their pending choices.
+/// What the user set for conversations of accounts not being deleted (the
+/// same as [`PendingChoice::of`]), then their pending choices.
 const CHOICES_SQL: &str = "\
-    SELECT account_id, key_kind, key_value, category FROM conversations
-    WHERE category_source = 'manual'
+    SELECT account_id, key_kind, key_value,
+           CASE category_source WHEN 'manual' THEN category END, pinned, muted
+    FROM conversations
+    WHERE (category_source = 'manual' OR pinned = 1 OR muted = 1)
       AND account_id IN (SELECT id FROM accounts WHERE deleting = 0)
     UNION ALL
-    SELECT account_id, key_kind, key_value, category FROM conversation_choices
+    SELECT account_id, key_kind, key_value, category, pinned, muted FROM conversation_choices
     WHERE account_id IN (SELECT id FROM accounts WHERE deleting = 0)";
 
-/// Every manual category an export keeps, as [`PendingChoice`]s.
+/// Everything set by hand that an export keeps, as [`PendingChoice`]s.
 pub(super) fn exported_choices(conn: &Connection) -> Result<Vec<PendingChoice>, StorageError> {
     conn.prepare_cached(CHOICES_SQL)?
         .query_and_then([], choice_from_row)?
@@ -89,6 +94,11 @@ fn choice_from_row(row: &Row<'_>) -> Result<PendingChoice, StorageError> {
         account_id: parse(&text(row, 0)?, "account id")?,
         key: ConversationKey::from_parts(&text(row, 1)?, &text(row, 2)?)
             .ok_or(StorageError::CorruptRow("conversation key"))?,
-        category: enum_value(&text(row, 3)?, Category::parse, "category")?,
+        category: row
+            .get::<_, Option<String>>(3)?
+            .map(|category| enum_value(&category, Category::parse, "category"))
+            .transpose()?,
+        pinned: row.get(4)?,
+        muted: row.get(5)?,
     })
 }

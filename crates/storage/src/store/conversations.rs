@@ -21,18 +21,18 @@ use super::rows::{
 };
 use crate::StorageError;
 
-/// Newest activity first; the newest message (by date, then storage order)
+/// Pinned first, then newest activity; the newest message (by date, then storage order)
 /// gives the preview.
 const CHAT_LIST_SQL: &str = "
     SELECT c.id, c.account_id, c.title, c.category, c.last_message_at, c.unread_count,
            m.body_text, m.direction, m.status, c.archived, c.category_source,
-           c.key_kind, c.key_value
+           c.key_kind, c.key_value, c.pinned, c.muted
     FROM conversations c
     LEFT JOIN messages m ON m.seq = (
         SELECT seq FROM messages WHERE conversation_id = c.id ORDER BY date DESC, seq DESC LIMIT 1)
     WHERE c.category = ?1 AND c.archived = ?2 AND (?3 IS NULL OR c.account_id = ?3)
       AND c.account_id IN (SELECT id FROM accounts WHERE deleting = 0)
-    ORDER BY COALESCE(c.last_message_at, c.created_at) DESC
+    ORDER BY c.pinned DESC, COALESCE(c.last_message_at, c.created_at) DESC
     LIMIT ?4";
 
 #[async_trait]
@@ -112,34 +112,21 @@ impl ConversationRepo for SqliteStore {
     }
 
     async fn set_archived(&self, id: ConversationId, archived: bool) -> CoreResult<()> {
-        Ok(self
-            .db
-            .call(move |conn| {
-                let changed = conn.execute(
-                    "UPDATE conversations SET archived = ?2 WHERE id = ?1",
-                    params![id.to_string(), archived],
-                )?;
-                if changed == 0 {
-                    Err(StorageError::NotFound("conversation"))
-                } else {
-                    Ok(())
-                }
-            })
-            .await?)
+        self.change(id, move |chat| chat.set_archived(archived))
+            .await
+    }
+
+    async fn set_pinned(&self, id: ConversationId, pinned: bool) -> CoreResult<()> {
+        self.change(id, move |chat| chat.set_pinned(pinned)).await
+    }
+
+    async fn set_muted(&self, id: ConversationId, muted: bool) -> CoreResult<()> {
+        self.change(id, move |chat| chat.muted = muted).await
     }
 
     async fn set_category(&self, id: ConversationId, category: Option<Category>) -> CoreResult<()> {
-        Ok(self
-            .db
-            .call(move |conn| {
-                let transaction = conn.transaction()?;
-                let mut conversation = load_conversation(&transaction, id)?;
-                conversation.set_manual_category(category);
-                save_conversation(&transaction, &conversation)?;
-                transaction.commit()?;
-                Ok(())
-            })
-            .await?)
+        self.change(id, move |chat| chat.set_manual_category(category))
+            .await
     }
 
     async fn delete_empty_conversation(
@@ -153,6 +140,28 @@ impl ConversationRepo for SqliteStore {
                 let blobs = delete_empty_conversation(&transaction, id)?;
                 transaction.commit()?;
                 Ok(blobs)
+            })
+            .await?)
+    }
+}
+
+impl SqliteStore {
+    /// Loads the conversation, applies `change` and saves it, in one
+    /// transaction.
+    async fn change(
+        &self,
+        id: ConversationId,
+        change: impl FnOnce(&mut Conversation) + Send + 'static,
+    ) -> CoreResult<()> {
+        Ok(self
+            .db
+            .call(move |conn| {
+                let transaction = conn.transaction()?;
+                let mut conversation = load_conversation(&transaction, id)?;
+                change(&mut conversation);
+                save_conversation(&transaction, &conversation)?;
+                transaction.commit()?;
+                Ok(())
             })
             .await?)
     }
@@ -179,6 +188,8 @@ fn chat_list_item(row: &Row<'_>) -> Result<ChatListItem, StorageError> {
             .map(|value| enum_value(&value, MessageStatus::parse, "message status"))
             .transpose()?,
         archived: row.get(9)?,
+        pinned: row.get(13)?,
+        muted: row.get(14)?,
         manual_category: enum_value(&text(row, 10)?, CategorySource::parse, "category source")?
             == CategorySource::Manual,
     })

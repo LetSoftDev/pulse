@@ -499,6 +499,13 @@ button:disabled {
   text-overflow: ellipsis;
 }
 
+.chat-mark {
+  flex: none;
+  align-self: center;
+  display: flex;
+  color: var(--muted);
+}
+
 .chat-row-top .time {
   font: var(--text-meta);
   color: var(--muted);
@@ -541,6 +548,12 @@ button:disabled {
   background: var(--success);
   color: var(--on-success);
   font: var(--text-meta-strong);
+}
+
+/* A muted chat's unread mail asks for nothing. */
+.badge.muted {
+  background: var(--surface-2);
+  color: var(--muted);
 }
 
 /* Day separators and the New marker. */

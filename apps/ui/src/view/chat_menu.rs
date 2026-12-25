@@ -17,6 +17,14 @@ pub enum ChatAction {
     MarkRead,
     /// Mark the newest incoming message unread and close the chat.
     MarkUnread,
+    /// List the chat before the others.
+    Pin,
+    /// List it by its time again.
+    Unpin,
+    /// Stop the notices about its new mail.
+    Mute,
+    /// Show them again.
+    Unmute,
     /// Hide the chat in the archive.
     Archive,
     /// Bring it back from the archive.
@@ -37,6 +45,10 @@ impl ChatAction {
         match self {
             Self::MarkRead => s.mark_read,
             Self::MarkUnread => s.mark_unread,
+            Self::Pin => s.pin,
+            Self::Unpin => s.unpin,
+            Self::Mute => s.mute,
+            Self::Unmute => s.unmute,
             Self::Archive => s.archive,
             Self::Unarchive => s.unarchive,
             Self::MoveTo(Category::Chat) => s.move_to_chats,
@@ -56,7 +68,7 @@ impl ChatAction {
 
 /// What the menu offers for `chat`: *Mark as read* while it has unread
 /// mail, else *Mark as unread* if it has incoming mail (`has_incoming`);
-/// *Archive* or *Unarchive*, a move to each other category, *Sort
+/// *Pin* (not in the archive) and *Mute*, or their opposites; *Archive* or *Unarchive*, a move to each other category, *Sort
 /// automatically* when the category was chosen by hand, and *Delete chat
 /// from server* last.
 #[must_use]
@@ -67,6 +79,16 @@ pub fn chat_actions(chat: &ChatListItem, has_incoming: bool) -> Vec<ChatAction> 
     } else if has_incoming {
         actions.push(ChatAction::MarkUnread);
     }
+    if chat.pinned {
+        actions.push(ChatAction::Unpin);
+    } else if !chat.archived {
+        actions.push(ChatAction::Pin);
+    }
+    actions.push(if chat.muted {
+        ChatAction::Unmute
+    } else {
+        ChatAction::Mute
+    });
     actions.push(if chat.archived {
         ChatAction::Unarchive
     } else {
@@ -105,6 +127,8 @@ mod tests {
             last_direction: None,
             last_status: None,
             archived,
+            pinned: false,
+            muted: false,
             manual_category,
         }
     }
@@ -114,6 +138,8 @@ mod tests {
         assert_eq!(
             chat_actions(&chat(Category::Chat, false, false), false),
             [
+                ChatAction::Pin,
+                ChatAction::Mute,
                 ChatAction::Archive,
                 ChatAction::MoveTo(Category::OtherMail),
                 ChatAction::MoveTo(Category::Newsletter),
@@ -127,6 +153,7 @@ mod tests {
         assert_eq!(
             chat_actions(&chat(Category::Newsletter, true, true), false),
             [
+                ChatAction::Mute,
                 ChatAction::Unarchive,
                 ChatAction::MoveTo(Category::Chat),
                 ChatAction::MoveTo(Category::OtherMail),
@@ -140,13 +167,24 @@ mod tests {
     fn a_chat_offers_the_read_mark_it_does_not_have() {
         let read = chat(Category::Chat, false, false);
         assert_eq!(chat_actions(&read, true)[0], ChatAction::MarkUnread);
-        assert_eq!(chat_actions(&read, false)[0], ChatAction::Archive);
+        assert_eq!(chat_actions(&read, false)[0], ChatAction::Pin);
         let unread = ChatListItem {
             unread_count: 2,
             ..read
         };
         let actions = chat_actions(&unread, true);
-        assert_eq!(actions[..2], [ChatAction::MarkRead, ChatAction::Archive]);
+        assert_eq!(actions[..2], [ChatAction::MarkRead, ChatAction::Pin]);
+    }
+
+    #[test]
+    fn a_pinned_and_muted_chat_offers_the_opposites() {
+        let set = ChatListItem {
+            pinned: true,
+            muted: true,
+            ..chat(Category::Chat, false, false)
+        };
+        let actions = chat_actions(&set, false);
+        assert_eq!(actions[..2], [ChatAction::Unpin, ChatAction::Unmute]);
     }
 
     #[test]
@@ -154,6 +192,10 @@ mod tests {
         let all = [
             ChatAction::MarkRead,
             ChatAction::MarkUnread,
+            ChatAction::Pin,
+            ChatAction::Unpin,
+            ChatAction::Mute,
+            ChatAction::Unmute,
             ChatAction::Archive,
             ChatAction::Unarchive,
             ChatAction::MoveTo(Category::Chat),

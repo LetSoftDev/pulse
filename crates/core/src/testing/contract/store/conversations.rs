@@ -331,3 +331,52 @@ pub async fn chat_list_preview_is_latest_message_truncated(store: &dyn Store) {
     assert!(preview.ends_with('…'));
     assert!(preview.chars().count() < long_body.chars().count());
 }
+
+/// Pinned chats come before newer ones, newest first among themselves;
+/// archiving unpins for good; a mute shows in the row and stays.
+pub async fn pinned_chats_come_first_and_archiving_unpins(store: &dyn Store) {
+    let account = setup(store).await;
+    let mut ids = Vec::new();
+    for (index, peer) in ["anna", "bob", "carl"].iter().enumerate() {
+        let peer = mailbox(&format!("{peer}@pulse.example"), None);
+        let at = Timestamp::from_millis(i64::try_from(index).unwrap());
+        let chat = store.open_direct(account.id, &peer, at).await.unwrap();
+        ids.push(chat.id);
+    }
+    let [anna, bob, carl] = ids[..] else {
+        unreachable!("three chats");
+    };
+    let listed = async |query: ChatListQuery| -> Vec<_> {
+        let rows = store.chat_list(&query).await.unwrap();
+        rows.iter()
+            .map(|row| (row.conversation_id, row.pinned, row.muted))
+            .collect()
+    };
+    let main = ChatListQuery::new(Category::Chat);
+    store.set_pinned(anna, true).await.unwrap();
+    store.set_pinned(bob, true).await.unwrap();
+    store.set_muted(anna, true).await.unwrap();
+    assert_eq!(
+        listed(main.clone()).await,
+        [(bob, true, false), (anna, true, true), (carl, false, false)]
+    );
+
+    store.set_archived(anna, true).await.unwrap();
+    assert_eq!(listed(main.clone().archived()).await, [(anna, false, true)]);
+    store.set_archived(anna, false).await.unwrap();
+    assert_eq!(
+        listed(main).await,
+        [
+            (bob, true, false),
+            (carl, false, false),
+            (anna, false, true)
+        ]
+    );
+    let missing = ConversationId::new();
+    for changed in [
+        store.set_pinned(missing, true).await,
+        store.set_muted(missing, true).await,
+    ] {
+        assert!(matches!(changed, Err(CoreError::NotFound(_))));
+    }
+}

@@ -48,7 +48,7 @@ impl ConversationRepo for InMemoryStore {
 
     async fn chat_list(&self, query: &ChatListQuery) -> CoreResult<Vec<ChatListItem>> {
         let state = self.lock();
-        let mut rows: Vec<(Timestamp, ChatListItem)> = state
+        let mut rows: Vec<((bool, Timestamp), ChatListItem)> = state
             .conversations
             .iter()
             .filter(|c| c.category == query.category && c.archived == query.archived)
@@ -68,9 +68,12 @@ impl ConversationRepo for InMemoryStore {
                     last_direction: last.map(|message| message.direction),
                     last_status: last.map(|message| message.status),
                     archived: c.archived,
+                    pinned: c.pinned,
+                    muted: c.muted,
                     manual_category: c.category_source == CategorySource::Manual,
                 };
-                (c.last_message_at.unwrap_or(c.created_at), item)
+                let activity = c.last_message_at.unwrap_or(c.created_at);
+                ((c.pinned, activity), item)
             })
             .collect();
         rows.sort_by_key(|row| Reverse(row.0));
@@ -82,7 +85,17 @@ impl ConversationRepo for InMemoryStore {
     }
 
     async fn set_archived(&self, id: ConversationId, archived: bool) -> CoreResult<()> {
-        self.lock().conversation_mut(id)?.archived = archived;
+        self.lock().conversation_mut(id)?.set_archived(archived);
+        Ok(())
+    }
+
+    async fn set_pinned(&self, id: ConversationId, pinned: bool) -> CoreResult<()> {
+        self.lock().conversation_mut(id)?.set_pinned(pinned);
+        Ok(())
+    }
+
+    async fn set_muted(&self, id: ConversationId, muted: bool) -> CoreResult<()> {
+        self.lock().conversation_mut(id)?.muted = muted;
         Ok(())
     }
 

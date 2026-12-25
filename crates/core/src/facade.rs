@@ -203,6 +203,12 @@ pub trait Pulse: Send + Sync {
     async fn archive(&self, conversation: ConversationId) -> CoreResult<()>;
     /// Brings the conversation back from the archive.
     async fn unarchive(&self, conversation: ConversationId) -> CoreResult<()>;
+    /// Lists the conversation before the others of its category, or no
+    /// longer. Pinning brings it back from the archive; archiving unpins.
+    async fn set_pinned(&self, conversation: ConversationId, pinned: bool) -> CoreResult<()>;
+    /// Stops the notices about the conversation's new mail, or shows them
+    /// again.
+    async fn set_muted(&self, conversation: ConversationId, muted: bool) -> CoreResult<()>;
     /// Moves the conversation to `category`, or back to the automatic one
     /// with `None`.
     async fn classify(

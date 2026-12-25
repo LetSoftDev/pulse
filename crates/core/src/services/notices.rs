@@ -1,6 +1,6 @@
 //! Whether and what to notify (spec §2.2 `Notifier`; M2.4 plan,
 //! decision 6): only mail that arrives, never the user's own or mail
-//! already read, never a category switched off; and sends that failed or
+//! already read, never a muted chat or a category switched off; and sends that failed or
 //! may have failed. What a notice shows is narrowed here, to the user's
 //! [`NotificationContent`], so no adapter can show more.
 
@@ -60,12 +60,8 @@ impl NoticeService {
             let wanted = match notifies.get(&message.conversation_id) {
                 Some(wanted) => *wanted,
                 None => {
-                    let category = self
-                        .store
-                        .conversation(message.conversation_id)
-                        .await?
-                        .category;
-                    let wanted = settings.notifies(category);
+                    let chat = self.store.conversation(message.conversation_id).await?;
+                    let wanted = !chat.muted && settings.notifies(chat.category);
                     notifies.insert(message.conversation_id, wanted);
                     wanted
                 }

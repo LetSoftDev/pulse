@@ -2,9 +2,10 @@
 //! themselves Anna.
 
 use pulse_core::Mailbox;
+use pulse_core::model::OutboxState;
 use pulse_core::rules::Recipients;
 
-use super::fixtures::{NOW, address, at, chat_rows, message, zone};
+use super::fixtures::{NOW, address, at, chat_rows, message, with_job, zone};
 use crate::i18n::Strings;
 use crate::view::authors;
 use crate::view::chat_rows::ChatRowView;
@@ -20,6 +21,7 @@ pub fn thread_header(s: &Strings) -> ChatRowView {
     ChatRowView {
         title: "Moving on Saturday".into(),
         address: None,
+        pinned: false,
         ..chat_rows(s)[0].clone()
     }
 }
@@ -56,7 +58,10 @@ pub fn thread_timeline(s: &Strings) -> Vec<TimelineItem> {
             20,
             person("julia@pulse.example", None),
         ),
-        message("t4@pulse.example", "I’ll drive", at(0, 11, 31), true),
+        with_job(
+            message("t4@pulse.example", "I’ll drive", at(0, 11, 31), true),
+            OutboxState::Queued,
+        ),
         from(
             "t5@pulse.example",
             "Please pay the deposit today",

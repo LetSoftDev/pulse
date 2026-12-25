@@ -75,6 +75,8 @@ mod tests {
             last_direction: None,
             last_status: None,
             archived: false,
+            pinned: false,
+            muted: false,
             manual_category: false,
         }
     }

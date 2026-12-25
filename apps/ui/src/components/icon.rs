@@ -46,6 +46,10 @@ pub enum IconName {
     At,
     /// Padlock: kept private.
     Lock,
+    /// Push pin: listed before the others.
+    Pin,
+    /// Crossed bell: no notices.
+    Muted,
     /// Exclamation mark in a circle: a problem.
     Alert,
 }
@@ -120,6 +124,12 @@ fn shape(name: IconName) -> Element {
         IconName::Lock => rsx! {
             rect { x: "5", y: "10.5", width: "14", height: "10", rx: "3" }
             path { d: "M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" }
+        },
+        IconName::Pin => rsx! {
+            path { d: "M9 4h6M10 4v5.5L7 13.5h10L14 9.5V4M12 13.5V20" }
+        },
+        IconName::Muted => rsx! {
+            path { d: "M8.2 8.8V12.5L6 16h10M10 5.4A4.5 4.5 0 0 1 16.5 9.5V12.5M10.3 19.2a2 2 0 0 0 3.4 0M4.5 4.5l15 15" }
         },
         IconName::Alert => rsx! {
             circle { cx: "12", cy: "12", r: "9" }

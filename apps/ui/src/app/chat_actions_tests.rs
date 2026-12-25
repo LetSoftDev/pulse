@@ -78,6 +78,38 @@ async fn archiving_moves_the_chat_to_the_archive_list() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_pinned_chat_moves_up_and_a_muted_one_lights_no_dot() {
+    let fake = FakeCore::new().await;
+    let ((anna, _), boris) = two_chats(&fake).await;
+    let core: std::sync::Arc<dyn Pulse> = fake.core.clone();
+    let mut app = Harness::running(&fake, true);
+    let first_is_pinned = |html: &str| {
+        let list = list_of(html);
+        let first = list.split(r#"class="chat-row""#).nth(1).unwrap_or_default();
+        first.contains(EN.pinned)
+    };
+    let html = app
+        .until("the dot", |html| html.contains(EN.unread_chats))
+        .await;
+    assert!(!first_is_pinned(&html), "{html}");
+
+    let run = |chat, action| {
+        let core = core.clone();
+        app.act(move |state| {
+            spawn(chat_actions::run(core, chat, action, state, &EN));
+        });
+    };
+    run(anna, ChatAction::Pin);
+    run(anna, ChatAction::Mute);
+    run(boris, ChatAction::Mute);
+    app.until("the pinned chat first, no dot", |html| {
+        first_is_pinned(html) && !html.contains(EN.unread_chats)
+    })
+    .await;
+    assert_eq!(core.chat(anna).await.unwrap().unread_count, 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn moving_to_newsletters_changes_the_category() {
     let fake = FakeCore::new().await;
     let ((anna, _), _) = two_chats(&fake).await;

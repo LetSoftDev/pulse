@@ -73,6 +73,10 @@ pub struct ChatRowView {
     pub preview_tone: PreviewTone,
     /// The unread badge, if any.
     pub unread: Option<UnreadBadge>,
+    /// Listed before the others (a pin says why).
+    pub pinned: bool,
+    /// Without notices (a crossed bell, and the badge is grey).
+    pub muted: bool,
 }
 
 /// The row of `item`.
@@ -107,6 +111,8 @@ pub fn row(item: &ChatListItem, now: Timestamp, tz: &TimeZone, s: &Strings) -> C
         preview_tone,
         title,
         unread,
+        pinned: item.pinned,
+        muted: item.muted,
     }
 }
 
@@ -180,6 +186,8 @@ mod tests {
             last_direction: Some(Direction::Incoming),
             last_status: Some(MessageStatus::Received),
             archived: false,
+            pinned: false,
+            muted: false,
             manual_category: false,
         }
     }

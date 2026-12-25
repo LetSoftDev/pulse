@@ -1,9 +1,9 @@
 //! What an export reads ([`ArchiveRepo::archive_rows`](crate::ports::ArchiveRepo::archive_rows)).
 
 use super::{RESTORED_AT, changed_settings, choice, choices, import_of, plan, restored_draft};
-use crate::model::{Category, ConversationKey, Draft};
+use crate::model::{Category, ConversationKey, Draft, PendingChoice};
 use crate::ports::Store;
-use crate::testing::fixtures::{OWNER, account, account_at, addr, batch, incoming};
+use crate::testing::fixtures::{OWNER, account, account_at, addr, batch, incoming, mailbox};
 
 /// An untouched conversation and one that is only archived are left out
 /// (archived flags are not exported); a manual category and a draft are
@@ -57,6 +57,27 @@ pub async fn archive_rows_lists_only_what_the_user_changed(store: &dyn Store) {
     assert_eq!(rows.drafts[0].key, eve.key);
     assert_eq!(rows.drafts[0].title, eve.title);
     assert_eq!(rows.drafts[0].draft, draft);
+}
+
+/// A pinned or muted conversation is in, with no category of its own.
+pub async fn archive_rows_keep_pinned_and_muted_chats(store: &dyn Store) {
+    let account = account();
+    store.insert_account(&account).await.unwrap();
+    let peer = mailbox("bob@pulse.example", None);
+    let chat = store
+        .open_direct(account.id, &peer, RESTORED_AT)
+        .await
+        .unwrap();
+    store.set_pinned(chat.id, true).await.unwrap();
+    store.set_muted(chat.id, true).await.unwrap();
+    let set = PendingChoice {
+        account_id: account.id,
+        key: chat.key,
+        category: None,
+        pinned: true,
+        muted: true,
+    };
+    assert_eq!(store.archive_rows().await.unwrap().choices, [set]);
 }
 
 /// An account being deleted is left out with its choices (applied and

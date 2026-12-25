@@ -126,6 +126,8 @@ fn conversation_screen(shown: Shown) -> Element {
                 ConversationPane {
                     header,
                     chat_actions: vec![
+                        ChatAction::Unpin,
+                        ChatAction::Mute,
                         ChatAction::Archive,
                         ChatAction::MoveTo(Category::OtherMail),
                         ChatAction::MoveTo(Category::Newsletter),

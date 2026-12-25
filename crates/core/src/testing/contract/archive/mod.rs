@@ -50,7 +50,9 @@ fn choice(account: AccountId, key: ConversationKey, category: Category) -> Pendi
     PendingChoice {
         account_id: account,
         key,
-        category,
+        category: Some(category),
+        pinned: false,
+        muted: false,
     }
 }
 
@@ -120,7 +122,7 @@ async fn every_conversation(store: &dyn Store) -> Vec<ConversationId> {
     all
 }
 
-/// The choices of `archive_rows`, in a stable order for comparing.
+/// The categories chosen in `archive_rows`, in a stable order for comparing.
 async fn choices(store: &dyn Store) -> Vec<(ConversationKey, Category)> {
     let mut choices: Vec<_> = store
         .archive_rows()
@@ -128,7 +130,7 @@ async fn choices(store: &dyn Store) -> Vec<(ConversationKey, Category)> {
         .unwrap()
         .choices
         .into_iter()
-        .map(|choice| (choice.key, choice.category))
+        .filter_map(|choice| Some((choice.key, choice.category?)))
         .collect();
     choices.sort_by(|a, b| a.0.value().cmp(b.0.value()));
     choices

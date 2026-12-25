@@ -87,6 +87,8 @@ impl ConversationService {
             last_direction: newest.as_ref().map(|message| message.direction),
             last_status: newest.as_ref().map(|message| message.status),
             archived: conversation.archived,
+            pinned: conversation.pinned,
+            muted: conversation.muted,
             manual_category: conversation.category_source == CategorySource::Manual,
         })
     }
@@ -149,6 +151,27 @@ impl ConversationService {
     pub async fn unarchive(&self, id: ConversationId) -> CoreResult<()> {
         let account = self.account_of(id).await?;
         self.store.set_archived(id, false).await?;
+        self.events
+            .publish(CoreEvent::ConversationsChanged { account });
+        Ok(())
+    }
+
+    /// Lists the conversation before the others of its category, or no
+    /// longer. Pinning brings it back from the archive.
+    /// Publishes `ConversationsChanged` even if nothing changed.
+    pub async fn set_pinned(&self, id: ConversationId, pinned: bool) -> CoreResult<()> {
+        let account = self.account_of(id).await?;
+        self.store.set_pinned(id, pinned).await?;
+        self.events
+            .publish(CoreEvent::ConversationsChanged { account });
+        Ok(())
+    }
+
+    /// Stops the notices about its new mail, or shows them again.
+    /// Publishes `ConversationsChanged` even if nothing changed.
+    pub async fn set_muted(&self, id: ConversationId, muted: bool) -> CoreResult<()> {
+        let account = self.account_of(id).await?;
+        self.store.set_muted(id, muted).await?;
         self.events
             .publish(CoreEvent::ConversationsChanged { account });
         Ok(())

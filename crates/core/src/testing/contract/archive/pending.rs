@@ -1,12 +1,12 @@
-//! Pending choices: a restored category takes effect when its
+//! Pending choices: what an import restored takes effect when its
 //! conversation is created, by sync or by opening the chat, and is used
 //! up then.
 
-use super::{anna, choices, plan, restored};
+use super::{RESTORED_AT, anna, choices, import_of, plan, restored};
 use crate::Timestamp;
-use crate::model::{Category, CategorySource};
+use crate::model::{Category, CategorySource, PendingChoice};
 use crate::ports::Store;
-use crate::testing::fixtures::{OWNER, batch, incoming, mailbox};
+use crate::testing::fixtures::{OWNER, account, batch, incoming, mailbox};
 
 /// Sync creates Anna's chat: it is a newsletter by the user's hand, stays
 /// one with more mail, and once the user resets it the choice is gone
@@ -71,4 +71,36 @@ pub async fn a_pending_choice_applies_when_a_chat_is_opened(store: &dyn Store) {
         Category::Chat
     );
     assert_eq!(choices(store).await, [(plan(), Category::Chat)]);
+}
+
+/// A pin and a mute without a category are pending like one: exported
+/// again while they wait, and set on the new chat, which stays sorted
+/// automatically.
+pub async fn a_pending_pin_and_mute_apply_to_the_new_chat(store: &dyn Store) {
+    let account = account();
+    let choice = PendingChoice {
+        account_id: account.id,
+        key: anna(),
+        category: None,
+        pinned: true,
+        muted: true,
+    };
+    let mut rows = import_of(&account);
+    rows.choices = vec![choice.clone()];
+    store.restore(&rows, RESTORED_AT).await.unwrap();
+    assert_eq!(store.archive_rows().await.unwrap().choices, [choice]);
+
+    let opened = store
+        .open_direct(
+            account.id,
+            &mailbox("anna@pulse.example", None),
+            RESTORED_AT,
+        )
+        .await
+        .unwrap();
+    assert!(opened.pinned && opened.muted);
+    assert_eq!(opened.category_source, CategorySource::Auto);
+    store.set_pinned(opened.id, false).await.unwrap();
+    store.set_muted(opened.id, false).await.unwrap();
+    assert_eq!(store.archive_rows().await.unwrap().choices, []);
 }

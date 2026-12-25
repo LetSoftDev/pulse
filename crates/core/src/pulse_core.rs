@@ -298,6 +298,14 @@ impl Pulse for PulseCore {
         self.conversations.unarchive(conversation).await
     }
 
+    async fn set_pinned(&self, conversation: ConversationId, pinned: bool) -> CoreResult<()> {
+        self.conversations.set_pinned(conversation, pinned).await
+    }
+
+    async fn set_muted(&self, conversation: ConversationId, muted: bool) -> CoreResult<()> {
+        self.conversations.set_muted(conversation, muted).await
+    }
+
     async fn classify(
         &self,
         conversation: ConversationId,

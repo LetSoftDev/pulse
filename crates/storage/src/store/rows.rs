@@ -56,7 +56,7 @@ pub(super) fn contact_from_row(row: &Row<'_>) -> Result<Contact, StorageError> {
 /// order) when a conversation field is added.
 pub(super) const CONVERSATION_COLUMNS: &str = "id, account_id, key_kind, key_value, title, \
      category, category_source, archived, created_at, last_message_at, unread_count, \
-     message_count, has_direct, user_sent";
+     message_count, has_direct, user_sent, pinned, muted";
 
 pub(super) fn conversation_from_row(row: &Row<'_>) -> Result<Conversation, StorageError> {
     Ok(Conversation {
@@ -68,6 +68,8 @@ pub(super) fn conversation_from_row(row: &Row<'_>) -> Result<Conversation, Stora
         category: enum_value(&text(row, 5)?, Category::parse, "category")?,
         category_source: enum_value(&text(row, 6)?, CategorySource::parse, "category source")?,
         archived: row.get(7)?,
+        pinned: row.get(14)?,
+        muted: row.get(15)?,
         created_at: Timestamp::from_millis(row.get(8)?),
         last_message_at: row.get::<_, Option<i64>>(9)?.map(Timestamp::from_millis),
         unread_count: row.get(10)?,
@@ -84,14 +86,14 @@ pub(super) fn conversation_from_row(row: &Row<'_>) -> Result<Conversation, Stora
 const SAVE_CONVERSATION_SQL: &str = "\
     INSERT INTO conversations (id, account_id, key_kind, key_value, title, category,
         category_source, archived, created_at, last_message_at, unread_count,
-        message_count, has_direct, user_sent)
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+        message_count, has_direct, user_sent, pinned, muted)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)
     ON CONFLICT (id) DO UPDATE SET
         title = excluded.title, category = excluded.category,
         category_source = excluded.category_source, archived = excluded.archived,
         last_message_at = excluded.last_message_at, unread_count = excluded.unread_count,
         message_count = excluded.message_count, has_direct = excluded.has_direct,
-        user_sent = excluded.user_sent";
+        user_sent = excluded.user_sent, pinned = excluded.pinned, muted = excluded.muted";
 
 /// Inserts or updates a conversation. Never use `INSERT OR REPLACE` here:
 /// a replace deletes the row first and would cascade-delete its messages.
@@ -112,6 +114,8 @@ pub(super) fn save_conversation(conn: &Connection, c: &Conversation) -> Result<(
             c.stats.message_count,
             c.stats.has_direct,
             c.stats.user_sent,
+            c.pinned,
+            c.muted,
         ])?;
     Ok(())
 }

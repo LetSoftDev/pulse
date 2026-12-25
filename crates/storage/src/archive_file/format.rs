@@ -96,7 +96,12 @@ struct KeyV1 {
 struct ConversationV1 {
     account: String,
     key: KeyV1,
-    category: String,
+    category: Option<String>,
+    /// These two are missing in files of a Pulse that did not have them.
+    #[serde(default)]
+    pinned: bool,
+    #[serde(default)]
+    muted: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -139,7 +144,11 @@ impl ExportFileV1 {
                 .map(|conversation| ConversationV1 {
                     account: conversation.account.as_str().to_owned(),
                     key: KeyV1::from(&conversation.key),
-                    category: conversation.category.as_str().to_owned(),
+                    category: conversation
+                        .category
+                        .map(|category| category.as_str().to_owned()),
+                    pinned: conversation.pinned,
+                    muted: conversation.muted,
                 })
                 .collect(),
             drafts: archive.drafts.into_iter().map(DraftV1::from).collect(),
@@ -162,7 +171,12 @@ impl ExportFileV1 {
                 Ok(ArchivedConversation {
                     account: address(&conversation.account)?,
                     key: conversation.key.try_into()?,
-                    category: parsed(Category::parse(&conversation.category))?,
+                    category: conversation
+                        .category
+                        .map(|category| parsed(Category::parse(&category)))
+                        .transpose()?,
+                    pinned: conversation.pinned,
+                    muted: conversation.muted,
                 })
             })?,
             drafts: collect(self.drafts, DraftV1::try_into)?,

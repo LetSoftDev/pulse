@@ -393,6 +393,18 @@ strings! {
         /// Chat action: mark the newest incoming message unread and close
         /// the chat.
         mark_unread,
+        /// Chat action: list it before the others.
+        pin,
+        /// Chat action: list it by its time again.
+        unpin,
+        /// Chat action: no notices about its new mail.
+        mute,
+        /// Chat action: notices again.
+        unmute,
+        /// In a chat row, for screen readers: the pin.
+        pinned,
+        /// In a chat row, for screen readers: the crossed bell.
+        muted,
         /// Chat action: archive.
         archive,
         /// Chat action: bring back from the archive.

@@ -18,9 +18,9 @@ use crate::{AccountId, CoreError, CoreResult, Mailbox, Timestamp};
 pub trait ArchiveRepo: Send + Sync {
     /// In one read transaction: the settings; the accounts not being
     /// deleted, oldest first; every contact, by
-    /// [`Contact::sort_key`]; for those accounts, the manual category of
-    /// each conversation that has one and the pending choices not used
-    /// yet, both as [`PendingChoice`]s; and their drafts with the key and
+    /// [`Contact::sort_key`]; for those accounts, what the user
+    /// set for each conversation ([`PendingChoice::of`]) and the pending
+    /// choices not used yet; and their drafts with the key and
     /// title of their conversation. Choices and drafts come in no
     /// particular order.
     async fn archive_rows(&self) -> CoreResult<ArchiveRows>;
@@ -48,7 +48,7 @@ pub struct ArchiveRows {
     pub accounts: Vec<Account>,
     /// Every contact.
     pub contacts: Vec<Contact>,
-    /// Manual categories, of existing conversations and pending.
+    /// What the user set for conversations, existing and pending.
     pub choices: Vec<PendingChoice>,
     /// Drafts with their conversation's key and title.
     pub drafts: Vec<DraftRow>,
@@ -74,7 +74,7 @@ pub struct RestoreRows {
     pub accounts: Vec<Account>,
     /// Contacts.
     pub contacts: Vec<ArchivedContact>,
-    /// Manual categories, stored as pending.
+    /// What the user set for conversations, stored as pending.
     pub choices: Vec<PendingChoice>,
     /// Drafts; their files are already in the blob store.
     pub drafts: Vec<RestoredDraft>,
@@ -229,7 +229,9 @@ mod tests {
         let choice = PendingChoice {
             account_id: owner.id,
             key: key(),
-            category: Category::Chat,
+            category: Some(Category::Chat),
+            pinned: false,
+            muted: false,
         };
         let read = ArchiveRows {
             settings: Settings::default(),

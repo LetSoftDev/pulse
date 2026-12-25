@@ -13,7 +13,8 @@
 use std::fmt;
 
 use crate::model::{
-    AuthMethod, Category, ConversationKey, Endpoint, ProviderKind, SecretRef, Settings,
+    AuthMethod, Category, CategorySource, Conversation, ConversationKey, Endpoint, ProviderKind,
+    SecretRef, Settings,
 };
 use crate::{AccountId, EmailAddress, Mailbox};
 
@@ -57,7 +58,7 @@ pub struct Archive {
     pub accounts: Vec<ArchivedAccount>,
     /// People the user corresponds with.
     pub contacts: Vec<ArchivedContact>,
-    /// Categories the user chose by hand.
+    /// What the user set for conversations by hand.
     pub conversations: Vec<ArchivedConversation>,
     /// Unsent drafts.
     pub drafts: Vec<ArchivedDraft>,
@@ -93,7 +94,7 @@ pub struct ArchivedContact {
     pub name: Option<String>,
 }
 
-/// A conversation the user put in a category by hand. After an import it
+/// What the user set for a conversation by hand. After an import it
 /// waits as a [`PendingChoice`] until sync brings the conversation back.
 #[derive(Clone, PartialEq, Eq)]
 pub struct ArchivedConversation {
@@ -101,8 +102,12 @@ pub struct ArchivedConversation {
     pub account: EmailAddress,
     /// The conversation's key within the account.
     pub key: ConversationKey,
-    /// The category the user chose.
-    pub category: Category,
+    /// The category the user chose, if any.
+    pub category: Option<Category>,
+    /// Whether it is pinned.
+    pub pinned: bool,
+    /// Whether it is muted.
+    pub muted: bool,
 }
 
 /// A draft as exported, with what it needs to recreate its conversation.
@@ -135,18 +140,48 @@ pub struct ArchivedFile {
     pub content: Vec<u8>,
 }
 
-/// A category the user chose for a conversation, kept by its key: when a
-/// conversation with that key is created (by sync, by sending, or by
-/// opening a chat), it takes the category as a manual one and the choice
-/// is used up.
+/// What the user set for a conversation by hand (category, pinned, muted),
+/// kept by its key: when a conversation with that key is created (by sync,
+/// by sending, or by opening a chat), it takes the choice, which is used
+/// up.
 #[derive(Clone, PartialEq, Eq)]
 pub struct PendingChoice {
     /// The conversation's account.
     pub account_id: AccountId,
     /// The conversation's key within the account.
     pub key: ConversationKey,
-    /// The category the user chose.
-    pub category: Category,
+    /// The category the user chose, if any.
+    pub category: Option<Category>,
+    /// Whether it is pinned.
+    pub pinned: bool,
+    /// Whether it is muted.
+    pub muted: bool,
+}
+
+impl PendingChoice {
+    /// What the user set for `conversation`; `None` if nothing.
+    #[must_use]
+    pub fn of(conversation: &Conversation) -> Option<Self> {
+        let category = (conversation.category_source == CategorySource::Manual)
+            .then_some(conversation.category);
+        let any = category.is_some() || conversation.pinned || conversation.muted;
+        any.then(|| Self {
+            account_id: conversation.account_id,
+            key: conversation.key.clone(),
+            category,
+            pinned: conversation.pinned,
+            muted: conversation.muted,
+        })
+    }
+
+    /// Sets the choice on `conversation`, just created.
+    pub fn apply_to(&self, conversation: &mut Conversation) {
+        if self.category.is_some() {
+            conversation.set_manual_category(self.category);
+        }
+        conversation.set_pinned(self.pinned);
+        conversation.muted = self.muted;
+    }
 }
 
 impl fmt::Debug for Archive {
@@ -262,7 +297,9 @@ mod tests {
                 key: ConversationKey::Thread {
                     root: "root@pulse.example".into(),
                 },
-                category: Category::Newsletter,
+                category: Some(Category::Newsletter),
+                pinned: false,
+                muted: false,
             }],
             drafts: vec![ArchivedDraft {
                 account: addr("anna@corp.example"),
@@ -314,7 +351,9 @@ mod tests {
                 PendingChoice {
                     account_id: AccountId::new(),
                     key: archive.conversations[0].key.clone(),
-                    category: Category::Chat,
+                    category: Some(Category::Chat),
+                    pinned: false,
+                    muted: false,
                 }
             ),
         ];

@@ -200,11 +200,15 @@ fn use_unread_chats(pulse: Arc<dyn Pulse>, state: AppState) -> Resource<bool> {
     })
 }
 
-/// Whether a chat (not other mail) has unread messages: the dot on the
-/// Chats tab.
+/// Whether a chat (not other mail, not a muted one) has unread messages:
+/// the dot on the Chats tab.
 async fn any_unread_chat(pulse: Arc<dyn Pulse>) -> bool {
     pulse
         .chat_list(ChatListQuery::new(Category::Chat))
         .await
-        .is_ok_and(|items| items.iter().any(|item| item.unread_count > 0))
+        .is_ok_and(|items| {
+            items
+                .iter()
+                .any(|item| item.unread_count > 0 && !item.muted)
+        })
 }

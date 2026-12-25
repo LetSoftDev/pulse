@@ -84,6 +84,24 @@ async fn a_new_message_shows_sender_and_text_by_default() {
 }
 
 #[tokio::test]
+async fn a_muted_chat_is_silent_and_others_are_not() {
+    let f = fixture().await;
+    let anna = f
+        .receive("m1@pulse.example", "anna@pulse.example", Some("Anna"), "Hi")
+        .await;
+    let marek = f
+        .receive("m2@pulse.example", "marek@pulse.example", None, "Hello")
+        .await;
+    let chat = f.store.message(anna).await.unwrap().conversation_id;
+    f.store.set_muted(chat, true).await.unwrap();
+    f.service.new_mail(&[anna, marek]).await.unwrap();
+    assert!(matches!(
+        &f.notifier.notices()[..],
+        [Notice::NewMessage { sender: Some(sender), .. }] if sender == "marek@pulse.example"
+    ));
+}
+
+#[tokio::test]
 async fn a_sender_without_a_name_is_shown_by_address() {
     let f = fixture().await;
     let id = f

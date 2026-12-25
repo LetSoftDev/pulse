@@ -142,6 +142,24 @@ async fn archive_hides_the_conversation_and_notifies() {
 }
 
 #[tokio::test]
+async fn pin_and_mute_show_in_the_row_and_notify() {
+    let mut s = setup().await;
+    let id = chat_with_one_message(&s).await;
+    s.service.set_pinned(id, true).await.unwrap();
+    s.service.set_muted(id, true).await.unwrap();
+    let row = s.service.chat(id).await.unwrap();
+    assert!(row.pinned && row.muted);
+    for _ in 0..2 {
+        assert_eq!(
+            s.receiver.try_recv().unwrap(),
+            CoreEvent::ConversationsChanged {
+                account: s.account.id
+            }
+        );
+    }
+}
+
+#[tokio::test]
 async fn unarchive_brings_the_conversation_back() {
     let mut s = setup().await;
     let id = chat_with_one_message(&s).await;
@@ -282,6 +300,14 @@ async fn unknown_ids_are_not_found_and_publish_nothing() {
     ));
     assert!(matches!(
         s.service.unarchive(missing).await,
+        Err(CoreError::NotFound(_))
+    ));
+    assert!(matches!(
+        s.service.set_pinned(missing, true).await,
+        Err(CoreError::NotFound(_))
+    ));
+    assert!(matches!(
+        s.service.set_muted(missing, true).await,
         Err(CoreError::NotFound(_))
     ));
     assert!(matches!(

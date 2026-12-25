@@ -184,6 +184,8 @@ fn chats_menu() -> Element {
         ChatContextMenu {
             actions: vec![
                 ChatAction::MarkRead,
+                ChatAction::Unpin,
+                ChatAction::Mute,
                 ChatAction::Archive,
                 ChatAction::MoveTo(Category::OtherMail),
                 ChatAction::MoveTo(Category::Newsletter),

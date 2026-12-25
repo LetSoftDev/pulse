@@ -92,13 +92,18 @@ pub trait ConversationRepo: Send + Sync {
     /// Every direct conversation, archived ones too, except those of
     /// accounts being deleted; in no particular order.
     async fn direct_conversations(&self) -> CoreResult<Vec<Conversation>>;
-    /// Rows matching `query`, newest activity first (`last_message_at`, or
+    /// Rows matching `query`, pinned ones first, then newest activity first (`last_message_at`, or
     /// `created_at` for empty conversations). Rows with equal
     /// activity time are in unspecified order: callers and contract tests must
     /// not rely on tie order.
     async fn chat_list(&self, query: &ChatListQuery) -> CoreResult<Vec<ChatListItem>>;
-    /// Archives or unarchives (local only). `NotFound` if missing.
+    /// Applies [`Conversation::set_archived`] (local only). `NotFound` if
+    /// missing.
     async fn set_archived(&self, id: ConversationId, archived: bool) -> CoreResult<()>;
+    /// Applies [`Conversation::set_pinned`]. `NotFound` if missing.
+    async fn set_pinned(&self, id: ConversationId, pinned: bool) -> CoreResult<()>;
+    /// Sets whether it is muted. `NotFound` if missing.
+    async fn set_muted(&self, id: ConversationId, muted: bool) -> CoreResult<()>;
     /// Applies [`Conversation::set_manual_category`]. `NotFound` if missing.
     async fn set_category(&self, id: ConversationId, category: Option<Category>) -> CoreResult<()>;
     /// Deletes the conversation if it has no messages, in one transaction:

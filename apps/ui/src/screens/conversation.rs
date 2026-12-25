@@ -2,12 +2,13 @@
 
 use std::collections::HashMap;
 
+use dioxus::html::{FileData, HasFileData as _};
 use dioxus::prelude::*;
 use pulse_core::{AttachmentId, MessageId, OutboxJobId};
 
 use crate::components::{
     Avatar, AvatarSize, Bubble, ChatMenu, ChatSearchPanel, DaySeparator, FileRequest, FileState,
-    IconButton, IconName, Logo, NewMarker,
+    Icon, IconButton, IconName, Logo, NewMarker,
 };
 use crate::context::use_strings;
 use crate::view::chat_menu::ChatAction;
@@ -20,11 +21,14 @@ use crate::view::timeline::{BubbleView, TimelineItem};
 /// menu (`menu_open`: it starts open, for the preview gallery). `search`
 /// is the search inside the chat while it is open; `highlighted`, the
 /// message a chosen hit points to; `replying_to`, the one the composer
-/// answers. `hidden` keeps it mounted (the
+/// answers. Files dropped anywhere on it go to `ondropfiles`; a hint shows
+/// while they are held over it (`dropping`: it starts shown, for the
+/// gallery). `hidden` keeps it mounted (the
 /// composer keeps what was typed) under an original (plan U30).
 #[component]
 pub fn ConversationPane(
     #[props(default)] hidden: bool,
+    #[props(default)] dropping: bool,
     header: ChatRowView,
     chat_actions: Vec<ChatAction>,
     #[props(default)] menu_open: bool,
@@ -49,10 +53,32 @@ pub fn ConversationPane(
     onretry: EventHandler<OutboxJobId>,
     onedit: EventHandler<OutboxJobId>,
     onconfirm: EventHandler<OutboxJobId>,
+    ondropfiles: EventHandler<Vec<FileData>>,
 ) -> Element {
     let title = header.title.clone();
+    let mut dropping = use_signal(|| dropping);
     rsx! {
-        section { class: "conversation", hidden, "aria-label": "{title}",
+        section {
+            class: "conversation",
+            hidden,
+            "aria-label": "{title}",
+            ondragover: move |event| {
+                // Selected text dragged into the message is not for us.
+                if !event.files().is_empty() {
+                    event.prevent_default();
+                    if !dropping() {
+                        dropping.set(true);
+                    }
+                }
+            },
+            ondrop: move |event| {
+                let files = event.files();
+                dropping.set(false);
+                if !files.is_empty() {
+                    event.prevent_default();
+                    ondropfiles.call(files);
+                }
+            },
             ConversationHeader { header, chat_actions, menu_open, onchat, onsearch }
             if let Some(search) = search {
                 ChatSearchPanel { search, onsearch }
@@ -71,6 +97,24 @@ pub fn ConversationPane(
                 p { class: "notice", role: "status", {notice} }
             }
             div { class: "composer-slot", {composer} }
+            if dropping() {
+                DropHint { onleave: move |()| dropping.set(false) }
+            }
+        }
+    }
+}
+
+/// Covers the conversation while files are held over it, so leaving it is
+/// one event and not one for every bubble passed.
+#[component]
+fn DropHint(onleave: EventHandler<()>) -> Element {
+    let s = use_strings();
+    rsx! {
+        div { class: "drop-hint", ondragleave: move |_| onleave.call(()),
+            p {
+                Icon { name: IconName::Plus }
+                {s.drop_files}
+            }
         }
     }
 }

@@ -10,6 +10,8 @@ mod local_data;
 mod navigation;
 #[cfg(any(target_os = "macos", test))]
 mod open_files;
+#[cfg(target_os = "macos")]
+mod paste;
 #[cfg(any(target_os = "macos", test))]
 mod paths;
 #[cfg(target_os = "macos")]

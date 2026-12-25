@@ -34,6 +34,8 @@ enum Shown {
     Files,
     /// A thread of three people, without a reply chosen.
     Thread,
+    /// Anna's conversation with files held over it.
+    Drop,
 }
 
 pub(super) fn conversation() -> Element {
@@ -58,6 +60,10 @@ pub(super) fn conversation_files() -> Element {
 
 pub(super) fn conversation_thread() -> Element {
     conversation_screen(Shown::Thread)
+}
+
+pub(super) fn conversation_drop() -> Element {
+    conversation_screen(Shown::Drop)
 }
 
 /// The question before deleting a message on the server.
@@ -135,6 +141,7 @@ fn conversation_screen(shown: Shown) -> Element {
                         ChatAction::Delete,
                     ],
                     menu_open,
+                    dropping: shown == Shown::Drop,
                     search,
                     highlighted,
                     replying_to,
@@ -167,6 +174,7 @@ fn conversation_screen(shown: Shown) -> Element {
                     onretry: |_| {},
                     onedit: |_| {},
                     onconfirm: |_| {},
+                    ondropfiles: |_| {},
                 }
             },
         }

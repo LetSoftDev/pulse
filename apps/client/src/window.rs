@@ -14,7 +14,7 @@ use pulse_runtime::{
     Adapters, LogGuard, NoticeTexts, OnNoticeClick, PulseRuntime, SharedNoticeTexts, SystemClock,
     WipeScope,
 };
-use pulse_ui::app::{App, AppEnv, DraftKeeper, Launch, Platform};
+use pulse_ui::app::{App, AppEnv, DraftKeeper, Launch, PastedFiles, Platform};
 use pulse_ui::context::WindowFocus;
 use pulse_ui::screens::StartProblem;
 use pulse_ui::style::stylesheet;
@@ -22,12 +22,16 @@ use pulse_ui::style::stylesheet;
 use crate::local_data::{delete_webkit_data, webkit_id, wipe_scope};
 use crate::navigation::allow_navigation;
 use crate::open_files::OpenFiles;
+use crate::paste::use_pasted_files;
 use crate::start::problem_of;
 use crate::wipe::{Live, SharedLive, lock};
 use crate::{paths, platform, wipe};
 
 /// How long closing the window waits for the unsaved draft (plan U45).
 const DRAFT_SAVE_LIMIT: Duration = Duration::from_secs(2);
+
+/// Pastes kept for a composer that is still storing an earlier one.
+const PASTES_WAITING: usize = 4;
 
 /// Starts Pulse and runs the window until it closes (the process exits
 /// from the window's event loop).
@@ -66,6 +70,7 @@ pub fn run() -> ExitCode {
                     quit: Arc::new(|| dioxus_desktop::window().close()),
                     notice_texts: platform::notice_texts(notice_texts.clone()),
                     notice_clicks,
+                    pasted_files: PastedFiles::new(PASTES_WAITING),
                 },
                 drafts: drafts.clone(),
             };
@@ -277,6 +282,10 @@ fn Window() -> Element {
         }
     });
     use_show_on_notice_click();
+    use_pasted_files(match use_context::<Launch>() {
+        Launch::Running(env) => Some(env.platform.pasted_files),
+        Launch::Failed { .. } => None,
+    });
     rsx! { App {} }
 }
 

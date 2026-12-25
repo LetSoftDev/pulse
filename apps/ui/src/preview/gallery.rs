@@ -11,8 +11,8 @@ use super::accounts::{
     edit_account, edit_account_browser,
 };
 use super::conversations::{
-    conversation, conversation_delete, conversation_delete_chat, conversation_files,
-    conversation_forwarded, conversation_menu, conversation_original,
+    conversation, conversation_delete, conversation_delete_chat, conversation_drop,
+    conversation_files, conversation_forwarded, conversation_menu, conversation_original,
     conversation_original_remembered, conversation_original_text, conversation_search,
     conversation_thread,
 };
@@ -69,6 +69,7 @@ pub const SCREENS: &[Screen] = &[
     ("conversation-forwarded", conversation_forwarded),
     ("conversation-files", conversation_files),
     ("conversation-thread", conversation_thread),
+    ("conversation-drop", conversation_drop),
     ("conversation-original", conversation_original),
     ("conversation-original-text", conversation_original_text),
     (

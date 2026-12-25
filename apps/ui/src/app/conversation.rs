@@ -3,12 +3,14 @@
 
 use std::sync::Arc;
 
+use dioxus::html::FileData;
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
 use pulse_core::model::Direction;
 use pulse_core::views::{ChatListItem, MessageView};
 use pulse_core::{ConversationId, CoreResult, MessageId, OutboxJobId, Timestamp};
 
+use super::attach::attach;
 use super::chat_actions::{DeleteTarget, ask_delete, chat_handler};
 use super::chat_search;
 use super::composer::{Change, ComposerContainer, Owner, edit_draft};
@@ -114,6 +116,7 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
             onretry: on.retry,
             onedit: on.edit,
             onconfirm: on.confirm,
+            ondropfiles: on.drop_files,
         }
         if shown {
             OriginalContainer { onsave: on.save_original }
@@ -171,6 +174,7 @@ struct PaneHandlers {
     retry: EventHandler<OutboxJobId>,
     edit: EventHandler<OutboxJobId>,
     confirm: EventHandler<OutboxJobId>,
+    drop_files: EventHandler<Vec<FileData>>,
 }
 
 impl PaneHandlers {
@@ -186,6 +190,7 @@ impl PaneHandlers {
         let (id, messages) = (owner.0, pages.messages);
         let (env_more, env_reply, env_original) = (env.clone(), env.clone(), env.clone());
         let (env_retry, env_edit, env_confirm) = (env.clone(), env.clone(), env.clone());
+        let env_drop = env.clone();
         Self {
             chat: chat_handler(env, state, id, s),
             search: chat_search::handler(state),
@@ -227,6 +232,9 @@ impl PaneHandlers {
             }),
             confirm: EventHandler::new(move |job| {
                 spawn(confirm(env_confirm.pulse.clone(), job, state, s));
+            }),
+            drop_files: EventHandler::new(move |files| {
+                spawn(attach(env_drop.clone(), owner, files, state, s));
             }),
         }
     }

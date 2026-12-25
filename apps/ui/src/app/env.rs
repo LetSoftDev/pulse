@@ -10,7 +10,7 @@ use jiff::tz::TimeZone;
 use pulse_core::ConversationId;
 use pulse_core::facade::Pulse;
 use pulse_core::ports::Clock;
-use tokio::sync::watch;
+use tokio::sync::{broadcast, watch};
 
 use super::drafts::DraftKeeper;
 use crate::i18n::Strings;
@@ -48,6 +48,22 @@ pub type SetNoticeTexts = Arc<dyn Fn(&'static Strings) + Send + Sync>;
 /// click counts as a change, also a second one on the same conversation.
 pub type NoticeClicks = watch::Receiver<Option<ConversationId>>;
 
+/// A file pasted into the message. No `Debug`: its name and content are
+/// the user's.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PastedFile {
+    /// Its name; a screenshot gets one from the WebView.
+    pub name: String,
+    /// Its size in bytes.
+    pub size: u64,
+    /// Its bytes; `None` if it is over the limit or could not be read.
+    pub content: Option<Vec<u8>>,
+}
+
+/// Files pasted into the message, one list per paste. The open composer
+/// subscribes; without one a paste is dropped, and nothing keeps it.
+pub type PastedFiles = broadcast::Sender<Arc<Vec<PastedFile>>>;
+
 /// What a finished wipe left behind.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WipeOutcome {
@@ -75,6 +91,8 @@ pub struct Platform {
     pub notice_texts: SetNoticeTexts,
     /// Clicks on system notifications.
     pub notice_clicks: NoticeClicks,
+    /// Files pasted into the message.
+    pub pasted_files: PastedFiles,
 }
 
 /// Everything a running UI needs.

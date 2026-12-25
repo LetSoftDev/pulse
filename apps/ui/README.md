@@ -24,8 +24,8 @@ a window.
 - **Must not:** import `pulse-runtime`, a renderer (`dioxus-desktop`),
   or protocol, SQL or crypto crates; read the system clock (it gets a
   `Clock`); write files (the client passes a `Platform`) or read any but
-  the one the user picks in a file input (Dioxus `FileData`, its size
-  checked before it is read); use a color outside `assets/tokens.css`;
+  those the user picks in a file input or drops on a conversation (Dioxus
+  `FileData`, its size checked before it is read); use a color outside `assets/tokens.css`;
   show a string that is not in the i18n tables.
 - **Fonts:** Inter 4.1 by The Inter Project Authors, from the
   `github.com/rsms/inter` release v4.1 (`assets/fonts/InterVariable.woff2`,

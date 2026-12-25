@@ -20,6 +20,11 @@ closes.
   writes, there or in Downloads, is tagged `com.apple.quarantine`
   through `/usr/bin/xattr` (`src/quarantine.rs`), so Gatekeeper and
   Office treat it as downloaded; opening fails if tagging fails.
+- **Pasting files:** Dioxus reports a paste without its files, so
+  `src/paste.js` (run in Pulse's own page, never in an original's frame)
+  reads them and `src/paste.rs` hands them to the open composer. No test
+  covers the system clipboard: after changing it, paste a screenshot, a
+  file copied in Finder, plain text and a few cells of a table.
 - **Deleting all data (U34):** *Delete all data on this Mac…* runs
   `PulseRuntime::wipe` on a plain thread (`src/wipe.rs`; the runtime and
   the log guard sit in one slot shared by the close handler and the

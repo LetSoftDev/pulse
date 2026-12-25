@@ -320,6 +320,8 @@ strings! {
         /// Above servers found for an address, when they are another
         /// company's.
         check_servers,
+        /// Over the conversation while files are held over it.
+        drop_files,
         /// Button: take back a message that is being sent.
         cancel_sending,
         /// Button under a message that has not left yet: take it back.
@@ -680,6 +682,8 @@ strings! {
         forwarded_from: fn(&str) -> String,
         /// Banner: a forward to this address failed after its pane was left.
         forward_failed: fn(&str) -> String,
+        /// Notice: a file could not be read (a folder, for one).
+        file_unreadable: fn(&str) -> String,
         /// "Contract.pdf is larger than 25 MB".
         file_too_large: fn(&str) -> String,
         /// Banner: the account is offline.

@@ -1755,12 +1755,35 @@ button:disabled {
 /* The conversation pane. */
 
 .conversation {
+  position: relative;
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   padding: var(--pad-conversation);
+}
+
+/* Over the conversation while files are held over it. */
+.drop-hint {
+  position: absolute;
+  inset: var(--gap-m);
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--accent);
+  border-radius: var(--radius-panel);
+  background: var(--drop-veil);
+}
+
+.drop-hint p {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-s);
+  margin: 0;
+  font: var(--text-row-title);
+  /* The hint itself gets every drag event. */
+  pointer-events: none;
 }
 
 .conversation-header {

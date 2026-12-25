@@ -11,7 +11,7 @@ use futures_util::FutureExt;
 use jiff::tz::TimeZone;
 use pulse_core::ConversationId;
 use pulse_core::testing::FakeCore;
-use tokio::sync::watch;
+use tokio::sync::{broadcast, watch};
 
 use super::drafts::DraftKeeper;
 use super::env::{AppEnv, Launch, Platform, WipeOutcome};
@@ -149,6 +149,7 @@ impl Harness {
                         .push(strings.notice_new_message);
                 }),
                 notice_clicks: clicks,
+                pasted_files: broadcast::Sender::new(1),
             },
             drafts: DraftKeeper::default(),
         };

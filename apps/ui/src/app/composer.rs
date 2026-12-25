@@ -15,13 +15,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use dioxus::html::FileData;
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
 use pulse_core::rules::Recipients;
 use pulse_core::services::SendRequest;
 use pulse_core::{AccountId, ConversationId};
 
+use super::attach::{attach, use_pasted_files};
 use super::env::AppEnv;
 use super::photos::use_draft_photos;
 use super::state::AppState;
@@ -29,7 +29,7 @@ use crate::components::{Composer, ComposerFile};
 use crate::context::use_strings;
 use crate::i18n::{Strings, error_text};
 use crate::view::composer::Composer as Draft;
-use crate::view::files::{check_attach_size, mime_for, type_badge};
+use crate::view::files::type_badge;
 use crate::view::format::file_size;
 use crate::view::recipients::recipients_view;
 use crate::view::timeline::QuoteView;
@@ -56,6 +56,7 @@ pub fn ComposerContainer(
     let owner = (conversation, account);
     use_draft(env.clone(), conversation, state, s);
     use_save_on_leave(env.clone(), owner, state);
+    use_pasted_files(env.clone(), owner, state, s);
     let photos = use_draft_photos(env.pulse.clone(), state);
     let recipients = use_recipients(env.pulse.clone(), conversation, state);
     let current = state.composer.read().clone();
@@ -318,48 +319,4 @@ pub async fn send(env: AppEnv, conversation: ConversationId, state: AppState, s:
         Ok((_, Err(error))) => notice.set(Some(error_text(s, error).headline.to_owned())),
         Err(_) => notice.set(Some(s.error_storage.to_owned())),
     }
-}
-
-/// Adds picked files to the draft (each at most 25 MiB, refused before it
-/// is read), then saves the draft so it refers to them.
-pub async fn attach(
-    env: AppEnv,
-    owner: Owner,
-    picked: Vec<FileData>,
-    state: AppState,
-    s: &'static Strings,
-) {
-    let (mut composer, mut notice) = (state.composer, state.notice);
-    for file in picked {
-        let name = file.name();
-        if check_attach_size(file.size()).is_err() {
-            notice.set(Some((s.file_too_large)(&name)));
-            continue;
-        }
-        let Ok(bytes) = file.read_bytes().await else {
-            notice.set(Some(s.error_storage.to_owned()));
-            continue;
-        };
-        let mime = mime_for(&name).to_owned();
-        match env.pulse.attach_file(name, mime, bytes.to_vec()).await {
-            Ok(attachment) => {
-                // A file stored for a draft that is gone is collected at
-                // the next start.
-                let accepted = {
-                    let mut draft = composer.write();
-                    let accepted = draft.may_save(owner.0);
-                    if accepted {
-                        draft.files.push(attachment);
-                        draft.edited();
-                    }
-                    accepted
-                };
-                if accepted {
-                    remember_pending(&env, owner, state);
-                }
-            }
-            Err(error) => notice.set(Some(error_text(s, &error).headline.to_owned())),
-        }
-    }
-    save_now(env, owner, state, None).await;
 }

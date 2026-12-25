@@ -3,6 +3,7 @@
 
 pub mod accounts;
 pub mod add_account;
+pub mod attach;
 pub mod chat_actions;
 pub mod chat_search;
 pub mod chats;
@@ -31,12 +32,14 @@ pub mod wipe;
 
 pub use drafts::DraftKeeper;
 pub use env::{
-    AppEnv, CopyText, Launch, NoticeClicks, OpenFile, Platform, Quit, SaveDownload, SetNoticeTexts,
-    Wipe, WipeOutcome,
+    AppEnv, CopyText, Launch, NoticeClicks, OpenFile, PastedFile, PastedFiles, Platform, Quit,
+    SaveDownload, SetNoticeTexts, Wipe, WipeOutcome,
 };
 pub use root::App;
 pub use state::{AppState, Pane};
 
+#[cfg(test)]
+mod attach_tests;
 #[cfg(test)]
 mod chat_actions_tests;
 #[cfg(test)]

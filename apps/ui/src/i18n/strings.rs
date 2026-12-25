@@ -227,6 +227,36 @@ strings! {
         search,
         /// Search found nothing.
         search_no_results,
+        /// Under *Nothing found*: where Pulse looked.
+        search_note,
+        /// Button: search without filters again.
+        reset_filters,
+        /// Spoken name of the filters under the search field.
+        search_filters,
+        /// Spoken name of the filter by author.
+        filter_from,
+        /// Filter: everyone's messages.
+        from_anyone,
+        /// Filter: the user's own messages.
+        from_me,
+        /// Spoken name of the filter by date.
+        filter_period,
+        /// Filter: from any time.
+        period_any,
+        /// Filter: from the last seven days.
+        period_week,
+        /// Filter: from the last month.
+        period_month,
+        /// Filter: from the last year.
+        period_year,
+        /// Filter: from the days the user picks.
+        period_days,
+        /// Field: the first day to search.
+        first_day,
+        /// Field: the last day to search.
+        last_day,
+        /// Filter: only messages with files.
+        filter_files,
         /// An empty chat list.
         no_chats,
         /// Button under the chat list: open the archive.

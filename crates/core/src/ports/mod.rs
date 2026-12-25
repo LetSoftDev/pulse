@@ -42,7 +42,7 @@ pub use mime::MimeCodec;
 pub use notifier::Notifier;
 pub use outbox::{OutboxRepo, QueuedSend, Typed};
 pub use read_marks::ReadMarkRepo;
-pub use search::{SearchHit, SearchIndex, SearchQuery};
+pub use search::{SearchFrom, SearchHit, SearchIndex, SearchQuery};
 pub use secrets::SecretStore;
 pub use send_attempt::SendAttempt;
 pub use server_finder::ServerFinder;

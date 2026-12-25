@@ -19,8 +19,8 @@ use crate::views::{
     OriginalView, PersonView, SenderImages, UnfinishedSends, UnsubscribeOffer,
 };
 use crate::{
-    AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, MessageId, OutboxJobId,
-    Secret, Timestamp,
+    AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, Mailbox, MessageId,
+    OutboxJobId, Secret, Timestamp,
 };
 
 /// How a new account signs in.
@@ -239,6 +239,10 @@ pub trait Pulse: Send + Sync {
     async fn correspondence(&self, address: EmailAddress) -> CoreResult<Correspondence>;
     /// Full-text search.
     async fn search(&self, query: SearchQuery) -> CoreResult<Vec<SearchHit>>;
+    /// Who sent the messages `query` matches, whoever it asks for
+    /// ([`SearchIndex::senders`](crate::ports::SearchIndex::senders)): the
+    /// twenty with the most messages.
+    async fn search_senders(&self, query: SearchQuery) -> CoreResult<Vec<Mailbox>>;
 
     /// The conversation's draft, if any.
     async fn draft(&self, conversation: ConversationId) -> CoreResult<Option<Draft>>;

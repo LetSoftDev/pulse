@@ -19,6 +19,7 @@ use crate::components::FileState;
 use crate::view::composer::Composer;
 use crate::view::refresh::Refresh;
 use crate::view::removal::{Removal, RemovalQuestion};
+use crate::view::search_filters::SearchFilters;
 use crate::view::uploads::Uploads;
 
 /// What the right pane shows. No `Debug`: *New chat* holds an address,
@@ -59,6 +60,8 @@ pub struct AppState {
     pub archive: Signal<bool>,
     /// The search text.
     pub search: Signal<String>,
+    /// Its filters; only while there is a text.
+    pub search_filters: Signal<SearchFilters>,
     /// Bumped to move the keyboard focus to the search across all chats.
     pub search_focus: Signal<u64>,
     /// The search inside the open chat: `None` while closed, else what
@@ -129,6 +132,7 @@ impl AppState {
             category: Signal::new(Category::Chat),
             archive: Signal::new(false),
             search: Signal::new(String::new()),
+            search_filters: Signal::new(SearchFilters::default()),
             search_focus: Signal::new(0),
             chat_search: Signal::new(None),
             chat_search_focus: Signal::new(0),

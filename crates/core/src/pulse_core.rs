@@ -27,8 +27,8 @@ use crate::views::{
     OriginalView, PersonView, SenderImages, UnfinishedSends, UnsubscribeOffer,
 };
 use crate::{
-    AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, MessageId, OutboxJobId,
-    Secret, Timestamp,
+    AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, Mailbox, MessageId,
+    OutboxJobId, Secret, Timestamp,
 };
 
 /// Everything [`PulseCore`] is built from: the runtime fills it once.
@@ -350,6 +350,10 @@ impl Pulse for PulseCore {
         self.search.search(&query).await
     }
 
+    async fn search_senders(&self, query: SearchQuery) -> CoreResult<Vec<Mailbox>> {
+        self.search.senders(&query, SEARCH_SENDERS).await
+    }
+
     async fn draft(&self, conversation: ConversationId) -> CoreResult<Option<Draft>> {
         self.drafts.draft(conversation).await
     }
@@ -503,6 +507,9 @@ const CONTACTS_LIMIT: u32 = 50;
 
 /// The files a person's card lists.
 const SHARED_FILES: u32 = 10;
+
+/// The senders a search offers to choose from.
+const SEARCH_SENDERS: u32 = 20;
 
 #[cfg(test)]
 #[path = "pulse_core_forward_tests.rs"]

@@ -4,10 +4,21 @@ use std::fmt;
 
 use async_trait::async_trait;
 
-use crate::{AccountId, ConversationId, CoreResult, MessageId, Timestamp};
+use crate::{AccountId, ConversationId, CoreResult, EmailAddress, Mailbox, MessageId, Timestamp};
 
-/// What to search for. Build it with [`SearchQuery::new`] and the `in_` /
-/// `with_` methods.
+/// Whose messages a search looks through.
+///
+/// `Debug` is safe to log: [`EmailAddress`]'s redacts the address.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SearchFrom {
+    /// The user's own, from any account.
+    Me,
+    /// Those this address sent.
+    Sender(EmailAddress),
+}
+
+/// What to search for. Build it with [`SearchQuery::new`], the `in_` /
+/// `with_` methods and, for the filters, the fields.
 ///
 /// `Debug` hides the text: people search for names and addresses.
 #[derive(Clone, PartialEq, Eq)]
@@ -19,6 +30,14 @@ pub struct SearchQuery {
     /// Only messages of this conversation; `None` searches every
     /// conversation. `limit` then counts only this conversation's hits.
     pub conversation: Option<ConversationId>,
+    /// Only messages of this author; `None` for everyone's.
+    pub from: Option<SearchFrom>,
+    /// Only messages of this moment or later.
+    pub after: Option<Timestamp>,
+    /// Only messages earlier than this moment.
+    pub before: Option<Timestamp>,
+    /// Only messages with attachments.
+    pub with_files: bool,
     /// Only the newest hit of every conversation; `limit` then counts
     /// conversations, so one that is full of hits hides no other.
     pub newest_per_chat: bool,
@@ -37,6 +56,10 @@ impl SearchQuery {
             text: text.into(),
             account: None,
             conversation: None,
+            from: None,
+            after: None,
+            before: None,
+            with_files: false,
             newest_per_chat: false,
             limit: Self::DEFAULT_LIMIT,
         }
@@ -76,6 +99,10 @@ impl fmt::Debug for SearchQuery {
         f.debug_struct("SearchQuery")
             .field("account", &self.account)
             .field("conversation", &self.conversation)
+            .field("from", &self.from)
+            .field("after", &self.after)
+            .field("before", &self.before)
+            .field("with_files", &self.with_files)
             .field("newest_per_chat", &self.newest_per_chat)
             .field("limit", &self.limit)
             .finish_non_exhaustive()
@@ -116,8 +143,7 @@ pub trait SearchIndex: Send + Sync {
     /// Messages matching every word of `query.text` (prefix match, case
     /// ignored, Latin diacritics ignored, and the letters of
     /// [`SEARCH_FOLDS`](crate::rules::SEARCH_FOLDS) folded, so `отчет`
-    /// finds `Отчёт`), in `query.account` and `query.conversation` if set,
-    /// newest first, at most `query.limit` of those; of each conversation
+    /// finds `Отчёт`) and every filter `query` sets, newest first, at most `query.limit` of those; of each conversation
     /// only the newest if `query.newest_per_chat`. A query without words
     /// returns nothing.
     ///
@@ -126,6 +152,13 @@ pub trait SearchIndex: Send + Sync {
     /// and adapters may cap `limit` (`pulse_search::MAX_RESULTS`), to bound
     /// the work a single query can cause.
     async fn search(&self, query: &SearchQuery) -> CoreResult<Vec<SearchHit>>;
+
+    /// Who sent the messages `query` matches whoever wrote them
+    /// (`query.from` is ignored) and however many there are: at most
+    /// `limit` senders, the one with the most messages first, each with the
+    /// name in their newest one. Without the user, who can always be asked
+    /// for ([`SearchFrom::Me`]).
+    async fn senders(&self, query: &SearchQuery, limit: u32) -> CoreResult<Vec<Mailbox>>;
 }
 
 #[cfg(test)]
@@ -144,11 +177,15 @@ mod tests {
     #[test]
     fn debug_hides_text_and_shows_filters() {
         let conversation = ConversationId::new();
-        let query = SearchQuery::new("anna@pulse.example")
+        let mut query = SearchQuery::new("anna@pulse.example")
             .in_account(AccountId::new())
             .in_conversation(conversation);
+        let boris = EmailAddress::parse("boris@pulse.example").unwrap();
+        query.from = Some(SearchFrom::Sender(boris));
         let debug = format!("{query:?}");
         assert!(!debug.contains("anna"), "{debug}");
+        assert!(!debug.contains("boris"), "{debug}");
+        assert!(debug.contains("Sender"), "{debug}");
         assert!(debug.contains("account: Some"), "{debug}");
         assert!(debug.contains(&format!("{conversation:?}")), "{debug}");
     }

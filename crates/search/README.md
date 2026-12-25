@@ -9,6 +9,10 @@ search never writes plaintext anywhere.
   always bound as a SQL parameter, never spliced into SQL.
 - `FtsSearch` — implements `pulse_core::ports::SearchIndex`.
 
+The filters (account, conversation, author, dates, files) are conditions on
+the message next to `MATCH`; `FtsSearch::senders` lists who wrote what a
+query finds, for the filter by author.
+
 Queries are bounded: only the first `MAX_TERMS` words count, each cut to
 `MAX_WORD_CHARS` characters, and at most `MAX_RESULTS` hits come back, to
 bound the work a single query can cause.

@@ -1714,6 +1714,70 @@ a.btn-primary {
   color: var(--muted);
 }
 
+.empty:has(+ .empty-note) {
+  margin-bottom: var(--gap-s);
+}
+
+.empty-note {
+  margin: 0 var(--gap-l);
+  text-align: center;
+  color: var(--muted);
+  font: var(--text-meta);
+}
+
+/* The filters under the search field, in place of the categories. */
+.search-filters {
+  display: flex;
+  gap: var(--gap-s);
+}
+
+.search-filters .pill-select {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.search-filters select {
+  width: 100%;
+  padding: 0 28px 0 14px;
+  font: var(--text-meta-strong);
+}
+
+.search-filters .pill-select .icon {
+  right: 8px;
+}
+
+.filter-toggle {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--gap-xs);
+  height: var(--control-small);
+  padding: 0 14px 0 10px;
+  border: 0;
+  border-radius: calc(var(--control-small) / 2);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-inset);
+  color: var(--ink);
+  font: var(--text-meta-strong);
+  white-space: nowrap;
+}
+
+.filter-toggle[aria-pressed="true"] {
+  background: var(--accent);
+  box-shadow: none;
+  color: var(--on-accent);
+}
+
+.search-days {
+  display: flex;
+  gap: var(--gap-s);
+}
+
+.search-days .field {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
 /* *Show archive* under the list, *Back to chats* above the archive. */
 .archive-toggle {
   flex: none;

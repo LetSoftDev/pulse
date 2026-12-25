@@ -12,6 +12,7 @@ mod newsletter;
 mod people;
 mod photos;
 mod reminders;
+mod search;
 mod send_later;
 mod threads;
 

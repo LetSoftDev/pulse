@@ -29,7 +29,9 @@ pub enum Tab {
 
 /// The chat-list panel. `searching` means `rows` are search results (the
 /// category switch and the archive button are hidden then); `archive`,
-/// that they are the category's archived chats. `menu_for` is the chat
+/// that they are the category's archived chats. `filters` is the bar under
+/// the search field; `onreset`, there while a filter is set, clears them
+/// when nothing was found. `menu_for` is the chat
 /// whose menu a right click opened (`onmenu`).
 #[component]
 pub fn ChatListPanel(
@@ -40,6 +42,8 @@ pub fn ChatListPanel(
     search: String,
     #[props(default)] search_focus: u64,
     searching: bool,
+    #[props(default)] filters: Option<Element>,
+    #[props(default)] onreset: Option<EventHandler<()>>,
     #[props(default)] archive: bool,
     tab: Tab,
     #[props(default)] unread: bool,
@@ -57,22 +61,23 @@ pub fn ChatListPanel(
     let archive = archive && !searching;
     rsx! {
         section { class: "list", "aria-label": s.chats,
-            ListHeader { category, search, search_focus, searching, oncategory, onsearch, onnew_chat }
+            ListHeader { category, search, search_focus, searching, filters, oncategory, onsearch, onnew_chat }
             {banners}
-            ChatRows { rows, selected, menu_for, searching, archive, onopen, onmenu, onarchive }
+            ChatRows { rows, selected, menu_for, searching, onreset, archive, onopen, onmenu, onarchive }
             BottomTabs { tab, unread, ontab }
         }
     }
 }
 
-/// The title with *New chat*, the search field and, unless searching,
-/// the categories.
+/// The title with *New chat*, the search field and the categories or,
+/// while searching, the filters.
 #[component]
 fn ListHeader(
     category: Category,
     search: String,
     search_focus: u64,
     searching: bool,
+    filters: Option<Element>,
     oncategory: EventHandler<Category>,
     onsearch: EventHandler<String>,
     onnew_chat: EventHandler<()>,
@@ -97,6 +102,8 @@ fn ListHeader(
                     selected: category_index,
                     onselect: move |index: usize| oncategory.call(CATEGORIES[index]),
                 }
+            } else if let Some(filters) = filters {
+                {filters}
             }
         }
     }
@@ -110,6 +117,7 @@ fn ChatRows(
     selected: Option<ConversationId>,
     menu_for: Option<ConversationId>,
     searching: bool,
+    onreset: Option<EventHandler<()>>,
     archive: bool,
     onopen: EventHandler<ConversationId>,
     onmenu: EventHandler<(ConversationId, MenuPoint)>,
@@ -132,6 +140,12 @@ fn ChatRows(
             }
             if rows.is_empty() {
                 p { class: "empty", {empty_text(searching, archive, s)} }
+                if searching {
+                    p { class: "empty-note", {s.search_note} }
+                    if let Some(onreset) = onreset {
+                        button { r#type: "button", class: "btn-text archive-toggle", onclick: move |_| onreset.call(()), {s.reset_filters} }
+                    }
+                }
             }
             for (index, row) in rows.into_iter().enumerate() {
                 ChatRow {

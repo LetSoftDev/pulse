@@ -99,11 +99,7 @@ pub fn picked(
     tz: &TimeZone,
     s: &Strings,
 ) -> WhenDay {
-    // While the year is being typed the field holds a year like 0002.
-    let date = value
-        .parse::<Date>()
-        .ok()
-        .filter(|date| date.year() >= 1_000);
+    let date = typed_day(value);
     let hour = time.map_or(Some(MORNING), |time| time.parse().ok());
     let at = date
         .zip(hour)
@@ -117,8 +113,16 @@ pub fn picked(
     }
 }
 
+/// The day in a date field (ISO). While the year is being typed the field
+/// holds a year like 0002: no day yet.
+#[must_use]
+pub fn typed_day(value: &str) -> Option<Date> {
+    let day = value.parse::<Date>().ok()?;
+    (day.year() >= 1_000).then_some(day)
+}
+
 /// `time` on `date`; where the clocks skip it, the hour after.
-fn at_time(date: Date, time: Time, tz: &TimeZone) -> Option<Timestamp> {
+pub(super) fn at_time(date: Date, time: Time, tz: &TimeZone) -> Option<Timestamp> {
     let at = date.to_datetime(time).to_zoned_datetime(tz.clone()).ok()?;
     Some(Timestamp::from_millis(at.timestamp().as_millisecond()))
 }

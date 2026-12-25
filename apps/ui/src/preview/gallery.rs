@@ -23,6 +23,7 @@ use super::newsletter::{
 };
 use super::people::{forward, forward_ready, new_chat, new_chat_accounts, people_card, people_tab};
 use super::reminders::{archived_rows, remind};
+use super::search::{search_nothing, search_results};
 use super::send_later::send_later;
 use crate::app::wipe::failed_text;
 use crate::components::{
@@ -77,6 +78,8 @@ pub const SCREENS: &[Screen] = &[
     ("conversation-thread", conversation_thread),
     ("conversation-drop", conversation_drop),
     ("conversation-later", conversation_later),
+    ("search", search_results),
+    ("search-nothing", search_nothing),
     ("send-later", send_later),
     ("remind", remind),
     ("unsubscribe-asking", unsubscribe_asking),

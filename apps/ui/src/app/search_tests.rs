@@ -4,18 +4,11 @@ use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
 use pulse_core::ports::SearchQuery;
 use pulse_core::testing::FakeCore;
+use pulse_core::testing::fixtures::mailbox;
 
 use super::harness::Harness;
 use super::search;
-use super::state::AppState;
-
-/// What the user types in the field above the list.
-fn type_text(text: &'static str) -> impl FnOnce(AppState) {
-    move |state| {
-        let mut search = state.search;
-        search.set(text.to_owned());
-    }
-}
+use crate::view::search_filters::FromFilter;
 
 /// The message found is one page back, in a chat that is not open yet.
 #[tokio::test(flavor = "multi_thread")]
@@ -34,7 +27,7 @@ async fn a_found_chat_shows_what_matched_and_opens_there() {
         html.contains("Message number 79")
     })
     .await;
-    app.act(type_text("needle"));
+    app.act(|state| search::set_text(state, "needle".to_owned()));
     app.until("the message found", |html| {
         html.contains("The needle is here") && !html.contains("Message number 79")
     })
@@ -70,9 +63,53 @@ async fn a_chat_full_of_matches_hides_no_other() {
     fake.seed_incoming("b2@pulse.example", "boris@pulse.example", last, 2)
         .await;
     let mut app = Harness::running(&fake, true);
-    app.act(type_text("report"));
+    app.act(|state| search::set_text(state, "report".to_owned()));
     app.until("both chats", |html| {
         html.contains("Old report") && html.contains("New report")
+    })
+    .await;
+}
+
+/// The filters apply together with the text, say when they leave nothing,
+/// and go with it.
+#[tokio::test(flavor = "multi_thread")]
+async fn filters_narrow_the_list_until_the_field_is_cleared() {
+    let fake = FakeCore::new().await;
+    let boris = "boris@pulse.example";
+    fake.seed_incoming("a@pulse.example", "anna@pulse.example", "Report one", 1_000)
+        .await;
+    fake.seed_incoming("b@pulse.example", boris, "Report two", 2_000)
+        .await;
+    let mut app = Harness::running(&fake, true);
+    app.act(|state| search::set_text(state, "report".to_owned()));
+    let html = app
+        .until("both senders to choose from", |html| {
+            html.contains(r#"class="search-filters""#) && html.matches("</option>").count() == 9
+        })
+        .await;
+    assert!(!html.contains("Reset filters"), "{html}");
+
+    app.act(|state| {
+        let mut filters = state.search_filters;
+        filters.write().from = FromFilter::Sender(mailbox(boris, None));
+    });
+    app.until("only Boris", |html| {
+        html.contains("Report two") && !html.contains("Report one")
+    })
+    .await;
+    app.act(|state| {
+        let mut filters = state.search_filters;
+        filters.write().with_files = true;
+    });
+    app.until("nothing, and a way out", |html| {
+        html.contains("Nothing found") && html.contains("Reset filters")
+    })
+    .await;
+
+    app.act(|state| search::set_text(state, " ".to_owned()));
+    app.act(|state| search::set_text(state, "report".to_owned()));
+    app.until("both again", |html| {
+        html.contains("Report one") && html.contains("Report two")
     })
     .await;
 }

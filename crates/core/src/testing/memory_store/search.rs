@@ -10,38 +10,23 @@ use async_trait::async_trait;
 
 use super::InMemoryStore;
 use super::latin_fold::strip_latin_accent;
-use super::state::to_usize;
-use crate::model::Message;
-use crate::ports::{SearchHit, SearchIndex, SearchQuery};
+use super::state::{State, to_usize};
+use crate::model::{Direction, Message};
+use crate::ports::{SearchFrom, SearchHit, SearchIndex, SearchQuery};
 use crate::rules::fold_for_search;
-use crate::{CoreResult, Timestamp};
+use crate::{CoreResult, Mailbox, Timestamp};
 
 #[async_trait]
 impl SearchIndex for InMemoryStore {
     async fn search(&self, query: &SearchQuery) -> CoreResult<Vec<SearchHit>> {
         let terms = words(&query.text);
-        if terms.is_empty() {
-            return Ok(Vec::new());
-        }
-        let state = self.lock();
-        let mut hits: Vec<(Timestamp, usize, SearchHit)> = state
-            .messages
-            .iter()
-            .enumerate()
-            .filter(|(_, message)| query.account.is_none_or(|id| id == message.account_id))
-            .filter(|(_, message)| {
-                query
-                    .conversation
-                    .is_none_or(|id| id == message.conversation_id)
-            })
-            .filter(|(_, message)| !state.deleting.contains(&message.account_id))
+        let mut hits: Vec<(Timestamp, usize, SearchHit)> = matching(&self.lock(), query)
             .filter_map(|(index, message)| {
-                let snippet = snippet(message, &terms)?;
                 let hit = SearchHit {
                     message_id: message.id,
                     conversation_id: message.conversation_id,
                     account_id: message.account_id,
-                    snippet,
+                    snippet: snippet(message, &terms)?,
                     date: message.date,
                 };
                 Some((message.date, index, hit))
@@ -56,6 +41,68 @@ impl SearchIndex for InMemoryStore {
         hits.truncate(to_usize(query.limit));
         Ok(hits.into_iter().map(|(_, _, hit)| hit).collect())
     }
+
+    async fn senders(&self, query: &SearchQuery, limit: u32) -> CoreResult<Vec<Mailbox>> {
+        let query = SearchQuery {
+            from: None,
+            ..query.clone()
+        };
+        let state = self.lock();
+        let mut found: Vec<_> = matching(&state, &query)
+            .filter(|(_, message)| message.direction == Direction::Incoming)
+            .collect();
+        found.sort_by_key(|(index, message)| Reverse((message.date, *index)));
+        let mut senders: Vec<(u32, Mailbox)> = Vec::new();
+        for (_, message) in found {
+            let known = senders
+                .iter_mut()
+                .find(|(_, sender)| sender.address == message.from.address);
+            match known {
+                Some((count, _)) => *count += 1,
+                None => senders.push((1, message.from.clone())),
+            }
+        }
+        senders.sort_by(|(a, one), (b, other)| {
+            let by_address = one.address.as_str().cmp(other.address.as_str());
+            b.cmp(a).then(by_address)
+        });
+        senders.truncate(to_usize(limit));
+        Ok(senders.into_iter().map(|(_, sender)| sender).collect())
+    }
+}
+
+/// The messages `query` matches, with their storage order.
+fn matching<'a>(
+    state: &'a State,
+    query: &'a SearchQuery,
+) -> impl Iterator<Item = (usize, &'a Message)> {
+    let terms = words(&query.text);
+    state
+        .messages
+        .iter()
+        .enumerate()
+        .filter(|(_, message)| !state.deleting.contains(&message.account_id))
+        .filter(|(_, message)| passes(message, query))
+        .filter(move |(_, message)| snippet(message, &terms).is_some())
+}
+
+/// Whether `message` passes every filter of `query`.
+fn passes(message: &Message, query: &SearchQuery) -> bool {
+    let by_author = match &query.from {
+        None => true,
+        Some(SearchFrom::Me) => message.direction == Direction::Outgoing,
+        Some(SearchFrom::Sender(address)) => {
+            message.direction == Direction::Incoming && message.from.address == *address
+        }
+    };
+    by_author
+        && query.account.is_none_or(|id| id == message.account_id)
+        && query
+            .conversation
+            .is_none_or(|id| id == message.conversation_id)
+        && query.after.is_none_or(|after| message.date >= after)
+        && query.before.is_none_or(|before| message.date < before)
+        && (!query.with_files || !message.attachments.is_empty())
 }
 
 /// Lowercased, folded words without Latin accents: what both the index and

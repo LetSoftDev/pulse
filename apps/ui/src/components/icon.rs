@@ -28,6 +28,8 @@ pub enum IconName {
     Download,
     /// Arrow out of a tray: export.
     Upload,
+    /// A sheet with a folded corner: a file.
+    File,
     /// Two sheets: copy.
     Copy,
     /// A robot's head: mail sent by a program.
@@ -109,6 +111,9 @@ fn shape(name: IconName) -> Element {
         IconName::Download => rsx! { path { d: "M12 4v11M6.5 10l5.5 5.5 5.5-5.5M5 20h14" } },
         IconName::Upload => rsx! {
             path { d: "M12 4v11M7 9l5-5 5 5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" }
+        },
+        IconName::File => rsx! {
+            path { d: "M13.5 3.5H8A2.5 2.5 0 0 0 5.5 6v12A2.5 2.5 0 0 0 8 20.5h8a2.5 2.5 0 0 0 2.5-2.5V8.5zM13.5 3.5v5h5" }
         },
         IconName::Copy => rsx! {
             rect { x: "8.5", y: "8.5", width: "11", height: "11", rx: "3" }

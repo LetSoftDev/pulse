@@ -26,6 +26,7 @@ pub mod refresh;
 pub mod remind;
 pub mod removal;
 pub mod search;
+pub mod search_filters;
 pub mod send_later;
 pub mod settings;
 pub mod timeline;

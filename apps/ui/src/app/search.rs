@@ -12,7 +12,11 @@ use pulse_core::views::ChatListItem;
 
 use super::chat_search;
 use super::chats;
+use super::env::AppEnv;
 use super::state::AppState;
+use crate::components::SearchFilterBar;
+use crate::context::use_strings;
+use crate::view::search_filters::{SearchFilters as Filters, search_filters_view};
 
 /// How long typing pauses before a search runs.
 pub(super) const SEARCH_PAUSE: Duration = Duration::from_millis(250);
@@ -32,15 +36,55 @@ pub(super) fn use_query(state: AppState) -> Resource<String> {
     })
 }
 
-/// The chats (archived ones too) with a message that matches `text`, each
+/// The field's text changed. An empty one ends the search, and its filters
+/// with it.
+pub(super) fn set_text(state: AppState, text: String) {
+    if text.trim().is_empty() {
+        reset(state);
+    }
+    let mut search = state.search;
+    search.set(text);
+}
+
+/// Searches without filters again.
+pub(super) fn reset(state: AppState) {
+    let mut filters = state.search_filters;
+    filters.set(Filters::default());
+}
+
+/// The filter bar; it offers those who sent what `query`, the text once
+/// typing pauses, finds.
+#[component]
+pub(super) fn SearchFilters(query: Resource<String>) -> Element {
+    let env = use_context::<AppEnv>();
+    let state = use_context::<AppState>();
+    let s = use_strings();
+    let mut filters = state.search_filters;
+    let senders = use_resource(move || {
+        let text = query.read().clone().unwrap_or_default();
+        let query = filters().query(&text, env.clock.now(), &env.time_zone);
+        let pulse = env.pulse.clone();
+        // Best effort: without them there are still everyone and the user.
+        async move { pulse.search_senders(query).await.unwrap_or_default() }
+    });
+    let senders = senders.read().clone().unwrap_or_default();
+    rsx! {
+        SearchFilterBar {
+            view: search_filters_view(&filters(), &senders, s),
+            onfrom: move |from| filters.write().from = from,
+            onperiod: move |period| filters.write().period = period,
+            onfiles: move |with_files| filters.write().with_files = with_files,
+        }
+    }
+}
+
+/// The chats (archived ones too) with a message that `query` finds, each
 /// with its newest one, newest first.
 pub(super) async fn find(
     pulse: Arc<dyn Pulse>,
-    text: String,
+    query: SearchQuery,
 ) -> CoreResult<Vec<(ChatListItem, SearchHit)>> {
-    let hits = pulse
-        .search(SearchQuery::new(text).newest_per_chat())
-        .await?;
+    let hits = pulse.search(query).await?;
     let mut found = Vec::new();
     for hit in hits {
         // A hit in a conversation that is gone (or whose account is being

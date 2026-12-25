@@ -5,9 +5,10 @@
 //! (bidi separators, query bounds, snippet length) are tested in
 //! `pulse-search`.
 
-use crate::model::{Account, IncomingMessage};
-use crate::ports::{SearchIndex, SearchQuery, Store};
-use crate::testing::fixtures::{OWNER, account, account_at, batch, incoming};
+use crate::Timestamp;
+use crate::model::{Account, AttachmentMeta, IncomingMessage};
+use crate::ports::{SearchFrom, SearchIndex, SearchQuery, Store};
+use crate::testing::fixtures::{OWNER, account, account_at, addr, batch, incoming};
 
 /// Stores `messages` (id, date, subject, body) for a fresh account.
 async fn seed(store: &dyn Store, messages: &[(&str, i64, &str, &str)]) -> Account {
@@ -243,4 +244,84 @@ pub async fn search_can_give_the_newest_hit_of_every_chat(
     let query = SearchQuery::new("budget").newest_per_chat();
     assert_eq!(dates(search, query.clone().with_limit(2)).await, [8, 2]);
     assert_eq!(dates(search, query.with_limit(1)).await, [8]);
+}
+
+/// Messages of 1 to 5 about the budget: Anna's (1, 4 with a file), Boris's
+/// (2, 3) and the user's own (5).
+async fn seed_authors(store: &dyn Store) {
+    let account = account();
+    store.insert_account(&account).await.unwrap();
+    let (anna, boris) = ("anna@pulse.example", "boris@pulse.example");
+    let mail = [(anna, 1), (boris, 2), (boris, 3), (anna, 4), (OWNER, 5)]
+        .into_iter()
+        .map(|(from, date)| {
+            let to = if from == OWNER { anna } else { OWNER };
+            let mut message = incoming(&format!("m{date}@pulse.example"), from, &[to], date);
+            message.body_text = "The budget".into();
+            message.from.name = (date == 3).then(|| "Boris".into());
+            if date == 4 {
+                message.attachments.push(AttachmentMeta {
+                    part_path: "2".into(),
+                    file_name: "budget.pdf".into(),
+                    mime_type: "application/pdf".into(),
+                    size: 10,
+                });
+            }
+            message
+        })
+        .collect();
+    store.ingest(&batch(&account, mail, None)).await.unwrap();
+}
+
+/// Each filter leaves only the messages it names; together they all count.
+pub async fn filters_narrow_the_hits(store: &dyn Store, search: &dyn SearchIndex) {
+    seed_authors(store).await;
+    let query = || SearchQuery::new("budget");
+    let from = |from| SearchQuery {
+        from: Some(from),
+        ..query()
+    };
+    let anna = || SearchFrom::Sender(addr("anna@pulse.example"));
+    assert_eq!(dates(search, query()).await, [5, 4, 3, 2, 1]);
+    assert_eq!(dates(search, from(SearchFrom::Me)).await, [5]);
+    assert_eq!(dates(search, from(anna())).await, [4, 1]);
+    let days = SearchQuery {
+        after: Some(Timestamp::from_millis(2)),
+        before: Some(Timestamp::from_millis(4)),
+        ..query()
+    };
+    assert_eq!(dates(search, days).await, [3, 2], "from 2 until before 4");
+    let files = SearchQuery {
+        with_files: true,
+        ..query()
+    };
+    assert_eq!(dates(search, files).await, [4]);
+    let none = SearchQuery {
+        with_files: true,
+        before: Some(Timestamp::from_millis(4)),
+        ..from(anna())
+    };
+    assert!(dates(search, none).await.is_empty());
+}
+
+/// Who sent what a query finds: the one with the most messages first, under
+/// their newest name, whoever the query asks for; never the user.
+pub async fn senders_are_those_who_wrote_the_hits(store: &dyn Store, search: &dyn SearchIndex) {
+    seed_authors(store).await;
+    let mut query = SearchQuery::new("budget");
+    query.from = Some(SearchFrom::Me);
+    query.before = Some(Timestamp::from_millis(4));
+    let found = search.senders(&query, 10).await.unwrap();
+    let found: Vec<_> = found
+        .iter()
+        .map(|sender| (sender.address.as_str(), sender.name.as_deref()))
+        .collect();
+    let expected = [
+        ("boris@pulse.example", Some("Boris")),
+        ("anna@pulse.example", None),
+    ];
+    assert_eq!(found, expected);
+    assert_eq!(search.senders(&query, 1).await.unwrap().len(), 1);
+    let nothing = SearchQuery::new("dinner");
+    assert!(search.senders(&nothing, 10).await.unwrap().is_empty());
 }

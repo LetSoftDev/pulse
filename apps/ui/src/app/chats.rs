@@ -5,7 +5,7 @@ use std::sync::Arc;
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
 use pulse_core::model::Category;
-use pulse_core::ports::SearchHit;
+use pulse_core::ports::{SearchHit, SearchQuery};
 use pulse_core::views::{AccountView, ChatListItem, ChatListQuery};
 use pulse_core::{ConversationId, CoreResult};
 
@@ -18,7 +18,7 @@ use super::menu_commands::use_menu_commands;
 use super::new_chat;
 use super::original;
 use super::row_menu;
-use super::search;
+use super::search::{self, SearchFilters};
 use super::state::{AppState, Pane};
 use super::{remind, send_later, unsubscribe};
 use crate::context::use_strings;
@@ -34,13 +34,15 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
     let state = use_context::<AppState>();
     let s = use_strings();
     let query = search::use_query(state);
-    let pulse = env.pulse.clone();
+    let (pulse, clock, time_zone) = (env.pulse.clone(), env.clock.clone(), env.time_zone.clone());
     let items = use_resource(move || {
         let list = ((state.category)(), (state.archive)());
+        let filters = (state.search_filters)();
         let _ = (state.chats)();
         let text = query.read().clone().unwrap_or_default();
+        let query = filters.query(&text, clock.now(), &time_zone);
         let pulse = pulse.clone();
-        async move { Listed::load(pulse, list, text).await }
+        async move { Listed::load(pulse, list, query).await }
     });
     use_menu_commands(&env, state);
     let rows = match &*items.read() {
@@ -79,9 +81,10 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
                 chosen.set(category);
             },
             onsearch: move |text| {
-                let mut search = state.search;
-                search.set(text);
+                search::set_text(state, text);
             },
+            filters: rsx! { SearchFilters { query } },
+            onreset: (state.search_filters)().is_set().then(|| EventHandler::new(move |()| search::reset(state))),
             onopen: move |id| {
                 let hit = match &*items.peek() {
                     Some(Ok(listed)) => listed.hit(id).cloned(),
@@ -160,14 +163,14 @@ enum Listed {
 }
 
 impl Listed {
-    /// Search results while there is `text`, else the category's list.
+    /// Search results while `query` has a text, else the category's list.
     async fn load(
         pulse: Arc<dyn Pulse>,
         (category, archive): (Category, bool),
-        text: String,
+        query: SearchQuery,
     ) -> CoreResult<Self> {
-        if !text.is_empty() {
-            return search::find(pulse, text).await.map(Self::Found);
+        if !query.text.is_empty() {
+            return search::find(pulse, query).await.map(Self::Found);
         }
         let list = ChatListQuery::new(category);
         let list = if archive { list.archived() } else { list };

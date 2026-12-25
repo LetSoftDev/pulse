@@ -10,21 +10,23 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use pulse_core::facade::Pulse;
-use pulse_core::model::{Category, IncomingMessage, SecretRef};
-use pulse_core::ports::{AccountRepo, MessageRepo, SearchQuery, SecretStore};
-use pulse_core::testing::fixtures::{OWNER, account, batch, incoming};
+use pulse_core::model::{AttachmentMeta, Category, IncomingMessage, SecretRef};
+use pulse_core::ports::{AccountRepo, MessageRepo, SearchFrom, SearchQuery, SecretStore};
+use pulse_core::testing::fixtures::{OWNER, account, addr, batch, incoming};
 use pulse_core::testing::{
     FakeAuthenticator, FakeServerFinder, FakeUnsubscriber, InMemoryMailServer, InMemorySecretStore,
     RecordingNotifier,
 };
 use pulse_core::views::ChatListQuery;
-use pulse_core::{ConversationId, Secret};
+use pulse_core::{ConversationId, Secret, Timestamp};
 use pulse_runtime::{Adapters, PulseRuntime};
 use pulse_storage::{MasterKey, lock_data_dir, open_data_dir};
 
 const MESSAGES: usize = 10_000;
 /// Every fifth message is Anna's, so one conversation is long (2 000).
 const BUSY_SHARE: usize = 5;
+/// Every third message has a file.
+const FILE_SHARE: usize = 3;
 /// The other messages come from this many people.
 const PEOPLE: usize = 300;
 /// What the chat window asks for at a time.
@@ -78,6 +80,14 @@ fn message(n: usize) -> IncomingMessage {
         words.push("rare");
     }
     message.body_text = words.join(" ");
+    if n.is_multiple_of(FILE_SHARE) {
+        message.attachments.push(AttachmentMeta {
+            part_path: "2".into(),
+            file_name: format!("{} {n}.pdf", WORDS[n % WORDS.len()]),
+            mime_type: "application/pdf".into(),
+            size: 1_000,
+        });
+    }
     message.subject = Some(format!("{} {n}", WORDS[n % WORDS.len()]));
     message
 }
@@ -204,6 +214,20 @@ async fn measure(pulse: &dyn Pulse) -> bool {
             pulse.search(query).await.unwrap().len()
         },
     )
+    .await;
+    ok &= slowest("search: who wrote it", SEARCH_LIMIT, 20, || async {
+        let query = SearchQuery::new("в");
+        pulse.search_senders(query).await.unwrap().len()
+    })
+    .await;
+    ok &= slowest("search: with every filter", SEARCH_LIMIT, 1, || async {
+        let mut query = SearchQuery::new("common").newest_per_chat();
+        query.from = Some(SearchFrom::Sender(addr("anna@pulse.example")));
+        query.after = Some(Timestamp::from_millis(1));
+        query.before = Some(Timestamp::from_millis(i64::MAX));
+        query.with_files = true;
+        pulse.search(query).await.unwrap().len()
+    })
     .await;
     ok &= slowest(
         "search: two words",

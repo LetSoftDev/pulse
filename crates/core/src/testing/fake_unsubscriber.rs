@@ -3,6 +3,7 @@
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
+use tokio::sync::Notify;
 
 use crate::model::UnsubscribeLink;
 use crate::ports::Unsubscriber;
@@ -13,12 +14,14 @@ use crate::{CoreError, CoreResult};
 #[derive(Debug, Default)]
 pub struct FakeUnsubscriber {
     state: Mutex<State>,
+    released: Notify,
 }
 
 #[derive(Debug, Default)]
 struct State {
     asked: Vec<UnsubscribeLink>,
     failure: Option<CoreError>,
+    held: bool,
 }
 
 impl FakeUnsubscriber {
@@ -38,6 +41,12 @@ impl FakeUnsubscriber {
         self.state().failure = Some(error);
     }
 
+    /// While `held`, requests that went out wait for their answer.
+    pub fn hold(&self, held: bool) {
+        self.state().held = held;
+        self.released.notify_waiters();
+    }
+
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -54,8 +63,15 @@ impl Unsubscriber for FakeUnsubscriber {
     }
 
     async fn unsubscribe(&self, link: &UnsubscribeLink) -> CoreResult<()> {
-        let mut state = self.state();
-        state.asked.push(link.clone());
-        state.failure.clone().map_or(Ok(()), Err)
+        self.state().asked.push(link.clone());
+        loop {
+            // Created before the check, so a release in between is seen.
+            let released = self.released.notified();
+            if !self.state().held {
+                break;
+            }
+            released.await;
+        }
+        self.state().failure.clone().map_or(Ok(()), Err)
     }
 }

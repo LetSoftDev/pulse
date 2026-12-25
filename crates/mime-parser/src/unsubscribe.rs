@@ -58,10 +58,8 @@ fn https_links(value: &[u8]) -> Vec<String> {
         };
         links.extend(https_link(&item[..end]));
         rest = item[end + 1..].trim_ascii_start();
-        let Some(next) = rest.strip_prefix(b",") else {
-            break;
-        };
-        rest = next.trim_ascii_start();
+        // Some senders leave the comma out.
+        rest = rest.strip_prefix(b",").unwrap_or(rest).trim_ascii_start();
     }
     links
 }
@@ -142,8 +140,12 @@ mod tests {
             links("<https://a.example/1>, NO, <https://b.example>"),
             ["https://a.example/1"]
         );
+    }
+
+    #[test]
+    fn a_missing_comma_does_not_end_the_list() {
         assert_eq!(
-            links("<https://a.example/1> <https://b.example>"),
+            links("<mailto:u@shop.example> <https://a.example/1>"),
             ["https://a.example/1"]
         );
     }

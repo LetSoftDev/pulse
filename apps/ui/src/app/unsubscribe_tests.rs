@@ -214,8 +214,8 @@ async fn mail_gone_from_the_server_is_said_where_the_user_looks() {
     assert!(app.act(is_closed));
 }
 
-/// Another chat opened from a notification closes the question, but not a
-/// request on its way; and the menu bar changes nothing behind a dialog.
+/// Another chat opened from a notification closes the question; and the
+/// menu bar changes nothing behind a dialog.
 #[tokio::test(flavor = "multi_thread")]
 async fn the_question_does_not_outlive_its_chat() {
     let fake = FakeCore::new().await;
@@ -231,4 +231,34 @@ async fn the_question_does_not_outlive_its_chat() {
     assert!(app.act(menu_commands::asks_something));
     app.act(|state| chats::open(state, anna));
     assert!(app.act(is_closed));
+}
+
+/// A request on its way can be neither cancelled nor sent twice, and what
+/// came of it is told even over another chat.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_request_on_its_way_is_seen_through() {
+    let fake = FakeCore::new().await;
+    let ((anna, _), _) = two_chats(&fake).await;
+    let (mut app, chat) = with_newsletter(&fake, LINK, true).await;
+    fake.unsubscriber.hold(true);
+    fake.unsubscriber
+        .fail_with(CoreError::Network("silent".into()));
+    ask(&app, &fake, chat);
+    app.until("the question", |html| {
+        dialog_of(html).contains("news.example")
+    })
+    .await;
+    confirm(&app);
+    app.until("the wait", |html| dialog_of(html).contains("aria-busy"))
+        .await;
+    confirm(&app);
+    app.act(unsubscribe::cancel);
+    app.act(|state| chats::open(state, anna));
+    assert!(!app.act(is_closed));
+
+    fake.unsubscriber.hold(false);
+    let unanswered = (EN.unsubscribe_unanswered)("news.example");
+    app.until("the outcome", |html| dialog_of(html).contains(&unanswered))
+        .await;
+    assert_eq!(fake.unsubscriber.asked(), [LINK]);
 }

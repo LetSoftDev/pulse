@@ -56,10 +56,14 @@ impl Unsubscriber for UnsubscribeClient {
     }
 }
 
+/// The ends of names that only this computer or the local network knows.
+const LOCAL_NAMES: [&str; 4] = [".localhost", ".local", ".internal", ".home.arpa"];
+
 /// Whether `host` can be a server on the internet: not this computer, and
-/// not a bare name (`router`) that only the local network knows.
+/// not a name of the local network (`router`, `nas.local`).
 fn is_public_name(host: &str) -> bool {
-    host.contains('.') && !host.ends_with('.') && !host.ends_with(".localhost")
+    let local = LOCAL_NAMES.iter().any(|end| host.ends_with(end));
+    host.contains('.') && !host.ends_with('.') && !local
 }
 
 /// HTTPS with the trust of `config`. No cookies, no referrer, and no
@@ -196,6 +200,9 @@ mod tests {
             "https://a.localhost/",
             "https://shop.example./",
             "https://router/",
+            "https://nas.local/",
+            "https://wiki.INTERNAL/",
+            "https://router.home.arpa/",
             "https://user@shop.example/",
             "https://:secret@shop.example/",
             "https://bank.example@shop.example/",

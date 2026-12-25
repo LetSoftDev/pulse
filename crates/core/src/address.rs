@@ -119,10 +119,7 @@ impl Mailbox {
     #[must_use]
     pub fn new(address: EmailAddress, name: Option<String>) -> Self {
         let name = name
-            .map(|name| {
-                let shown: String = name.chars().filter(|c| !is_hidden(*c)).collect();
-                shown.trim().to_owned()
-            })
+            .map(|name| without_hidden(&name).trim().to_owned())
             .filter(|name| !name.is_empty() && !names_another(name, &address));
         Self { address, name }
     }
@@ -132,6 +129,13 @@ impl Mailbox {
     pub fn display_name(&self) -> &str {
         self.name.as_deref().unwrap_or(self.address.as_str())
     }
+}
+
+/// `text` without the characters that are not shown. For what a sender
+/// wrote next to Pulse's own words: they can turn the text around.
+#[must_use]
+pub fn without_hidden(text: &str) -> String {
+    text.chars().filter(|c| !is_hidden(*c)).collect()
 }
 
 /// Control characters and those that change the direction of the text.

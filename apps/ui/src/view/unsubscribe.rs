@@ -3,11 +3,15 @@
 
 use jiff::tz::TimeZone;
 use pulse_core::Timestamp;
+use pulse_core::address::without_hidden;
 use pulse_core::model::UnsubscribeLink;
 use pulse_core::views::{UnsubscribeOffer, UnsubscribeWay};
 
 use super::format::date;
 use crate::i18n::Strings;
+
+/// The most characters shown of what the sender wrote.
+const QUOTED_MAX: usize = 80;
 
 /// Where leaving a newsletter is. The derived `Debug` is safe to log: the
 /// offer and the link redact themselves.
@@ -36,8 +40,11 @@ pub enum UnsubscribeStep {
 pub struct UnsubscribeView {
     /// The title.
     pub title: String,
-    /// What happens on `confirm`.
+    /// What happens on `confirm`; the host stands here.
     pub text: String,
+    /// Where the host comes from. A line of its own under `text`: the
+    /// subject in it is the sender's and must not pass for Pulse's words.
+    pub source: Option<String>,
     /// What the sender learns.
     pub warning: Option<&'static str>,
     /// The button that goes on; `None` while there is nothing to agree to.
@@ -60,8 +67,9 @@ pub fn unsubscribe_view(
     s: &Strings,
 ) -> UnsubscribeView {
     let plain = UnsubscribeView {
-        title: (s.unsubscribe_from)(chat),
+        title: (s.unsubscribe_from)(&quoted(chat)),
         text: String::new(),
+        source: None,
         warning: None,
         confirm: None,
         page: None,
@@ -117,11 +125,16 @@ fn question(
     };
     match &offer.way {
         UnsubscribeWay::OneClick(link) => {
-            let subject = offer.subject.as_deref().map(str::trim);
-            let subject = subject.filter(|subject| !subject.is_empty());
+            let subject = quoted(offer.subject.as_deref().unwrap_or_default());
+            let subject = if subject.is_empty() {
+                s.no_subject
+            } else {
+                &subject
+            };
             let day = date(offer.date, now, tz, s);
             UnsubscribeView {
-                text: (s.unsubscribe_one_click)(subject.unwrap_or(s.no_subject), &day, &link.host),
+                text: (s.unsubscribe_one_click)(&link.host),
+                source: Some((s.unsubscribe_source)(subject, &day)),
                 confirm: Some(s.unsubscribe),
                 ..asked
             }
@@ -137,6 +150,17 @@ fn question(
             confirm: Some(s.show_original),
             ..asked
         },
+    }
+}
+
+/// What the sender wrote, cut short and without the characters that are
+/// not shown: it must neither turn the host around nor push it away.
+fn quoted(text: &str) -> String {
+    let shown = without_hidden(text);
+    let shown = shown.trim();
+    match shown.char_indices().nth(QUOTED_MAX) {
+        Some((end, _)) => format!("{}…", shown[..end].trim_end()),
+        None => shown.to_owned(),
     }
 }
 
@@ -171,15 +195,28 @@ mod tests {
     fn the_question_names_the_chat_the_message_and_the_host() {
         let shown = view(UnsubscribeWay::OneClick(link()), Some("Скидки"), &RU);
         assert_eq!(shown.title, "Отписаться от «Shop»?");
-        assert_eq!(
-            shown.text,
-            "По письму от 20 дек. «Скидки». Запрос уйдёт на news.shop.example."
-        );
+        assert_eq!(shown.text, "Запрос уйдёт на news.shop.example.");
+        let source = "Адрес взят из письма от 20 дек. «Скидки».";
+        assert_eq!(shown.source.as_deref(), Some(source));
         assert_eq!(shown.confirm, Some(RU.unsubscribe));
         assert_eq!(shown.warning, Some(RU.unsubscribe_warning));
         assert_eq!(shown.page, None, "nothing opens in the browser");
         let blank = view(UnsubscribeWay::OneClick(link()), Some(" "), &EN);
-        assert!(blank.text.contains(EN.no_subject), "{}", blank.text);
+        assert!(blank.source.unwrap().contains(EN.no_subject));
+    }
+
+    /// The sender chose the subject and the chat's title: they can neither
+    /// turn the host around nor push it out of the window.
+    #[test]
+    fn the_senders_words_cannot_hide_the_host() {
+        let subject = format!("\u{202E}Sale {}", "x".repeat(5_000));
+        let shown = view(UnsubscribeWay::OneClick(link()), Some(&subject), &EN);
+        assert_eq!(shown.text, (EN.unsubscribe_one_click)("news.shop.example"));
+        let source = shown.source.unwrap();
+        assert!(source.contains("Sale xxx") && source.contains("x…”"));
+        assert!(!source.contains('\u{202E}'));
+        assert!(source.chars().count() < 2 * QUOTED_MAX, "{source}");
+        assert!(quoted(&"й".repeat(5_000)).chars().count() <= QUOTED_MAX + 1);
     }
 
     #[test]

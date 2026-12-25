@@ -60,10 +60,8 @@ impl UnsubscribeService {
             Box::pin(async move { find_headers(session, &*codec, &places).await })
         })
         .await?;
-        let (index, way) = match found {
-            Some((index, headers)) => (index, self.way(&headers)),
-            None => (0, UnsubscribeWay::NotOffered),
-        };
+        let (index, headers) = found;
+        let way = headers.map_or(UnsubscribeWay::NotOffered, |headers| self.way(&headers));
         let message = messages.swap_remove(index);
         Ok(UnsubscribeOffer {
             message: message.id,
@@ -116,33 +114,32 @@ impl UnsubscribeService {
 }
 
 /// The unsubscribe headers of the first message that has them, with its
-/// index in `messages` (each given by where it is on the server). `None`
-/// if none of those still there has them; `NotFound` if all are gone.
+/// index in `messages` (each given by where it is on the server). Without
+/// any, the index of the first message still there; `NotFound` if all are
+/// gone.
 async fn find_headers(
     session: &mut dyn MailSession,
     codec: &dyn MimeCodec,
     messages: &[Vec<MessageLocation>],
-) -> CoreResult<Option<(usize, UnsubscribeHeaders)>> {
-    let mut gone = None;
-    let mut any_there = false;
+) -> CoreResult<(usize, Option<UnsubscribeHeaders>)> {
+    let mut first_there = None;
     for (index, locations) in messages.iter().enumerate() {
         let header = match fetch_header(session, locations).await {
             Ok(header) => header,
-            Err(CoreError::NotFound(detail)) => {
-                gone = Some(CoreError::NotFound(detail));
-                continue;
-            }
+            Err(CoreError::NotFound(_)) => continue,
             Err(error) => return Err(error),
         };
-        any_there = true;
+        first_there.get_or_insert(index);
         match codec.unsubscribe_headers(header).await {
-            Ok(Some(headers)) => return Ok(Some((index, headers))),
+            Ok(Some(headers)) => return Ok((index, Some(headers))),
             // An unreadable one says nothing either.
             Ok(None) | Err(CoreError::Protocol(_)) => {}
             Err(error) => return Err(error),
         }
     }
-    gone.filter(|_| !any_there).map_or(Ok(None), Err)
+    first_there
+        .map(|index| (index, None))
+        .ok_or_else(|| CoreError::NotFound("the newsletter's mail is not on the server".into()))
 }
 
 #[cfg(test)]

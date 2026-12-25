@@ -404,16 +404,15 @@ pub const RU: Strings = Strings {
     not_sent_reason: |reason| format!("Причина: {reason}"),
     delete_chat_named: |title| format!("Удалить чат «{title}» с сервера?"),
     unsubscribe_from: |title| format!("Отписаться от «{title}»?"),
-    unsubscribe_one_click: |subject, date, host| {
-        format!("По письму от {date} «{subject}». Запрос уйдёт на {host}.")
-    },
+    unsubscribe_one_click: |host| format!("Запрос уйдёт на {host}."),
+    unsubscribe_source: |subject, date| format!("Адрес взят из письма от {date} «{subject}»."),
     unsubscribe_on_page: |host| format!("Отписка — на странице {host}. Она откроется в браузере."),
     unsubscribe_refused: |host| {
         format!("{host} не принимает запрос. Попробуйте на странице: она откроется в браузере.")
     },
     unsubscribe_unanswered: |host| {
         format!(
-            "{host} не отвечает, хотя запрос мог дойти. Попробуйте на странице: она откроется в браузере."
+            "Pulse не смог связаться с {host} или не дождался ответа. Запрос мог дойти. Попробуйте на странице: она откроется в браузере."
         )
     },
     account_options_named: |address| format!("Действия с {address}"),

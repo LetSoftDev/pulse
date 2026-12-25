@@ -71,9 +71,10 @@ impl ChatAction {
 
 /// What the menu offers for `chat`: *Mark as read* while it has unread
 /// mail, else *Mark as unread* if it has incoming mail (`has_incoming`);
-/// *Pin* (not in the archive) and *Mute*, or their opposites; *Unsubscribe* for the newsletters of one
-/// address (a thread belongs to several); *Archive* or *Unarchive*, a move
-/// to each other category, *Sort automatically* when the category was chosen by hand, and *Delete chat
+/// *Pin* (not in the archive) and *Mute*, or their opposites; *Unsubscribe*
+/// for the newsletters of one address (a thread belongs to several);
+/// *Archive* or *Unarchive*, a move to each other category, *Sort
+/// automatically* when the category was chosen by hand, and *Delete chat
 /// from server* last.
 #[must_use]
 pub fn chat_actions(chat: &ChatListItem, has_incoming: bool) -> Vec<ChatAction> {

@@ -392,8 +392,9 @@ pub const EN: Strings = Strings {
     not_sent_reason: |reason| format!("Reason: {reason}"),
     delete_chat_named: |title| format!("Delete the chat “{title}” from the server?"),
     unsubscribe_from: |title| format!("Unsubscribe from “{title}”?"),
-    unsubscribe_one_click: |subject, date, host| {
-        format!("Offered in the message “{subject}” of {date}. The request goes to {host}.")
+    unsubscribe_one_click: |host| format!("The request goes to {host}."),
+    unsubscribe_source: |subject, date| {
+        format!("The address comes from the message “{subject}”, sent {date}.")
     },
     unsubscribe_on_page: |host| {
         format!("You unsubscribe on a page of {host}. It opens in your browser.")
@@ -405,7 +406,7 @@ pub const EN: Strings = Strings {
     },
     unsubscribe_unanswered: |host| {
         format!(
-            "{host} did not answer, though the request may have arrived. You can try its page; it opens in your browser."
+            "Pulse could not reach {host}, or got no answer from it. The request may still have arrived. You can try the page; it opens in your browser."
         )
     },
     account_options_named: |address| format!("Options for {address}"),

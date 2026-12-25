@@ -62,7 +62,7 @@ mod tests {
         };
         let shown = format!("{offer:?}");
         assert!(shown.contains("OneClick"), "{shown}");
-        for hidden in ["Budget", "shop", "17"] {
+        for hidden in ["Budget", "shop", "code"] {
             assert!(!shown.contains(hidden), "{shown}");
         }
     }

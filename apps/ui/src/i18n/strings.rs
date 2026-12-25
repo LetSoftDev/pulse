@@ -764,14 +764,15 @@ strings! {
         delete_chat_named: fn(&str) -> String,
         /// The question before leaving a newsletter, by its chat's title.
         unsubscribe_from: fn(&str) -> String,
-        /// What it does: by which message (subject, date), and the host the
-        /// request goes to.
-        unsubscribe_one_click: fn(&str, &str, &str) -> String,
+        /// What it does: the host the request goes to.
+        unsubscribe_one_click: fn(&str) -> String,
+        /// Under it: the message that names the host, by subject and date.
+        unsubscribe_source: fn(&str, &str) -> String,
         /// It is done on a page of this host, in the browser.
         unsubscribe_on_page: fn(&str) -> String,
         /// This host refused the request.
         unsubscribe_refused: fn(&str) -> String,
-        /// This host did not answer the request.
+        /// This host could not be reached, or did not answer the request.
         unsubscribe_unanswered: fn(&str) -> String,
         /// "Options for me@example.com": the accessible name of an account's
         /// menu.

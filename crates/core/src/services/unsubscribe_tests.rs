@@ -131,6 +131,21 @@ async fn without_an_address_the_newest_issue_is_named() {
     assert_eq!(offer.way, UnsubscribeWay::NotOffered);
 }
 
+/// The offer leads to that message's original, so it must still be there.
+#[tokio::test]
+async fn without_an_address_the_message_named_is_still_there() {
+    let world = World::new().await;
+    let first = world.issue(1, "").await;
+    let second = world.issue(2, "").await;
+    let chat = world.chat_of(second).await;
+    let login = world.server.account.login_name().to_owned();
+    world.server.server.expunge(&login, "INBOX", 2);
+
+    let offer = world.service.offer(chat).await.unwrap();
+    assert_eq!(offer.message, first);
+    assert_eq!(offer.way, UnsubscribeWay::NotOffered);
+}
+
 /// An address Pulse refuses is no reason to look at older mail, which may
 /// belong to another newsletter.
 #[tokio::test]

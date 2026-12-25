@@ -361,6 +361,7 @@ pub const RU: Strings = Strings {
     sending_refused: |address| format!("{address}: сервер отправки не принял вход. Сообщения ждут"),
     sending_failed: |address| format!("{address}: не удаётся отправить. Сообщения ждут"),
     not_sent_reason: |reason| format!("Причина: {reason}"),
+    delete_chat_named: |title| format!("Удалить чат «{title}» с сервера?"),
     account_options_named: |address| format!("Действия с {address}"),
     remove_account_named: |address| format!("Удалить {address}"),
     remove_account_title: |address| format!("Удалить {address}?"),

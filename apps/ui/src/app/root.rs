@@ -8,6 +8,7 @@ use pulse_core::CoreResult;
 use pulse_core::model::{LanguageSetting, Settings, Theme};
 
 use super::add_account::AddAccountContainer;
+use super::chat_actions::DeleteQuestionDialog;
 use super::chats::ChatsContainer;
 use super::conversation::ConversationContainer;
 use super::edit_account::EditAccountContainer;
@@ -17,6 +18,7 @@ use super::forward::ForwardContainer;
 use super::new_chat::NewChatContainer;
 use super::notice_clicks::use_notice_clicks;
 use super::people::PeopleContainer;
+use super::row_menu::RowMenuContainer;
 use super::settings::SettingsContainer;
 use super::state::{AppState, Pane};
 use super::welcome::WelcomeContainer;
@@ -84,7 +86,11 @@ fn Running() -> Element {
     let inert = (state.wipe)().is_open();
     rsx! {
         div { class: "app", "data-theme": theme_attr(theme), lang: language().tag(),
-            div { class: "app-content", "inert": if inert { "true" }, Main {} }
+            div { class: "app-content", "inert": if inert { "true" },
+                Main {}
+                RowMenuContainer {}
+                DeleteQuestionDialog {}
+            }
             WipeDialog {}
         }
     }

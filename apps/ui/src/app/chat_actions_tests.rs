@@ -14,13 +14,13 @@ use super::chat_actions::{self, DeleteTarget};
 use super::chats;
 use super::composer::{Change, edit_draft};
 use super::harness::Harness;
-use super::state::{AppState, Pane};
+use super::state::Pane;
 use super::tests::{open_with_composer, two_chats};
 use crate::i18n::EN;
 use crate::view::chat_menu::ChatAction;
 
 /// The chat list column's HTML (the open pane may show a title too).
-fn list_of(html: &str) -> &str {
+pub(super) fn list_of(html: &str) -> &str {
     html.split(r#"class="list""#)
         .nth(1)
         .and_then(|rest| rest.split("</section>").next())
@@ -106,7 +106,7 @@ async fn moving_to_newsletters_changes_the_category() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_action_that_fails_says_so_on_the_notice_line() {
+async fn an_action_that_fails_without_its_chat_open_says_so_above_the_list() {
     let fake = FakeCore::new().await;
     let mut app = Harness::running(&fake, true);
     let core = fake.core.clone();
@@ -120,10 +120,13 @@ async fn an_action_that_fails_says_so_on_the_notice_line() {
             &EN,
         ))
     });
-    app.until_state("the notice", |state: AppState| {
-        state.notice.peek().is_some()
-    })
-    .await;
+    let html = app
+        .until("the banner", |html| {
+            html.contains(r#"class="banner danger""#)
+        })
+        .await;
+    assert!(list_of(&html).contains(EN.dismiss), "{html}");
+    app.act(|state| assert!(state.notice.peek().is_none()));
 }
 
 #[tokio::test(flavor = "multi_thread")]

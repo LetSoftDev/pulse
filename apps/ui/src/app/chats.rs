@@ -11,12 +11,13 @@ use pulse_core::views::{AccountView, ChatListItem, ChatListQuery};
 use pulse_core::{ConversationId, CoreResult};
 
 use super::accounts::AccountBanners;
-use super::chat_actions;
+use super::chat_actions::{self, ListNoticeBanner};
 use super::chat_search;
 use super::env::AppEnv;
 use super::forward::ForwardBanners;
 use super::new_chat;
 use super::original;
+use super::row_menu;
 use super::state::{AppState, Pane};
 use crate::context::use_strings;
 use crate::i18n::Strings;
@@ -69,6 +70,7 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
             unread: unread_chats.read().unwrap_or_default(),
             banners: rsx! {
                 AccountBanners { accounts: accounts.clone() }
+                ListNoticeBanner {}
                 ForwardBanners { accounts }
             },
             oncategory: move |category| {
@@ -80,6 +82,8 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
                 search.set(text);
             },
             onopen: move |id| open(state, id),
+            menu_for: (state.row_menu)().map(|menu| menu.chat),
+            onmenu: move |(id, at)| row_menu::open(state, id, at),
             onarchive: move |shown| show_archive(state, shown),
             ontab: move |tab| switch_tab(state, tab),
             onnew_chat: move |()| new_chat::open(state, String::new()),

@@ -19,7 +19,9 @@ use super::conversations::{
 use super::fixtures::{account, address, chat_rows};
 use super::people::{forward, forward_ready, new_chat, new_chat_accounts, people_card, people_tab};
 use crate::app::wipe::failed_text;
-use crate::components::{Banner, BannerTone, ConfirmDialog, InfoDialog, TextButton};
+use crate::components::{
+    Banner, BannerTone, ChatContextMenu, ConfirmDialog, InfoDialog, MenuPoint, TextButton,
+};
 use crate::context::use_strings;
 use crate::i18n::error_text;
 use crate::screens::{
@@ -27,6 +29,7 @@ use crate::screens::{
     WelcomeScreen,
 };
 use crate::view::accounts::{account_banner, account_row};
+use crate::view::chat_menu::ChatAction;
 use crate::view::export::{ExportForm, ImportForm, PassphraseProblem};
 use crate::view::image_senders::image_sender_rows;
 use crate::view::removal::Removal;
@@ -51,6 +54,7 @@ pub const SCREENS: &[Screen] = &[
     ("add-account-waiting", add_account_waiting),
     ("chats", chats),
     ("chats-archive", chats_archive),
+    ("chats-menu", chats_menu),
     ("new-chat", new_chat),
     ("new-chat-accounts", new_chat_accounts),
     ("forward", forward),
@@ -152,6 +156,7 @@ fn list_of(selected: bool, tab: Tab, archive: bool) -> Element {
             oncategory: |_| {},
             onsearch: |_| {},
             onopen: |_| {},
+            onmenu: |_| {},
             onarchive: |_| {},
             ontab: |_| {},
             onnew_chat: |()| {},
@@ -169,6 +174,25 @@ fn chats() -> Element {
 fn chats_archive() -> Element {
     rsx! {
         DesktopLayout { pane_open: false, list: list_of(false, Tab::Chats, true), pane: rsx! { EmptyPane {} } }
+    }
+}
+
+/// The menu a right click opened on the first chat.
+fn chats_menu() -> Element {
+    rsx! {
+        {chats()}
+        ChatContextMenu {
+            actions: vec![
+                ChatAction::MarkRead,
+                ChatAction::Archive,
+                ChatAction::MoveTo(Category::OtherMail),
+                ChatAction::MoveTo(Category::Newsletter),
+                ChatAction::Delete,
+            ],
+            at: MenuPoint { x: 160.0, y: 330.0 },
+            onaction: |_| {},
+            onclose: |()| {},
+        }
     }
 }
 

@@ -109,7 +109,7 @@ fn icons_are_hidden_from_screen_readers() {
 fn chat_row_marks_the_selected_row_and_shows_the_badge() {
     let html = render(|| {
         rsx! {
-            ChatRow { row: row(true), selected: true, focusable: true, onopen: |()| {}, onkey: |_| {} }
+            ChatRow { row: row(true), selected: true, focusable: true, onopen: |()| {}, onmenu: |_| {}, onkey: |_| {} }
         }
     });
     assert!(html.contains(r#"aria-current="true""#), "{html}");
@@ -121,8 +121,8 @@ fn chat_row_marks_the_selected_row_and_shows_the_badge() {
 fn only_the_focusable_row_is_in_the_tab_order() {
     let html = render(|| {
         rsx! {
-            ChatRow { row: row(false), selected: false, focusable: true, onopen: |()| {}, onkey: |_| {} }
-            ChatRow { row: row(false), selected: false, focusable: false, onopen: |()| {}, onkey: |_| {} }
+            ChatRow { row: row(false), selected: false, focusable: true, onopen: |()| {}, onmenu: |_| {}, onkey: |_| {} }
+            ChatRow { row: row(false), selected: false, focusable: false, onopen: |()| {}, onmenu: |_| {}, onkey: |_| {} }
         }
     });
     assert_eq!(html.matches(r#"tabindex="0""#).count(), 1, "{html}");

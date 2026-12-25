@@ -1,5 +1,6 @@
 //! The chat menu's actions and *Delete from server* (plan U39, U40). The
-//! lists refresh from the core's events; errors go to the notice line.
+//! lists refresh from the core's events; an error goes to the notice line
+//! of the open chat, or above the list if its chat is not the open one.
 
 use std::sync::Arc;
 
@@ -13,7 +14,7 @@ use super::chat_search;
 use super::env::AppEnv;
 use super::original;
 use super::state::{AppState, Pane};
-use crate::components::ConfirmDialog;
+use crate::components::{Banner, BannerTone, ConfirmDialog, TextButton};
 use crate::context::use_strings;
 use crate::i18n::{Strings, error_text};
 use crate::view::chat_menu::ChatAction;
@@ -28,11 +29,14 @@ pub enum DeleteTarget {
     Chat(ConversationId),
 }
 
-/// The question before deleting on the server.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The question before deleting on the server. No `Debug`: it holds a
+/// chat's title.
+#[derive(Clone, PartialEq, Eq)]
 pub struct DeleteQuestion {
     /// What is deleted.
     pub target: DeleteTarget,
+    /// The chat's title, when the question must say which chat it means.
+    pub title: Option<String>,
     /// The deletion runs (the dialog waits).
     pub busy: bool,
 }
@@ -79,16 +83,41 @@ pub async fn run(
         }
     };
     if let Err(error) = outcome {
-        let mut notice = state.notice;
-        notice.set(Some(error_text(s, &error).headline.to_owned()));
+        report(
+            state,
+            conversation,
+            error_text(s, &error).headline.to_owned(),
+        );
     }
+}
+
+/// Says that an action on `chat` failed where the user looks: the notice
+/// line of the open chat, or above the list for another one.
+fn report(state: AppState, chat: ConversationId, text: String) {
+    let mut line = if state.open_conversation() == Some(chat) {
+        state.notice
+    } else {
+        state.list_notice
+    };
+    line.set(Some(text));
 }
 
 /// *Delete from server…*: asks first.
 pub fn ask_delete(state: AppState, target: DeleteTarget) {
+    ask(state, target, None);
+}
+
+/// *Delete chat from server…* in the list: the question says which chat,
+/// by its `title` if it has one.
+pub fn ask_delete_named(state: AppState, chat: ConversationId, title: Option<String>) {
+    ask(state, DeleteTarget::Chat(chat), title);
+}
+
+fn ask(state: AppState, target: DeleteTarget, title: Option<String>) {
     let mut question = state.delete_question;
     question.set(Some(DeleteQuestion {
         target,
+        title,
         busy: false,
     }));
 }
@@ -96,7 +125,8 @@ pub fn ask_delete(state: AppState, target: DeleteTarget) {
 /// *Cancel* in the question.
 pub fn cancel_delete(state: AppState) {
     let mut question = state.delete_question;
-    if question.peek().is_some_and(|asked| !asked.busy) {
+    let waiting = question.peek().as_ref().is_some_and(|asked| !asked.busy);
+    if waiting {
         question.set(None);
     }
 }
@@ -106,26 +136,31 @@ pub fn cancel_delete(state: AppState) {
 /// the deletion short; the question stays (busy) until it ends.
 pub fn confirm_delete(env: &AppEnv, state: AppState, s: &'static Strings) {
     let mut question = state.delete_question;
-    let Some(asked) = *question.peek() else {
+    let Some(asked) = question.peek().clone() else {
         return;
     };
     if asked.busy {
         return;
     }
+    let target = asked.target;
     question.set(Some(DeleteQuestion {
         busy: true,
         ..asked
     }));
     let env = env.clone();
     spawn_forever(async move {
-        let failure = match asked.target {
+        let failure = match target {
             DeleteTarget::Message(message) => delete_message(&env, message, s).await,
             DeleteTarget::Chat(chat) => delete_chat(&env, chat, state, s).await,
         };
         question.set(None);
-        if let Some(text) = failure {
-            let mut notice = state.notice;
-            notice.set(Some(text));
+        match (failure, target) {
+            (None, _) => {}
+            (Some(text), DeleteTarget::Chat(chat)) => report(state, chat, text),
+            (Some(text), DeleteTarget::Message(_)) => {
+                let mut notice = state.notice;
+                notice.set(Some(text));
+            }
         }
     });
 }
@@ -180,6 +215,22 @@ fn leave_chat(state: AppState, chat: ConversationId) {
     }
 }
 
+/// Above the chat list: why an action on a chat that is not open failed.
+#[component]
+pub fn ListNoticeBanner() -> Element {
+    let state = use_context::<AppState>();
+    let s = use_strings();
+    let mut notice = state.list_notice;
+    let Some(text) = notice() else {
+        return rsx! {};
+    };
+    rsx! {
+        Banner { text, tone: BannerTone::Danger,
+            TextButton { label: s.dismiss, onclick: move |()| notice.set(None) }
+        }
+    }
+}
+
 /// The question, while one is open.
 #[component]
 pub fn DeleteQuestionDialog() -> Element {
@@ -190,9 +241,16 @@ pub fn DeleteQuestionDialog() -> Element {
         return rsx! {};
     };
     let (title, text, warning) = match asked.target {
-        DeleteTarget::Message(_) => (s.delete_message_title, s.delete_message_text, None),
+        DeleteTarget::Message(_) => (
+            s.delete_message_title.to_owned(),
+            s.delete_message_text,
+            None,
+        ),
         DeleteTarget::Chat(_) => (
-            s.delete_chat_title,
+            asked.title.map_or_else(
+                || s.delete_chat_title.to_owned(),
+                |t| (s.delete_chat_named)(&t),
+            ),
             s.delete_chat_text,
             Some(s.delete_chat_warning.to_owned()),
         ),

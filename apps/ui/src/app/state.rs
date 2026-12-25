@@ -10,6 +10,7 @@ use pulse_core::{AccountId, AttachmentId, ConversationId, MessageId};
 use super::chat_actions::DeleteQuestion;
 use super::forward::{Forward, Forwards};
 use super::original::ShownOriginal;
+use super::row_menu::RowMenu;
 use super::wipe::WipeStep;
 use crate::components::FileState;
 use crate::view::composer::Composer;
@@ -82,6 +83,11 @@ pub struct AppState {
     /// The notice line of the open pane (under the timeline, or at the
     /// top of Settings).
     pub notice: Signal<Option<String>>,
+    /// The line above the chat list: an action on a chat that is not open
+    /// failed.
+    pub list_notice: Signal<Option<String>>,
+    /// The menu a right click opened on a chat-list row.
+    pub row_menu: Signal<Option<RowMenu>>,
     /// Downloads of the open conversation's files.
     pub files: Signal<HashMap<AttachmentId, FileState>>,
     /// How much of the messages being sent is out.
@@ -119,6 +125,8 @@ impl AppState {
             composer: Signal::new(Composer::default()),
             draft: Signal::new(0),
             notice: Signal::new(None),
+            list_notice: Signal::new(None),
+            row_menu: Signal::new(None),
             files: Signal::new(HashMap::new()),
             uploads: Signal::new(Uploads::new()),
             removals: Signal::new(Vec::new()),

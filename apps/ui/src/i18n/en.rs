@@ -349,6 +349,7 @@ pub const EN: Strings = Strings {
     },
     sending_failed: |address| format!("{address}: can’t send. Your messages wait"),
     not_sent_reason: |reason| format!("Reason: {reason}"),
+    delete_chat_named: |title| format!("Delete the chat “{title}” from the server?"),
     account_options_named: |address| format!("Options for {address}"),
     remove_account_named: |address| format!("Remove {address}"),
     remove_account_title: |address| format!("Remove {address}?"),

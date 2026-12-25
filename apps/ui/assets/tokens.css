@@ -111,6 +111,8 @@
   /* Sizes and spacing (the desktop reference). */
   --control: 44px;
   --control-small: 40px;
+  --menu-item: 40px;
+  --menu-max: 280px;
   --photo: 124px;
   --bar: 4px;
   --field: 52px;
@@ -151,6 +153,7 @@
   --gap-section: 24px;
   --gap-xl: 28px;
   --pad-row: 9px 12px;
+  --pad-menu: 6px;
   --pad-bubble: 10px;
   --pad-bubble-text: 1px 6px;
   --pad-chip: 9px 12px;

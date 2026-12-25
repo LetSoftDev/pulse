@@ -676,6 +676,8 @@ strings! {
         sending_failed: fn(&str) -> String,
         /// Under a failed send: the mail server's reason.
         not_sent_reason: fn(&str) -> String,
+        /// The question before deleting a chat from the list, by its title.
+        delete_chat_named: fn(&str) -> String,
         /// "Options for me@example.com": the accessible name of an account's
         /// menu.
         account_options_named: fn(&str) -> String,

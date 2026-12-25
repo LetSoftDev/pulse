@@ -3,18 +3,22 @@
 use dioxus::prelude::*;
 
 use super::avatar::{Avatar, AvatarSize};
+use super::menu::MenuPoint;
 use crate::view::chat_rows::{ChatRowView, PreviewTone};
 use crate::view::keys::NavKey;
 
 /// A chat-list row: a button that opens the conversation. Only the
 /// `focusable` row is in the tab order (roving `tabindex`); the arrows,
-/// Home and End move between rows through `onkey`.
+/// Home and End move between rows through `onkey`. A right click asks for
+/// the chat's menu (`onmenu`); `menu_open` marks the row it is open for.
 #[component]
 pub fn ChatRow(
     row: ChatRowView,
     selected: bool,
     focusable: bool,
+    #[props(default)] menu_open: bool,
     onopen: EventHandler<()>,
+    onmenu: EventHandler<MenuPoint>,
     onkey: EventHandler<NavKey>,
     onmounted: Option<EventHandler<MountedEvent>>,
 ) -> Element {
@@ -28,8 +32,14 @@ pub fn ChatRow(
             r#type: "button",
             class: "chat-row",
             "aria-current": if selected { "true" },
+            "data-menu-open": if menu_open { "true" },
             tabindex: if focusable { "0" } else { "-1" },
             onclick: move |_| onopen.call(()),
+            oncontextmenu: move |event| {
+                event.prevent_default();
+                let at = event.client_coordinates();
+                onmenu.call(MenuPoint { x: at.x, y: at.y });
+            },
             onkeydown: move |event| {
                 if let Some(key) = NavKey::from_key(&event.key().to_string()) {
                     event.prevent_default();

@@ -22,6 +22,7 @@ pub mod people;
 mod photos;
 pub mod removal;
 pub mod root;
+pub mod row_menu;
 pub mod settings;
 pub mod state;
 pub mod take_back;
@@ -60,6 +61,8 @@ mod people_tests;
 mod photos_tests;
 #[cfg(test)]
 mod removal_tests;
+#[cfg(test)]
+mod row_menu_tests;
 #[cfg(test)]
 mod settings_tests;
 #[cfg(test)]

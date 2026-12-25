@@ -466,7 +466,8 @@ button:disabled {
   text-align: left;
 }
 
-.chat-row:hover {
+.chat-row:hover,
+.chat-row[data-menu-open="true"] {
   background: var(--surface-2);
 }
 
@@ -718,19 +719,36 @@ button:disabled {
   color: var(--ink);
 }
 
+/* Under an open menu, over the rest of the window. */
+.menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+}
+
 .menu {
   position: absolute;
   top: 40px;
-  z-index: 2;
+  z-index: 3;
   /* As wide as its longest item: a wrapped one reads as two. */
   width: max-content;
   min-width: 180px;
   display: flex;
   flex-direction: column;
-  padding: 6px;
+  padding: var(--pad-menu);
   border-radius: var(--radius-chip);
   background: var(--surface);
   box-shadow: var(--shadow-raised);
+}
+
+/* At the pointer, moved back into the window near its edges. */
+.context-menu {
+  --menu-height: calc(var(--menu-items) * var(--menu-item) + 2 * var(--pad-menu));
+  position: fixed;
+  top: max(0px, min(var(--menu-y), calc(100vh - var(--menu-height) - var(--gap-s))));
+  left: min(var(--menu-x), calc(100vw - var(--menu-max) - var(--gap-s)));
+  max-width: var(--menu-max);
+  outline: none;
 }
 
 .message.in .menu {
@@ -742,7 +760,7 @@ button:disabled {
 }
 
 .menu button {
-  height: 40px;
+  height: var(--menu-item);
   white-space: nowrap;
   padding: 0 var(--gap-m);
   border: 0;

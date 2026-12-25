@@ -9,7 +9,7 @@ use pulse_core::model::Direction;
 use pulse_core::views::{ChatListItem, MessageView};
 use pulse_core::{ConversationId, CoreResult, MessageId, OutboxJobId, Timestamp};
 
-use super::chat_actions::{DeleteQuestionDialog, DeleteTarget, ask_delete, chat_handler};
+use super::chat_actions::{DeleteTarget, ask_delete, chat_handler};
 use super::chat_search;
 use super::composer::{Change, ComposerContainer, Owner, edit_draft};
 use super::env::{AppEnv, SaveDownload};
@@ -118,7 +118,6 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
         if shown {
             OriginalContainer { onsave: on.save_original }
         }
-        DeleteQuestionDialog {}
     }
 }
 

@@ -1,8 +1,9 @@
-//! The chat menu in the conversation header (plan U39).
+//! The chat menu (plan U39): behind *More* in the conversation header,
+//! and at the pointer after a right click on a chat-list row.
 
 use dioxus::prelude::*;
 
-use super::menu::{Menu, MenuItem};
+use super::menu::{ContextMenu, Menu, MenuItem, MenuPoint};
 use crate::context::use_strings;
 use crate::view::chat_menu::ChatAction;
 
@@ -18,13 +19,37 @@ pub fn ChatMenu(
     let s = use_strings();
     rsx! {
         Menu { label: s.chat_actions, class: "chat-menu", open,
-            for action in actions {
-                MenuItem {
-                    key: "{action:?}",
-                    danger: action.is_danger(),
-                    onclick: move |()| onaction.call(action),
-                    {action.label(s)}
-                }
+            ChatMenuItems { actions, onaction }
+        }
+    }
+}
+
+/// The same menu at the pointer, for the chat a right click was on.
+#[component]
+pub fn ChatContextMenu(
+    actions: Vec<ChatAction>,
+    at: MenuPoint,
+    onaction: EventHandler<ChatAction>,
+    onclose: EventHandler<()>,
+) -> Element {
+    let s = use_strings();
+    rsx! {
+        ContextMenu { label: s.chat_actions, at, items: actions.len(), onclose,
+            ChatMenuItems { actions, onaction }
+        }
+    }
+}
+
+#[component]
+fn ChatMenuItems(actions: Vec<ChatAction>, onaction: EventHandler<ChatAction>) -> Element {
+    let s = use_strings();
+    rsx! {
+        for action in actions {
+            MenuItem {
+                key: "{action:?}",
+                danger: action.is_danger(),
+                onclick: move |()| onaction.call(action),
+                {action.label(s)}
             }
         }
     }

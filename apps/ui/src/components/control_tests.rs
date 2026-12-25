@@ -182,3 +182,45 @@ fn an_open_menu_shows_its_items_and_marks_dangerous_ones() {
         "{html}"
     );
 }
+
+/// The way from the button to the items crosses a gap: the pointer leaving
+/// the menu must not close it. A click beside it does.
+#[test]
+fn an_open_menu_stays_until_a_click_beside_it() {
+    fn body() -> Element {
+        rsx! {
+            Menu { label: "Chat actions", class: "chat-menu", open: true,
+                MenuItem { onclick: |()| {}, "Archive" }
+            }
+        }
+    }
+    let dom = crate::preview::dom(
+        crate::i18n::Language::English,
+        pulse_core::model::Theme::Light,
+        body,
+    );
+    // Rendered for hydration, the page names every element's listeners.
+    let html = dioxus_ssr::pre_render(&dom);
+    assert!(!html.contains("mouseleave"), "{html}");
+    let backdrop = html.split("menu-backdrop").nth(1).unwrap_or_default();
+    let backdrop = backdrop.split('>').next().unwrap_or_default();
+    assert!(backdrop.contains("click:"), "{html}");
+}
+
+#[test]
+fn a_context_menu_opens_at_the_pointer_and_takes_the_focus() {
+    let html = render(|| {
+        rsx! {
+            ContextMenu { label: "Chat actions", at: MenuPoint { x: 12.0, y: 34.5 }, items: 1, onclose: |()| {},
+                MenuItem { onclick: |()| {}, "Archive" }
+            }
+        }
+    });
+    assert!(
+        html.contains("--menu-x: 12px; --menu-y: 34.5px; --menu-items: 1"),
+        "{html}"
+    );
+    assert!(html.contains(r#"tabindex="-1""#), "{html}");
+    assert!(html.contains(r#"aria-label="Chat actions""#), "{html}");
+    assert!(html.contains("menu-backdrop"), "{html}");
+}

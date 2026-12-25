@@ -8,7 +8,7 @@ use dioxus::prelude::*;
 use pulse_core::ConversationId;
 use pulse_core::model::Category;
 
-use crate::components::{ChatRow, Icon, IconButton, IconName, SearchField, Segmented};
+use crate::components::{ChatRow, Icon, IconButton, IconName, MenuPoint, SearchField, Segmented};
 use crate::context::use_strings;
 use crate::i18n::Strings;
 use crate::view::chat_rows::ChatRowView;
@@ -29,11 +29,13 @@ pub enum Tab {
 
 /// The chat-list panel. `searching` means `rows` are search results (the
 /// category switch and the archive button are hidden then); `archive`,
-/// that they are the category's archived chats.
+/// that they are the category's archived chats. `menu_for` is the chat
+/// whose menu a right click opened (`onmenu`).
 #[component]
 pub fn ChatListPanel(
     rows: Vec<ChatRowView>,
     selected: Option<ConversationId>,
+    #[props(default)] menu_for: Option<ConversationId>,
     category: Category,
     search: String,
     searching: bool,
@@ -44,6 +46,7 @@ pub fn ChatListPanel(
     oncategory: EventHandler<Category>,
     onsearch: EventHandler<String>,
     onopen: EventHandler<ConversationId>,
+    onmenu: EventHandler<(ConversationId, MenuPoint)>,
     onarchive: EventHandler<bool>,
     ontab: EventHandler<Tab>,
     onnew_chat: EventHandler<()>,
@@ -55,7 +58,7 @@ pub fn ChatListPanel(
         section { class: "list", "aria-label": s.chats,
             ListHeader { category, search, searching, oncategory, onsearch, onnew_chat }
             {banners}
-            ChatRows { rows, selected, searching, archive, onopen, onarchive }
+            ChatRows { rows, selected, menu_for, searching, archive, onopen, onmenu, onarchive }
             BottomTabs { tab, unread, ontab }
         }
     }
@@ -103,9 +106,11 @@ fn ListHeader(
 fn ChatRows(
     rows: Vec<ChatRowView>,
     selected: Option<ConversationId>,
+    menu_for: Option<ConversationId>,
     searching: bool,
     archive: bool,
     onopen: EventHandler<ConversationId>,
+    onmenu: EventHandler<(ConversationId, MenuPoint)>,
     onarchive: EventHandler<bool>,
 ) -> Element {
     let s = use_strings();
@@ -134,6 +139,11 @@ fn ChatRows(
                     onopen: {
                         let id = row.id;
                         move |()| onopen.call(id)
+                    },
+                    menu_open: Some(row.id) == menu_for,
+                    onmenu: {
+                        let id = row.id;
+                        move |at| onmenu.call((id, at))
                     },
                     onkey: {
                         let ids = Rc::clone(&ids);

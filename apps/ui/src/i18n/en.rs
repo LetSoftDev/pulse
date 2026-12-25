@@ -151,6 +151,14 @@ pub const EN: Strings = Strings {
     copied: "Copied",
     copy_failed: "Pulse couldn’t copy the address.",
     files: "Files",
+    search_files: "Search by name or sender",
+    files_kind: "Kind of files",
+    files_all: "All",
+    files_photos: "Photos",
+    files_documents: "Documents",
+    no_files: "No files yet. The files you get and send appear here.",
+    show_in_chat: "Show in chat",
+    show_more: "Show more",
 
     choose_chat: "Choose a chat",
     today: "Today",
@@ -384,6 +392,20 @@ pub const EN: Strings = Strings {
     ],
     months: [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ],
+    months_long: [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
     ],
     show_more_files: |n| {
         if n == 1 {

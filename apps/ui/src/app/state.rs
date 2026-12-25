@@ -44,6 +44,8 @@ pub enum Pane {
     },
     /// The *People* tab.
     People,
+    /// The *Files* tab.
+    Files,
     /// Forwarding a message.
     Forward(Forward),
 }

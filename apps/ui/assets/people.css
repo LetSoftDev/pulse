@@ -1,5 +1,6 @@
 /* People (U38): lists of people, also in New chat and Forward, and the
-   People tab with a person's card next to the list. */
+   People tab with a person's card next to the list. The Files tab is laid
+   out like that list. */
 
 .people-list {
   margin: 0;
@@ -269,6 +270,10 @@
 
 .person-files .file-name {
   font: var(--text-label);
+}
+
+.files-more {
+  align-self: center;
 }
 
 /* Room for one of the two: the list, or the card of whom the user chose. */

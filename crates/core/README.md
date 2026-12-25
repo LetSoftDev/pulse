@@ -8,7 +8,7 @@ check in `save_job`), the **ports** (traits) that adapters
 implement, and the services the UI calls.
 
 - **May depend on:** small pure crates only (`async-trait`, `thiserror`,
-  `uuid`, `sha2`, `zeroize`, `tokio` with the `sync` feature).
+  `uuid`, `sha2`, `zeroize`, `icu_normalizer`, `tokio` with the `sync` feature).
 - **Must not:** do network, filesystem or database I/O, spawn tasks, read the
   clock directly, or log mail content.
 - **Tests:** `cargo test -p pulse-core`. The `testing` feature exports

@@ -7,7 +7,8 @@ use crate::ports::Store;
 use crate::testing::fixtures::{OWNER, account_at, addr, batch, incoming};
 use crate::views::Correspondence;
 
-fn with_files(mut message: IncomingMessage, names: &[&str]) -> IncomingMessage {
+/// `message` with a PDF file for each of `names`.
+pub(super) fn with_files(mut message: IncomingMessage, names: &[&str]) -> IncomingMessage {
     message.attachments = names
         .iter()
         .enumerate()

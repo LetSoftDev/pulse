@@ -23,8 +23,8 @@ use crate::services::{
     SendService, UnsubscribeService, find_servers, people,
 };
 use crate::views::{
-    AccountView, ChatListItem, ChatListQuery, Correspondence, ImportReport, MessageView,
-    OriginalView, PersonView, SenderImages, UnfinishedSends, UnsubscribeOffer,
+    AccountView, ChatListItem, ChatListQuery, Correspondence, FileItem, FileQuery, ImportReport,
+    MessageView, OriginalView, PersonView, SenderImages, UnfinishedSends, UnsubscribeOffer,
 };
 use crate::{
     AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, Mailbox, MessageId,
@@ -344,6 +344,10 @@ impl Pulse for PulseCore {
 
     async fn correspondence(&self, address: EmailAddress) -> CoreResult<Correspondence> {
         self.store.correspondence(&address, SHARED_FILES).await
+    }
+
+    async fn files(&self, query: FileQuery) -> CoreResult<Vec<FileItem>> {
+        self.store.files(&query).await
     }
 
     async fn search(&self, query: SearchQuery) -> CoreResult<Vec<SearchHit>> {

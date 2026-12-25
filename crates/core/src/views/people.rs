@@ -35,7 +35,7 @@ pub struct Correspondence {
     pub files: Vec<SharedFile>,
 }
 
-/// A file one of the two sent the other.
+/// A file of a stored message.
 ///
 /// `Debug` is safe to log: [`AttachmentMeta`]'s redacts the file name.
 #[derive(Clone, Debug, PartialEq, Eq)]

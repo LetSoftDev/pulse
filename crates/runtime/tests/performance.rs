@@ -17,7 +17,7 @@ use pulse_core::testing::{
     FakeAuthenticator, FakeServerFinder, FakeUnsubscriber, InMemoryMailServer, InMemorySecretStore,
     RecordingNotifier,
 };
-use pulse_core::views::ChatListQuery;
+use pulse_core::views::{ChatListQuery, FileQuery};
 use pulse_core::{ConversationId, Secret, Timestamp};
 use pulse_runtime::{Adapters, PulseRuntime};
 use pulse_storage::{MasterKey, lock_data_dir, open_data_dir};
@@ -109,6 +109,14 @@ async fn seed(dir: &Path, secrets: &InMemorySecretStore) {
             .ingest(&batch(&account, part.to_vec(), None))
             .await
             .unwrap();
+    }
+}
+
+fn file_query(text: &str) -> FileQuery {
+    FileQuery {
+        text: text.to_owned(),
+        kind: None,
+        limit: 101,
     }
 }
 
@@ -227,6 +235,14 @@ async fn measure(pulse: &dyn Pulse) -> bool {
         query.before = Some(Timestamp::from_millis(i64::MAX));
         query.with_files = true;
         pulse.search(query).await.unwrap().len()
+    })
+    .await;
+    ok &= slowest("files: the newest hundred", SEARCH_LIMIT, 101, || async {
+        pulse.files(file_query("")).await.unwrap().len()
+    })
+    .await;
+    ok &= slowest("files: a name nobody used", SEARCH_LIMIT, 0, || async {
+        pulse.files(file_query("ничего")).await.unwrap().len()
     })
     .await;
     ok &= slowest(

@@ -12,7 +12,7 @@ use crate::views::ChatListQuery;
 use crate::{AccountId, BlobId, CoreError, MessageId, OutboxJobId, Timestamp};
 
 /// A message from the account owner to Anna, sent at `at` milliseconds.
-fn send(account: &Account, id: &str, at: i64) -> QueuedSend {
+pub(super) fn send(account: &Account, id: &str, at: i64) -> QueuedSend {
     let message = incoming(id, account.address.as_str(), &["anna@pulse.example"], at);
     QueuedSend {
         account_id: account.id,
@@ -27,7 +27,7 @@ fn send(account: &Account, id: &str, at: i64) -> QueuedSend {
 }
 
 /// Saves `job` after moving it out of `Queued`.
-async fn start(store: &dyn Store, job: &mut OutboxJob) {
+pub(super) async fn start(store: &dyn Store, job: &mut OutboxJob) {
     job.start_sending().unwrap();
     store.save_job(job, OutboxState::Queued).await.unwrap();
 }

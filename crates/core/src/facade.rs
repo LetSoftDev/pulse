@@ -15,8 +15,8 @@ use crate::ports::{SearchHit, SearchQuery};
 use crate::rules::Recipients;
 use crate::services::SendRequest;
 use crate::views::{
-    AccountView, ChatListItem, ChatListQuery, Correspondence, ImportReport, MessageView,
-    OriginalView, PersonView, SenderImages, UnfinishedSends, UnsubscribeOffer,
+    AccountView, ChatListItem, ChatListQuery, Correspondence, FileItem, FileQuery, ImportReport,
+    MessageView, OriginalView, PersonView, SenderImages, UnfinishedSends, UnsubscribeOffer,
 };
 use crate::{
     AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, Mailbox, MessageId,
@@ -237,6 +237,8 @@ pub trait Pulse: Send + Sync {
     /// Since when Pulse has mail with `address`, and the newest files in
     /// it.
     async fn correspondence(&self, address: EmailAddress) -> CoreResult<Correspondence>;
+    /// The files of every chat, sent and received ([`FileQuery`]).
+    async fn files(&self, query: FileQuery) -> CoreResult<Vec<FileItem>>;
     /// Full-text search.
     async fn search(&self, query: SearchQuery) -> CoreResult<Vec<SearchHit>>;
     /// Who sent the messages `query` matches, whoever it asks for

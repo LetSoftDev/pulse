@@ -321,8 +321,24 @@ strings! {
         copied,
         /// The clipboard did not take the address.
         copy_failed,
-        /// The files a person and the user sent each other.
+        /// The files a person and the user sent each other; the *Files* tab.
         files,
+        /// Field above the files.
+        search_files,
+        /// Spoken name of the choice of files.
+        files_kind,
+        /// Choice: files of every kind.
+        files_all,
+        /// Choice: photos.
+        files_photos,
+        /// Choice: every file but photos.
+        files_documents,
+        /// The empty *Files* tab.
+        no_files,
+        /// Button: open the file's chat at its message.
+        show_in_chat,
+        /// Button: more files.
+        show_more,
 
         // Conversation (P10).
         /// The empty right pane.
@@ -780,6 +796,8 @@ strings! {
         weekdays_long: [&'static str; 7],
         /// Short month names, January first.
         months: [&'static str; 12],
+        /// Full month names, January first, as a heading has them.
+        months_long: [&'static str; 12],
         /// "Show 5 more files": the rest of a message's files.
         show_more_files: fn(usize) -> String,
         /// "2 new": the unread badge's label.

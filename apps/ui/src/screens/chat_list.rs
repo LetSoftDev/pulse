@@ -23,6 +23,8 @@ pub enum Tab {
     Chats,
     /// The people the user writes with (plan U38).
     People,
+    /// The files of every chat.
+    Files,
     /// Settings.
     Settings,
 }
@@ -233,6 +235,13 @@ fn BottomTabs(tab: Tab, unread: bool, ontab: EventHandler<Tab>) -> Element {
                 onclick: move |_| ontab.call(Tab::People),
                 span { class: "tab-icon", Icon { name: IconName::People } }
                 {s.people}
+            }
+            button {
+                r#type: "button",
+                "aria-current": if tab == Tab::Files { "page" },
+                onclick: move |_| ontab.call(Tab::Files),
+                span { class: "tab-icon", Icon { name: IconName::File } }
+                {s.files}
             }
             button {
                 r#type: "button",

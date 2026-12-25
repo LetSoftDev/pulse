@@ -11,6 +11,7 @@ mod contacts;
 mod conversations;
 mod deletion;
 mod drafts;
+mod files;
 mod image_senders;
 mod latin_fold;
 mod messages;

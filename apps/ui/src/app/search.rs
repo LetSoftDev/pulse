@@ -5,10 +5,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use dioxus::prelude::*;
-use pulse_core::CoreResult;
 use pulse_core::facade::Pulse;
 use pulse_core::ports::{SearchHit, SearchQuery};
 use pulse_core::views::ChatListItem;
+use pulse_core::{ConversationId, CoreResult, MessageId};
 
 use super::chat_search;
 use super::chats;
@@ -96,8 +96,8 @@ pub(super) async fn find(
     Ok(found)
 }
 
-/// Opens the chat of `hit` at the message found, highlighted.
-pub(super) fn open(state: AppState, hit: &SearchHit) {
-    chats::open(state, hit.conversation_id);
-    chat_search::choose(state, hit.message_id);
+/// Opens `chat` at `message`, highlighted.
+pub(super) fn open(state: AppState, chat: ConversationId, message: MessageId) {
+    chats::open(state, chat);
+    chat_search::choose(state, message);
 }

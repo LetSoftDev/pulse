@@ -14,6 +14,7 @@ pub mod drafts;
 pub mod edit_account;
 pub mod env;
 pub mod events;
+mod file_list;
 pub mod files;
 pub mod forward;
 pub mod menu_commands;
@@ -52,6 +53,8 @@ mod chat_actions_tests;
 mod chat_search_tests;
 #[cfg(test)]
 mod data_tests;
+#[cfg(test)]
+mod file_list_tests;
 #[cfg(test)]
 mod files_tests;
 #[cfg(test)]

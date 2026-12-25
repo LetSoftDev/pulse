@@ -36,7 +36,7 @@ async fn a_found_chat_shows_what_matched_and_opens_there() {
     let query = SearchQuery::new("needle");
     let hits = fake.core.search(query).await;
     let hit = hits.unwrap_or_else(|error| panic!("{error:?}")).remove(0);
-    app.act(|state| search::open(state, &hit));
+    app.act(|state| search::open(state, hit.conversation_id, hit.message_id));
     app.until("the message, marked in its chat", |html| {
         html.split(r#"data-highlight="true""#)
             .nth(1)

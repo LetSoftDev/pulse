@@ -10,7 +10,7 @@ use crate::model::{
     Reminder, Settings, UnreadableMessage,
 };
 use crate::ports::{ArchiveRepo, OutboxRepo, ReadMarkRepo};
-use crate::views::{ChatListItem, ChatListQuery, Correspondence};
+use crate::views::{ChatListItem, ChatListQuery, Correspondence, FileItem, FileQuery};
 use crate::{
     AccountId, AttachmentId, BlobId, ConversationId, CoreResult, EmailAddress, Mailbox, MessageId,
     Timestamp,
@@ -320,6 +320,15 @@ pub trait DraftRepo: Send + Sync {
     async fn delete_draft(&self, conversation: ConversationId) -> CoreResult<Vec<BlobId>>;
 }
 
+/// The files of every chat (the *Files* tab).
+#[async_trait]
+pub trait FileRepo: Send + Sync {
+    /// The files `query` matches ([`FileQuery::matches`]), newest message
+    /// first, a message's own in their order. Not those of accounts being
+    /// deleted, nor of messages that have not been sent.
+    async fn files(&self, query: &FileQuery) -> CoreResult<Vec<FileItem>>;
+}
+
 /// The senders whose remote images load without asking (*Show original*).
 #[async_trait]
 pub trait ImageSenderRepo: Send + Sync {
@@ -346,6 +355,7 @@ pub trait Store:
     + ContactRepo
     + ConversationRepo
     + DraftRepo
+    + FileRepo
     + ImageSenderRepo
     + MessageRepo
     + OutboxRepo
@@ -362,6 +372,7 @@ impl<T> Store for T where
         + ContactRepo
         + ConversationRepo
         + DraftRepo
+        + FileRepo
         + ImageSenderRepo
         + MessageRepo
         + OutboxRepo

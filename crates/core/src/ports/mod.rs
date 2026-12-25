@@ -48,7 +48,7 @@ pub use send_attempt::SendAttempt;
 pub use server_finder::ServerFinder;
 pub use sessions::{MailSessions, SessionFuture, SessionTask, on_session};
 pub use store::{
-    AccountRepo, BlobRefRepo, ContactRepo, ConversationRepo, DraftRepo, ImageSenderRepo,
+    AccountRepo, BlobRefRepo, ContactRepo, ConversationRepo, DraftRepo, FileRepo, ImageSenderRepo,
     MessageRepo, SettingsRepo, Store, SyncStateRepo,
 };
 pub use transport::{MAX_IDLE_WAIT, MailSession, MailTransport};

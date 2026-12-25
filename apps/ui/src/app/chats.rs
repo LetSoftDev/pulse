@@ -58,6 +58,7 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
     let tab = match pane {
         Pane::Settings => Tab::Settings,
         Pane::People => Tab::People,
+        Pane::Files => Tab::Files,
         _ => Tab::Chats,
     };
     rsx! {
@@ -91,7 +92,7 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
                     _ => None,
                 };
                 match hit {
-                    Some(hit) => search::open(state, &hit),
+                    Some(hit) => search::open(state, hit.conversation_id, hit.message_id),
                     None => open(state, id),
                 }
             },
@@ -111,15 +112,16 @@ pub fn show_archive(state: AppState, shown: bool) {
     archive.set(shown);
 }
 
-/// A bottom tab: *Chats* leaves an open conversation open; *People* and
-/// *Settings* open with a fresh notice line.
+/// A bottom tab: *Chats* leaves an open conversation open; *People*,
+/// *Files* and *Settings* open with a fresh notice line.
 fn switch_tab(state: AppState, tab: Tab) {
     let (mut pane, mut notice) = (state.pane, state.notice);
     let target = match tab {
         Tab::People => Pane::People,
+        Tab::Files => Pane::Files,
         Tab::Settings => Pane::Settings,
         Tab::Chats => {
-            if matches!(*pane.peek(), Pane::Settings | Pane::People) {
+            if matches!(*pane.peek(), Pane::Settings | Pane::People | Pane::Files) {
                 pane.set(Pane::Empty);
             }
             return;

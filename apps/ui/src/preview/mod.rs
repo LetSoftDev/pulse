@@ -6,6 +6,7 @@
 mod accounts;
 mod conversations;
 mod dom;
+mod files;
 pub mod fixtures;
 pub mod gallery;
 mod newsletter;

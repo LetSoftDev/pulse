@@ -10,6 +10,7 @@ pub mod chat_rows;
 pub mod chat_search;
 pub mod composer;
 pub mod export;
+pub mod file_list;
 pub mod files;
 pub mod format;
 pub mod forward;

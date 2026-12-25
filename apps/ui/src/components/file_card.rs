@@ -45,7 +45,8 @@ pub enum FileRequest {
 
 /// A file card; a photo's tile shows it in place of the badge. With
 /// `onopen`, an *Open* button stands before the action (offered only for
-/// documents and media). `percent` draws the bar of a file being sent.
+/// documents and media); with `onshow`, one that shows it in its chat.
+/// `percent` draws the bar of a file being sent.
 #[component]
 pub fn FileCard(
     #[props(into)] name: String,
@@ -59,6 +60,7 @@ pub fn FileCard(
     #[props(default)] disabled: bool,
     onaction: EventHandler<()>,
     #[props(default)] onopen: Option<EventHandler<()>>,
+    #[props(default)] onshow: Option<EventHandler<()>>,
 ) -> Element {
     let s = use_strings();
     let (label, icon) = match action {
@@ -67,6 +69,7 @@ pub fn FileCard(
         FileAction::StopSending => (s.cancel_sending.to_owned(), IconName::Close),
     };
     let open_label = (s.open_file)(&name);
+    let show_label = format!("{}: {name}", s.show_in_chat);
     let (status, icon) = match &state {
         FileState::Idle => (size, icon),
         FileState::Working => (s.saving.to_owned(), icon),
@@ -102,6 +105,16 @@ pub fn FileCard(
                         "aria-valuemax": "100",
                         span { style: "width: {percent}%" }
                     }
+                }
+            }
+            if let Some(onshow) = onshow {
+                button {
+                    r#type: "button",
+                    class: "file-action",
+                    "aria-label": "{show_label}",
+                    title: s.show_in_chat,
+                    onclick: move |_| onshow.call(()),
+                    Icon { name: IconName::Chats, size: 20 }
                 }
             }
             if let Some(onopen) = onopen {

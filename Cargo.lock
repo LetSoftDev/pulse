@@ -4075,6 +4075,7 @@ name = "pulse-core"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "icu_normalizer",
  "sha2 0.11.3",
  "thiserror 2.0.21",
  "tokio",

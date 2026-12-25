@@ -16,6 +16,7 @@ use super::conversations::{
     conversation_original, conversation_original_remembered, conversation_original_text,
     conversation_search, conversation_thread,
 };
+use super::files::{files_empty, files_tab};
 use super::fixtures::{account, address, chat_rows};
 use super::newsletter::{
     unsubscribe_accepted, unsubscribe_asking, unsubscribe_failed, unsubscribe_not_offered,
@@ -68,6 +69,8 @@ pub const SCREENS: &[Screen] = &[
     ("forward-ready", forward_ready),
     ("people", people_tab),
     ("people-card", people_card),
+    ("files", files_tab),
+    ("files-empty", files_empty),
     ("conversation", conversation),
     ("conversation-menu", conversation_menu),
     ("conversation-delete", conversation_delete),

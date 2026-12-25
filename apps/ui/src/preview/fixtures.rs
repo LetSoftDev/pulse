@@ -7,9 +7,10 @@ use pulse_core::model::{
     Endpoint, Message, MessageKind, MessageStatus, OutboxJob, OutboxState, ProviderKind, SecretRef,
     Security, SendingState,
 };
+use pulse_core::testing::fixtures::mailbox;
 use pulse_core::views::{
-    AccountView, ChatListItem, ContactKind, Correspondence, MessageView, PersonView, SharedFile,
-    preview_of,
+    AccountView, ChatListItem, ContactKind, Correspondence, FileItem, MessageView, PersonView,
+    SharedFile, preview_of,
 };
 use pulse_core::{
     AccountId, AttachmentId, BlobId, ContactId, ConversationId, EmailAddress, Mailbox, MessageId,
@@ -377,6 +378,32 @@ pub fn people_views() -> Vec<PersonView> {
 pub fn people() -> Vec<PersonRowView> {
     let views = people_views();
     views.iter().map(|view| person_row(&view.contact)).collect()
+}
+
+/// A file of 184 KB in a message of its own; `from` nobody named when it is
+/// empty.
+pub fn file_item(name: &str, from: &str, direction: Direction, date: Timestamp) -> FileItem {
+    let mime_type = if name.ends_with("jpg") {
+        "image/jpeg"
+    } else {
+        "application/pdf"
+    };
+    FileItem {
+        file: SharedFile {
+            id: AttachmentId::new(),
+            meta: AttachmentMeta {
+                part_path: "2".into(),
+                file_name: name.to_owned(),
+                mime_type: mime_type.into(),
+                size: 184_320,
+            },
+            date,
+        },
+        message_id: MessageId::new(),
+        conversation_id: ConversationId::new(),
+        direction,
+        from: mailbox("sender@pulse.example", (!from.is_empty()).then_some(from)),
+    }
 }
 
 /// What Anna and the user sent each other.

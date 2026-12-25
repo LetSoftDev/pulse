@@ -14,6 +14,7 @@ use super::conversation::ConversationContainer;
 use super::edit_account::EditAccountContainer;
 use super::env::{AppEnv, Launch};
 use super::events::use_core_events;
+use super::file_list::FilesContainer;
 use super::forward::ForwardContainer;
 use super::new_chat::NewChatContainer;
 use super::notice_clicks::use_notice_clicks;
@@ -187,6 +188,7 @@ fn Main() -> Element {
                         },
                         Pane::NewChat { address } => rsx! { NewChatContainer { key: "{address}", address, accounts } },
                         Pane::People => rsx! { PeopleContainer { accounts } },
+                        Pane::Files => rsx! { FilesContainer {} },
                         Pane::Forward(forward) => rsx! { ForwardContainer { key: "{forward.opening}", forward } },
                     },
                 }

@@ -12,9 +12,9 @@ use super::accounts::{
 };
 use super::conversations::{
     conversation, conversation_delete, conversation_delete_chat, conversation_drop,
-    conversation_files, conversation_forwarded, conversation_menu, conversation_original,
-    conversation_original_remembered, conversation_original_text, conversation_search,
-    conversation_thread,
+    conversation_files, conversation_forwarded, conversation_later, conversation_menu,
+    conversation_original, conversation_original_remembered, conversation_original_text,
+    conversation_search, conversation_thread,
 };
 use super::fixtures::{account, address, chat_rows};
 use super::newsletter::{
@@ -23,6 +23,7 @@ use super::newsletter::{
 };
 use super::people::{forward, forward_ready, new_chat, new_chat_accounts, people_card, people_tab};
 use super::reminders::{archived_rows, remind};
+use super::send_later::send_later;
 use crate::app::wipe::failed_text;
 use crate::components::{
     Banner, BannerTone, ChatContextMenu, ConfirmDialog, InfoDialog, MenuPoint, TextButton,
@@ -75,6 +76,8 @@ pub const SCREENS: &[Screen] = &[
     ("conversation-files", conversation_files),
     ("conversation-thread", conversation_thread),
     ("conversation-drop", conversation_drop),
+    ("conversation-later", conversation_later),
+    ("send-later", send_later),
     ("remind", remind),
     ("unsubscribe-asking", unsubscribe_asking),
     ("unsubscribe", unsubscribe_question),

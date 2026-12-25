@@ -32,7 +32,7 @@ async fn chat(fake: &FakeCore, id: ConversationId) -> ChatListItem {
 async fn ask(app: &mut Harness, fake: &FakeCore, chat: ConversationId) -> String {
     run(app, fake, chat, ChatAction::Remind);
     app.until("the dialog", |html| {
-        dialog_of(html).contains(EN.remind_tomorrow)
+        dialog_of(html).contains(EN.when_tomorrow)
     })
     .await
 }
@@ -120,7 +120,7 @@ async fn a_time_that_passed_meanwhile_is_refused_with_a_line() {
     let env = app.env();
     let now = env.clock.now();
     app.act(|state| remind::choose(&env, state, now, &EN));
-    app.until("the line", |html| html.contains(EN.remind_passed))
+    app.until("the line", |html| html.contains(EN.when_passed))
         .await;
     assert!(!chat(&fake, anna).await.archived);
 }

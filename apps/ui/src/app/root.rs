@@ -20,6 +20,7 @@ use super::notice_clicks::use_notice_clicks;
 use super::people::PeopleContainer;
 use super::remind::RemindContainer;
 use super::row_menu::RowMenuContainer;
+use super::send_later::SendLaterContainer;
 use super::settings::SettingsContainer;
 use super::state::{AppState, Pane};
 use super::unread::use_unread;
@@ -95,6 +96,7 @@ fn Running() -> Element {
                 RowMenuContainer {}
                 DeleteQuestionDialog {}
                 RemindContainer {}
+                SendLaterContainer {}
                 UnsubscribeContainer {}
             }
             WipeDialog {}

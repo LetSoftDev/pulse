@@ -20,7 +20,7 @@ use super::new_chat;
 use super::original;
 use super::row_menu;
 use super::state::{AppState, Pane};
-use super::{remind, unsubscribe};
+use super::{remind, send_later, unsubscribe};
 use crate::context::use_strings;
 use crate::i18n::Strings;
 use crate::screens::{ChatListPanel, Tab};
@@ -144,6 +144,7 @@ pub fn open(state: AppState, id: ConversationId) {
     // (a clicked notification leaves Settings under it).
     chat_actions::cancel_delete(state);
     remind::cancel(state);
+    send_later::cancel(state);
     unsubscribe::cancel(state);
     let mut removal = state.removal_question;
     removal.set(None);

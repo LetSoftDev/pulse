@@ -192,7 +192,7 @@ async fn sending_from_the_composer_queues_the_message() {
             id,
             Change::Text("See you at ten".into())
         ));
-        spawn(composer::send(env, id, state, &EN));
+        spawn(composer::send(env, id, None, state, &EN));
     });
     let html = app
         .until("the sent bubble", |html| {
@@ -339,7 +339,7 @@ async fn a_send_while_an_autosave_waits_leaves_no_draft() {
     open_with_composer(&mut app, anna.0).await;
     type_text(&app, anna, "Sent at once");
     let env = app.env();
-    app.act(|state| spawn(composer::send(env, anna.0, state, &EN)));
+    app.act(|state| spawn(composer::send(env, anna.0, None, state, &EN)));
     app.until("the sent bubble", |html| {
         html.contains("Sent at once") && html.contains(EN.status_sending)
     })
@@ -357,7 +357,7 @@ async fn leaving_during_a_send_queues_it_and_keeps_no_draft() {
     open_with_composer(&mut app, anna.0).await;
     app.act(|state| composer::apply(state, anna.0, Change::Text("Sent, then away".into())));
     let env = app.env();
-    app.act(|state| spawn(composer::send(env, anna.0, state, &EN)));
+    app.act(|state| spawn(composer::send(env, anna.0, None, state, &EN)));
     app.act(|state| chats::open(state, boris));
     let core = pulse(&fake);
     app.until_core("the queued message", || {

@@ -7,7 +7,7 @@ use super::fixtures::{NOW, at, item, zone};
 use super::gallery::chats;
 use crate::context::use_strings;
 use crate::i18n::Strings;
-use crate::screens::RemindDialog;
+use crate::screens::WhenDialog;
 use crate::view::chat_rows::{ChatRowView, row};
 use crate::view::remind::remind_view;
 
@@ -41,7 +41,7 @@ pub(super) fn remind() -> Element {
     let s = use_strings();
     rsx! {
         {chats()}
-        RemindDialog {
+        WhenDialog {
             view: remind_view("Anna", "2026-12-24", NOW, &zone(), s),
             onchoose: |_| {},
             onday: |_| {},

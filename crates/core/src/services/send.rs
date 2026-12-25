@@ -13,7 +13,8 @@ use crate::ports::{BlobStore, Clock, MimeCodec, QueuedSend, Store, Typed, Worker
 use crate::rules::Recipients;
 use crate::services::SendRequest;
 use crate::services::compose::{outgoing, recipients_of};
-use crate::{BlobId, ConversationId, CoreError, CoreResult, OutboxJobId};
+use crate::views::UnfinishedSends;
+use crate::{AccountId, BlobId, ConversationId, CoreError, CoreResult, OutboxJobId};
 
 /// `send_message`, `resend_outbox`, `confirm_outbox` and `cancel_outbox` of the facade.
 pub struct SendService {
@@ -153,6 +154,20 @@ impl SendService {
     /// See [`Pulse::recipients`](crate::facade::Pulse::recipients).
     pub async fn recipients(&self, request: &SendRequest) -> CoreResult<Recipients> {
         recipients_of(self.store.as_ref(), request).await
+    }
+
+    /// See [`Pulse::unfinished_sends`](crate::facade::Pulse::unfinished_sends).
+    pub async fn unfinished(&self, account: AccountId) -> CoreResult<UnfinishedSends> {
+        let queued = self.store.jobs_in_state(OutboxState::Queued).await?;
+        let scheduled = queued
+            .iter()
+            .filter(|job| job.account_id == account && job.send_at.is_some())
+            .count();
+        let uncertain = OutboxState::Uncertain;
+        Ok(UnfinishedSends {
+            uncertain: self.store.count_jobs(account, uncertain).await?,
+            scheduled: u32::try_from(scheduled).unwrap_or(u32::MAX),
+        })
     }
 
     /// The user's "Try again" (`Failed`) or "Send again" (`Uncertain`,

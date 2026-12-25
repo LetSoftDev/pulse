@@ -19,11 +19,12 @@ use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
 use pulse_core::rules::Recipients;
 use pulse_core::services::SendRequest;
-use pulse_core::{AccountId, ConversationId};
+use pulse_core::{AccountId, ConversationId, CoreError, Timestamp};
 
 use super::attach::{attach, use_pasted_files};
 use super::env::AppEnv;
 use super::photos::use_draft_photos;
+use super::send_later;
 use super::state::AppState;
 use crate::components::{Composer, ComposerFile};
 use crate::context::use_strings;
@@ -88,8 +89,9 @@ pub fn ComposerContainer(
             busy: !ready || shown.sending,
             oninput: move |text| edit(Change::Text(text)),
             onsend: move |()| {
-                spawn(send(env_send.clone(), conversation, state, s));
+                spawn(send(env_send.clone(), conversation, None, state, s));
             },
+            onsend_later: move |()| send_later::ask(state, conversation),
             onattach: move |picked| {
                 spawn(attach(env_files.clone(), owner, picked, state, s));
             },
@@ -281,9 +283,15 @@ pub async fn save_now(
     }
 }
 
-/// Sends the composer's message. The composer is read-only meanwhile; on
+/// Sends the composer's message, now or at `send_at`. The composer is read-only meanwhile; on
 /// success it is emptied, on failure the text stays and the error shows.
-pub async fn send(env: AppEnv, conversation: ConversationId, state: AppState, s: &'static Strings) {
+pub async fn send(
+    env: AppEnv,
+    conversation: ConversationId,
+    send_at: Option<Timestamp>,
+    state: AppState,
+    s: &'static Strings,
+) {
     let (mut composer, mut notice) = (state.composer, state.notice);
     let guard = env.drafts.lock().lock_owned().await;
     let request = {
@@ -292,9 +300,10 @@ pub async fn send(env: AppEnv, conversation: ConversationId, state: AppState, s:
             .may_save(conversation)
             .then(|| draft.send_request(conversation))
             .flatten();
-        let Some(request) = request else {
+        let Some(mut request) = request else {
             return;
         };
+        request.send_at = send_at;
         draft.sending = true;
         request
     };
@@ -316,6 +325,12 @@ pub async fn send(env: AppEnv, conversation: ConversationId, state: AppState, s:
         Ok((_, Ok(_))) => {
             draft.sent();
             notice.set(None);
+        }
+        // The dialog stayed open past the time it offered.
+        Ok((_, Err(CoreError::Validation(_))))
+            if send_at.is_some_and(|at| at <= env.clock.now()) =>
+        {
+            notice.set(Some(s.when_passed.to_owned()));
         }
         Ok((_, Err(error))) => notice.set(Some(error_text(s, error).headline.to_owned())),
         Err(_) => notice.set(Some(s.error_storage.to_owned())),

@@ -16,7 +16,7 @@ use crate::rules::Recipients;
 use crate::services::SendRequest;
 use crate::views::{
     AccountView, ChatListItem, ChatListQuery, Correspondence, ImportReport, MessageView,
-    OriginalView, PersonView, SenderImages, UnsubscribeOffer,
+    OriginalView, PersonView, SenderImages, UnfinishedSends, UnsubscribeOffer,
 };
 use crate::{
     AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, MessageId, OutboxJobId,
@@ -154,7 +154,7 @@ pub trait Pulse: Send + Sync {
     /// stays hidden and the removal is finished at the next start.
     /// `Validation` while a message of it is being sent (try again in a
     /// moment); `Uncertain` sends do not block it (warn first with
-    /// [`uncertain_sends`](Self::uncertain_sends)).
+    /// [`unfinished_sends`](Self::unfinished_sends)).
     async fn remove_account(&self, account: AccountId) -> CoreResult<()>;
     /// Stores a new password for a password account and syncs it now.
     async fn set_password(&self, account: AccountId, password: Secret) -> CoreResult<()>;
@@ -166,9 +166,10 @@ pub trait Pulse: Send + Sync {
     async fn accounts(&self) -> CoreResult<Vec<AccountView>>;
     /// The account's messages sync could not read, for "open elsewhere".
     async fn unreadable_messages(&self, account: AccountId) -> CoreResult<Vec<UnreadableMessage>>;
-    /// How many of the account's sends may or may not have gone out: the
-    /// warning before [`remove_account`](Self::remove_account).
-    async fn uncertain_sends(&self, account: AccountId) -> CoreResult<u32>;
+    /// How many of the account's sends may or may not have gone out, or
+    /// wait for their time: the warning before
+    /// [`remove_account`](Self::remove_account).
+    async fn unfinished_sends(&self, account: AccountId) -> CoreResult<UnfinishedSends>;
 
     /// Opens (or creates) the chat with `address`.
     async fn start_chat(

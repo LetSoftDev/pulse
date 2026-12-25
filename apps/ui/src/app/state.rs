@@ -12,6 +12,7 @@ use super::forward::{Forward, Forwards};
 use super::original::ShownOriginal;
 use super::remind::Reminding;
 use super::row_menu::RowMenu;
+use super::send_later::SendingLater;
 use super::unsubscribe::Unsubscribing;
 use super::wipe::WipeStep;
 use crate::components::FileState;
@@ -109,6 +110,8 @@ pub struct AppState {
     pub delete_question: Signal<Option<DeleteQuestion>>,
     /// The open dialog that asks when a chat comes back.
     pub reminding: Signal<Option<Reminding>>,
+    /// The open dialog that asks when a message goes out.
+    pub sending_later: Signal<Option<SendingLater>>,
     /// Leaving a newsletter: the question, the wait, the outcome.
     pub unsubscribing: Signal<Option<Unsubscribing>>,
     /// Forwards being sent, and those that failed out of sight.
@@ -148,6 +151,7 @@ impl AppState {
             removal_question: Signal::new(None),
             delete_question: Signal::new(None),
             reminding: Signal::new(None),
+            sending_later: Signal::new(None),
             unsubscribing: Signal::new(None),
             forwards: Signal::new(Forwards::default()),
             wipe: Signal::new(WipeStep::Idle),

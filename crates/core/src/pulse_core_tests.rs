@@ -10,7 +10,7 @@ use crate::testing::{
     FakeUnsubscriber, FixedClock, InMemoryBlobStore, InMemoryMailServer, InMemorySecretStore,
     InMemoryStore, RecordingNotifier, RecordingWorkers, WorkerCall,
 };
-use crate::views::ChatListQuery;
+use crate::views::{ChatListQuery, UnfinishedSends};
 use crate::{CoreError, Timestamp};
 
 struct Fixture {
@@ -226,7 +226,7 @@ async fn subscribers_get_events_of_commands() {
 }
 
 #[tokio::test]
-async fn uncertain_sends_counts_the_accounts_uncertain_jobs() {
+async fn unfinished_sends_counts_what_removing_the_account_loses() {
     let f = fixture().await;
     let chat = f
         .core
@@ -234,7 +234,8 @@ async fn uncertain_sends_counts_the_accounts_uncertain_jobs() {
         .await
         .unwrap();
     let job = f.core.send_message(request(chat, "Hi")).await.unwrap();
-    assert_eq!(f.core.uncertain_sends(f.account.id).await.unwrap(), 0);
+    let unfinished = async || f.core.unfinished_sends(f.account.id).await.unwrap();
+    assert_eq!(unfinished().await, UnfinishedSends::default());
     let mut stored = f.store.outbox_job(job).await.unwrap();
     stored.start_sending().unwrap();
     f.store
@@ -248,7 +249,14 @@ async fn uncertain_sends_counts_the_accounts_uncertain_jobs() {
         .save_job(&stored, OutboxState::Sending)
         .await
         .unwrap();
-    assert_eq!(f.core.uncertain_sends(f.account.id).await.unwrap(), 1);
+    let mut later = request(chat, "Good morning");
+    later.send_at = Some(Timestamp::from_millis(i64::MAX / 2));
+    f.core.send_message(later).await.unwrap();
+    let expected = UnfinishedSends {
+        uncertain: 1,
+        scheduled: 1,
+    };
+    assert_eq!(unfinished().await, expected);
 }
 
 /// Lowering the cache limit forgets the least recently used downloads at

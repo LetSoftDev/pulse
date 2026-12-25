@@ -3,6 +3,7 @@
 
 use std::fmt;
 
+use pulse_core::views::UnfinishedSends;
 use pulse_core::{AccountId, CoreError};
 
 use crate::i18n::{Strings, error_text};
@@ -53,8 +54,8 @@ pub struct RemovalQuestion {
     pub account: AccountId,
     /// Its address, for the title.
     pub address: String,
-    /// How many of its sends may or may not have gone out.
-    pub uncertain: u32,
+    /// What of its outgoing mail would be lost.
+    pub unfinished: UnfinishedSends,
 }
 
 /// Ids and counts only: the address stays out of logs (ENGINEERING §2).
@@ -62,9 +63,24 @@ impl fmt::Debug for RemovalQuestion {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("RemovalQuestion")
             .field("account", &self.account)
-            .field("uncertain", &self.uncertain)
+            .field("unfinished", &self.unfinished)
             .finish_non_exhaustive()
     }
+}
+
+/// What the question warns of, if anything.
+#[must_use]
+pub fn removal_warning(unfinished: UnfinishedSends, s: &Strings) -> Option<String> {
+    let UnfinishedSends {
+        uncertain,
+        scheduled,
+    } = unfinished;
+    let lines = [
+        (uncertain > 0).then(|| (s.uncertain_sends_warning)(uncertain)),
+        (scheduled > 0).then(|| (s.scheduled_sends_warning)(scheduled)),
+    ];
+    let lines: Vec<_> = lines.into_iter().flatten().collect();
+    (!lines.is_empty()).then(|| lines.join(" "))
 }
 
 /// "Removing… 120 of 500", or "Removing…" before the first batch.
@@ -150,6 +166,26 @@ mod tests {
     }
 
     #[test]
+    fn the_warning_names_every_loss() {
+        let warning = |uncertain, scheduled| {
+            let unfinished = UnfinishedSends {
+                uncertain,
+                scheduled,
+            };
+            removal_warning(unfinished, &RU).unwrap_or_default()
+        };
+        assert_eq!(warning(0, 0), "");
+        assert_eq!(warning(1, 0), (RU.uncertain_sends_warning)(1));
+        assert!(warning(0, 1).starts_with("1 сообщение ждёт"));
+        assert!(warning(0, 3).starts_with("3 сообщения ждут"));
+        assert!(warning(0, 5).starts_with("5 сообщений ждут"));
+        let both = warning(1, 2);
+        assert!(both.contains("ушло ли 1") && both.contains("2 сообщения ждут"));
+        assert!((EN.scheduled_sends_warning)(1).starts_with("1 message is"));
+        assert!((EN.scheduled_sends_warning)(2).starts_with("2 messages are"));
+    }
+
+    #[test]
     fn the_uncertain_warning_counts_sends() {
         assert!((EN.uncertain_sends_warning)(1).starts_with("1 message may"));
         assert!((EN.uncertain_sends_warning)(3).starts_with("3 messages may"));
@@ -165,7 +201,10 @@ mod tests {
         let question = RemovalQuestion {
             account,
             address: "me@pulse.example".into(),
-            uncertain: 2,
+            unfinished: UnfinishedSends {
+                uncertain: 2,
+                scheduled: 0,
+            },
         };
         for shown in [format!("{removal:?}"), format!("{question:?}")] {
             assert!(!shown.contains("pulse.example"), "{shown}");

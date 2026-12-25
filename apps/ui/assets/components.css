@@ -2142,15 +2142,15 @@ a.btn-primary {
   margin-top: var(--gap-s);
 }
 
-/* The times a reminder can have. */
+/* When a chat comes back, or a message goes out. */
 
-.remind-choices {
+.when-choices {
   display: flex;
   flex-direction: column;
   gap: var(--gap-2xs);
 }
 
-.remind-choice {
+.when-choice {
   min-height: var(--control);
   display: flex;
   align-items: center;
@@ -2165,21 +2165,28 @@ a.btn-primary {
   text-align: left;
 }
 
-.remind-choice:hover {
+.when-choice:hover {
   background: var(--surface-2);
 }
 
-.remind-choice .when,
-.remind-note {
+.when-choice .when,
+.when-note {
   color: var(--muted);
   font: var(--text-meta);
 }
 
-.remind-note {
+.when-note {
   margin: 0;
 }
 
-.remind-day {
+.when-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--gap-m);
+}
+
+.when-day {
   display: flex;
   flex-direction: column;
   align-items: flex-start;

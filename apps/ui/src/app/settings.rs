@@ -20,6 +20,7 @@ use crate::screens::SettingsPane;
 use crate::view::accounts::account_row;
 use crate::view::export::ExportForm;
 use crate::view::image_senders::image_sender_rows;
+use crate::view::removal::removal_warning;
 use crate::view::settings::SettingChange;
 
 /// The settings pane.
@@ -119,7 +120,7 @@ fn RemovalDialog() -> Element {
         ConfirmDialog {
             title: (s.remove_account_title)(&asked.address),
             text: s.remove_account_text,
-            warning: (asked.uncertain > 0).then(|| (s.uncertain_sends_warning)(asked.uncertain)),
+            warning: removal_warning(asked.unfinished, s),
             confirm: s.remove,
             danger: true,
             onconfirm: move |()| removal::confirm(env.pulse.clone(), state, s),

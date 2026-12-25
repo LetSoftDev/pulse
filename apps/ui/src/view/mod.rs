@@ -25,10 +25,12 @@ pub mod recipients;
 pub mod refresh;
 pub mod remind;
 pub mod removal;
+pub mod send_later;
 pub mod settings;
 pub mod timeline;
 pub mod unsubscribe;
 pub mod uploads;
+pub mod when;
 
 #[cfg(test)]
 pub(crate) mod test_support;

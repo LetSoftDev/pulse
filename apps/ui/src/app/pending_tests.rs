@@ -62,7 +62,7 @@ async fn a_send_leaves_nothing_pending() {
     open_with_composer(&mut app, anna.0).await;
     type_text(&app, anna, "Sent before closing");
     let env = app.env();
-    app.act(|state| spawn(composer::send(env, anna.0, state, &EN)));
+    app.act(|state| spawn(composer::send(env, anna.0, None, state, &EN)));
     app.until("the sent bubble", |html| {
         html.contains("Sent before closing") && html.contains(EN.status_sending)
     })

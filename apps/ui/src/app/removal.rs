@@ -14,8 +14,7 @@ use crate::i18n::{Strings, error_text};
 use crate::view::refresh::Refresh;
 use crate::view::removal::{Removal, RemovalQuestion, removal_failure};
 
-/// Reads how many of the account's sends may or may not have gone out,
-/// then opens the question (or says why it cannot).
+/// Reads what of the account's outgoing mail would be lost, then opens the question (or says why it cannot).
 pub fn ask(
     pulse: Arc<dyn Pulse>,
     state: AppState,
@@ -25,11 +24,11 @@ pub fn ask(
 ) {
     let (mut question, mut notice) = (state.removal_question, state.notice);
     spawn(async move {
-        match pulse.uncertain_sends(account).await {
-            Ok(uncertain) => question.set(Some(RemovalQuestion {
+        match pulse.unfinished_sends(account).await {
+            Ok(unfinished) => question.set(Some(RemovalQuestion {
                 account,
                 address,
-                uncertain,
+                unfinished,
             })),
             Err(error) => notice.set(Some(error_text(s, &error).headline.to_owned())),
         }

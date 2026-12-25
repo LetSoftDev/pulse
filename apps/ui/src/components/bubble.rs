@@ -212,7 +212,7 @@ fn Problem(
                 button { r#type: "button", class: "btn-link", onclick: move |_| onretry.call(job), {s.try_again} }
                 button { r#type: "button", class: "btn-link", onclick: move |_| onedit.call(job), {s.edit} }
                 if let Some(reason) = reason {
-                    p { class: "problem-reason", {(s.not_sent_reason)(&reason)} }
+                    p { class: "problem-reason", {reason} }
                 }
             }
         },

@@ -12,7 +12,7 @@ use super::env::AppEnv;
 use super::state::AppState;
 use crate::context::use_strings;
 use crate::i18n::{Strings, error_text};
-use crate::screens::RemindDialog;
+use crate::screens::WhenDialog;
 use crate::view::remind::remind_view;
 
 /// The open dialog. No `Debug`: it holds a chat's title.
@@ -73,7 +73,7 @@ pub fn choose(env: &AppEnv, state: AppState, at: Timestamp, s: &'static Strings)
         if let Err(error) = pulse.remind(asked.chat, at).await {
             let text = match &error {
                 // The dialog stayed open past the time it offered.
-                CoreError::Validation(_) => s.remind_passed,
+                CoreError::Validation(_) => s.when_passed,
                 error => error_text(s, error).headline,
             };
             chat_actions::report(state, asked.chat, text.to_owned());
@@ -92,7 +92,7 @@ pub fn RemindContainer() -> Element {
     };
     let view = remind_view(&open.title, &open.day, env.clock.now(), &env.time_zone, s);
     rsx! {
-        RemindDialog {
+        WhenDialog {
             view,
             onchoose: move |at| choose(&env, state, at, s),
             onday: move |day| pick_day(state, day),

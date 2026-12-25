@@ -9,7 +9,7 @@ use pulse_core::{AttachmentId, MessageId, OutboxJobId, Timestamp};
 use crate::i18n::Strings;
 use crate::view::authors::AuthorView;
 use crate::view::files::{opens_safely, type_badge};
-use crate::view::format::{bubble_time, day_label, file_size, local};
+use crate::view::format::{bubble_time, day_label, file_size, local, moment};
 use crate::view::forward::{self, ForwardView};
 use crate::view::photos::PhotoState;
 use crate::view::uploads::UploadView;
@@ -38,7 +38,7 @@ pub struct BubbleView {
     /// forward, when it holds one.
     pub text: String,
     /// The line under the bubble: `14:31`, or `14:31, sent` for the user's
-    /// messages.
+    /// messages, or when one goes out.
     pub time_line: String,
     /// The send that can still be taken back: it has not begun, and no
     /// earlier one may have got through.
@@ -56,7 +56,7 @@ pub struct BubbleView {
     pub files: Vec<FileView>,
     /// A send that needs the user.
     pub problem: Option<SendProblem>,
-    /// Why it failed: the mail server's own words.
+    /// Why it failed: the mail server's own words, or that its time passed.
     pub problem_reason: Option<String>,
     /// Whether *Reply* and *Delete from server* are offered (not while
     /// the message is unsent: it is not on the server).
@@ -159,7 +159,10 @@ fn bubble(
     let outgoing = message.direction == Direction::Outgoing;
     let status = status_of(view);
     let time = bubble_time(message.date, tz);
+    let goes_out = view.outbox.as_ref().and_then(|job| job.waits_until(now));
+    let goes_out = goes_out.map(|at| (s.goes_out)(&moment(at, now, tz, s)));
     let time_line = match (outgoing, status) {
+        (true, MessageStatus::Sending) if goes_out.is_some() => goes_out.unwrap_or_default(),
         (true, MessageStatus::Sending) if waits(view) => format!("{time}, {}", s.status_waiting),
         (true, MessageStatus::Sending) => format!("{time}, {}", s.status_sending),
         (true, MessageStatus::Sent) => format!("{time}, {}", s.status_sent),
@@ -215,7 +218,12 @@ fn bubble(
             .outbox
             .as_ref()
             .filter(|job| job.state == OutboxState::Failed)
-            .and_then(|job| job.last_error.clone()),
+            .and_then(|job| {
+                if job.has_missed_its_time() {
+                    return Some(s.send_later_missed.to_owned());
+                }
+                job.last_error.as_deref().map(s.not_sent_reason)
+            }),
         can_reply: matches!(status, MessageStatus::Received | MessageStatus::Sent),
     }
 }

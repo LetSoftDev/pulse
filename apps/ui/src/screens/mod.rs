@@ -12,11 +12,11 @@ pub mod layout;
 pub mod new_chat;
 pub mod original;
 pub mod people;
-pub mod remind;
 pub mod settings;
 pub mod start_error;
 pub mod unsubscribe;
 pub mod welcome;
+pub mod when;
 
 pub use add_account::{AddAccountScreen, AddStep, BrowserSignIn};
 pub use chat_list::{CATEGORIES, ChatListPanel, Tab};
@@ -28,11 +28,11 @@ pub use layout::DesktopLayout;
 pub use new_chat::NewChatPane;
 pub use original::OriginalPane;
 pub use people::PeoplePane;
-pub use remind::RemindDialog;
 pub use settings::{ExportInput, SettingsPane};
 pub use start_error::{StartErrorScreen, StartProblem};
 pub use unsubscribe::UnsubscribeDialog;
 pub use welcome::WelcomeScreen;
+pub use when::WhenDialog;
 
 #[cfg(test)]
 mod tests;

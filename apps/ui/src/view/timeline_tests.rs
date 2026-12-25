@@ -176,13 +176,41 @@ fn a_message_that_did_not_go_out_says_why() {
     let bubbles = bubbles(&items);
     assert_eq!(
         bubbles[0].problem_reason.as_deref(),
-        Some("552 message too big")
+        Some("Reason: 552 message too big")
     );
     assert_eq!(
         bubbles[1].time_line,
         format!("09:00, {}", EN.status_waiting)
     );
     assert_eq!(bubbles[1].problem_reason, None);
+}
+
+/// *Send later*: when it goes out matters, not when it was written.
+#[test]
+fn a_message_for_later_says_when_and_then_why_not() {
+    let scheduled = |state| {
+        let mut view = with_job(message("l@x.example", at(0, 8, 0), true), state);
+        view.outbox.as_mut().unwrap().send_at = Some(at(1, 9, 0));
+        view
+    };
+    let now = at(0, 12, 0);
+    let waiting = scheduled(OutboxState::Queued);
+    let mut missed = scheduled(OutboxState::Queued);
+    missed.outbox.as_mut().unwrap().miss().unwrap();
+    let items = build(&[waiting.clone(), missed], None, now, &tz(), &EN);
+    let bubbles = bubbles(&items);
+    let when = moment(at(1, 9, 0), now, &tz(), &EN);
+    assert_eq!(bubbles[0].time_line, format!("Goes out {when}"));
+    assert!(bubbles[0].cancel.is_some() && !bubbles[0].can_reply);
+    assert_eq!(
+        bubbles[1].problem_reason.as_deref(),
+        Some(EN.send_later_missed)
+    );
+    assert!(matches!(bubbles[1].problem, Some(SendProblem::Failed(_))));
+
+    let items = build(&[waiting], None, at(1, 9, 0), &tz(), &EN);
+    let due = &self::bubbles(&items)[0].time_line;
+    assert_eq!(due, &format!("08:00, {}", EN.status_sending));
 }
 
 #[test]

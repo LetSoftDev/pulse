@@ -38,6 +38,9 @@ is `pulse-sync`.
   arriving mail) and jobs that become `Failed` or `Uncertain` go to
   `NoticeService` and the `Notifier` port; never history backfill. A
   notice that cannot be shown is logged at `debug` and dropped.
+- **Send later** (ADR 0022): a job with a chosen time is sent when it is due;
+  more than 12 hours late it becomes `Failed` before any server is asked.
+  Closing Pulse (`Supervisor::send_held`) leaves it queued.
 - **Reminder task:** every 30 seconds brings back the chats whose reminder
   is due (ADR 0021) and shows a notice; no account has to be running.
   After a start or a sleep it leaves sync that time first, so an answer

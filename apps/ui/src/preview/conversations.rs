@@ -10,6 +10,7 @@ use super::fixtures::{address, anna_timeline, chat_rows, forwarded_timeline};
 use super::gallery::list;
 use super::newsletter::{newsletter_header, newsletter_timeline};
 use super::photos::{draft_files, files_timeline, table};
+use super::send_later::later_timeline;
 use super::threads::{thread_header, thread_recipients, thread_timeline};
 use crate::components::{Composer, ConfirmDialog};
 use crate::context::use_strings;
@@ -39,6 +40,8 @@ enum Shown {
     Drop,
     /// The chat of a newsletter instead.
     Newsletter,
+    /// Messages for later instead.
+    Later,
 }
 
 pub(super) fn conversation() -> Element {
@@ -67,6 +70,10 @@ pub(super) fn conversation_thread() -> Element {
 
 pub(super) fn newsletter_screen() -> Element {
     conversation_screen(Shown::Newsletter)
+}
+
+pub(super) fn conversation_later() -> Element {
+    conversation_screen(Shown::Later)
 }
 
 pub(super) fn conversation_drop() -> Element {
@@ -115,6 +122,7 @@ fn conversation_screen(shown: Shown) -> Element {
         Shown::Files => files_timeline(s),
         Shown::Thread => thread_timeline(s),
         Shown::Newsletter => newsletter_timeline(s),
+        Shown::Later => later_timeline(s),
         _ => anna_timeline(s),
     };
     let files = if shown == Shown::Files {
@@ -170,6 +178,7 @@ fn conversation_screen(shown: Shown) -> Element {
                             can_send: true,
                             oninput: |_| {},
                             onsend: |()| {},
+                            onsend_later: |()| {},
                             onattach: |_| {},
                             onremove_file: |_| {},
                             onclear_reply: |()| {},

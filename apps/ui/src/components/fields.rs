@@ -23,6 +23,8 @@ pub enum FieldKind {
     Number,
     /// A day, as `2026-12-29`; the system's calendar picks it.
     Date,
+    /// A time of day, as `09:00`.
+    Time,
 }
 
 impl FieldKind {
@@ -33,6 +35,7 @@ impl FieldKind {
             Self::Password | Self::NewPassword => "password",
             Self::Number => "text",
             Self::Date => "date",
+            Self::Time => "time",
         }
     }
 
@@ -40,7 +43,7 @@ impl FieldKind {
         match self {
             Self::Password => "current-password",
             Self::NewPassword => "new-password",
-            Self::Text | Self::Email | Self::Number | Self::Date => "off",
+            Self::Text | Self::Email | Self::Number | Self::Date | Self::Time => "off",
         }
     }
 }

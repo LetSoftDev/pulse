@@ -9,8 +9,8 @@ use crate::events::{EventBus, EventStream};
 use crate::facade::{AccountChange, NewAccount, Pulse};
 use crate::model::{
     Attachment, Category, Contact, ConversationDeletion, Direction, Draft, DraftAttachment,
-    EmbeddedImages, FoundServers, ImageSender, OutboxJob, OutboxState, PhotoPreview, ProviderKind,
-    RemoteImages, Settings, UnreadableMessage,
+    EmbeddedImages, FoundServers, ImageSender, OutboxJob, PhotoPreview, ProviderKind, RemoteImages,
+    Settings, UnreadableMessage,
 };
 use crate::ports::{
     ArchiveCodec, BlobStore, Clock, MailSessions, MailTransport, MimeCodec, Notifier, SearchHit,
@@ -24,7 +24,7 @@ use crate::services::{
 };
 use crate::views::{
     AccountView, ChatListItem, ChatListQuery, Correspondence, ImportReport, MessageView,
-    OriginalView, PersonView, SenderImages, UnsubscribeOffer,
+    OriginalView, PersonView, SenderImages, UnfinishedSends, UnsubscribeOffer,
 };
 use crate::{
     AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, MessageId, OutboxJobId,
@@ -222,8 +222,8 @@ impl Pulse for PulseCore {
         self.store.unreadable_messages(account).await
     }
 
-    async fn uncertain_sends(&self, account: AccountId) -> CoreResult<u32> {
-        self.store.count_jobs(account, OutboxState::Uncertain).await
+    async fn unfinished_sends(&self, account: AccountId) -> CoreResult<UnfinishedSends> {
+        self.send.unfinished(account).await
     }
 
     async fn start_chat(

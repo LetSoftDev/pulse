@@ -37,6 +37,7 @@ pub fn Composer(
     #[props(default)] busy: bool,
     oninput: EventHandler<String>,
     onsend: EventHandler<()>,
+    onsend_later: EventHandler<()>,
     onattach: EventHandler<Vec<FileData>>,
     onremove_file: EventHandler<usize>,
     onclear_reply: EventHandler<()>,
@@ -66,6 +67,17 @@ pub fn Composer(
                     Icon { name: IconName::Plus }
                 }
                 MessageText { text, can_send, busy, oninput, onsend, onclear_reply }
+                if can_send {
+                    button {
+                        r#type: "button",
+                        class: "btn-icon",
+                        "aria-label": s.send_later,
+                        title: s.send_later,
+                        disabled: busy,
+                        onclick: move |_| onsend_later.call(()),
+                        Icon { name: IconName::Clock }
+                    }
+                }
                 button {
                     r#type: "button",
                     class: "btn-icon accent",

@@ -212,14 +212,20 @@ pub const EN: Strings = Strings {
     remind: "Remind me…",
     remind_again: "Change reminder…",
     remind_clear: "Clear reminder",
-    remind_evening: "This evening",
-    remind_tomorrow: "Tomorrow morning",
+    when_evening: "This evening",
+    when_tomorrow: "Tomorrow morning",
+    when_monday: "Monday morning",
     remind_in_3_days: "In 3 days",
     remind_in_a_week: "In a week",
-    remind_pick_day: "Pick a day",
+    when_pick_day: "Pick a day",
+    when_pick_time: "Time",
     remind_set: "Remind me",
     remind_note: "The chat comes back earlier if new mail arrives. The reminder works while Pulse is running.",
-    remind_passed: "That time has already passed. Choose a later one.",
+    when_passed: "That time has already passed. Choose a later one.",
+    send_later: "Send later",
+    send_later_set: "Schedule",
+    send_later_note: "The message goes out only while your Mac is on and Pulse is running. Otherwise it goes when Pulse next runs, up to 12 hours late.",
+    send_later_missed: "The time to send it passed while Pulse was closed or offline.",
     archive: "Archive",
     unarchive: "Unarchive",
     move_to_chats: "Move to Chats",
@@ -402,6 +408,7 @@ pub const EN: Strings = Strings {
         format!("{address}: the outgoing server refused to sign in. Your messages wait")
     },
     sending_failed: |address| format!("{address}: can’t send. Your messages wait"),
+    goes_out: |when| format!("Goes out {when}"),
     not_sent_reason: |reason| format!("Reason: {reason}"),
     delete_chat_named: |title| format!("Delete the chat “{title}” from the server?"),
     remind_about: |title| format!("Remind me about “{title}”"),
@@ -430,6 +437,13 @@ pub const EN: Strings = Strings {
     unreadable_messages: |n| {
         let messages = if n == 1 { "message" } else { "messages" };
         format!("{n} {messages} could not be read. Open them on your mail service’s website.")
+    },
+    scheduled_sends_warning: |n| {
+        if n == 1 {
+            "1 message is waiting to go out later. It will not be sent.".to_owned()
+        } else {
+            format!("{n} messages are waiting to go out later. They will not be sent.")
+        }
     },
     uncertain_sends_warning: |n| {
         if n == 1 {

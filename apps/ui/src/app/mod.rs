@@ -26,6 +26,7 @@ pub mod remind;
 pub mod removal;
 pub mod root;
 pub mod row_menu;
+pub mod send_later;
 pub mod settings;
 pub mod state;
 pub mod take_back;
@@ -74,6 +75,8 @@ mod remind_tests;
 mod removal_tests;
 #[cfg(test)]
 mod row_menu_tests;
+#[cfg(test)]
+mod send_later_tests;
 #[cfg(test)]
 mod settings_tests;
 #[cfg(test)]

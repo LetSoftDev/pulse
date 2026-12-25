@@ -213,14 +213,20 @@ pub const RU: Strings = Strings {
     remind: "Напомнить…",
     remind_again: "Изменить напоминание…",
     remind_clear: "Снять напоминание",
-    remind_evening: "Сегодня вечером",
-    remind_tomorrow: "Завтра утром",
+    when_evening: "Сегодня вечером",
+    when_tomorrow: "Завтра утром",
+    when_monday: "В понедельник утром",
     remind_in_3_days: "Через 3 дня",
     remind_in_a_week: "Через неделю",
-    remind_pick_day: "Выбрать день",
+    when_pick_day: "Выбрать день",
+    when_pick_time: "Время",
     remind_set: "Напомнить",
     remind_note: "Чат вернётся раньше, если придёт новое письмо. Напоминание сработает, когда Pulse запущен.",
-    remind_passed: "Это время уже прошло. Выберите более позднее.",
+    when_passed: "Это время уже прошло. Выберите более позднее.",
+    send_later: "Отправить позже",
+    send_later_set: "Запланировать",
+    send_later_note: "Сообщение уйдёт, только если Mac включён и Pulse запущен. Если нет — при следующем запуске, но не позже чем через 12 часов.",
+    send_later_missed: "Время отправки прошло, пока Pulse был закрыт или без сети.",
     archive: "В архив",
     unarchive: "Вернуть из архива",
     move_to_chats: "Перенести в Чаты",
@@ -414,6 +420,7 @@ pub const RU: Strings = Strings {
     },
     sending_refused: |address| format!("{address}: сервер отправки не принял вход. Сообщения ждут"),
     sending_failed: |address| format!("{address}: не удаётся отправить. Сообщения ждут"),
+    goes_out: |when| format!("Отправится {when}"),
     not_sent_reason: |reason| format!("Причина: {reason}"),
     delete_chat_named: |title| format!("Удалить чат «{title}» с сервера?"),
     remind_about: |title| format!("Напомнить о чате «{title}»"),
@@ -440,6 +447,17 @@ pub const RU: Strings = Strings {
             RussianPlural::Many => "писем",
         };
         format!("Не удалось прочитать {n} {messages}. Откройте их на сайте почтовой службы.")
+    },
+    scheduled_sends_warning: |n| match russian_plural(n) {
+        RussianPlural::One => {
+            format!("{n} сообщение ждёт отправки в назначенное время. Оно не уйдёт.")
+        }
+        RussianPlural::Few => {
+            format!("{n} сообщения ждут отправки в назначенное время. Они не уйдут.")
+        }
+        RussianPlural::Many => {
+            format!("{n} сообщений ждут отправки в назначенное время. Они не уйдут.")
+        }
     },
     uncertain_sends_warning: |n| match russian_plural(n) {
         RussianPlural::One => format!(

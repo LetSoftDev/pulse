@@ -8,6 +8,7 @@ mod message;
 mod original;
 mod people;
 mod sender_images;
+mod unfinished_sends;
 mod unsubscribe_offer;
 
 pub use account::AccountView;
@@ -17,4 +18,5 @@ pub use message::MessageView;
 pub use original::OriginalView;
 pub use people::{ContactKind, Correspondence, PersonView, SharedFile};
 pub use sender_images::SenderImages;
+pub use unfinished_sends::UnfinishedSends;
 pub use unsubscribe_offer::{UnsubscribeOffer, UnsubscribeWay};

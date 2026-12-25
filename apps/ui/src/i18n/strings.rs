@@ -413,23 +413,35 @@ strings! {
         remind_again,
         /// Chat action: take the mark of a reminder that came off the row.
         remind_clear,
-        /// The reminder dialog: today at 18:00.
-        remind_evening,
-        /// The reminder dialog: tomorrow at 9:00.
-        remind_tomorrow,
+        /// A dialog that asks for a time: today at 18:00.
+        when_evening,
+        /// The same: tomorrow at 9:00.
+        when_tomorrow,
+        /// The same: next Monday at 9:00.
+        when_monday,
         /// The reminder dialog: in three days at 9:00.
         remind_in_3_days,
         /// The reminder dialog: in seven days at 9:00.
         remind_in_a_week,
         /// Label of its date field.
-        remind_pick_day,
+        when_pick_day,
+        /// Label of its time field.
+        when_pick_time,
         /// The button that takes the picked day.
         remind_set,
         /// Under the times: what else brings the chat back, and what the
         /// reminder needs.
         remind_note,
         /// The chosen time is not ahead.
-        remind_passed,
+        when_passed,
+        /// Button of the composer, and the title of its dialog.
+        send_later,
+        /// The button that takes the picked day and time.
+        send_later_set,
+        /// Under the times: what sending later needs.
+        send_later_note,
+        /// Under a message that was not sent: its time passed.
+        send_later_missed,
         /// Chat action: archive.
         archive,
         /// Chat action: bring back from the archive.
@@ -785,6 +797,8 @@ strings! {
         sending_refused: fn(&str) -> String,
         /// Banner: the outgoing mail waits for another reason.
         sending_failed: fn(&str) -> String,
+        /// Under a message that waits for its time: when it goes out.
+        goes_out: fn(&str) -> String,
         /// Under a failed send: the mail server's reason.
         not_sent_reason: fn(&str) -> String,
         /// The question before deleting a chat from the list, by its title.
@@ -815,6 +829,8 @@ strings! {
         remove_account_title: fn(&str) -> String,
         /// The warning about sends that may or may not have gone out.
         uncertain_sends_warning: fn(u32) -> String,
+        /// The warning about messages that wait for their time.
+        scheduled_sends_warning: fn(u32) -> String,
         /// How many messages of an account could not be read.
         unreadable_messages: fn(u32) -> String,
         /// "Removing… 120 of 500".

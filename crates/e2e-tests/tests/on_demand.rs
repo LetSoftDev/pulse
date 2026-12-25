@@ -21,7 +21,9 @@ use pulse_core::views::MessageView;
 use pulse_core::{BlobId, ConversationId};
 use pulse_runtime::PulseRuntime;
 use pulse_storage::{MasterKey, lock_data_dir, open_data_dir};
-use pulse_support::{ANNA, BEN, Machine, all_idle, greenmail_account, tagged, wait_for};
+use pulse_support::{
+    ANNA, BEN, Machine, all_idle, greenmail_account, tagged, wait_for, wait_or_explain,
+};
 use socket_watch::SocketWatch;
 use support::{env, port, raw_imap};
 
@@ -93,6 +95,19 @@ fn search_ben(host: &str, folder: &str, criteria: &str) -> Vec<String> {
         .collect()
 }
 
+/// How far each message (its token, how often Ben's Pulse has it) got: a
+/// message on the server that Pulse lacks was missed by the sync, one
+/// that is not there was never sent.
+fn where_is_the_mail(runtime: &PulseRuntime, host: &str, mail: [(&String, usize); 2]) -> String {
+    let accounts = runtime.handle().block_on(runtime.pulse().accounts());
+    let activity: Vec<_> = accounts.unwrap().iter().map(|a| a.activity).collect();
+    let mail = mail.map(|(token, in_pulse)| {
+        let on_server = search_ben(host, "INBOX", &format!("BODY \"{token}\"")).len();
+        format!("{token}: {on_server} on the server, {in_pulse} in Pulse")
+    });
+    format!("({activity:?}; {})", mail.join("; "))
+}
+
 /// Reads blobs of a data directory no runtime holds any more.
 fn stored_blobs(machine: &Machine, dir: &Path, blobs: &[BlobId]) -> Vec<Vec<u8>> {
     let runtime = tokio::runtime::Builder::new_current_thread()
@@ -157,10 +172,18 @@ fn server_work_on_demand_end_to_end() {
         format!("{large_token} the large file"),
         large.clone(),
     );
-    wait_for("Ben has both", || {
-        tagged(&runtime, ben, ANNA, &small_token).len() == 1
-            && tagged(&runtime, ben, ANNA, &large_token).len() == 1
-    });
+    let has = |token: &str| tagged(&runtime, ben, ANNA, token).len();
+    wait_or_explain(
+        "Ben has both",
+        || has(&small_token) == 1 && has(&large_token) == 1,
+        || {
+            where_is_the_mail(
+                &runtime,
+                &host,
+                [&small_token, &large_token].map(|t| (t, has(t))),
+            )
+        },
+    );
     let small_message = bens(&runtime, ben, &small_token);
     let large_message = bens(&runtime, ben, &large_token);
     assert!(large_message.message.partial, "stored from its structure");

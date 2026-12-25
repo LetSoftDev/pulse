@@ -85,10 +85,22 @@ pub fn greenmail_account(address: &str, name: &str, password: &str, host: &str) 
 }
 
 /// Polls `check` for up to a minute of real time.
-pub fn wait_for(what: &str, mut check: impl FnMut() -> bool) {
+pub fn wait_for(what: &str, check: impl FnMut() -> bool) {
+    wait_or_explain(what, check, String::new);
+}
+
+/// [`wait_for`]; if it never happens, the failure adds what `explain`
+/// finds: a failure seen once on CI must be enough to tell the cause.
+pub fn wait_or_explain(
+    what: &str,
+    mut check: impl FnMut() -> bool,
+    explain: impl FnOnce() -> String,
+) {
     let deadline = Instant::now() + Duration::from_secs(60);
     while !check() {
-        assert!(Instant::now() < deadline, "never happened: {what}");
+        if Instant::now() >= deadline {
+            panic!("never happened: {what} {}", explain());
+        }
         std::thread::sleep(Duration::from_millis(200));
     }
 }

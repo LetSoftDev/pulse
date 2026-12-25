@@ -9,6 +9,9 @@
 //!
 //! [`ServerDiscovery`] implements `pulse_core::ports::ServerFinder`: the
 //! servers of a new account, found from its address (ADR 0018).
+//!
+//! [`UnsubscribeClient`] implements `pulse_core::ports::Unsubscriber`: the
+//! one-click request that ends a newsletter (ADR 0020).
 
 // Pinning trusts one certificate without the OS checks: test builds only.
 #[cfg(all(feature = "test-pinning", not(debug_assertions)))]
@@ -23,6 +26,7 @@ mod smtp;
 mod test_servers;
 mod tls;
 mod transport;
+mod unsubscribe;
 
 pub use config::TransportConfig;
 pub use discovery::ServerDiscovery;
@@ -31,3 +35,4 @@ pub use tls::TlsTrust;
 #[cfg(any(test, feature = "test-pinning"))]
 pub use tls::certificate_sha256;
 pub use transport::EmailTransport;
+pub use unsubscribe::UnsubscribeClient;

@@ -8,7 +8,7 @@ use async_trait::async_trait;
 
 use crate::model::{
     CleanHtml, EmbeddedImages, IncomingMessage, OutgoingMessage, PartialMessage, PhotoPreview,
-    RemoteImages,
+    RemoteImages, UnsubscribeHeaders,
 };
 use crate::{CoreResult, Timestamp};
 
@@ -84,6 +84,13 @@ pub trait MimeCodec: Send + Sync {
     /// those past the codec's size limit, are left out. `Protocol` as in
     /// [`Self::parse`].
     async fn embedded_images(&self, raw: Vec<u8>) -> CoreResult<EmbeddedImages>;
+
+    /// What the headers of a message say about unsubscribing (RFC 2369,
+    /// RFC 8058). `raw` may be the header alone, without a body. `None` if
+    /// it has no `List-Unsubscribe`. The links are as the sender wrote
+    /// them: [`Unsubscriber::check`](super::Unsubscriber::check) decides
+    /// which may be contacted. `Protocol` as in [`Self::parse`].
+    async fn unsubscribe_headers(&self, raw: Vec<u8>) -> CoreResult<Option<UnsubscribeHeaders>>;
 
     /// A small copy of the picture file `content`, drawn from its pixels
     /// and turned upright (ADR 0017). `None` if it is not a picture the

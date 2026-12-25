@@ -8,7 +8,7 @@
 //! first core service that uses it. [`SecretStore`] and [`MailTransport`]
 //! have a fake and a contract suite; [`Authenticator`] has a scripted fake
 //! (its only real implementation needs a browser), and so has
-//! [`ServerFinder`] (the network at large). [`MailSessions`] has
+//! [`ServerFinder`] and [`Unsubscriber`] (the network at large). [`MailSessions`] has
 //! `DirectSessions`, which connects per task. [`ArchiveCodec`] has
 //! `FakeArchiveCodec`, which keeps archives in memory.
 
@@ -28,6 +28,7 @@ mod server_finder;
 mod sessions;
 mod store;
 mod transport;
+mod unsubscriber;
 mod workers;
 
 pub use archive::{ArchiveRepo, ArchiveRows, DraftRow, RestoreRows, RestoredDraft};
@@ -51,4 +52,5 @@ pub use store::{
     MessageRepo, SettingsRepo, Store, SyncStateRepo,
 };
 pub use transport::{MAX_IDLE_WAIT, MailSession, MailTransport};
+pub use unsubscriber::Unsubscriber;
 pub use workers::WorkerControl;

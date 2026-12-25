@@ -34,6 +34,10 @@ directory is `crates/email-engine`; the package is `pulse-email`.
   reads the settings file the address's domain publishes, over verified
   HTTPS, and tries the usual host names. Only that domain is contacted; no
   address, login or password is sent.
+- **Unsubscribing** (`UnsubscribeClient`, an `Unsubscriber`; ADR 0020):
+  the one-click request of RFC 8058 to the host a newsletter names. Only
+  `https` on port 443 of a named public host, no login in the address, no
+  cookies, no redirects, 15 seconds at most.
 - **Nesting guard:** imap-proto parses parenthesised lists recursively,
   so every byte received passes a small lexer first (`imap/depth.rs`). A
   response nested deeper than 40 levels is refused (`Protocol`) and the
@@ -45,7 +49,7 @@ directory is `crates/email-engine`; the package is `pulse-email`.
 
 **May depend on:** `pulse-core`, `async-imap`, `mail-send`, `rustls`,
 `tokio-rustls`, `rustls-platform-verifier`, `tokio`, `reqwest` and
-`html5ever` (finding servers). **Must not:** depend
+`html5ever` (finding servers, unsubscribing). **Must not:** depend
 on other adapter crates, keep or log server replies, addresses, folder
 names or credentials. Errors carry fixed text only. The `log` dependency
 exists to cap `log`'s level at compile time: async-imap traces every

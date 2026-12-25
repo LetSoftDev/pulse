@@ -1,6 +1,7 @@
 //! Which code may use the network, and which servers it may name
 //! (docs/ENGINEERING.md §2, spec AC-02): Pulse talks to the user's mail
-//! servers and to their sign-in pages, never to Letsoft or anyone else.
+//! servers, to their sign-in pages, and to a newsletter's unsubscribe
+//! address when the user asks for it; never to Letsoft.
 //!
 //! A new entry in these lists is a decision about the data boundary:
 //! explain it in the pull request and in `docs/threat-model.md`. What the
@@ -36,6 +37,8 @@ const NETWORK_FILES: &[&str] = &[
     // The account's own servers.
     "crates/email-engine/src/imap/connect.rs",
     "crates/email-engine/src/smtp/connect.rs",
+    // The host a newsletter names for unsubscribing, once the user agreed.
+    "crates/email-engine/src/unsubscribe.rs",
 ];
 
 /// The files that may start another program, which could use the network.

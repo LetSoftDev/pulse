@@ -30,6 +30,7 @@ mod remote;
 mod settings;
 mod sync_state;
 mod unreadable;
+mod unsubscribe;
 
 pub use account::{Account, AuthMethod, Endpoint, ProviderKind, SecretRef, Security};
 pub use activity::{AccountActivity, SendingState};
@@ -71,6 +72,7 @@ pub use unreadable::{
     UNAVAILABLE_RETRY_FIRST, UNAVAILABLE_RETRY_MAX, UNREADABLE_RETRY_GAPS, UnreadableMessage,
     UnreadableReason, unavailable_gap,
 };
+pub use unsubscribe::{UnsubscribeHeaders, UnsubscribeLink};
 
 #[cfg(test)]
 mod tests {

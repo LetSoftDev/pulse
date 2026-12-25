@@ -17,7 +17,8 @@
 //! <content id> <hex content>` header line is one embedded picture (a
 //! PNG); `clean_html` writes `shown:` over the `cid:` of those it is given
 //! and counts the others as missing. A file starting with `photo` is a
-//! picture of 4 by 3 pixels.
+//! picture of 4 by 3 pixels. `List-Unsubscribe: <links separated by
+//! spaces>` and `List-Unsubscribe-Post: yes` are the unsubscribe headers.
 
 use std::fmt::Write as _;
 
@@ -26,6 +27,7 @@ use async_trait::async_trait;
 use crate::model::{
     AttachmentMeta, CleanHtml, EmbeddedImage, EmbeddedImages, HeaderFacts, ImageFormat,
     IncomingMessage, OutgoingMessage, PartialMessage, PhotoPreview, RemoteImages,
+    UnsubscribeHeaders,
 };
 use crate::ports::MimeCodec;
 use crate::rules::normalize_message_id;
@@ -108,6 +110,15 @@ impl MimeCodec for FakeMimeCodec {
             width: 4,
             height: 3,
             bytes: content.into(),
+        }))
+    }
+
+    async fn unsubscribe_headers(&self, raw: Vec<u8>) -> CoreResult<Option<UnsubscribeHeaders>> {
+        let text = String::from_utf8_lossy(&raw);
+        let links = header_values(&text, "List-Unsubscribe").next();
+        Ok(links.map(|links| UnsubscribeHeaders {
+            links: links.split_whitespace().map(str::to_owned).collect(),
+            one_click: header_values(&text, "List-Unsubscribe-Post").any(|value| value == "yes"),
         }))
     }
 
@@ -283,117 +294,5 @@ fn from_hex(hex: &str) -> Option<Vec<u8>> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::model::{Composition, OutgoingAttachment};
-
-    #[tokio::test]
-    async fn decode_part_passes_plain_bodies_and_refuses_encoded_ones() {
-        for encoding in ["7bit", "8bit", "binary", "x-unknown"] {
-            let body = FakeMimeCodec
-                .decode_part(b"%PDF".to_vec(), encoding.into())
-                .await
-                .unwrap();
-            assert_eq!(body, b"%PDF");
-        }
-        for encoding in ["base64", "Quoted-Printable"] {
-            let refused = FakeMimeCodec
-                .decode_part(b"JVBERg==".to_vec(), encoding.into())
-                .await;
-            assert!(
-                matches!(refused, Err(CoreError::Protocol(_))),
-                "{refused:?}"
-            );
-        }
-    }
-    use crate::testing::fixtures::{OWNER, mailbox};
-
-    #[tokio::test]
-    async fn build_and_parse_round_trip() {
-        let message = OutgoingMessage {
-            message_id: "out-1@pulse.example".into(),
-            from: mailbox(OWNER, None),
-            to: vec![mailbox("anna@pulse.example", None)],
-            cc: Vec::new(),
-            bcc: Vec::new(),
-            date: Timestamp::from_millis(7),
-            subject: Some("Hi".into()),
-            body_text: "Hello Anna".into(),
-            composition: Composition::New,
-            attachments: vec![OutgoingAttachment {
-                file_name: "plan.txt".into(),
-                mime_type: "text/plain".into(),
-                content: b"abc".to_vec(),
-            }],
-        };
-        let raw = FakeMimeCodec.build(message).await.unwrap();
-        let parsed = FakeMimeCodec
-            .parse(raw.clone(), Timestamp::from_millis(0))
-            .await
-            .unwrap();
-        assert_eq!(parsed.message_id.as_deref(), Some("out-1@pulse.example"));
-        assert_eq!(parsed.body_text, "Hello Anna");
-        assert_eq!(parsed.date, Timestamp::from_millis(7));
-        assert_eq!(parsed.attachments[0].part_path, "2");
-        let content = FakeMimeCodec
-            .attachment_content(raw, "2".into())
-            .await
-            .unwrap();
-        assert_eq!(content, b"abc");
-    }
-
-    #[tokio::test]
-    async fn clean_html_escapes_the_html() {
-        for images in [RemoteImages::Blocked, RemoteImages::Allowed] {
-            let clean = FakeMimeCodec
-                .clean_html(
-                    "<b class='x'>Tom & \"Anna\"</b>".into(),
-                    images,
-                    EmbeddedImages::default(),
-                )
-                .await
-                .unwrap();
-            assert_eq!(
-                clean.html(),
-                "&lt;b class=&#39;x&#39;&gt;Tom &amp; &quot;Anna&quot;&lt;/b&gt;"
-            );
-            assert_eq!(clean.remote_images_removed(), 0);
-        }
-    }
-
-    #[tokio::test]
-    async fn clean_html_counts_images_only_when_blocked() {
-        let html = "<img src='https://a.example/1.png'><img src='x'>";
-        let blocked = FakeMimeCodec
-            .clean_html(
-                html.into(),
-                RemoteImages::Blocked,
-                EmbeddedImages::default(),
-            )
-            .await
-            .unwrap();
-        let allowed = FakeMimeCodec
-            .clean_html(
-                html.into(),
-                RemoteImages::Allowed,
-                EmbeddedImages::default(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(blocked.remote_images_removed(), 2);
-        assert_eq!(allowed.remote_images_removed(), 0);
-        assert_eq!(blocked.html(), allowed.html());
-    }
-
-    #[tokio::test]
-    async fn unreadable_and_senderless_mail_is_refused() {
-        let mut raw = FakeMimeCodec::mail("x@pulse.example", "anna@pulse.example", &[OWNER], 1);
-        raw.splice(0..0, b"Unreadable: yes\r\n".iter().copied());
-        for raw in [raw, b"Subject: x\r\n\r\n".to_vec()] {
-            assert!(matches!(
-                FakeMimeCodec.parse(raw, Timestamp::from_millis(0)).await,
-                Err(CoreError::Protocol(_))
-            ));
-        }
-    }
-}
+#[path = "fake_mime_tests.rs"]
+mod tests;

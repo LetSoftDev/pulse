@@ -33,6 +33,7 @@ mod quote;
 mod sanitize;
 mod text_cap;
 mod transfer;
+mod unsubscribe;
 
 pub use build::build_message;
 pub use codec::MailCodec;
@@ -52,3 +53,4 @@ pub use quote::split_quote;
 pub use sanitize::clean_html;
 pub use text_cap::{BODY_CUT_MARKER, MAX_BODY_TEXT_BYTES};
 pub use transfer::decode_transfer;
+pub use unsubscribe::{MAX_UNSUBSCRIBE_LINK_BYTES, MAX_UNSUBSCRIBE_LINKS, unsubscribe_headers};

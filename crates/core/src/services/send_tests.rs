@@ -366,6 +366,12 @@ impl MimeCodec for TypesDuringBuild {
     async fn embedded_images(&self, raw: Vec<u8>) -> CoreResult<crate::model::EmbeddedImages> {
         FakeMimeCodec.embedded_images(raw).await
     }
+    async fn unsubscribe_headers(
+        &self,
+        raw: Vec<u8>,
+    ) -> CoreResult<Option<crate::model::UnsubscribeHeaders>> {
+        FakeMimeCodec.unsubscribe_headers(raw).await
+    }
     async fn photo_preview(
         &self,
         content: Vec<u8>,

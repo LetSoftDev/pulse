@@ -7,31 +7,38 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use dioxus::prelude::*;
+use dioxus_desktop::muda::Menu;
 use dioxus_desktop::tao::event::Event;
 use dioxus_desktop::{Config, LogicalSize, WindowBuilder, WindowEvent, use_wry_event_handler};
 use jiff::tz::TimeZone;
+use pulse_core::model::LanguageSetting;
 use pulse_runtime::{
     Adapters, LogGuard, NoticeTexts, OnNoticeClick, PulseRuntime, SharedNoticeTexts, SystemClock,
     WipeScope,
 };
-use pulse_ui::app::{App, AppEnv, DraftKeeper, Launch, PastedFiles, Platform};
+use pulse_ui::app::{App, AppEnv, DraftKeeper, Launch, MenuCommands, PastedFiles, Platform};
 use pulse_ui::context::WindowFocus;
+use pulse_ui::i18n::Language;
 use pulse_ui::screens::StartProblem;
 use pulse_ui::style::stylesheet;
 
 use crate::local_data::{delete_webkit_data, webkit_id, wipe_scope};
+use crate::menu::use_menu_commands;
 use crate::navigation::allow_navigation;
 use crate::open_files::OpenFiles;
 use crate::paste::use_pasted_files;
 use crate::start::problem_of;
 use crate::wipe::{Live, SharedLive, lock};
-use crate::{paths, platform, wipe};
+use crate::{menu, paths, platform, wipe};
 
 /// How long closing the window waits for the unsaved draft (plan U45).
 const DRAFT_SAVE_LIMIT: Duration = Duration::from_secs(2);
 
 /// Pastes kept for a composer that is still storing an earlier one.
 const PASTES_WAITING: usize = 4;
+
+/// Menu commands kept for a UI that is still running an earlier one.
+const COMMANDS_WAITING: usize = 4;
 
 /// Starts Pulse and runs the window until it closes (the process exits
 /// from the window's event loop).
@@ -68,9 +75,11 @@ pub fn run() -> ExitCode {
                     copy_text: platform::copy_text(),
                     wipe: wipe::wipe(live.clone(), open_files.clone(), log_dir, scope()),
                     quit: Arc::new(|| dioxus_desktop::window().close()),
-                    notice_texts: platform::notice_texts(notice_texts.clone()),
+                    system_texts: platform::system_texts(notice_texts.clone()),
                     notice_clicks,
                     pasted_files: PastedFiles::new(PASTES_WAITING),
+                    menu_commands: MenuCommands::new(COMMANDS_WAITING),
+                    show_unread: platform::show_unread(),
                 },
                 drafts: drafts.clone(),
             };
@@ -253,6 +262,9 @@ fn config(closing: Closing) -> Config {
     Config::new()
         .with_window(window)
         .with_custom_head(head())
+        // `Window` shows ours: building one here would create macOS's
+        // application object before `tao` creates its own kind.
+        .with_menu(None::<Menu>)
         // Only an original's sandboxed frame may load (ADR 0014); links
         // in it reach the system browser through dioxus-desktop.
         .with_navigation_handler(allow_navigation)
@@ -282,10 +294,16 @@ fn Window() -> Element {
         }
     });
     use_show_on_notice_click();
-    use_pasted_files(match use_context::<Launch>() {
-        Launch::Running(env) => Some(env.platform.pasted_files),
-        Launch::Failed { .. } => None,
+    let (platform, locale) = match use_context::<Launch>() {
+        Launch::Running(env) => (Some(env.platform), env.system_locale),
+        Launch::Failed { system_locale, .. } => (None, system_locale),
+    };
+    // In the system's language until the UI has read the setting.
+    use_hook(|| {
+        menu::show(Language::resolve(LanguageSetting::System, locale.as_deref()).strings());
     });
+    use_menu_commands(platform.as_ref().map(|on| on.menu_commands.clone()));
+    use_pasted_files(platform.map(|on| on.pasted_files));
     rsx! { App {} }
 }
 

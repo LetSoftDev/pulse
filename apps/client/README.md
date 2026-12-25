@@ -25,6 +25,12 @@ closes.
   reads them and `src/paste.rs` hands them to the open composer. No test
   covers the system clipboard: after changing it, paste a screenshot, a
   file copied in Finder, plain text and a few cells of a table.
+- **Menu bar and Dock:** `src/menu.rs` builds the menu bar in the
+  system's language and again whenever the app's language changes; its own
+  commands (*New Chat* ⌘N, *Search* ⌘F, *Search All Chats* ⇧⌘F) go to the
+  UI, which decides what they do. The Dock icon shows the number of
+  unread messages the UI gives it. Neither can be tested headless: after
+  changing them, try the keys and a language change in a window.
 - **Deleting all data (U34):** *Delete all data on this Mac…* runs
   `PulseRuntime::wipe` on a plain thread (`src/wipe.rs`; the runtime and
   the log guard sit in one slot shared by the close handler and the

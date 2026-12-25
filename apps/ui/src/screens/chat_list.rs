@@ -38,6 +38,7 @@ pub fn ChatListPanel(
     #[props(default)] menu_for: Option<ConversationId>,
     category: Category,
     search: String,
+    #[props(default)] search_focus: u64,
     searching: bool,
     #[props(default)] archive: bool,
     tab: Tab,
@@ -56,7 +57,7 @@ pub fn ChatListPanel(
     let archive = archive && !searching;
     rsx! {
         section { class: "list", "aria-label": s.chats,
-            ListHeader { category, search, searching, oncategory, onsearch, onnew_chat }
+            ListHeader { category, search, search_focus, searching, oncategory, onsearch, onnew_chat }
             {banners}
             ChatRows { rows, selected, menu_for, searching, archive, onopen, onmenu, onarchive }
             BottomTabs { tab, unread, ontab }
@@ -70,6 +71,7 @@ pub fn ChatListPanel(
 fn ListHeader(
     category: Category,
     search: String,
+    search_focus: u64,
     searching: bool,
     oncategory: EventHandler<Category>,
     onsearch: EventHandler<String>,
@@ -83,7 +85,7 @@ fn ListHeader(
                 h1 { class: "list-title", {s.chats} }
                 IconButton { icon: IconName::Plus, label: s.new_chat, accent: true, onclick: onnew_chat }
             }
-            SearchField { value: search, label: s.search, oninput: move |text| onsearch.call(text) }
+            SearchField { value: search, label: s.search, focus: search_focus, oninput: move |text| onsearch.call(text) }
             if !searching {
                 Segmented {
                     label: s.categories_label,

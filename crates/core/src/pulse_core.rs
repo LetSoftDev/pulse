@@ -227,6 +227,10 @@ impl Pulse for PulseCore {
         self.conversations.chat_list(&query).await
     }
 
+    async fn unread_in_chats(&self) -> CoreResult<u32> {
+        self.store.unread_in_chats().await
+    }
+
     async fn chat(&self, conversation: ConversationId) -> CoreResult<ChatListItem> {
         self.conversations.chat(conversation).await
     }

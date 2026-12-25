@@ -16,6 +16,7 @@ pub mod env;
 pub mod events;
 pub mod files;
 pub mod forward;
+pub mod menu_commands;
 pub mod new_chat;
 pub mod notice_clicks;
 pub mod original;
@@ -27,13 +28,14 @@ pub mod row_menu;
 pub mod settings;
 pub mod state;
 pub mod take_back;
+pub mod unread;
 pub mod welcome;
 pub mod wipe;
 
 pub use drafts::DraftKeeper;
 pub use env::{
-    AppEnv, CopyText, Launch, NoticeClicks, OpenFile, PastedFile, PastedFiles, Platform, Quit,
-    SaveDownload, SetNoticeTexts, Wipe, WipeOutcome,
+    AppEnv, CopyText, Launch, MenuCommand, MenuCommands, NoticeClicks, OpenFile, PastedFile,
+    PastedFiles, Platform, Quit, SaveDownload, SetSystemTexts, ShowUnread, Wipe, WipeOutcome,
 };
 pub use root::App;
 pub use state::{AppState, Pane};
@@ -52,6 +54,8 @@ mod files_tests;
 mod forward_tests;
 #[cfg(test)]
 mod harness;
+#[cfg(test)]
+mod menu_commands_tests;
 #[cfg(test)]
 mod notice_clicks_tests;
 #[cfg(test)]

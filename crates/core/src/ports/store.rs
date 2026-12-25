@@ -97,6 +97,10 @@ pub trait ConversationRepo: Send + Sync {
     /// activity time are in unspecified order: callers and contract tests must
     /// not rely on tie order.
     async fn chat_list(&self, query: &ChatListQuery) -> CoreResult<Vec<ChatListItem>>;
+    /// How many unread messages the chats have: conversations of category
+    /// `Chat` that are neither archived nor muted, of accounts not being
+    /// deleted.
+    async fn unread_in_chats(&self) -> CoreResult<u32>;
     /// Applies [`Conversation::set_archived`] (local only). `NotFound` if
     /// missing.
     async fn set_archived(&self, id: ConversationId, archived: bool) -> CoreResult<()>;

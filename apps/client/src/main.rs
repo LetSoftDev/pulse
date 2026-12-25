@@ -6,6 +6,8 @@
 mod files;
 #[cfg(any(target_os = "macos", test))]
 mod local_data;
+#[cfg(target_os = "macos")]
+mod menu;
 #[cfg(any(target_os = "macos", test))]
 mod navigation;
 #[cfg(any(target_os = "macos", test))]

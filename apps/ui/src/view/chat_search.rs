@@ -18,6 +18,8 @@ pub struct ChatSearchView {
     pub hits: Vec<HitRow>,
     /// The search ran and found nothing.
     pub no_results: bool,
+    /// Each change moves the keyboard focus to the field.
+    pub focus: u64,
 }
 
 /// One hit under the search field. No `Debug`: it holds mail text.

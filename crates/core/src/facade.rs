@@ -179,6 +179,9 @@ pub trait Pulse: Send + Sync {
     ) -> CoreResult<ConversationId>;
     /// Rows of a chat list.
     async fn chat_list(&self, query: ChatListQuery) -> CoreResult<Vec<ChatListItem>>;
+    /// How many unread messages the chats have (category `Chat`, neither
+    /// archived nor muted), however long the list is.
+    async fn unread_in_chats(&self) -> CoreResult<u32>;
     /// The chat-list row of one conversation: the conversation header, a
     /// search hit. `NotFound` if it is missing or its account is being
     /// removed.

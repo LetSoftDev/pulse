@@ -214,6 +214,7 @@ fn friday_search(items: &[TimelineItem]) -> ChatSearchView {
         text: "Friday".into(),
         hits,
         no_results: false,
+        focus: 0,
     }
 }
 

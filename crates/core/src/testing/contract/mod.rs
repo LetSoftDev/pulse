@@ -74,6 +74,7 @@ macro_rules! store_contract_tests {
             manual_category_is_sticky,
             incoming_message_unarchives,
             pinned_chats_come_first_and_archiving_unpins,
+            unread_in_chats_leaves_out_quiet_ones,
             chat_rows_say_archived_and_manual,
             mark_read_returns_unread_messages,
             messages_page_is_oldest_first_and_paginates,

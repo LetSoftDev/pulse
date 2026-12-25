@@ -15,6 +15,7 @@ use super::chat_actions::{self, ListNoticeBanner};
 use super::chat_search;
 use super::env::AppEnv;
 use super::forward::ForwardBanners;
+use super::menu_commands::use_menu_commands;
 use super::new_chat;
 use super::original;
 use super::row_menu;
@@ -42,7 +43,7 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
         let pulse = pulse.clone();
         async move { load_rows(pulse, list, text).await }
     });
-    let unread_chats = use_unread_chats(env.pulse.clone(), state);
+    use_menu_commands(&env, state);
     let rows = match &*items.read() {
         Some(Ok(items)) => rows_of(items, &env, s),
         _ => Vec::new(),
@@ -64,10 +65,11 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
             selected,
             category: (state.category)(),
             search: (state.search)(),
+            search_focus: (state.search_focus)(),
             searching: !(state.search)().trim().is_empty(),
             archive: (state.archive)(),
             tab,
-            unread: unread_chats.read().unwrap_or_default(),
+            unread: (state.unread)() > 0,
             banners: rsx! {
                 AccountBanners { accounts: accounts.clone() }
                 ListNoticeBanner {}
@@ -189,26 +191,4 @@ async fn load_rows(
         }
     }
     Ok(rows)
-}
-
-/// Whether a chat has unread messages, read again when the chats change.
-fn use_unread_chats(pulse: Arc<dyn Pulse>, state: AppState) -> Resource<bool> {
-    use_resource(move || {
-        let _ = (state.chats)();
-        let pulse = pulse.clone();
-        async move { any_unread_chat(pulse).await }
-    })
-}
-
-/// Whether a chat (not other mail, not a muted one) has unread messages:
-/// the dot on the Chats tab.
-async fn any_unread_chat(pulse: Arc<dyn Pulse>) -> bool {
-    pulse
-        .chat_list(ChatListQuery::new(Category::Chat))
-        .await
-        .is_ok_and(|items| {
-            items
-                .iter()
-                .any(|item| item.unread_count > 0 && !item.muted)
-        })
 }

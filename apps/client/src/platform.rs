@@ -1,21 +1,24 @@
 //! The platform services the UI asks the client for: saving to
 //! Downloads (plan decision 10) and opening a file in another app (plan
 //! U33, U48), both tagging what they write as downloaded; the clipboard;
-//! the words of system notifications in the app's language (U44), and the
-//! clicks on them.
+//! the words of system notifications and of the menu bar in the app's
+//! language (U44), the clicks on notifications, and the number on the Dock
+//! icon.
 
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
+use dioxus_desktop::tao::platform::macos::WindowExtMacOS as _;
 use futures_util::FutureExt as _;
 use pulse_core::ports::Clock;
 use pulse_runtime::{NoticeTexts, OnNoticeClick, SharedNoticeTexts};
-use pulse_ui::app::{CopyText, NoticeClicks, OpenFile, SaveDownload, SetNoticeTexts};
+use pulse_ui::app::{CopyText, NoticeClicks, OpenFile, SaveDownload, SetSystemTexts, ShowUnread};
 use tokio::sync::watch;
 
 use crate::files::save_and_tag;
+use crate::menu;
 use crate::open_files::OpenFiles;
 use crate::paths;
 use crate::quarantine;
@@ -102,8 +105,9 @@ fn pipe_into(program: &str, text: &str) -> io::Result<()> {
 }
 
 /// Copies the notice words of the app's language into the notifier's
-/// shared table: the next notice uses them.
-pub fn notice_texts(shared: SharedNoticeTexts) -> SetNoticeTexts {
+/// shared table (the next notice uses them) and shows the menu bar in that
+/// language.
+pub fn system_texts(shared: SharedNoticeTexts) -> SetSystemTexts {
     Arc::new(move |strings| {
         shared.set(NoticeTexts {
             new_message: strings.notice_new_message.to_owned(),
@@ -111,6 +115,15 @@ pub fn notice_texts(shared: SharedNoticeTexts) -> SetNoticeTexts {
             not_sent: strings.notice_not_sent.to_owned(),
             maybe_not_sent: strings.notice_maybe_not_sent.to_owned(),
         });
+        menu::show(strings);
+    })
+}
+
+/// Puts the number on the Dock icon.
+pub fn show_unread() -> ShowUnread {
+    Arc::new(|count| {
+        let label = (count > 0).then(|| count.to_string());
+        dioxus_desktop::window().window.set_badge_label(label);
     })
 }
 

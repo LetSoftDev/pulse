@@ -19,11 +19,14 @@ use crate::view::chat_search::{ChatSearchEvent, ChatSearchView, hit_rows};
 /// further back stays unshown rather than loading the whole history.
 const MAX_JUMP_PAGES: usize = 20;
 
-/// The header's search button: shows the empty field.
+/// The header's search button and ⌘F: shows the empty field, or goes back
+/// to the one that shows.
 pub fn open(state: AppState) {
-    let mut search = state.chat_search;
+    let (mut search, mut focus) = (state.chat_search, state.chat_search_focus);
     if search.peek().is_none() {
         search.set(Some(String::new()));
+    } else {
+        focus += 1;
     }
 }
 
@@ -102,6 +105,7 @@ pub fn view(
             .unwrap_or_default(),
         no_results: !text.trim().is_empty() && found.is_some_and(<[SearchHit]>::is_empty),
         text,
+        focus: (state.chat_search_focus)(),
     })
 }
 

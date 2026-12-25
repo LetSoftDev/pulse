@@ -380,3 +380,35 @@ pub async fn pinned_chats_come_first_and_archiving_unpins(store: &dyn Store) {
         assert!(matches!(changed, Err(CoreError::NotFound(_))));
     }
 }
+
+/// Unread messages of every chat are counted together; other categories,
+/// muted and archived chats, and accounts being deleted are not.
+pub async fn unread_in_chats_leaves_out_quiet_ones(store: &dyn Store) {
+    let account = setup(store).await;
+    assert_eq!(store.unread_in_chats().await.unwrap(), 0);
+    let mut news = incoming("n1@pulse.example", "news@shop.example", &[OWNER], 5_000);
+    news.headers.list_unsubscribe = true;
+    let mail = vec![
+        incoming("a1@pulse.example", "anna@pulse.example", &[OWNER], 1_000),
+        incoming("a2@pulse.example", "anna@pulse.example", &[OWNER], 2_000),
+        incoming("b1@pulse.example", "bob@pulse.example", &[OWNER], 3_000),
+        incoming("c1@pulse.example", "carl@pulse.example", &[OWNER], 4_000),
+        news,
+    ];
+    store.ingest(&batch(&account, mail, None)).await.unwrap();
+    assert_eq!(store.unread_in_chats().await.unwrap(), 4);
+
+    let chats = store
+        .chat_list(&ChatListQuery::new(Category::Chat))
+        .await
+        .unwrap();
+    let [carl, bob, _anna] = &chats[..] else {
+        unreachable!("three chats");
+    };
+    store.set_muted(carl.conversation_id, true).await.unwrap();
+    assert_eq!(store.unread_in_chats().await.unwrap(), 3);
+    store.set_archived(bob.conversation_id, true).await.unwrap();
+    assert_eq!(store.unread_in_chats().await.unwrap(), 2);
+    store.begin_account_deletion(account.id).await.unwrap();
+    assert_eq!(store.unread_in_chats().await.unwrap(), 0);
+}

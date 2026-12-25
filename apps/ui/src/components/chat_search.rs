@@ -29,6 +29,7 @@ pub fn ChatSearchPanel(search: ChatSearchView, onsearch: EventHandler<ChatSearch
                     value: search.text.clone(),
                     label: s.search_in_chat,
                     autofocus: true,
+                    focus: search.focus,
                     oninput: move |text| onsearch.call(ChatSearchEvent::Text(text)),
                 }
                 IconButton {

@@ -56,9 +56,13 @@ pub struct AppState {
     pub archive: Signal<bool>,
     /// The search text.
     pub search: Signal<String>,
+    /// Bumped to move the keyboard focus to the search across all chats.
+    pub search_focus: Signal<u64>,
     /// The search inside the open chat: `None` while closed, else what
     /// the user typed (plan U42).
     pub chat_search: Signal<Option<String>>,
+    /// Bumped to move the keyboard focus to that search while it is open.
+    pub chat_search_focus: Signal<u64>,
     /// The message the open chat scrolls to and highlights (a chosen
     /// search hit).
     pub highlight: Signal<Option<MessageId>>,
@@ -67,6 +71,8 @@ pub struct AppState {
     pub original: Signal<Option<ShownOriginal>>,
     /// Chat list generation.
     pub chats: Signal<u64>,
+    /// Unread messages in the chats.
+    pub unread: Signal<u32>,
     /// Open conversation generation.
     pub conversation: Signal<u64>,
     /// Accounts generation.
@@ -114,10 +120,13 @@ impl AppState {
             category: Signal::new(Category::Chat),
             archive: Signal::new(false),
             search: Signal::new(String::new()),
+            search_focus: Signal::new(0),
             chat_search: Signal::new(None),
+            chat_search_focus: Signal::new(0),
             highlight: Signal::new(None),
             original: Signal::new(None),
             chats: Signal::new(0),
+            unread: Signal::new(0),
             conversation: Signal::new(0),
             accounts: Signal::new(0),
             settings: Signal::new(0),

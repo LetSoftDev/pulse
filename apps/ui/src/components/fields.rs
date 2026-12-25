@@ -1,5 +1,7 @@
 //! Text fields: a labelled input with its error, and the search field.
 
+use std::rc::Rc;
+
 use dioxus::prelude::*;
 
 use super::icon::{Icon, IconName};
@@ -137,14 +139,23 @@ pub fn TextArea(
 
 /// A search field (the chat list's, the one inside a chat). `autofocus`:
 /// it takes the focus when it appears (focused from `onmounted`: WebKit
-/// honours the `autofocus` attribute only on the page's first load).
+/// honours the `autofocus` attribute only on the page's first load). Each
+/// change of `focus` moves the focus there again.
 #[component]
 pub fn SearchField(
     #[props(into)] value: String,
     #[props(into)] label: String,
     #[props(default)] autofocus: bool,
+    #[props(default)] focus: u64,
     oninput: EventHandler<String>,
 ) -> Element {
+    let mut field = use_signal(|| None::<Rc<MountedData>>);
+    let at_first = use_hook(|| focus);
+    use_effect(use_reactive!(|focus| {
+        if focus != at_first {
+            take_focus(field.peek().clone());
+        }
+    }));
     rsx! {
         div { class: "search",
             Icon { name: IconName::Search, size: 20 }
@@ -155,14 +166,22 @@ pub fn SearchField(
                 value: "{value}",
                 spellcheck: "false",
                 onmounted: move |event: MountedEvent| {
+                    field.set(Some(event.data()));
                     if autofocus {
-                        spawn(async move {
-                            let _ = event.data().set_focus(true).await;
-                        });
+                        take_focus(Some(event.data()));
                     }
                 },
                 oninput: move |event| oninput.call(event.value()),
             }
         }
+    }
+}
+
+/// Moves the keyboard focus to `field`, once it is on the page.
+fn take_focus(field: Option<Rc<MountedData>>) {
+    if let Some(field) = field {
+        spawn(async move {
+            let _ = field.set_focus(true).await;
+        });
     }
 }

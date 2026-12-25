@@ -645,6 +645,44 @@ strings! {
         unit_gb,
         /// The decimal separator.
         decimal_separator,
+
+        // The menu bar.
+        /// Menu bar: the File menu.
+        menu_file,
+        /// Menu bar: the Edit menu.
+        menu_edit,
+        /// Menu bar: the Window menu.
+        menu_window,
+        /// Menu item: hide Pulse.
+        menu_hide,
+        /// Menu item: hide the other apps.
+        menu_hide_others,
+        /// Menu item: show every app again.
+        menu_show_all,
+        /// Menu item: quit.
+        menu_quit,
+        /// Menu item: close the window.
+        menu_close_window,
+        /// Menu item: undo typing.
+        menu_undo,
+        /// Menu item: redo typing.
+        menu_redo,
+        /// Menu item: cut.
+        menu_cut,
+        /// Menu item: copy.
+        menu_copy,
+        /// Menu item: paste.
+        menu_paste,
+        /// Menu item: select all.
+        menu_select_all,
+        /// Menu item: search in every chat.
+        menu_search_all,
+        /// Menu item: minimize the window.
+        menu_minimize,
+        /// Menu item: zoom the window.
+        menu_zoom,
+        /// Menu item: enter or leave full screen.
+        menu_fullscreen,
     }
     formats {
         /// Short weekday names, Monday first (chat list times).

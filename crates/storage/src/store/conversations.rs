@@ -35,6 +35,11 @@ const CHAT_LIST_SQL: &str = "
     ORDER BY c.pinned DESC, COALESCE(c.last_message_at, c.created_at) DESC
     LIMIT ?4";
 
+const UNREAD_IN_CHATS_SQL: &str = "
+    SELECT COALESCE(SUM(unread_count), 0) FROM conversations
+    WHERE category = ?1 AND archived = 0 AND muted = 0
+      AND account_id IN (SELECT id FROM accounts WHERE deleting = 0)";
+
 #[async_trait]
 impl ConversationRepo for SqliteStore {
     async fn open_direct(
@@ -107,6 +112,17 @@ impl ConversationRepo for SqliteStore {
                         chat_list_item,
                     )?
                     .collect()
+            })
+            .await?)
+    }
+
+    async fn unread_in_chats(&self) -> CoreResult<u32> {
+        Ok(self
+            .db
+            .read(|conn| {
+                Ok(conn
+                    .prepare_cached(UNREAD_IN_CHATS_SQL)?
+                    .query_row([Category::Chat.as_str()], |row| row.get(0))?)
             })
             .await?)
     }

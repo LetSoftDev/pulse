@@ -39,9 +39,10 @@ pub type Quit = Arc<dyn Fn() + Send + Sync>;
 /// an error means the wipe could not run.
 pub type Wipe = Arc<dyn Fn() -> BoxFuture<'static, io::Result<WipeOutcome>> + Send + Sync>;
 
-/// Gives the notifier the notice words of the app's language (plan U44):
-/// called with the language's table whenever the language changes.
-pub type SetNoticeTexts = Arc<dyn Fn(&'static Strings) + Send + Sync>;
+/// Gives the system the words it shows for Pulse in the app's language,
+/// those of notices (plan U44) and of the menu bar: called with the
+/// language's table whenever the language changes.
+pub type SetSystemTexts = Arc<dyn Fn(&'static Strings) + Send + Sync>;
 
 /// The conversation of the system notification clicked last; `None` for a
 /// notice about several conversations, and until the first click. Every
@@ -63,6 +64,25 @@ pub struct PastedFile {
 /// Files pasted into the message, one list per paste. The open composer
 /// subscribes; without one a paste is dropped, and nothing keeps it.
 pub type PastedFiles = broadcast::Sender<Arc<Vec<PastedFile>>>;
+
+/// What the user chose in the menu bar, or by its keys.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MenuCommand {
+    /// Start a new chat.
+    NewChat,
+    /// Search in the open chat, or in all of them if none is open.
+    Search,
+    /// Search in all chats.
+    SearchAll,
+}
+
+/// Commands from the menu bar. The chat list subscribes; without it (no
+/// account yet) a command does nothing.
+pub type MenuCommands = broadcast::Sender<MenuCommand>;
+
+/// Shows how many unread messages the chats have on the app's icon; 0
+/// shows no number.
+pub type ShowUnread = Arc<dyn Fn(u32) + Send + Sync>;
 
 /// What a finished wipe left behind.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -87,12 +107,16 @@ pub struct Platform {
     pub wipe: Wipe,
     /// Closing the window (after a wipe).
     pub quit: Quit,
-    /// The words of system notifications.
-    pub notice_texts: SetNoticeTexts,
+    /// The words of system notifications and of the menu bar.
+    pub system_texts: SetSystemTexts,
     /// Clicks on system notifications.
     pub notice_clicks: NoticeClicks,
     /// Files pasted into the message.
     pub pasted_files: PastedFiles,
+    /// Commands chosen in the menu bar.
+    pub menu_commands: MenuCommands,
+    /// The number on the app's icon.
+    pub show_unread: ShowUnread,
 }
 
 /// Everything a running UI needs.

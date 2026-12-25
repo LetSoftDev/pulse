@@ -84,6 +84,17 @@ impl ConversationRepo for InMemoryStore {
             .collect())
     }
 
+    async fn unread_in_chats(&self) -> CoreResult<u32> {
+        let state = self.lock();
+        Ok(state
+            .conversations
+            .iter()
+            .filter(|c| c.category == Category::Chat && !c.archived && !c.muted)
+            .filter(|c| !state.deleting.contains(&c.account_id))
+            .map(|c| c.unread_count)
+            .sum())
+    }
+
     async fn set_archived(&self, id: ConversationId, archived: bool) -> CoreResult<()> {
         self.lock().conversation_mut(id)?.set_archived(archived);
         Ok(())

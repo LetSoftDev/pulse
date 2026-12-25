@@ -21,6 +21,7 @@ use super::people::PeopleContainer;
 use super::row_menu::RowMenuContainer;
 use super::settings::SettingsContainer;
 use super::state::{AppState, Pane};
+use super::unread::use_unread;
 use super::welcome::WelcomeContainer;
 use super::wipe::WipeDialog;
 use crate::context::use_strings;
@@ -69,6 +70,7 @@ fn Running() -> Element {
     let state = use_context::<AppState>();
     use_core_events(&env, state);
     use_notice_clicks(&env, state);
+    use_unread(&env, state);
     let pulse = env.pulse.clone();
     let settings = use_resource(move || {
         let _ = (state.settings)();
@@ -98,8 +100,8 @@ fn Running() -> Element {
 
 /// The app's language, provided to every component: the system's until
 /// the stored setting is read, then the setting's (after every change in
-/// Settings too, which bumps the settings generation). The notifier gets
-/// the notice words of each new language (plan U44).
+/// Settings too, which bumps the settings generation). The system gets the
+/// words of each new language (plan U44).
 fn use_language(env: &AppEnv, settings: Resource<CoreResult<Settings>>) -> Signal<Language> {
     let locale = env.system_locale.clone();
     let mut language = use_context_provider(|| {
@@ -109,8 +111,8 @@ fn use_language(env: &AppEnv, settings: Resource<CoreResult<Settings>>) -> Signa
         ))
     });
     let locale = env.system_locale.clone();
-    let notice_texts = env.platform.notice_texts.clone();
-    // What the notifier was last given; not a signal: the effect must not
+    let system_texts = env.platform.system_texts.clone();
+    // What the system was last given; not a signal: the effect must not
     // rerun when it changes.
     let given = use_hook(|| Rc::new(Cell::new(None::<Language>)));
     use_effect(move || {
@@ -125,7 +127,7 @@ fn use_language(env: &AppEnv, settings: Resource<CoreResult<Settings>>) -> Signa
         }
         if given.get() != Some(resolved) {
             given.set(Some(resolved));
-            notice_texts(resolved.strings());
+            system_texts(resolved.strings());
         }
     });
     language

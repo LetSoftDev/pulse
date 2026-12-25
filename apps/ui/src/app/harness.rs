@@ -82,6 +82,8 @@ pub struct Harness {
     pub env: Option<AppEnv>,
     /// What the platform was asked to wipe and quit.
     pub wipes: Wipes,
+    /// The numbers the platform was asked to show on the icon.
+    pub badges: Arc<Mutex<Vec<u32>>>,
     /// The notice titles the platform was given, one per language change
     /// (each table's `notice_new_message`).
     pub notice_texts: Arc<Mutex<Vec<&'static str>>>,
@@ -110,6 +112,8 @@ impl Harness {
         let (wipe, quit) = wipes.platform();
         let notice_texts = Arc::new(Mutex::new(Vec::new()));
         let notice_sink = notice_texts.clone();
+        let badges = Arc::new(Mutex::new(Vec::new()));
+        let badge_sink = badges.clone();
         let (notice_clicks, clicks) = watch::channel(None);
         if clicked.is_some() {
             notice_clicks.send_replace(clicked);
@@ -142,7 +146,7 @@ impl Harness {
                 }),
                 wipe,
                 quit,
-                notice_texts: Arc::new(move |strings| {
+                system_texts: Arc::new(move |strings| {
                     notice_sink
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -150,6 +154,13 @@ impl Harness {
                 }),
                 notice_clicks: clicks,
                 pasted_files: broadcast::Sender::new(1),
+                menu_commands: broadcast::Sender::new(1),
+                show_unread: Arc::new(move |count| {
+                    badge_sink
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .push(count);
+                }),
             },
             drafts: DraftKeeper::default(),
         };
@@ -159,6 +170,7 @@ impl Harness {
         harness.copied = copied;
         harness.wipes = wipes;
         harness.notice_texts = notice_texts;
+        harness.badges = badges;
         harness.notice_clicks = notice_clicks;
         harness
     }
@@ -181,6 +193,7 @@ impl Harness {
             env: None,
             wipes: Wipes::default(),
             notice_texts: Arc::default(),
+            badges: Arc::default(),
             notice_clicks: watch::Sender::new(None),
         }
     }

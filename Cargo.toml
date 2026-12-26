@@ -93,6 +93,11 @@ objc2-user-notifications = { version = "0.3.2", default-features = false, featur
 oauth2 = { version = "5", default-features = false, features = ["reqwest"] }
 # Content-IDs in `cid:` URLs (RFC 2392).
 percent-encoding = "2.3"
+# OpenPGP, pulse-openpgp only (ADR 0024). Without `bzip2`: Pulse writes no
+# compressed messages and reads zlib ones.
+pgp = { version = "0.23.1", default-features = false }
+# The random generator `pgp` asks its callers for: the OS seeds it.
+rand = "0.10"
 # Test certificates only.
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem", "crypto"] }
 # The HTTP client of token endpoints and mail server discovery; TLS comes from our rustls config.

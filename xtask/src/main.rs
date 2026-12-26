@@ -16,6 +16,7 @@
 //! See `docs/ENGINEERING.md` §7.
 
 mod bundle;
+mod gnupg;
 mod greenmail;
 mod icon;
 #[cfg(test)]
@@ -101,16 +102,18 @@ fn ci() -> Result<(), String> {
     run("cargo", &["deny", "check"])
 }
 
-/// Starts GreenMail, runs every ignored test except the keychain and
-/// timing (`bench_`) ones, and removes the container (also when the tests
-/// fail).
+/// Builds the GnuPG image, starts GreenMail, runs every ignored test except
+/// the keychain and timing (`bench_`) ones, and removes the container (also
+/// when the tests fail).
 fn test_integration() -> Result<(), String> {
+    let gnupg = gnupg::build_image()?;
     let greenmail = greenmail::GreenMail::start()?;
-    let env: Vec<(&str, &str)> = greenmail
+    let mut env: Vec<(&str, &str)> = greenmail
         .env
         .iter()
         .map(|(name, value)| (name.as_str(), value.as_str()))
         .collect();
+    env.push(("PULSE_GNUPG_IMAGE", &gnupg));
     run_with_env(
         "cargo",
         &[

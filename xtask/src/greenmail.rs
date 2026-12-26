@@ -112,7 +112,7 @@ fn greets(port: u16) -> bool {
 }
 
 /// Runs `docker` and returns its standard output.
-fn docker(args: &[&str]) -> Result<String, String> {
+pub fn docker(args: &[&str]) -> Result<String, String> {
     let output = Command::new("docker")
         .args(args)
         .output()

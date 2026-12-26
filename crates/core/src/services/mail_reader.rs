@@ -83,7 +83,8 @@ impl MailReader {
         let mut outside = self.codec.parse(raw.clone(), fallback_date).await?;
         let sender = outside.from.address.clone();
         if let Some(key) = &outside.headers.autocrypt {
-            self.keys.learn(account, &sender, key).await?;
+            let date = outside.date;
+            self.keys.learn(account, &sender, key, date).await?;
         }
         if outside.encryption.is_none() {
             return Ok(outside);

@@ -25,6 +25,7 @@ mod outbox;
 mod outbox_schedule;
 mod outbox_state;
 mod outgoing;
+mod peer_key;
 mod photo;
 mod presets;
 mod read_mark;
@@ -52,7 +53,7 @@ pub use deletion::{ConversationDeletion, DeletionStep};
 pub use draft::{Draft, DraftAttachment};
 pub use embedded_images::{EmbeddedImage, EmbeddedImages, ImageFormat};
 pub use encryption::{
-    ContentDigest, Encryption, Fingerprint, KeyPair, Lock, OwnKey, PeerKey, PublicKey, SentKey,
+    ContentDigest, Encryption, Fingerprint, KeyPair, Lock, OwnKey, PublicKey, SentKey,
 };
 pub use folder::{Folder, FolderRole};
 pub use image_sender::ImageSender;
@@ -66,6 +67,7 @@ pub use notice::{Notice, SendProblem};
 pub use outbox::{InvalidTransition, OutboxJob, SendOutcome, retry_delay};
 pub use outbox_state::OutboxState;
 pub use outgoing::{Composition, OriginalMessage, OutgoingAttachment, OutgoingMessage};
+pub use peer_key::{FoundKey, KeyDecision, KeyState, PeerKey};
 pub use photo::{MAX_PHOTO_BYTES, PhotoPreview};
 pub use presets::ServerPreset;
 pub use read_mark::ReadMark;

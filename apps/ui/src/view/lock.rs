@@ -1,9 +1,9 @@
 //! The lock of a message being written (ADR 0027): the button beside the
 //! text, and why nothing can be sent.
 
-use pulse_core::Mailbox;
 use pulse_core::rules::LockState;
 use pulse_core::views::Addressing;
+use pulse_core::{EmailAddress, Mailbox};
 
 use crate::i18n::Strings;
 
@@ -17,6 +17,8 @@ pub struct LockView {
     pub closed: bool,
     /// Why nothing can be sent while it is closed.
     pub held: Option<String>,
+    /// Whose key changed, if that is why: the user has to decide first.
+    pub ask_about: Option<EmailAddress>,
 }
 
 /// The lock of a message with `addressing`. `None` when there is nothing to
@@ -26,9 +28,16 @@ pub fn lock_view(addressing: &Addressing, s: &Strings) -> Option<LockView> {
     let lock = addressing.lock.as_ref()?;
     let to = &addressing.recipients;
     let everyone: Vec<&Mailbox> = to.to.iter().chain(&to.cc).collect();
-    (lock.closed || lock.can_encrypt()).then(|| LockView {
+    // With a changed key too: closing the lock then brings the question.
+    (lock.closed || lock.has_keys()).then(|| LockView {
         closed: lock.closed,
         held: held(lock, &everyone, s),
+        ask_about: lock
+            .readers
+            .changed
+            .first()
+            .filter(|_| waits_for_user(lock))
+            .cloned(),
     })
 }
 
@@ -56,10 +65,16 @@ pub fn forward_lock(
         Some(lock) if lock.holds_back() && !lock.own_key => {
             ForwardLock::Held(s.forward_no_own_key.to_owned())
         }
+        Some(lock) if waits_for_user(lock) => ForwardLock::Held((s.forward_key_changed)(address)),
         Some(lock) if lock.holds_back() => ForwardLock::Held((s.forward_held)(address)),
         Some(lock) if lock.closed || (was_encrypted && lock.can_encrypt()) => ForwardLock::Sealed,
         _ => ForwardLock::Open,
     }
+}
+
+/// Whether nothing but a changed key holds the message back.
+fn waits_for_user(lock: &LockState) -> bool {
+    lock.holds_back() && lock.has_keys()
 }
 
 /// Why `lock` holds the message back; `people` give names to the addresses.
@@ -70,7 +85,11 @@ fn held(lock: &LockState, people: &[&Mailbox], s: &Strings) -> Option<String> {
     if !lock.own_key {
         return Some(s.lock_no_own_key.to_owned());
     }
-    let without = &lock.readers.without_key;
+    let (without, text) = if waits_for_user(lock) {
+        (&lock.readers.changed, s.lock_key_changed)
+    } else {
+        (&lock.readers.without_key, s.lock_no_key)
+    };
     if without.is_empty() {
         return Some(s.lock_hidden_copies.to_owned());
     }
@@ -79,7 +98,7 @@ fn held(lock: &LockState, people: &[&Mailbox], s: &Strings) -> Option<String> {
         person.map_or(address.as_str(), |person| person.display_name())
     });
     let names = names.collect::<Vec<_>>().join(", ");
-    Some((s.lock_no_key)(&names, without.len().saturating_sub(NAMES)))
+    Some(text(&names, without.len().saturating_sub(NAMES)))
 }
 
 #[cfg(test)]
@@ -135,6 +154,31 @@ mod tests {
         let lock = LockState::new(Some(Lock::Closed), false, readers);
         let held = view(Some(lock)).unwrap().held;
         assert_eq!(held.as_deref(), Some(EN.lock_no_own_key));
+    }
+
+    /// Only the user can say which key is right.
+    #[test]
+    fn a_changed_key_is_asked_about() {
+        let lena = addr("anna@pulse.example");
+        let changed = |choice, without_key: &[&str]| {
+            let mut lock = state(choice, without_key);
+            lock.readers.changed = vec![lena.clone()];
+            lock
+        };
+        let shown = view(Some(changed(Lock::Closed, &[]))).unwrap();
+        assert_eq!(shown.held, Some((EN.lock_key_changed)("Anna", 0)));
+        assert_eq!(shown.ask_about, Some(lena.clone()));
+        let open = view(Some(changed(Lock::Open, &[]))).unwrap();
+        assert!(open.held.is_none() && open.ask_about.is_none());
+        // Deciding would not be enough.
+        let both = view(Some(changed(Lock::Closed, &["ben@pulse.example"]))).unwrap();
+        let reason = (EN.lock_no_key)("ben@pulse.example", 0);
+        assert!(both.held == Some(reason) && both.ask_about.is_none());
+
+        let lock = changed(Lock::Closed, &[]);
+        let forward = forward_lock(Some(&lock), lena.as_str(), true, &EN);
+        let reason = (EN.forward_key_changed)(lena.as_str());
+        assert!(forward == ForwardLock::Held(reason));
     }
 
     #[test]

@@ -1,16 +1,17 @@
-//! The card of a person: who they are, *Message*, the address, and the
-//! files the two have sent each other.
+//! The card of a person: who they are, *Message*, the address, the
+//! encryption key and the files the two have sent each other.
 
 use std::collections::HashMap;
 
 use dioxus::prelude::*;
-use pulse_core::AttachmentId;
+use pulse_core::{AccountId, AttachmentId};
 
 use crate::components::{
-    Avatar, AvatarSize, FileAction, FileCard, FileRequest, FileState, Icon, IconName,
+    Avatar, AvatarSize, FileAction, FileCard, FileRequest, FileState, Icon, IconName, SoftButton,
 };
 use crate::context::use_strings;
 use crate::view::files::opens_safely;
+use crate::view::key_check::PersonKeyRow;
 use crate::view::people::{PersonCardView, PersonRowView};
 
 /// The card. `notice` repeats the pane's line, for the narrow window
@@ -21,10 +22,12 @@ pub(super) fn PersonCard(
     notice: Option<String>,
     busy: bool,
     copied: bool,
+    keys: Vec<PersonKeyRow>,
     file_states: HashMap<AttachmentId, FileState>,
     onback: EventHandler<()>,
     onmessage: EventHandler<PersonRowView>,
     oncopy: EventHandler<String>,
+    onkey: EventHandler<AccountId>,
     onfile: EventHandler<FileRequest>,
 ) -> Element {
     let s = use_strings();
@@ -58,6 +61,9 @@ pub(super) fn PersonCard(
                 }
             }
             Address { address, copied, oncopy }
+            for row in keys {
+                PersonKey { key: "{row.account}", row, onkey }
+            }
             if !card.files.is_empty() {
                 section { class: "people-section", "aria-labelledby": "person-files",
                     h4 { id: "person-files", class: "people-count", {s.files} }
@@ -79,6 +85,26 @@ pub(super) fn PersonCard(
                     }
                 }
             }
+        }
+    }
+}
+
+/// How things stand with the person's encryption key, and a button to see
+/// it.
+#[component]
+fn PersonKey(row: PersonKeyRow, onkey: EventHandler<AccountId>) -> Element {
+    let s = use_strings();
+    let account = row.account;
+    rsx! {
+        div { class: "person-contact",
+            div { class: "person-text",
+                span { class: "person-label", {s.key_label} }
+                span { class: "person-key", "data-attention": if row.attention { "true" }, {row.status} }
+                if let Some(address) = row.account_address {
+                    span { class: "person-label", {address} }
+                }
+            }
+            SoftButton { label: s.key_open, onclick: move |()| onkey.call(account) }
         }
     }
 }

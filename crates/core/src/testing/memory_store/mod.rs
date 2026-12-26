@@ -85,6 +85,11 @@ impl InMemoryStore {
         self.lock().overtaking_job = Some(job);
     }
 
+    /// While `on`, `KeyRepo::replace_own_key` fails with `Storage`.
+    pub fn fail_own_key_saves(&self, on: bool) {
+        self.lock().own_key_saves_fail = on;
+    }
+
     /// While `on`, every call of `ImageSenderRepo` fails with `Storage`.
     pub fn fail_image_senders(&self, on: bool) {
         self.lock().image_senders_fail = on;

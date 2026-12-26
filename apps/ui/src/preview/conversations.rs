@@ -51,6 +51,8 @@ enum Shown {
     LockOpen,
     /// The same with a closed lock that holds the message back.
     LockHeld,
+    /// The same, for a key that changed.
+    KeyChanged,
 }
 
 pub(super) fn conversation() -> Element {
@@ -95,6 +97,11 @@ pub(super) fn conversation_lock_open() -> Element {
 
 pub(super) fn conversation_lock_held() -> Element {
     conversation_screen(Shown::LockHeld)
+}
+
+/// A closed lock, and another key came for Anna.
+pub(super) fn conversation_key_changed() -> Element {
+    conversation_screen(Shown::KeyChanged)
 }
 
 /// The question before the lock of a chat opens.
@@ -159,7 +166,9 @@ fn conversation_screen(shown: Shown) -> Element {
         Shown::Thread => thread_timeline(s),
         Shown::Newsletter => newsletter_timeline(s),
         Shown::Later => later_timeline(s),
-        Shown::Encrypted | Shown::LockOpen | Shown::LockHeld => encrypted_timeline(s),
+        Shown::Encrypted | Shown::LockOpen | Shown::LockHeld | Shown::KeyChanged => {
+            encrypted_timeline(s)
+        }
         _ => anna_timeline(s),
     };
     let files = if shown == Shown::Files {
@@ -225,6 +234,7 @@ fn conversation_screen(shown: Shown) -> Element {
                             onremove_file: |_| {},
                             onclear_reply: |()| {},
                             onlock: |()| {},
+                            onkey: |_| {},
                         }
                     },
                     onchat: |_| {},
@@ -253,9 +263,15 @@ fn sample_lock(shown: Shown, s: &Strings) -> Option<LockView> {
         Shown::Encrypted => (true, None),
         Shown::LockOpen => (false, None),
         Shown::LockHeld => (true, Some((s.lock_no_key)("Anna", 0))),
+        Shown::KeyChanged => (true, Some((s.lock_key_changed)("Anna", 0))),
         _ => return None,
     };
-    Some(LockView { closed, held })
+    let ask_about = (shown == Shown::KeyChanged).then(|| address("anna@northfold.example"));
+    Some(LockView {
+        closed,
+        held,
+        ask_about,
+    })
 }
 
 /// The reply the composer shows: Anna's first message without files.

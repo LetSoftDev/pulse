@@ -142,7 +142,7 @@ impl From<ExportFileError> for CoreError {
     }
 }
 
-/// Why encrypted mail cannot be sent, or taken back. Each becomes a
+/// Why encrypted mail cannot be sent or taken back, or a key not be taken. Each becomes a
 /// [`CoreError::Validation`] that the UI words with [`EncryptionError::of`],
 /// as it does with [`ExportFileError`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -162,15 +162,37 @@ pub enum EncryptionError {
     /// too large, say.
     #[error("the encrypted message could not be read back")]
     NotReadBack,
+    /// Somebody's key is not the one it was: another one came and the user
+    /// did not decide yet, or the message was encrypted for the one before.
+    #[error("the key of a reader changed")]
+    KeyChanged,
+    /// The file given for someone's key holds none.
+    #[error("the file holds no key")]
+    NotAKeyFile,
+    /// The key in the file is not for this person's address.
+    #[error("the key belongs to another address")]
+    NotTheirKey,
+    /// The key expired, was revoked, or is of a kind Pulse does not accept.
+    #[error("the key cannot be used")]
+    KeyNotUsable,
+    /// The own key cannot be replaced while mail that carries it waits to be
+    /// sent.
+    #[error("there are messages that were not sent yet")]
+    UnsentMail,
 }
 
 impl EncryptionError {
     /// Every case.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 9] = [
         Self::NotForEverybody,
         Self::LockClosed,
         Self::OwnKeyMissing,
         Self::NotReadBack,
+        Self::KeyChanged,
+        Self::NotAKeyFile,
+        Self::NotTheirKey,
+        Self::KeyNotUsable,
+        Self::UnsentMail,
     ];
 
     /// The case `error` came from, if it came from one; see

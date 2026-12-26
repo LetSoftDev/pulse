@@ -30,80 +30,71 @@ fn own(account_id: AccountId, name: &str) -> OwnKey {
 }
 
 fn anna(account_id: AccountId, name: &str) -> PeerKey {
-    PeerKey {
-        account_id,
-        address: addr(ANNA),
-        public: public(name),
-        first_seen: Timestamp::from_millis(9),
-        asks: false,
-    }
+    let times = (Timestamp::from_millis(9), Timestamp::from_millis(8));
+    PeerKey::first(account_id, addr(ANNA), public(name), times)
 }
 
-/// An account has at most one key, and never loses it to another.
-pub async fn own_key_is_never_replaced(store: &dyn Store) {
+/// Making a second key does not lose the first; only replacing it does.
+pub async fn an_own_key_is_replaced_on_purpose(store: &dyn Store) {
     let account = setup(store).await;
     assert_eq!(store.own_key(account.id).await.unwrap(), None);
     let first = own(account.id, "aa");
-    store.add_own_key(&first).await.unwrap();
-
-    let second = store.add_own_key(&own(account.id, "bb")).await;
-
+    let nothing = store.replace_own_key(&first).await;
     assert!(
-        matches!(second, Err(CoreError::Validation(_))),
-        "{second:?}"
+        matches!(nothing, Err(CoreError::NotFound(_))),
+        "{nothing:?}"
     );
-    assert_eq!(store.own_key(account.id).await.unwrap(), Some(first));
-}
-
-/// The first key known for an address stays; another account has its own.
-pub async fn first_peer_key_stays(store: &dyn Store) {
-    let account = setup(store).await;
     let other = account_at("other@pulse.example");
     store.insert_account(&other).await.unwrap();
-    let first = anna(account.id, "aa");
-    store.add_peer_key(&first).await.unwrap();
-
-    store.add_peer_key(&anna(account.id, "bb")).await.unwrap();
-
-    let known = store.peer_key(account.id, &addr(ANNA)).await.unwrap();
-    assert_eq!(known, Some(first));
-    let elsewhere = store.peer_key(other.id, &addr(ANNA)).await.unwrap();
-    assert_eq!(elsewhere, None);
-    let ben = addr("ben@pulse.example");
-    assert_eq!(store.peer_key(account.id, &ben).await.unwrap(), None);
-}
-
-/// Once somebody asked for encrypted mail, they did.
-pub async fn a_peer_asks_for_good(store: &dyn Store) {
-    let account = setup(store).await;
-    let other = account_at("other@pulse.example");
-    store.insert_account(&other).await.unwrap();
-    // No key is known yet: nothing happens.
-    store.set_peer_asks(account.id, &addr(ANNA)).await.unwrap();
-    for id in [account.id, other.id] {
-        store.add_peer_key(&anna(id, "aa")).await.unwrap();
+    let elsewhere = own(other.id, "cc");
+    for key in [&first, &elsewhere] {
+        store.add_own_key(key).await.unwrap();
     }
 
-    store.set_peer_asks(account.id, &addr(ANNA)).await.unwrap();
+    let mut second = own(account.id, "bb");
+    second.created_at = Timestamp::from_millis(70);
+    let added = store.add_own_key(&second).await;
+    assert!(matches!(added, Err(CoreError::Validation(_))), "{added:?}");
+    assert_eq!(store.own_key(account.id).await.unwrap(), Some(first));
+    store.replace_own_key(&second).await.unwrap();
 
-    let asks = |id| async move {
-        let key = store.peer_key(id, &addr(ANNA)).await.unwrap();
-        key.unwrap().asks
-    };
-    assert!(asks(account.id).await);
-    assert!(!asks(other.id).await);
-    let mut ben = anna(account.id, "bb");
-    (ben.address, ben.asks) = (addr("ben@pulse.example"), true);
-    store.add_peer_key(&ben).await.unwrap();
-    let known = store.peer_key(account.id, &ben.address).await.unwrap();
-    assert_eq!(known, Some(ben));
+    assert_eq!(store.own_key(account.id).await.unwrap(), Some(second));
+    assert_eq!(store.own_key(other.id).await.unwrap(), Some(elsewhere));
+}
+
+/// All that is known about someone's key comes back, and another account
+/// has its own.
+pub async fn a_peer_key_is_stored_whole(store: &dyn Store) {
+    let account = setup(store).await;
+    let other = account_at("other@pulse.example");
+    store.insert_account(&other).await.unwrap();
+    let mut key = anna(account.id, "aa");
+    let known = async |id| store.peer_key(id, &addr(ANNA)).await.unwrap();
+    assert_eq!(known(account.id).await, None);
+    store.save_peer_key(&key).await.unwrap();
+    assert_eq!(known(account.id).await.as_ref(), Some(&key));
+
+    (key.asks, key.verified) = (true, true);
+    key.offered = ["bb", "aa", "ff"].map(public).to_vec();
+    key.declined = ["CC", "EE"].map(Fingerprint::new).to_vec();
+    key.public = public("dd");
+    (key.first_seen, key.since) = (Timestamp::from_millis(1), Timestamp::from_millis(2));
+    store.save_peer_key(&key).await.unwrap();
+
+    assert_eq!(known(account.id).await.as_ref(), Some(&key));
+    key.offered.remove(0);
+    store.save_peer_key(&key).await.unwrap();
+    assert_eq!(known(account.id).await, Some(key));
+    assert_eq!(known(other.id).await, None);
+    let ben = addr("ben@pulse.example");
+    assert_eq!(store.peer_key(account.id, &ben).await.unwrap(), None);
 }
 
 /// Keys go with their account; an unknown account takes none.
 pub async fn keys_go_with_their_account(store: &dyn Store) {
     let account = setup(store).await;
     store.add_own_key(&own(account.id, "aa")).await.unwrap();
-    store.add_peer_key(&anna(account.id, "bb")).await.unwrap();
+    store.save_peer_key(&anna(account.id, "bb")).await.unwrap();
 
     crate::testing::delete_whole(store, account.id, 100)
         .await
@@ -114,7 +105,7 @@ pub async fn keys_go_with_their_account(store: &dyn Store) {
     assert_eq!(peer, None);
     let late = store.add_own_key(&own(account.id, "aa")).await;
     assert!(matches!(late, Err(CoreError::NotFound(_))), "{late:?}");
-    let late = store.add_peer_key(&anna(account.id, "bb")).await;
+    let late = store.save_peer_key(&anna(account.id, "bb")).await;
     assert!(matches!(late, Err(CoreError::NotFound(_))), "{late:?}");
 }
 
@@ -123,6 +114,13 @@ pub async fn an_account_being_deleted_takes_no_key(store: &dyn Store) {
     let account = setup(store).await;
     store.begin_account_deletion(account.id).await.unwrap();
     let late = store.add_own_key(&own(account.id, "aa")).await;
+    assert!(matches!(late, Err(CoreError::NotFound(_))), "{late:?}");
+
+    let other = account_at("other@pulse.example");
+    store.insert_account(&other).await.unwrap();
+    store.add_own_key(&own(other.id, "aa")).await.unwrap();
+    store.begin_account_deletion(other.id).await.unwrap();
+    let late = store.replace_own_key(&own(other.id, "bb")).await;
     assert!(matches!(late, Err(CoreError::NotFound(_))), "{late:?}");
 }
 

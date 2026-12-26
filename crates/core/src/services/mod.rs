@@ -21,6 +21,7 @@ mod mail_reader;
 mod mail_writer;
 mod notices;
 mod originals;
+mod peer_keys;
 mod people;
 mod photo_cache;
 mod reminders;

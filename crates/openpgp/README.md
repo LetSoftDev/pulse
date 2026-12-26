@@ -7,7 +7,10 @@ what is good enough to be used. `PgpEngine` (`src/port.rs`) implements the
 
 - **Own key** (`SecretKey`): Ed25519 to sign, Curve25519 to encrypt, no expiry
   date. To and from `Secret` for the keychain.
-- **Other people's keys** (`PublicKey`): one key per file, reduced to what it
+- **The own keys over time** (`KeyRing`): the one in use and those it replaced,
+  which are revoked and only read old mail. One secret holds them all.
+- **Other people's keys** (`PublicKey`): one key (`parse`) or all of a file
+  (`parse_file`), reduced to what it
   proves about itself. `check` says whether it can be written to, and if not,
   why (`KeyProblem`).
 - **Messages**: `encrypt` always signs, and always encrypts to the sender's own

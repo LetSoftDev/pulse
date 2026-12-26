@@ -11,7 +11,9 @@ use crate::events::EventBus;
 use crate::model::{
     Account, FetchLimits, FetchedContent, MessageLocation, PartialMessage, PublicKey, SentKey,
 };
-use crate::ports::{AccountRepo, KeyRepo, MailTransport, MessageRepo, SecretStore, SyncStateRepo};
+use crate::ports::{
+    AccountRepo, Clock, KeyRepo, MailTransport, MessageRepo, SecretStore, SyncStateRepo,
+};
 use crate::services::{CredentialService, KeyService, MailReader, MailWriter};
 use crate::testing::fixtures::{OWNER, account, addr, batch};
 use crate::testing::{
@@ -107,10 +109,11 @@ impl ServerFixture {
             credentials.clone(),
         ));
         let (keys, reader) = mail_reader(store.clone(), secrets.clone(), clock.clone());
-        let writer = mail_writer(store.clone(), secrets.clone(), clock.clone());
+        let blobs = Arc::new(InMemoryBlobStore::new());
+        let writer = mail_writer(store.clone(), blobs.clone(), secrets.clone(), clock.clone());
         Self {
             store,
-            blobs: Arc::new(InMemoryBlobStore::new()),
+            blobs,
             server,
             sessions,
             secrets,
@@ -225,7 +228,8 @@ impl ServerFixture {
             key: public.bytes.clone(),
             asks,
         };
-        let learned = self.keys.learn(&self.account, &addr(address), &sent).await;
+        let (address, now) = (addr(address), self.clock.now());
+        let learned = self.keys.learn(&self.account, &address, &sent, now).await;
         learned.unwrap();
         public
     }

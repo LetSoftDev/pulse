@@ -13,15 +13,17 @@
 mod decrypt;
 mod encrypt;
 mod error;
+mod key_ring;
 mod packets;
 mod policy;
 mod port;
 mod public_key;
 mod secret_key;
 
-pub use decrypt::{Decrypted, SignatureCheck, decrypt};
+pub use decrypt::{Decrypted, SignatureCheck, decrypt, is_for};
 pub use encrypt::encrypt;
 pub use error::{KeyProblem, OpenPgpError};
+pub use key_ring::KeyRing;
 pub use port::PgpEngine;
 pub use public_key::{MAX_KEY_BYTES, PublicKey};
 pub use pulse_core::model::Fingerprint;

@@ -28,13 +28,13 @@ async fn fixture() -> Fixture {
     let clock = Arc::new(FixedClock::new(Timestamp::from_millis(5_000)));
     let secrets = Arc::new(InMemorySecretStore::new());
     let (keys, reader) = mail_reader(store.clone(), secrets.clone(), clock.clone());
-    let writer = mail_writer(store.clone(), secrets.clone(), clock.clone());
+    let blobs = Arc::new(InMemoryBlobStore::new());
+    let writer = mail_writer(store.clone(), blobs.clone(), secrets.clone(), clock.clone());
     let credentials = Arc::new(CredentialService::new(
         secrets,
         Arc::new(FakeAuthenticator::new()),
         clock.clone(),
     ));
-    let blobs = Arc::new(InMemoryBlobStore::new());
     let transport = Arc::new(InMemoryMailServer::new());
     let workers = Arc::new(RecordingWorkers::new());
     let sessions = Arc::new(DirectSessions::new(

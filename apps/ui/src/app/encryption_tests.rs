@@ -48,7 +48,7 @@ async fn turning_encryption_on_asks_and_then_shows_the_key() {
     app.until("the group", |html| html.contains(EN.encryption_off))
         .await;
 
-    app.act(|state| encryption::ask(state, id, "me@pulse.example".into()));
+    app.act(|state| encryption::ask(state, id, "me@pulse.example".into(), false));
 
     let question = (EN.encryption_question_text)("me@pulse.example");
     app.until("the question", |html| html.contains(&question))
@@ -57,7 +57,7 @@ async fn turning_encryption_on_asks_and_then_shows_the_key() {
     assert_eq!(accounts[0].encryption_key, None, "nothing before the yes");
 
     let core = fake.core.clone();
-    app.act(|state| encryption::enable(core, state, &EN));
+    app.act(|state| encryption::make(core, state, &EN));
 
     let html = app
         .until("the key", |html| {
@@ -75,13 +75,13 @@ async fn a_key_the_keychain_refuses_is_said() {
     app.act(|state| {
         let mut pane = state.pane;
         pane.set(Pane::Settings);
-        encryption::ask(state, id, "me@pulse.example".into());
+        encryption::ask(state, id, "me@pulse.example".into(), false);
     });
     fake.world.secrets.set_denied(true);
     let core = fake.core.clone();
-    app.act(|state| encryption::enable(core, state, &EN));
+    app.act(|state| encryption::make(core, state, &EN));
     app.until_state("the reason", |state| {
-        state.notice.peek().is_some() && state.enabling.peek().is_none()
+        state.notice.peek().is_some() && state.making_key.peek().is_none()
     })
     .await;
     assert_eq!(ok(fake.core.accounts().await)[0].encryption_key, None);

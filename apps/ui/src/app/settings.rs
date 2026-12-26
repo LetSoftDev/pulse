@@ -9,7 +9,7 @@ use pulse_core::model::{ImageSender, Settings};
 use pulse_core::views::AccountView;
 
 use super::data;
-use super::encryption::{self, EnablingDialog};
+use super::encryption::{self, MakingKeyDialog};
 use super::env::AppEnv;
 use super::removal;
 use super::state::{AppState, Pane};
@@ -19,7 +19,7 @@ use crate::context::use_strings;
 use crate::i18n::Strings;
 use crate::screens::SettingsPane;
 use crate::view::accounts::account_row;
-use crate::view::encryption::encryption_row;
+use crate::view::encryption::{KeyRequest, encryption_row};
 use crate::view::export::ExportForm;
 use crate::view::image_senders::image_sender_rows;
 use crate::view::removal::removal_warning;
@@ -57,6 +57,7 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
         .unwrap_or_default();
     let (remove_pulse, change_pulse) = (env.pulse.clone(), env.pulse.clone());
     let forget_pulse = env.pulse.clone();
+    let key_env = env.clone();
     let export = use_signal(ExportForm::default);
     let removable = accounts.clone();
     rsx! {
@@ -82,9 +83,18 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
                     removal::ask(remove_pulse.clone(), state, id, lost, s);
                 }
             },
-            onencrypt: move |id| {
-                if let Some(view) = accounts.iter().find(|view| view.account.id == id) {
-                    encryption::ask(state, id, view.account.address.as_str().to_owned());
+            onkey: move |request: KeyRequest| {
+                let id = request.account();
+                let view = accounts.iter().find(|view| view.account.id == id);
+                let Some(address) = view.map(|view| view.account.address.as_str()) else {
+                    return;
+                };
+                match request {
+                    KeyRequest::TurnOn(_) => encryption::ask(state, id, address.to_owned(), false),
+                    KeyRequest::Replace(_) => encryption::ask(state, id, address.to_owned(), true),
+                    KeyRequest::SavePublic(_) => {
+                        encryption::save_public_key(&key_env, state, (id, address), s);
+                    }
                 }
             },
             onchange: move |change: SettingChange| save(change_pulse.clone(), state, change),
@@ -94,7 +104,7 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
             onwipe: move |()| wipe::ask(state),
         }
         RemovalDialog {}
-        EnablingDialog {}
+        MakingKeyDialog {}
     }
 }
 

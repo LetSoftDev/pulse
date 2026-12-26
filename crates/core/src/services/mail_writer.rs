@@ -6,7 +6,7 @@ use std::sync::Arc;
 use crate::model::{
     Account, Encryption, IncomingMessage, Lock, Message, OutboxJob, OutgoingMessage,
 };
-use crate::ports::{Clock, EncryptRequest, MimeCodec, OpenPgp, Store};
+use crate::ports::{BlobStore, Clock, EncryptRequest, MimeCodec, OpenPgp, Store};
 use crate::rules::{LockState, Readers, Recipients};
 use crate::services::keys::ReaderKeys;
 use crate::services::{KeyService, MailReader};
@@ -15,6 +15,7 @@ use crate::{CoreError, CoreResult, EncryptionError, Timestamp};
 /// Builds outgoing mail and encrypts it where the lock is closed.
 pub struct MailWriter {
     store: Arc<dyn Store>,
+    blobs: Arc<dyn BlobStore>,
     codec: Arc<dyn MimeCodec>,
     openpgp: Arc<dyn OpenPgp>,
     keys: Arc<KeyService>,
@@ -35,6 +36,7 @@ impl MailWriter {
     #[must_use]
     pub fn new(
         store: Arc<dyn Store>,
+        blobs: Arc<dyn BlobStore>,
         codec: Arc<dyn MimeCodec>,
         openpgp: Arc<dyn OpenPgp>,
         keys: Arc<KeyService>,
@@ -43,6 +45,7 @@ impl MailWriter {
     ) -> Self {
         Self {
             store,
+            blobs,
             codec,
             openpgp,
             keys,
@@ -124,9 +127,14 @@ impl MailWriter {
         }
     }
 
-    /// Whether the message of `job` may still go out as it was written: one
-    /// in the clear is refused (`LockClosed`) once the lock is closed.
+    /// Whether the user can send the message of `job` again as it was
+    /// written: one in the clear is refused (`LockClosed`) once the lock is
+    /// closed, an encrypted one (`KeyChanged`) unless
+    /// [its keys are still right](Self::is_for_its_readers).
     pub(super) async fn check_again(&self, job: &OutboxJob) -> CoreResult<()> {
+        if !self.is_for_its_readers(job).await? {
+            return Err(EncryptionError::KeyChanged.into());
+        }
         let message = self.store.message(job.message_id).await?;
         if message.encryption.is_some() {
             return Ok(());
@@ -145,6 +153,38 @@ impl MailWriter {
         Ok(())
     }
 
+    /// Whether everybody the message of `job` goes to can read it with the
+    /// key Pulse would use for them now. It was encrypted when the user wrote
+    /// it, and since then somebody's key may have changed or expired. A
+    /// message in the clear needs no key.
+    pub async fn is_for_its_readers(&self, job: &OutboxJob) -> CoreResult<bool> {
+        let message = self.store.message(job.message_id).await?;
+        if message.encryption.is_none() {
+            return Ok(true);
+        }
+        let account = self.store.account(job.account_id).await?;
+        let to = Recipients {
+            to: message.to,
+            cc: message.cc,
+            bcc: Vec::new(),
+        };
+        let now = self.clock.now();
+        let ReaderKeys { keys, readers } = self.keys.of_readers(&account, &to, now).await?;
+        if !(readers.without_key.is_empty() && readers.changed.is_empty()) {
+            return Ok(false);
+        }
+        let mime = self.blobs.get(job.mime_blob).await?;
+        let checked = match self.codec.encrypted_content(mime).await {
+            Ok(Some(sealed)) => self.openpgp.is_for(sealed, keys, now).await,
+            Ok(None) => Ok(false),
+            Err(error) => Err(error),
+        };
+        match checked {
+            Err(CoreError::Validation(_) | CoreError::Protocol(_)) => Ok(false),
+            checked => checked,
+        }
+    }
+
     async fn encrypt(
         &self,
         account: &Account,
@@ -152,7 +192,8 @@ impl MailWriter {
         keys: ReaderKeys,
     ) -> CoreResult<Written> {
         let own = self.keys.secret(account.id).await?;
-        let own = own.ok_or(EncryptionError::OwnKeyMissing)?;
+        let known = self.store.own_key(account.id).await?;
+        let (own, known) = own.zip(known).ok_or(EncryptionError::OwnKeyMissing)?;
         // A message for later is signed as of then, or its reader would see
         // when it was written.
         let at = message.date;
@@ -162,6 +203,7 @@ impl MailWriter {
         let request = EncryptRequest {
             content: self.codec.build_content(message).await?,
             own,
+            signer: known.public.fingerprint,
             readers: keys.keys,
             now: at,
         };

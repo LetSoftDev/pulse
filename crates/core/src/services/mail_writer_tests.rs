@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used)]
 
 use super::*;
-use crate::model::{DraftAttachment, Lock, OutboxState, OutgoingAttachment};
+use crate::model::{DraftAttachment, KeyDecision, Lock, OutboxState, OutgoingAttachment};
 use crate::ports::{BlobStore, ConversationRepo, DraftRepo, KeyRepo, MessageRepo, OutboxRepo};
 use crate::services::{AttachmentService, SendRequest, SendService};
 use crate::testing::fixtures::{OWNER, addr, mailbox};
@@ -444,6 +444,58 @@ async fn a_message_in_the_clear_is_not_sent_again_under_a_closed_lock() {
 
     f.send.set_lock(f.chat, Lock::Open).await.unwrap();
     f.send.retry(ids[0]).await.unwrap();
+}
+
+/// Somebody could not read it any more, or it is for a key the user does not
+/// trust: they have to write it again.
+#[tokio::test]
+async fn an_encrypted_message_is_not_sent_again_once_a_key_changed() {
+    let f = fixture().await;
+    f.world.knows_key(ANNA, false).await;
+    let store = &f.world.store;
+    let mut jobs = Vec::new();
+    for encrypted in [false, true] {
+        let id = f.send.send(request(f.chat, encrypted)).await.unwrap();
+        jobs.push(store.outbox_job(id).await.unwrap());
+    }
+    let [plain, sealed] = &jobs[..] else {
+        unreachable!()
+    };
+    let fits = async |job| f.world.writer.is_for_its_readers(job).await.unwrap();
+    assert!(fits(sealed).await && fits(plain).await);
+
+    f.world.clock.advance(std::time::Duration::from_secs(60));
+    let new = FakeOpenPgp::key_of(ANNA, 2);
+    f.world.learns(ANNA, new.clone(), false).await;
+    assert!(!fits(sealed).await, "nobody knows which key is right");
+    assert!(fits(plain).await, "it needs none");
+    let accept = KeyDecision::Accept(new.fingerprint);
+    let (keys, id) = (&f.world.keys, f.world.account.id);
+    keys.decide(id, &addr(ANNA), &accept).await.unwrap();
+    assert!(!fits(sealed).await, "it is for the old one");
+
+    let mut failed = sealed.clone();
+    failed.stop_for_key().unwrap();
+    store.save_job(&failed, OutboxState::Queued).await.unwrap();
+    let refused = f.send.retry(failed.id).await;
+    assert_eq!(refused, Err(EncryptionError::KeyChanged.into()));
+}
+
+/// The key expired while the message waited.
+#[tokio::test]
+async fn an_encrypted_message_for_an_expired_key_is_not_for_its_reader() {
+    let f = fixture().await;
+    let minutes = |minutes: u64| std::time::Duration::from_secs(minutes * 60);
+    let end = f.world.clock.now().plus(minutes(2));
+    let key = FakeOpenPgp::key_until(ANNA, end);
+    f.world.learns(ANNA, key, false).await;
+    let id = f.send.send(request(f.chat, true)).await.unwrap();
+    let job = f.world.store.outbox_job(id).await.unwrap();
+    for expected in [true, false] {
+        f.world.clock.advance(minutes(1) + minutes(1) / 2);
+        let fits = f.world.writer.is_for_its_readers(&job).await.unwrap();
+        assert_eq!(fits, expected);
+    }
 }
 
 /// A forward asks before a chat exists; one that does keeps its lock.

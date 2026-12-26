@@ -17,6 +17,7 @@ pub mod format;
 pub mod forward;
 pub mod history;
 pub mod image_senders;
+pub mod key_check;
 pub mod keys;
 pub mod lock;
 pub mod original;

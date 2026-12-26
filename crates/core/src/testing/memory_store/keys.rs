@@ -38,6 +38,20 @@ impl KeyRepo for InMemoryStore {
         Ok(())
     }
 
+    async fn replace_own_key(&self, key: &OwnKey) -> CoreResult<()> {
+        let mut state = self.lock();
+        if state.own_key_saves_fail {
+            return Err(CoreError::Storage("the disk is full".into()));
+        }
+        if state.deleting.contains(&key.account_id) {
+            return Err(CoreError::NotFound("account".into()));
+        }
+        let mut keys = state.own_keys.iter_mut();
+        let known = keys.find(|known| known.account_id == key.account_id);
+        *known.ok_or_else(|| CoreError::NotFound("key".into()))? = key.clone();
+        Ok(())
+    }
+
     async fn peer_key(
         &self,
         account: AccountId,
@@ -50,25 +64,12 @@ impl KeyRepo for InMemoryStore {
             .cloned())
     }
 
-    async fn add_peer_key(&self, key: &PeerKey) -> CoreResult<()> {
+    async fn save_peer_key(&self, key: &PeerKey) -> CoreResult<()> {
         let mut state = self.lock();
         state.require_account(key.account_id)?;
-        let known = state
-            .peer_keys
-            .iter()
-            .any(|known| known.account_id == key.account_id && known.address == key.address);
-        if !known {
-            state.peer_keys.push(key.clone());
-        }
-        Ok(())
-    }
-
-    async fn set_peer_asks(&self, account: AccountId, address: &EmailAddress) -> CoreResult<()> {
-        let mut state = self.lock();
-        let mut keys = state.peer_keys.iter_mut();
-        if let Some(key) = keys.find(|key| key.account_id == account && key.address == *address) {
-            key.asks = true;
-        }
+        let keys = &mut state.peer_keys;
+        keys.retain(|known| (known.account_id, &known.address) != (key.account_id, &key.address));
+        keys.push(key.clone());
         Ok(())
     }
 }

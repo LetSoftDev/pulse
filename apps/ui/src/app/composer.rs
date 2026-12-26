@@ -27,7 +27,7 @@ use super::env::AppEnv;
 use super::lock::ShownLock;
 use super::photos::use_draft_photos;
 use super::state::AppState;
-use super::{lock, send_later};
+use super::{key_check, lock, send_later};
 use crate::components::{Composer, ComposerFile};
 use crate::context::use_strings;
 use crate::i18n::{Strings, error_text};
@@ -99,6 +99,7 @@ pub fn ComposerContainer(
             onremove_file: move |index| remove(Change::RemoveFile(index)),
             onclear_reply: move |()| clear_reply(Change::ClearReply),
             onlock: move |()| lock::toggle(pulse.clone(), state, conversation, s),
+            onkey: move |address| key_check::ask(state, account, address),
         }
     }
 }

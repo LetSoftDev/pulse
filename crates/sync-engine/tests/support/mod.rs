@@ -125,6 +125,7 @@ impl Harness {
             blobs: blobs.clone(),
             transport: Arc::new(server.clone()),
             reader,
+            writer: mail_writer(store.clone(), blobs.clone(), secrets.clone(), clock.clone()),
             credentials,
             clock: clock.clone(),
             events: events.clone(),
@@ -169,7 +170,12 @@ impl Harness {
         SendService::new(
             self.store.clone(),
             self.blobs.clone(),
-            mail_writer(self.store.clone(), self.secrets.clone(), self.clock.clone()),
+            mail_writer(
+                self.store.clone(),
+                self.blobs.clone(),
+                self.secrets.clone(),
+                self.clock.clone(),
+            ),
             workers,
             self.clock.clone(),
             self.events.clone(),

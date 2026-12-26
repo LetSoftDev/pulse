@@ -18,6 +18,7 @@ pub mod events;
 mod file_list;
 pub mod files;
 pub mod forward;
+pub mod key_check;
 pub mod lock;
 pub mod menu_commands;
 pub mod new_chat;
@@ -65,6 +66,8 @@ mod files_tests;
 mod forward_tests;
 #[cfg(test)]
 mod harness;
+#[cfg(test)]
+mod key_check_tests;
 #[cfg(test)]
 mod lock_tests;
 #[cfg(test)]

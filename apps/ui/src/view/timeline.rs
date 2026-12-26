@@ -233,6 +233,9 @@ fn bubble(
                 if job.has_missed_its_time() {
                     return Some(s.send_later_missed.to_owned());
                 }
+                if job.was_stopped_for_key() {
+                    return Some(s.not_sent_key_changed.to_owned());
+                }
                 job.last_error.as_deref().map(s.not_sent_reason)
             }),
         can_reply,

@@ -1278,6 +1278,10 @@ a.btn-primary {
   text-wrap: pretty;
 }
 
+.composer-ask {
+  padding: 0 14px 6px;
+}
+
 .reply-chip {
   position: relative;
   margin-bottom: 6px;
@@ -2279,6 +2283,51 @@ a.btn-primary {
 
 .dialog-warning {
   color: var(--danger);
+}
+
+/* Someone's encryption key. */
+
+.dialog .fingerprint {
+  margin: 0;
+  font: var(--text-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.key-label,
+.dialog-text .key-hint {
+  font: var(--text-hint);
+  color: var(--muted);
+}
+
+.key-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-s);
+}
+
+/* The question comes first, and apart from the rest. */
+.key-offered {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-s);
+  padding: var(--gap-m);
+  border-radius: var(--radius-tile);
+  background: var(--surface-2);
+}
+
+.key-offered .btn-soft {
+  background: var(--surface);
+}
+
+.key-file {
+  position: relative;
+  margin-right: auto;
+}
+
+.key-file:focus-within {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
 }
 
 .dialog-actions {

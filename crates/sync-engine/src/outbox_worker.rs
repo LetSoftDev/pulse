@@ -248,6 +248,16 @@ impl OutboxWorker {
         }
     }
 
+    /// Leaves a message to the user that somebody could not read, or that
+    /// was encrypted for a key the user does not trust any more.
+    async fn stop_for_key(&mut self, mut job: OutboxJob) -> Step {
+        if job.stop_for_key().is_ok() && self.save(&job, OutboxState::Queued).await {
+            Step::Progress
+        } else {
+            Step::Skipped
+        }
+    }
+
     async fn work(&mut self, job: OutboxJob) -> JobResult {
         let account = match self.ctx.store.account(job.account_id).await {
             Ok(account) => account,
@@ -257,7 +267,13 @@ impl OutboxWorker {
             }
         };
         match job.state {
-            OutboxState::Queued => self.send(&account, job).await,
+            OutboxState::Queued => match self.ctx.writer.is_for_its_readers(&job).await {
+                Ok(false) => Ok(self.stop_for_key(job).await),
+                // Without its message or MIME `send` cannot send it either,
+                // and says so.
+                Ok(true) | Err(CoreError::NotFound(_)) => self.send(&account, job).await,
+                Err(_) => Ok(Step::Stuck),
+            },
             OutboxState::Uncertain => self.reconcile(&account, job).await,
             OutboxState::Accepted => self.finish(&account, &job).await,
             OutboxState::Sending | OutboxState::Failed => Ok(Step::Skipped),

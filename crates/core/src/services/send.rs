@@ -231,7 +231,8 @@ impl SendService {
     /// The user's "Try again" (`Failed`) or "Send again" (`Uncertain`,
     /// after the UI warned that the message may arrive twice): queues the
     /// job afresh and wakes the worker. `Validation` in any other state, and
-    /// for a message in the clear once the lock of its chat is closed.
+    /// for a message in the clear once the lock of its chat is closed;
+    /// `KeyChanged` for an encrypted one that somebody could not read by now.
     pub async fn retry(&self, id: OutboxJobId) -> CoreResult<()> {
         let mut job = self.store.outbox_job(id).await?;
         self.writer.check_again(&job).await?;

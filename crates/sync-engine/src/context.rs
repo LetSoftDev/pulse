@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use pulse_core::events::EventBus;
 use pulse_core::ports::{BlobStore, Clock, MAX_IDLE_WAIT, MailTransport, Notifier, Store};
-use pulse_core::services::{CredentialService, MailReader};
+use pulse_core::services::{CredentialService, MailReader, MailWriter};
 
 /// The ports the workers use, built once by the runtime.
 pub struct SyncContext {
@@ -17,6 +17,8 @@ pub struct SyncContext {
     pub transport: Arc<dyn MailTransport>,
     /// Reads fetched mail, encrypted or not (off the async threads).
     pub reader: Arc<MailReader>,
+    /// Knows whether an encrypted message can still go out.
+    pub writer: Arc<MailWriter>,
     /// Credentials for each connection, refreshed when needed.
     pub credentials: Arc<CredentialService>,
     /// "Now", for cursors, schedules and the outbox.

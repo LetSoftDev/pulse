@@ -51,7 +51,9 @@ async fn a_signature_is_checked_against_the_known_key() {
         key: anna.bytes,
         asks: false,
     };
-    f.keys.learn(&f.account, &addr(ANNA), &sent).await.unwrap();
+    let now = f.clock.now();
+    let learned = f.keys.learn(&f.account, &addr(ANNA), &sent, now).await;
+    learned.unwrap();
 
     let after = read(&f, signed).await;
     assert_eq!(after.encryption, Some(Encryption::Signed));

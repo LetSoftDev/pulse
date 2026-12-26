@@ -133,14 +133,15 @@ async fn a_sent_message_is_synced_once_and_a_restart_adds_nothing() {
         keys.clone(),
         clock.clone(),
     ));
-    let writer = MailWriter::new(
+    let writer = Arc::new(MailWriter::new(
         store.clone(),
+        blobs.clone(),
         Arc::new(MailCodec),
         openpgp,
         keys,
         reader.clone(),
         clock.clone(),
-    );
+    ));
     let credentials = Arc::new(CredentialService::new(
         secrets,
         Arc::new(FakeAuthenticator::new()),
@@ -171,6 +172,7 @@ async fn a_sent_message_is_synced_once_and_a_restart_adds_nothing() {
             ..TransportConfig::default()
         })),
         reader,
+        writer: writer.clone(),
         credentials,
         clock: clock.clone(),
         events: events.clone(),
@@ -187,7 +189,7 @@ async fn a_sent_message_is_synced_once_and_a_restart_adds_nothing() {
     let send = SendService::new(
         store.clone(),
         blobs.clone(),
-        Arc::new(writer),
+        writer,
         workers.clone(),
         clock.clone(),
         events.clone(),

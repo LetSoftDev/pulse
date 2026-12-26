@@ -109,6 +109,13 @@
   -webkit-user-select: text;
 }
 
+/* What can be done with a key. */
+.setting-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-s);
+}
+
 .setting-text .address {
   overflow: hidden;
   text-overflow: ellipsis;

@@ -5,7 +5,7 @@
 mod common;
 
 use common::{fixture_file, now, person};
-use pulse_core::model::{Encryption, KeyPair, PublicKey as KnownKey};
+use pulse_core::model::{Encryption, KeyPair, KeyState, PublicKey as KnownKey};
 use pulse_core::ports::{DecryptRequest, Decrypted, EncryptRequest, OpenPgp};
 use pulse_core::{CoreError, EmailAddress, Secret};
 use pulse_openpgp::{PgpEngine, SecretKey, encrypt};
@@ -73,6 +73,7 @@ async fn a_message_is_written_for_its_readers_and_the_user() {
     let request = |readers: Vec<KnownKey>, own: &KeyPair| EncryptRequest {
         content: CONTENT.to_vec(),
         own: own.secret.clone(),
+        signer: own.public.fingerprint.clone(),
         readers,
         now: now(),
     };
@@ -152,4 +153,78 @@ async fn a_key_that_must_not_be_used_is_refused() {
         let refused = PgpEngine.public_key(fixture_file(name), now()).await;
         assert!(matches!(refused, Err(CoreError::Validation(_))), "{name}");
     }
+}
+
+/// The store says which key is in use, the keychain holds them all.
+#[tokio::test]
+async fn a_replaced_key_reads_and_the_new_one_writes() {
+    let (anna, old) = (new_key("anna").await, new_key("me").await);
+    let address = EmailAddress::parse("me@pulse.example").unwrap();
+    let new = PgpEngine.renew(old.secret.clone(), address).await.unwrap();
+    assert_ne!(new.public.fingerprint, old.public.fingerprint);
+    let read_again = PgpEngine.key_pair(new.secret.clone()).await.unwrap();
+    assert_eq!(read_again.public, new.public);
+
+    for written_to in [&old, &new] {
+        let opened = open(message(&anna, written_to), &new, Some(&anna)).await;
+        assert_eq!(opened, read(Encryption::Signed));
+    }
+    let request = |signer: &KeyPair| EncryptRequest {
+        content: CONTENT.to_vec(),
+        own: new.secret.clone(),
+        signer: signer.public.fingerprint.clone(),
+        readers: vec![anna.public.clone()],
+        now: now(),
+    };
+    let sealed = PgpEngine.encrypt(request(&new)).await.unwrap();
+    let by_new = open(sealed.clone(), &anna, Some(&new)).await;
+    assert_eq!(by_new, read(Encryption::Signed));
+    for not_in_use in [&old, &anna] {
+        let refused = PgpEngine.encrypt(request(not_in_use)).await;
+        assert!(refused.is_err(), "revoked, or none of the user's");
+    }
+    let is_for = async |key: &KeyPair| {
+        let readers = vec![key.public.clone()];
+        PgpEngine.is_for(sealed.clone(), readers, now()).await
+    };
+    assert_eq!(is_for(&anna).await, Ok(true));
+    assert_eq!(is_for(&old).await, Ok(false));
+}
+
+/// What the user gives to others, as another Pulse reads it.
+#[tokio::test]
+async fn a_public_file_brings_every_key_and_its_state() {
+    let old = new_key("me").await;
+    let address = EmailAddress::parse("me@pulse.example").unwrap();
+    let new = PgpEngine.renew(old.secret.clone(), address.clone());
+    let new = new.await.unwrap();
+
+    let file = PgpEngine.public_file(new.secret.clone()).await.unwrap();
+
+    let found = PgpEngine.read_keys(file, now()).await.unwrap();
+    let [first, second] = &found[..] else {
+        panic!("two keys: {found:?}");
+    };
+    assert_eq!(
+        (&first.public, first.state),
+        (&new.public, KeyState::Usable)
+    );
+    assert_eq!(second.public.fingerprint, old.public.fingerprint);
+    assert_eq!(second.state, KeyState::Revoked);
+    assert_eq!(first.addresses, [address]);
+
+    let state = async |name: &str| {
+        let found = PgpEngine.read_keys(fixture_file(name), now()).await;
+        found.unwrap()[0].state
+    };
+    assert_eq!(state("anna").await, KeyState::Usable);
+    // Its owner can still give it another subkey.
+    assert_eq!(state("revoked-subkey").await, KeyState::Unusable);
+    assert_eq!(state("revoked").await, KeyState::Revoked);
+    assert_eq!(state("expired").await, KeyState::Unusable);
+    let nothing = PgpEngine.read_keys(b"Hello".to_vec(), now()).await;
+    assert!(
+        matches!(nothing, Err(CoreError::Validation(_))),
+        "{nothing:?}"
+    );
 }

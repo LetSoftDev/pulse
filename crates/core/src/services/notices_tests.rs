@@ -236,6 +236,7 @@ async fn failed_and_uncertain_sends_notify() {
         Arc::new(InMemoryBlobStore::new()),
         mail_writer(
             f.store.clone(),
+            Arc::new(InMemoryBlobStore::new()),
             Arc::new(InMemorySecretStore::new()),
             Arc::new(FixedClock::new(Timestamp::from_millis(5_000))),
         ),

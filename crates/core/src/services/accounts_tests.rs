@@ -475,6 +475,7 @@ async fn queue_send(f: &Fixture, account: AccountId) -> crate::OutboxJobId {
         f.blobs.clone(),
         mail_writer(
             f.store.clone(),
+            f.blobs.clone(),
             Arc::new(InMemorySecretStore::new()),
             Arc::new(FixedClock::new(Timestamp::from_millis(2_000))),
         ),

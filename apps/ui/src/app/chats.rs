@@ -21,7 +21,7 @@ use super::original;
 use super::row_menu;
 use super::search::{self, SearchFilters};
 use super::state::{AppState, Pane};
-use super::{lock, remind, send_later, unsubscribe};
+use super::{key_check, lock, remind, send_later, unsubscribe};
 use crate::context::use_strings;
 use crate::i18n::Strings;
 use crate::screens::{ChatListPanel, Tab};
@@ -150,6 +150,7 @@ pub fn open(state: AppState, id: ConversationId) {
     removal.set(None);
     encryption::cancel(state);
     lock::forget(state);
+    key_check::close(state);
     chat_search::close(state);
     pane.set(Pane::Conversation(id));
 }

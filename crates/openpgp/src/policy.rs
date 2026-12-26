@@ -10,7 +10,7 @@ use pgp::packet::{KeyFlags, Signature, SignatureType, SubpacketData};
 use pgp::ser::Serialize;
 use pgp::types::{
     EcdhPublicParamsCurve, EcdsaPublicParams, EddsaLegacyPublicParams, KeyDetails, KeyVersion,
-    PublicParams, Tag, VerifyingKey,
+    PublicParams, SignedUser, Tag, VerifyingKey,
 };
 use pulse_core::Timestamp;
 
@@ -26,6 +26,11 @@ const MIN_RSA_BITS: u16 = 2048;
 /// A moment as OpenPGP counts it: seconds since 1970, never negative.
 pub(crate) fn seconds(time: Timestamp) -> u64 {
     u64::try_from(time.as_millis() / 1000).unwrap_or(0)
+}
+
+/// The other way round.
+pub(crate) fn to_timestamp(seconds: u64) -> Timestamp {
+    Timestamp::from_millis(i64::try_from(seconds.saturating_mul(1000)).unwrap_or(i64::MAX))
 }
 
 /// Whether a signature made with `hash` still proves anything. SHA-1 and MD5
@@ -217,20 +222,47 @@ fn flags(signatures: &[&Signature]) -> KeyFlags {
         .unwrap_or_default()
 }
 
+/// The newest signature of the key on the name `user`, unless the name was
+/// withdrawn since.
+fn standing(user: &SignedUser, now: u64) -> Option<&Signature> {
+    let newest = newest(user.signatures.iter(), now)?;
+    let withdrawn = user
+        .signatures
+        .iter()
+        .any(|signature| is_revocation(signature) && created(signature) >= created(newest));
+    (!withdrawn).then_some(newest)
+}
+
+/// The names of the key. `keep_what_is_proven` must have run on it.
+pub(crate) fn names(key: &SignedPublicKey, now: u64) -> impl Iterator<Item = &str> {
+    let users = key.details.users.iter();
+    users
+        .filter(move |user| standing(user, now).is_some())
+        .filter_map(|user| user.id.as_str())
+}
+
+/// The date of the newest signature of the key over itself.
+/// `keep_what_is_proven` must have run on it.
+pub(crate) fn last_statement(key: &SignedPublicKey) -> u64 {
+    let details = &key.details;
+    let on_key = details
+        .revocation_signatures
+        .iter()
+        .chain(&details.direct_signatures);
+    let on_names = details.users.iter().flat_map(|user| &user.signatures);
+    let on_subkeys = key.public_subkeys.iter().flat_map(|key| &key.signatures);
+    let all = on_key.chain(on_names).chain(on_subkeys);
+    all.map(created).max().unwrap_or(0)
+}
+
 /// The signatures that say what the primary key is for and how long it
 /// lives: the newest on the key itself and the newest on a name, the newer
 /// of them first. It may leave a question open that the other answers, so
 /// both are asked.
 /// `keep_what_is_proven` must have run on `key`.
 fn self_signatures(key: &SignedPublicKey, now: u64) -> Vec<&Signature> {
-    let users = key.details.users.iter().filter_map(|user| {
-        let newest = newest(user.signatures.iter(), now)?;
-        let withdrawn = user
-            .signatures
-            .iter()
-            .any(|signature| is_revocation(signature) && created(signature) >= created(newest));
-        (!withdrawn).then_some(newest)
-    });
+    let users = key.details.users.iter();
+    let users = users.filter_map(|user| standing(user, now));
     let mut own: Vec<&Signature> = newest(key.details.direct_signatures.iter(), now)
         .into_iter()
         .chain(newest(users, now))

@@ -1,22 +1,21 @@
 //! The *End-to-end encryption* group (ADR 0025): for each account *Turn
-//! on…*, or its key and *Save a copy…*. Marked as experimental until an
+//! on…*, or its key and what can be done with it. Marked as experimental until an
 //! independent audit (technical specification, AC-04).
 
 use dioxus::prelude::*;
-use pulse_core::AccountId;
 
 use crate::components::{SettingsGroup, SoftButton};
 use crate::context::use_strings;
-use crate::view::encryption::EncryptionRowView;
+use crate::view::encryption::{EncryptionRowView, KeyRequest};
 
-/// The accounts' keys. `onenable` asks before making one; `oncopy` opens
-/// the export form, whose file holds them.
+/// The accounts' keys. `oncopy` opens the export form, whose file holds
+/// them.
 #[component]
 pub(super) fn EncryptionGroup(
     accounts: Vec<EncryptionRowView>,
     /// An export runs.
     busy: bool,
-    onenable: EventHandler<AccountId>,
+    onkey: EventHandler<KeyRequest>,
     oncopy: EventHandler<()>,
 ) -> Element {
     let s = use_strings();
@@ -30,7 +29,7 @@ pub(super) fn EncryptionGroup(
             note: s.encryption_note.to_owned(),
             ul { class: "settings-card",
                 for account in accounts {
-                    EncryptionRow { key: "{account.id}", account, busy, onenable, oncopy }
+                    EncryptionRow { key: "{account.id}", account, busy, onkey, oncopy }
                 }
             }
         }
@@ -41,11 +40,12 @@ pub(super) fn EncryptionGroup(
 fn EncryptionRow(
     account: EncryptionRowView,
     busy: bool,
-    onenable: EventHandler<AccountId>,
+    onkey: EventHandler<KeyRequest>,
     oncopy: EventHandler<()>,
 ) -> Element {
     let s = use_strings();
     let id = account.id;
+    let named = |label: &str| format!("{label} {}", account.address);
     rsx! {
         li { class: "setting-row",
             div { class: "setting-text",
@@ -59,16 +59,30 @@ fn EncryptionRow(
                 }
             }
             if account.fingerprint.is_some() {
-                SoftButton {
-                    label: s.encryption_save_copy,
-                    disabled: busy,
-                    onclick: move |()| oncopy.call(()),
+                div { class: "setting-buttons",
+                    SoftButton {
+                        label: s.encryption_save_copy,
+                        aria_label: named(s.encryption_save_copy),
+                        disabled: busy,
+                        onclick: move |()| oncopy.call(()),
+                    }
+                    SoftButton {
+                        label: s.encryption_save_public,
+                        aria_label: named(s.encryption_save_public),
+                        onclick: move |()| onkey.call(KeyRequest::SavePublic(id)),
+                    }
+                    SoftButton {
+                        label: s.encryption_replace,
+                        aria_label: named(s.encryption_replace),
+                        disabled: busy,
+                        onclick: move |()| onkey.call(KeyRequest::Replace(id)),
+                    }
                 }
             } else {
                 SoftButton {
                     label: s.encryption_open,
-                    aria_label: format!("{} {}", s.encryption_open, account.address),
-                    onclick: move |()| onenable.call(id),
+                    aria_label: named(s.encryption_open),
+                    onclick: move |()| onkey.call(KeyRequest::TurnOn(id)),
                 }
             }
         }

@@ -7,11 +7,13 @@ mod support;
 
 use std::time::Duration;
 
-use pulse_core::model::{AccountActivity, Encryption, Notice, ProviderKind};
-use pulse_core::ports::{KeyRepo, WorkerControl};
-use pulse_core::testing::fixtures::OWNER;
+use pulse_core::model::{
+    AccountActivity, Encryption, KeyDecision, Notice, OutboxState, PeerKey, ProviderKind,
+};
+use pulse_core::ports::{KeyRepo, OutboxRepo, WorkerControl};
+use pulse_core::testing::fixtures::{OWNER, addr};
 use pulse_core::testing::{FakeMimeCodec, FakeOpenPgp};
-use support::{Harness, PEER, eventually};
+use support::{Harness, PEER, eventually, run_for};
 
 #[tokio::test(start_paused = true)]
 async fn an_encrypted_message_arrives_decrypted() {
@@ -54,5 +56,47 @@ async fn an_encrypted_message_arrives_decrypted() {
         .iter()
         .find(|message| message.message_id_header == "e2@pulse.example");
     assert_eq!(large.unwrap().encryption, Some(Encryption::NotLoaded));
+    workers.shutdown().await;
+}
+
+/// It was encrypted when it was written; at its time Anna has another key.
+#[tokio::test(start_paused = true)]
+async fn a_message_for_a_key_that_changed_waits_for_the_user() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let workers = h.start().await;
+    h.keys.enable(h.account.id).await.unwrap();
+    let now = h.ctx.clock.now();
+    let first = FakeOpenPgp::key_of(PEER, 1);
+    let mut anna = PeerKey::first(h.account.id, addr(PEER), first, (now, now));
+    h.store.save_peer_key(&anna).await.unwrap();
+    let send = h.send_service(workers.clone());
+    let mut ids = Vec::new();
+    for (encrypted, minutes) in [(true, 60), (true, 120), (false, 120)] {
+        let mut request = Harness::request(h.chat().await, "At noon");
+        request.encrypted = encrypted;
+        request.send_at = Some(now.plus(Duration::from_secs(minutes * 60)));
+        ids.push(send.send(request).await.unwrap());
+        send.set_lock(h.chat().await, pulse_core::model::Lock::Open)
+            .await
+            .unwrap();
+    }
+    run_for(Duration::from_secs(61 * 60)).await;
+    assert_eq!(h.server.sent().len(), 1, "the key is still right");
+
+    let second = FakeOpenPgp::key_of(PEER, 2);
+    anna.offered = vec![second.clone()];
+    assert!(anna.decide(&KeyDecision::Accept(second.fingerprint), h.ctx.clock.now()));
+    h.store.save_peer_key(&anna).await.unwrap();
+    run_for(Duration::from_secs(60 * 60)).await;
+
+    assert_eq!(h.server.sent().len(), 2, "the one in the clear");
+    let stopped = h.store.outbox_job(ids[1]).await.unwrap();
+    assert_eq!(stopped.state, OutboxState::Failed);
+    assert!(stopped.was_stopped_for_key() && !stopped.has_missed_its_time());
+    let told = h.notices.notices();
+    assert!(
+        matches!(&told[..], [Notice::SendProblem { .. }]),
+        "{told:?}"
+    );
     workers.shutdown().await;
 }

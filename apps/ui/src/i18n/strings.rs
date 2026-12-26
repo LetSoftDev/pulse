@@ -580,6 +580,11 @@ strings! {
         lock_no_own_key,
         /// The same in the forward pane, which has no lock to open.
         forward_no_own_key,
+        /// Button above the composer: show the key that changed.
+        lock_look_at_key,
+        /// Under a message that was not sent: somebody's key is another one
+        /// by now.
+        not_sent_key_changed,
         /// Not sent: somebody it goes to cannot get it encrypted.
         error_not_for_everybody,
         /// Not sent in the clear: the lock is closed by now.
@@ -588,6 +593,17 @@ strings! {
         error_own_key_missing,
         /// Not sent: what was encrypted could not be read back.
         error_not_read_back,
+        /// Somebody's key changed.
+        error_key_changed,
+        /// The file given for someone's key holds none.
+        error_not_a_key_file,
+        /// The key in the file is for another address.
+        error_not_their_key,
+        /// The key in the file expired, was revoked or is of a kind Pulse
+        /// does not accept.
+        error_key_not_usable,
+        /// The own key cannot be replaced while mail waits to be sent.
+        error_unsent_mail,
         /// The question before the lock opens: its title.
         lock_question,
         /// What opening it means.
@@ -656,6 +672,62 @@ strings! {
         encryption_question_detail,
         /// Button: switch it on.
         encryption_turn_on,
+        /// Button: save the public half of the key, for others.
+        encryption_save_public,
+        /// Button: ask before replacing the key.
+        encryption_replace,
+        /// That question's title.
+        replace_key_question,
+        /// What to know first.
+        replace_key_detail,
+        /// Button: replace it.
+        replace_key_confirm,
+
+        // Someone's encryption key.
+        /// Label of the key in a person's card.
+        key_label,
+        /// Button there: show the key.
+        key_open,
+        /// The key: none is known.
+        key_unknown,
+        /// The key: known, never compared.
+        key_not_compared,
+        /// The key: the user compared it.
+        key_verified,
+        /// The key: another one came.
+        key_changed,
+        /// The key: revoked, expired, or not accepted.
+        key_unusable,
+        /// In the dialog: where a key comes from.
+        key_unknown_text,
+        /// The owner revoked the key in use.
+        key_revoked_text,
+        /// The key in use expired, or is not accepted.
+        key_unusable_text,
+        /// Label: the number of their key.
+        key_theirs,
+        /// Label: the number of the user's key.
+        key_yours,
+        /// How to compare the numbers.
+        key_compare,
+        /// Button: the numbers are the same.
+        key_matches,
+        /// Button: they are not, after all.
+        key_take_back,
+        /// Label: the number of another key that came.
+        key_new,
+        /// What it may mean, and what to do.
+        key_new_text,
+        /// Button: use it from now on.
+        key_accept,
+        /// Button: stay with the one in use.
+        key_keep,
+        /// Button: take a key from a file.
+        key_from_file,
+        /// The file held the key that is in use.
+        key_loaded_known,
+        /// Button: close the dialog.
+        key_close,
         /// A removal refused while a send runs.
         remove_while_sending,
         /// A removal that failed after the account was hidden.
@@ -950,6 +1022,11 @@ strings! {
         /// Above the composer: the closed lock holds the message back, for
         /// want of the keys of these people and of so many more.
         lock_no_key: fn(&str, usize) -> String,
+        /// The same, while the user has to say whether the new keys of these
+        /// people are theirs.
+        lock_key_changed: fn(&str, usize) -> String,
+        /// In the forward pane: the same for this address.
+        forward_key_changed: fn(&str) -> String,
         /// In the forward pane: the lock of the chat with this address is
         /// closed, and a key is missing.
         forward_held: fn(&str) -> String,
@@ -1021,6 +1098,10 @@ strings! {
         remove_account_title: fn(&str) -> String,
         /// What switching encryption on does, for the account's address.
         encryption_question_text: fn(&str) -> String,
+        /// What replacing the key of this address means.
+        replace_key_text: fn(&str) -> String,
+        /// Title of the dialog about the key of this address.
+        key_title: fn(&str) -> String,
         /// The warning about sends that may or may not have gone out.
         uncertain_sends_warning: fn(u32) -> String,
         /// The warning about messages that wait for their time.

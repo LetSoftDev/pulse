@@ -15,7 +15,7 @@ use pulse_core::model::{ImageSender, Settings};
 
 use crate::context::use_strings;
 use crate::view::accounts::AccountRowView;
-use crate::view::encryption::EncryptionRowView;
+use crate::view::encryption::{EncryptionRowView, KeyRequest};
 use crate::view::export::ExportForm;
 use crate::view::image_senders::ImageSenderRow;
 use crate::view::removal::Removal;
@@ -30,8 +30,8 @@ use general::{MessagesGroup, NotificationsGroup, StorageGroup};
 use images::ImageSendersGroup;
 
 /// The settings pane. `removals` are accounts being removed (they have
-/// left `accounts`); `encryption` are the keys, and `onencrypt` asks before
-/// making one; `image_senders` are those whose remote images load,
+/// left `accounts`); `encryption` are the keys, and `onkey` makes, replaces or
+/// saves one; `image_senders` are those whose remote images load,
 /// and `onforget` takes one off; `notice` is the pane's notice line; `export` is the
 /// export form of *Your data*; `onwipe` asks to delete all local data.
 #[component]
@@ -45,7 +45,7 @@ pub fn SettingsPane(
     onadd: EventHandler<()>,
     onedit: EventHandler<AccountId>,
     onremove: EventHandler<AccountId>,
-    onencrypt: EventHandler<AccountId>,
+    onkey: EventHandler<KeyRequest>,
     onchange: EventHandler<SettingChange>,
     onforget: EventHandler<ImageSender>,
     export: ExportForm,
@@ -65,7 +65,7 @@ pub fn SettingsPane(
                 EncryptionGroup {
                     accounts: encryption,
                     busy: exporting,
-                    onenable: onencrypt,
+                    onkey,
                     oncopy: move |()| onexport.call(ExportInput::Open),
                 }
                 MessagesGroup { undo_send: settings.undo_send, onchange }

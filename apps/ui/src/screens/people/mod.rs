@@ -7,10 +7,11 @@ mod list;
 use std::collections::HashMap;
 
 use dioxus::prelude::*;
-use pulse_core::AttachmentId;
+use pulse_core::{AccountId, AttachmentId};
 
 use crate::components::{FileRequest, FileState, NoPeople, SearchField};
 use crate::context::use_strings;
+use crate::view::key_check::PersonKeyRow;
 use crate::view::people::{PeopleSections, PersonCardView, PersonRowView};
 
 use card::PersonCard;
@@ -19,7 +20,8 @@ use list::{PeopleSection, ServicesSection};
 /// The people pane. `sections` match `search` (the core filters them);
 /// `card` is the person shown on the right. A narrow window has room for
 /// one of the two: the card once the user has `chosen` someone, until
-/// `onback`. `notice` is the pane's notice line; `copied` says that the
+/// `onback`. `keys` are the card's encryption keys, which `onkey` shows.
+/// `notice` is the pane's notice line; `copied` says that the
 /// card's address is on the clipboard.
 #[component]
 pub fn PeoplePane(
@@ -28,6 +30,7 @@ pub fn PeoplePane(
     card: Option<PersonCardView>,
     #[props(default)] chosen: bool,
     #[props(default)] copied: bool,
+    #[props(default)] keys: Vec<PersonKeyRow>,
     #[props(default)] file_states: HashMap<AttachmentId, FileState>,
     notice: Option<String>,
     #[props(default)] busy: bool,
@@ -36,6 +39,7 @@ pub fn PeoplePane(
     onback: EventHandler<()>,
     onmessage: EventHandler<PersonRowView>,
     oncopy: EventHandler<String>,
+    onkey: EventHandler<AccountId>,
     onfile: EventHandler<FileRequest>,
 ) -> Element {
     let s = use_strings();
@@ -65,7 +69,19 @@ pub fn PeoplePane(
                 }
             }
             if let Some(card) = card {
-                PersonCard { card, notice, busy, copied, file_states, onback, onmessage, oncopy, onfile }
+                PersonCard {
+                    card,
+                    notice,
+                    busy,
+                    copied,
+                    keys,
+                    file_states,
+                    onback,
+                    onmessage,
+                    oncopy,
+                    onkey,
+                    onfile,
+                }
             }
         }
     }

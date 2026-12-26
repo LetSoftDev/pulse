@@ -147,8 +147,29 @@ pub fn encryption_row(view: &AccountView) -> EncryptionRowView {
     }
 }
 
+/// What the user asks for in the encryption group of Settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyRequest {
+    /// *Turn on…*: a key for this account.
+    TurnOn(AccountId),
+    /// *Save public key…*, for others.
+    SavePublic(AccountId),
+    /// *Replace key…*.
+    Replace(AccountId),
+}
+
+impl KeyRequest {
+    /// The account it is about.
+    #[must_use]
+    pub const fn account(self) -> AccountId {
+        match self {
+            Self::TurnOn(id) | Self::SavePublic(id) | Self::Replace(id) => id,
+        }
+    }
+}
+
 /// `digits` in groups of four, as people read them to each other.
-fn grouped(digits: &str) -> String {
+pub(super) fn grouped(digits: &str) -> String {
     let digits: Vec<char> = digits.chars().collect();
     let groups: Vec<String> = digits
         .chunks(4)

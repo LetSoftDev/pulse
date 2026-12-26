@@ -12,11 +12,13 @@ use pulse_core::views::{AccountView, Correspondence};
 
 use super::env::{AppEnv, CopyText};
 use super::files;
+use super::key_check::{self, use_person_keys};
 use super::new_chat;
 use super::state::AppState;
 use crate::context::{use_language, use_strings};
 use crate::i18n::Strings;
 use crate::screens::PeoplePane;
+use crate::view::key_check::person_key_rows;
 use crate::view::people::{PeopleSections, PersonRowView, people_sections, person_card};
 
 /// The people pane.
@@ -37,6 +39,9 @@ pub fn PeopleContainer(accounts: Vec<AccountView>) -> Element {
         picked.or_else(|| sections.first()).cloned()
     });
     let letters = use_letters(env.pulse.clone(), state, person);
+    let address = use_memo(move || person().map(|person| person.address));
+    let keys = use_person_keys(env.pulse.clone(), state, address);
+    let keys = person().map_or_else(Vec::new, |person| keys(&person.address));
     let card = person().map(|person| {
         let letters = letters(&person.address);
         person_card(person, &letters, env.clock.now(), &env.time_zone, s)
@@ -63,6 +68,7 @@ pub fn PeopleContainer(accounts: Vec<AccountView>) -> Element {
             chosen: shown(&chosen()),
             copied: shown(&copied()),
             card,
+            keys: person_key_rows(&keys, s),
             file_states: (state.files)(),
             notice: (state.notice)(),
             busy: busy(),
@@ -74,6 +80,12 @@ pub fn PeopleContainer(accounts: Vec<AccountView>) -> Element {
                 chosen.set(Some(person.address));
             },
             onback: move |()| chosen.set(None),
+            onkey: move |account| {
+                let address = person.peek().as_ref().map(|person| EmailAddress::parse(&person.address));
+                if let Some(Ok(address)) = address {
+                    key_check::ask(state, account, address);
+                }
+            },
             onfile: files::handler(&env, state, name_of, s),
             onmessage: move |person| choose(env.pulse.clone(), state, busy, &accounts, person, s),
             oncopy: move |address| copy_address(&copy, state, address, copied, s),

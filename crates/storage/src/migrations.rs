@@ -34,6 +34,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0017_send_later.sql"),
     include_str!("../migrations/0018_encryption.sql"),
     include_str!("../migrations/0019_encrypted_sending.sql"),
+    include_str!("../migrations/0020_key_trust.sql"),
 ];
 
 /// Brings the schema up to date, one transaction per migration.
@@ -460,6 +461,40 @@ mod tests {
             assert_eq!(lock("c").as_deref(), own_key.then_some("closed"));
             assert_eq!(lock("plain"), None);
         }
+    }
+
+    /// What was known of a key before 0020 stays; nobody compared it yet.
+    #[test]
+    fn a_version_19_database_keeps_the_keys_it_knows() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        register_search_fold(&connection).unwrap();
+        apply(&mut connection, &MIGRATIONS[..19]).unwrap();
+        let key =
+            "INSERT INTO peer_keys SELECT id, 'b@pulse.example', x'00', 'aa', 7, 1 FROM accounts";
+        connection
+            .execute_batch(&format!("{ACCOUNT}; {key}"))
+            .unwrap();
+
+        migrate(&mut connection).unwrap();
+
+        let row: (i64, i64, bool, bool, bool) = connection
+            .query_row(
+                "SELECT first_seen, since, asks, verified,
+                        declined = '' AND NOT EXISTS (SELECT 1 FROM offered_keys)
+                 FROM peer_keys",
+                [],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                    ))
+                },
+            )
+            .unwrap();
+        assert_eq!(row, (7, 7, true, false, true));
     }
 
     /// Nobody chose anything before 0019, and nobody was known to ask.

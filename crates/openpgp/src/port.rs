@@ -1,11 +1,14 @@
 //! [`OpenPgp`] for the runtime to hand to the core.
 
 use async_trait::async_trait;
-use pulse_core::model::{Encryption, KeyPair, PublicKey as KnownKey};
+use pulse_core::model::{Encryption, FoundKey, KeyPair, KeyState, PublicKey as KnownKey};
 use pulse_core::ports::{DecryptRequest, Decrypted, EncryptRequest, OpenPgp};
 use pulse_core::{CoreError, CoreResult, EmailAddress, Secret, Timestamp};
 
-use crate::{OpenPgpError, PublicKey, SecretKey, SignatureCheck, decrypt, encrypt};
+use crate::{
+    KeyProblem, KeyRing, OpenPgpError, PublicKey, SecretKey, SignatureCheck, decrypt, encrypt,
+    is_for,
+};
 
 /// OpenPGP by `pgp` and Pulse's rules. Stateless: share one instance. Every
 /// method runs on tokio's blocking pool, so it needs a tokio runtime.
@@ -15,11 +18,28 @@ pub struct PgpEngine;
 #[async_trait]
 impl OpenPgp for PgpEngine {
     async fn generate(&self, address: EmailAddress) -> CoreResult<KeyPair> {
-        off_the_runtime(move || Ok(pair(&SecretKey::generate(&address)?)?)).await
+        off_the_runtime(move || Ok(pair(&KeyRing::new(SecretKey::generate(&address)?))?)).await
     }
 
     async fn key_pair(&self, secret: Secret) -> CoreResult<KeyPair> {
-        off_the_runtime(move || Ok(pair(&SecretKey::from_secret(&secret)?)?)).await
+        off_the_runtime(move || Ok(pair(&KeyRing::from_secret(&secret)?)?)).await
+    }
+
+    async fn renew(&self, own: Secret, address: EmailAddress) -> CoreResult<KeyPair> {
+        off_the_runtime(move || Ok(pair(&KeyRing::from_secret(&own)?.renew(&address)?)?)).await
+    }
+
+    async fn public_file(&self, own: Secret) -> CoreResult<Vec<u8>> {
+        off_the_runtime(move || Ok(KeyRing::from_secret(&own)?.to_armored_public()?)).await
+    }
+
+    async fn read_keys(&self, bytes: Vec<u8>, now: Timestamp) -> CoreResult<Vec<FoundKey>> {
+        off_the_runtime(move || {
+            let keys = PublicKey::parse_file(&bytes)?;
+            let keys: Result<_, _> = keys.iter().map(|key| found(key, now)).collect();
+            Ok(keys?)
+        })
+        .await
     }
 
     async fn public_key(&self, bytes: Vec<u8>, now: Timestamp) -> CoreResult<KnownKey> {
@@ -33,13 +53,14 @@ impl OpenPgp for PgpEngine {
 
     async fn encrypt(&self, request: EncryptRequest) -> CoreResult<Vec<u8>> {
         off_the_runtime(move || {
-            let own = SecretKey::from_secret(&request.own)?;
+            let ring = KeyRing::from_secret(&request.own)?;
+            let own = ring.find(&request.signer).ok_or(OpenPgpError::NotAKey)?;
             let readers: Result<Vec<_>, _> = request
                 .readers
                 .iter()
                 .map(|key| PublicKey::parse(&key.bytes))
                 .collect();
-            let sealed = encrypt(&request.content, &own, &readers?, request.now)?;
+            let sealed = encrypt(&request.content, own, &readers?, request.now)?;
             // `pgp` ends lines with LF alone, which mail must not have.
             Ok(sealed.replace("\r\n", "\n").replace('\n', "\r\n").into())
         })
@@ -49,17 +70,33 @@ impl OpenPgp for PgpEngine {
     async fn decrypt(&self, request: DecryptRequest) -> CoreResult<Decrypted> {
         off_the_runtime(move || Ok(read(&request))).await
     }
+
+    async fn is_for(
+        &self,
+        message: Vec<u8>,
+        readers: Vec<KnownKey>,
+        now: Timestamp,
+    ) -> CoreResult<bool> {
+        off_the_runtime(move || {
+            let readers: Result<Vec<_>, _> = readers
+                .iter()
+                .map(|key| PublicKey::parse(&key.bytes))
+                .collect();
+            Ok(is_for(&message, &readers?, now)?)
+        })
+        .await
+    }
 }
 
 /// Never an error: whatever the reason, the message stays locked and mail
 /// keeps coming.
 fn read(request: &DecryptRequest) -> Decrypted {
-    let Ok(own) = SecretKey::from_secret(&request.own) else {
+    let Ok(own) = KeyRing::from_secret(&request.own) else {
         return Decrypted::NotRead(Encryption::NoKey);
     };
     let sender = request.sender.as_ref();
     let sender = sender.and_then(|key| PublicKey::parse(&key.bytes).ok());
-    match decrypt(&request.message, &[own], sender.as_slice(), request.now) {
+    match decrypt(&request.message, own.keys(), sender.as_slice(), request.now) {
         Ok(read) => Decrypted::Read {
             content: read.content.to_vec(),
             signature: match read.signature {
@@ -74,10 +111,26 @@ fn read(request: &DecryptRequest) -> Decrypted {
     }
 }
 
-fn pair(key: &SecretKey) -> Result<KeyPair, OpenPgpError> {
+/// The whole ring and the key in use.
+fn pair(ring: &KeyRing) -> Result<KeyPair, OpenPgpError> {
+    let newest = ring.keys().first().ok_or(OpenPgpError::Failed)?;
     Ok(KeyPair {
-        secret: key.to_secret()?,
-        public: known(&key.public_key())?,
+        secret: ring.to_secret()?,
+        public: known(&newest.public_key())?,
+    })
+}
+
+fn found(key: &PublicKey, now: Timestamp) -> Result<FoundKey, OpenPgpError> {
+    Ok(FoundKey {
+        public: known(key)?,
+        addresses: key.addresses(now),
+        said_at: key.last_statement(),
+        state: match key.check(now) {
+            Ok(()) => KeyState::Usable,
+            // Of one with a revoked subkey a newer copy can have another.
+            Err(KeyProblem::Revoked) if key.is_revoked() => KeyState::Revoked,
+            Err(_) => KeyState::Unusable,
+        },
     })
 }
 

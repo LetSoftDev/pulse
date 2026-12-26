@@ -45,6 +45,8 @@ pub(super) struct State {
     pub(super) peer_keys: Vec<PeerKey>,
     /// `InMemoryStore::fail_image_senders`.
     pub(super) image_senders_fail: bool,
+    /// `InMemoryStore::fail_own_key_saves`.
+    pub(super) own_key_saves_fail: bool,
     /// `InMemoryStore::fail_job_saves`.
     pub(super) job_saves_fail: bool,
     /// `InMemoryStore::overtake_next_job_save`.

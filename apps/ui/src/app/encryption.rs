@@ -1,5 +1,5 @@
-//! End-to-end encryption over the facade (ADR 0025): switching it on for an
-//! account, after a question, and *Decrypt* on a message.
+//! End-to-end encryption over the facade (ADR 0025): the user's own key, made
+//! or replaced after a question, and *Decrypt* on a message.
 
 use std::sync::Arc;
 
@@ -15,58 +15,88 @@ use crate::context::use_strings;
 use crate::i18n::{Strings, error_text};
 use crate::view::encryption::{EncryptionView, encryption_view};
 
-/// The question before switching encryption on. No `Debug`: it holds the
-/// address.
+/// The question before a key is made. No `Debug`: it holds the address.
 #[derive(Clone, PartialEq, Eq)]
-pub struct Enabling {
+pub struct MakingKey {
     /// The account.
     pub account: AccountId,
-    /// Its address, for the title.
+    /// Its address, for the text.
     pub address: String,
+    /// Whether it takes the place of another key; else it switches
+    /// encryption on.
+    pub replaces: bool,
     /// Whether the key is being made: the dialog waits.
     pub busy: bool,
 }
 
-/// *Turn on…*: opens the question.
-pub fn ask(state: AppState, account: AccountId, address: String) {
-    let mut enabling = state.enabling;
-    enabling.set(Some(Enabling {
+/// *Turn on…*, or *Replace key…* if it `replaces` one: opens the question.
+pub fn ask(state: AppState, account: AccountId, address: String, replaces: bool) {
+    let mut making = state.making_key;
+    making.set(Some(MakingKey {
         account,
         address,
+        replaces,
         busy: false,
     }));
 }
 
 /// Closes the question; a key being made is still made.
 pub fn cancel(state: AppState) {
-    let mut enabling = state.enabling;
-    enabling.set(None);
+    let mut making = state.making_key;
+    making.set(None);
 }
 
-/// *Turn on*: makes the key. The settings then show it; a failure is said
-/// on the notice line.
-pub fn enable(pulse: Arc<dyn Pulse>, state: AppState, s: &'static Strings) {
-    let (mut enabling, mut notice) = (state.enabling, state.notice);
-    let account = match &mut *enabling.write() {
+/// The yes: makes the key. The settings then show it; a failure is said on
+/// the notice line.
+pub fn make(pulse: Arc<dyn Pulse>, state: AppState, s: &'static Strings) {
+    let (mut making, mut notice) = (state.making_key, state.notice);
+    let (account, replaces) = match &mut *making.write() {
         Some(asked) if !asked.busy => {
             asked.busy = true;
-            asked.account
+            (asked.account, asked.replaces)
         }
         _ => return,
     };
     notice.set(None);
     // Not tied to the pane: a clicked notification may close it.
     spawn_forever(async move {
-        let result = pulse.enable_encryption(account).await;
+        let result = if replaces {
+            pulse.replace_key(account).await
+        } else {
+            pulse.enable_encryption(account).await
+        };
         // Opening a chat may have closed the question, or another account's
         // may be open by now.
-        let asked = enabling.peek().as_ref().map(|asked| asked.account);
+        let asked = making.peek().as_ref().map(|asked| asked.account);
         if asked == Some(account) {
-            enabling.set(None);
+            making.set(None);
         }
         if let Err(error) = result {
             notice.set(Some(error_text(s, &error).headline.to_owned()));
         }
+    });
+}
+
+/// *Save public key…*: the file for others, into Downloads.
+pub fn save_public_key(
+    env: &AppEnv,
+    state: AppState,
+    (account, address): (AccountId, &str),
+    s: &'static Strings,
+) {
+    let (pulse, save) = (env.pulse.clone(), env.platform.save_download.clone());
+    let name = format!("{address} public key.asc");
+    let mut notice = state.notice;
+    notice.set(None);
+    spawn_forever(async move {
+        let said = match pulse.public_key_file(account).await {
+            Ok(file) => match save(name, file).await {
+                Ok(name) => (s.saved_to)(&name),
+                Err(_) => s.error_save.to_owned(),
+            },
+            Err(error) => error_text(s, &error).headline.to_owned(),
+        };
+        notice.set(Some(said));
     });
 }
 
@@ -102,23 +132,36 @@ pub fn decrypt(
     });
 }
 
-/// The question before switching encryption on, while it is open.
+/// The question before a key is made, while it is open.
 #[component]
-pub fn EnablingDialog() -> Element {
+pub fn MakingKeyDialog() -> Element {
     let env = use_context::<AppEnv>();
     let state = use_context::<AppState>();
     let s = use_strings();
-    let Some(asked) = (state.enabling)() else {
+    let Some(asked) = (state.making_key)() else {
         return rsx! {};
+    };
+    let (title, text, detail, confirm) = if asked.replaces {
+        let text = (s.replace_key_text)(&asked.address);
+        (
+            s.replace_key_question,
+            text,
+            s.replace_key_detail,
+            s.replace_key_confirm,
+        )
+    } else {
+        let text = (s.encryption_question_text)(&asked.address);
+        let detail = s.encryption_question_detail;
+        (s.encryption_question, text, detail, s.encryption_turn_on)
     };
     rsx! {
         ConfirmDialog {
-            title: s.encryption_question,
-            text: (s.encryption_question_text)(&asked.address),
-            detail: s.encryption_question_detail.to_owned(),
-            confirm: s.encryption_turn_on,
+            title,
+            text,
+            detail: detail.to_owned(),
+            confirm,
             busy: asked.busy,
-            onconfirm: move |()| enable(env.pulse.clone(), state, s),
+            onconfirm: move |()| make(env.pulse.clone(), state, s),
             oncancel: move |()| cancel(state),
         }
     }

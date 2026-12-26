@@ -302,6 +302,24 @@ impl OutboxJob {
         Ok(())
     }
 
+    /// The [`last_error`](Self::last_error) of a job whose message was
+    /// encrypted for a key that is not the right one any more.
+    const KEY_CHANGED: &'static str = "the key of a reader changed";
+
+    /// Gives up on a job whose message somebody could not read any more: it
+    /// waits for the user, who has to write it again.
+    pub fn stop_for_key(&mut self) -> Result<(), InvalidTransition> {
+        self.stop_by_user()?;
+        self.last_error = Some(Self::KEY_CHANGED.into());
+        Ok(())
+    }
+
+    /// Whether it failed because [a key changed](Self::stop_for_key).
+    #[must_use]
+    pub fn was_stopped_for_key(&self) -> bool {
+        self.state == OutboxState::Failed && self.last_error.as_deref() == Some(Self::KEY_CHANGED)
+    }
+
     /// The user's "It arrived": they know that the uncertain message got
     /// through (the other person answered, say).
     pub fn confirm_by_user(&mut self) -> Result<(), InvalidTransition> {

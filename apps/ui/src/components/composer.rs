@@ -3,7 +3,9 @@
 
 use dioxus::html::FileData;
 use dioxus::prelude::*;
+use pulse_core::EmailAddress;
 
+use super::buttons::SoftButton;
 use super::file_card::{FileAction, FileCard};
 use super::icon::{Icon, IconName};
 use crate::context::use_strings;
@@ -29,7 +31,8 @@ pub struct ComposerFile {
 /// The composer. Enter sends, Shift+Enter adds a line, nothing happens
 /// while an input method composes; Escape drops the reply. `answers_encrypted`
 /// warns that the answer goes out in the clear, unless the `lock` is closed;
-/// a lock that holds the message back says why, and nothing can be sent.
+/// a lock that holds the message back says why, and nothing can be sent;
+/// `onkey` shows the key of the person it waits for.
 #[component]
 pub fn Composer(
     #[props(into)] text: String,
@@ -47,8 +50,10 @@ pub fn Composer(
     onremove_file: EventHandler<usize>,
     onclear_reply: EventHandler<()>,
     onlock: EventHandler<()>,
+    onkey: EventHandler<EmailAddress>,
 ) -> Element {
     let s = use_strings();
+    let ask_about = lock.as_ref().and_then(|lock| lock.ask_about.clone());
     let closed = lock.as_ref().is_some_and(|lock| lock.closed);
     let held = lock.as_ref().and_then(|lock| lock.held.clone());
     let can_send = can_send && held.is_none();
@@ -64,6 +69,14 @@ pub fn Composer(
             }
             if let Some(note) = note {
                 p { class: "composer-note", role: "status", {note} }
+            }
+            if let Some(address) = ask_about {
+                div { class: "composer-ask",
+                    SoftButton {
+                        label: s.lock_look_at_key,
+                        onclick: move |()| onkey.call(address.clone()),
+                    }
+                }
             }
             if !files.is_empty() {
                 AttachedFiles { files, onremove_file }

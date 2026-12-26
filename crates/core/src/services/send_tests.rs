@@ -25,9 +25,10 @@ struct Fixture {
 
 /// These accounts have encryption switched off; `mail_writer_tests` has the
 /// others.
-fn plain_writer(store: &Arc<InMemoryStore>) -> Arc<MailWriter> {
+fn plain_writer(store: &Arc<InMemoryStore>, blobs: &Arc<InMemoryBlobStore>) -> Arc<MailWriter> {
     let clock = Arc::new(FixedClock::new(Timestamp::from_millis(5_000)));
-    mail_writer(store.clone(), Arc::new(InMemorySecretStore::new()), clock)
+    let secrets = Arc::new(InMemorySecretStore::new());
+    mail_writer(store.clone(), blobs.clone(), secrets, clock)
 }
 
 async fn fixture() -> Fixture {
@@ -47,7 +48,7 @@ async fn fixture() -> Fixture {
     let service = SendService::new(
         store.clone(),
         blobs.clone(),
-        plain_writer(&store),
+        plain_writer(&store, &blobs),
         workers.clone(),
         Arc::new(FixedClock::new(Timestamp::from_millis(5_000))),
         EventBus::default(),
@@ -160,7 +161,7 @@ async fn the_undo_window_opens_when_the_message_is_queued() {
     let service = SendService::new(
         f.store.clone(),
         f.blobs.clone(),
-        plain_writer(&f.store),
+        plain_writer(&f.store, &f.blobs),
         f.workers.clone(),
         Arc::new(SlowWork(5_000.into())),
         EventBus::default(),

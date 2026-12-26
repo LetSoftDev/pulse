@@ -64,13 +64,19 @@ const fn export_file_text(s: &Strings, case: ExportFileError) -> &'static str {
     }
 }
 
-/// What is said when encrypted mail cannot be sent, or read again.
+/// What is said when encrypted mail cannot be sent or read again, or a key
+/// not be taken.
 const fn encryption_text(s: &Strings, case: EncryptionError) -> &'static str {
     match case {
         EncryptionError::NotForEverybody => s.error_not_for_everybody,
         EncryptionError::LockClosed => s.error_lock_closed,
         EncryptionError::OwnKeyMissing => s.error_own_key_missing,
         EncryptionError::NotReadBack => s.error_not_read_back,
+        EncryptionError::KeyChanged => s.error_key_changed,
+        EncryptionError::NotAKeyFile => s.error_not_a_key_file,
+        EncryptionError::NotTheirKey => s.error_not_their_key,
+        EncryptionError::KeyNotUsable => s.error_key_not_usable,
+        EncryptionError::UnsentMail => s.error_unsent_mail,
     }
 }
 

@@ -294,10 +294,17 @@ pub const EN: Strings = Strings {
     lock_hidden_copies: "A message with hidden copies can’t be encrypted. To write without encryption, open the lock.",
     lock_no_own_key: "The message can’t be encrypted: this Mac has no encryption key for your account. Turn encryption on in Settings, or open the lock to write without it.",
     forward_no_own_key: "It can’t be encrypted: this Mac has no encryption key for your account. Turn encryption on in Settings, or open the lock in the chat with this address.",
+    lock_look_at_key: "Look at the key…",
+    not_sent_key_changed: "Someone’s key changed or stopped being valid after you wrote it. Choose Edit and send it again.",
     error_not_for_everybody: "Not sent: not everyone it goes to has a key that is valid when it goes out. Take a look at the lock.",
     error_lock_closed: "Not sent: messages in this chat are encrypted now. Take a look at the lock and send it again.",
     error_own_key_missing: "Pulse can’t get to your encryption key: it is not in the keychain of this Mac, or the Mac did not give it to Pulse.",
     error_not_read_back: "Not sent: something went wrong with the encryption, or the message is too large. Try smaller files.",
+    error_key_changed: "The key has changed. Look at it again before you decide or send.",
+    error_not_a_key_file: "This file holds no public key. Ask for the .asc file with the public key.",
+    error_not_their_key: "The key in this file is for another address.",
+    error_key_not_usable: "This key cannot be used: it expired, was revoked, or is of a kind Pulse does not accept.",
+    error_unsent_mail: "Some messages of this account are still waiting, were not sent or may not have gone out. Settle them in their chats first: they carry the old key.",
     lock_question: "Write without encryption?",
     lock_question_text: "What you write in this chat will go out in the clear, where mail providers can read it, until you close the lock again.",
     lock_question_confirm: "Open the lock",
@@ -331,6 +338,33 @@ pub const EN: Strings = Strings {
     encryption_question: "Turn on end-to-end encryption?",
     encryption_question_detail: "Save a copy of the key right after that: without it, encrypted mail can’t be read again. Encryption stays on until you remove the account from Pulse.",
     encryption_turn_on: "Turn on",
+    encryption_save_public: "Save public key…",
+    encryption_replace: "Replace key…",
+    replace_key_question: "Replace the encryption key?",
+    replace_key_detail: "Tell the people you write with: their mail programs may ask whether the new key is really yours. Save the public key and send them the file, too, or they will not learn that the old key is revoked. Then save a new copy of your keys: the old copy does not hold the new one.",
+    replace_key_confirm: "Replace",
+    key_label: "Encryption key",
+    key_open: "Show…",
+    key_unknown: "Not known",
+    key_not_compared: "Known, not compared",
+    key_verified: "Compared",
+    key_changed: "Another key came",
+    key_unusable: "Not valid any more",
+    key_unknown_text: "Pulse does not know the key of this person. It comes with their mail, if their mail program sends it, or from a file they give you.",
+    key_revoked_text: "The owner has revoked this key. Ask them for the new one.",
+    key_unusable_text: "This key is not valid any more. Ask its owner for a new one.",
+    key_theirs: "Their key",
+    key_yours: "Your key",
+    key_compare: "Read the numbers to each other in a call or in person, not in a message. If both of you see the same two numbers, nobody has put a key of their own in between.",
+    key_matches: "The numbers match",
+    key_take_back: "Take back",
+    key_new: "Another key",
+    key_new_text: "It came later than the one in use. Most often the reason is a new computer or mail program, but anybody can send a key in someone else’s name. Ask the person, in a call or in person. Until you decide, nothing goes out to them encrypted.",
+    key_accept: "Use this key",
+    key_keep: "Keep the old one",
+    key_from_file: "Load from a file…",
+    key_loaded_known: "The file holds the key that is already in use.",
+    key_close: "Close",
     remove_while_sending: "A message from this account is being sent. Try again in a moment.",
     remove_finishes_later: "The account could not be removed completely. Pulse will finish removing it at the next start.",
     appearance: "Appearance",
@@ -497,6 +531,20 @@ pub const EN: Strings = Strings {
             "The message can’t be encrypted: no valid key for {names}{more}. To write without encryption, open the lock."
         )
     },
+    lock_key_changed: |names, more| {
+        let more = match more {
+            0 => String::new(),
+            _ => format!(" and {more} more"),
+        };
+        format!(
+            "Another encryption key came for {names}{more}. Decide which one is right, or open the lock to write without encryption."
+        )
+    },
+    forward_key_changed: |address| {
+        format!(
+            "Another encryption key came for {address}. Find this person on the People tab and decide which key is right."
+        )
+    },
     forward_held: |address| {
         format!(
             "Only encrypted messages go out to {address}, and a valid key is missing. To forward it without encryption, open a chat with this address and then its lock."
@@ -557,6 +605,12 @@ pub const EN: Strings = Strings {
             "Pulse makes a key for {address}, keeps it in the keychain of this Mac and reads the mail encrypted for it. Every message you send will bring its public half along."
         )
     },
+    replace_key_text: |address| {
+        format!(
+            "Pulse makes a new key for {address}. The old one stays on this Mac to read the mail written to it, but Pulse revokes it."
+        )
+    },
+    key_title: |address| format!("Encryption key of {address}"),
     unreadable_messages: |n| {
         let messages = if n == 1 { "message" } else { "messages" };
         format!("{n} {messages} could not be read. Open them on your mail service’s website.")

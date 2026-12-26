@@ -70,25 +70,28 @@ pub fn decrypt(
     Ok(Decrypted { content, signature })
 }
 
+/// Whether each of `readers` can read `message` with the key that is to be
+/// used `now`. It is not decrypted.
+pub fn is_for(message: &[u8], readers: &[PublicKey], now: Timestamp) -> Result<bool, OpenPgpError> {
+    if message.len() > MAX_MESSAGE_BYTES {
+        return Err(OpenPgpError::TooLarge);
+    }
+    let message = packets::to_binary(message)?;
+    let (esk, _) = envelope(&message)?;
+    Ok(readers.iter().all(|reader| {
+        reader.encryption_key(now).is_ok_and(|subkey| {
+            esk.iter().any(|esk| {
+                matches!(esk, Esk::PublicKeyEncryptedSessionKey(esk) if esk.match_identity(&subkey.key))
+            })
+        })
+    }))
+}
+
 /// Takes the encryption off. All of it is decrypted and checked before a
 /// byte is used (EFAIL), and the result is not parsed here: `pgp` would, and
 /// a small message can hold millions of packets.
 fn open(message: &[u8], own: &[SecretKey]) -> Result<Bytes, OpenPgpError> {
-    let kinds = packets::kinds(message, packets::MOST_READERS)?;
-    let [readers @ .., Tag::SymEncryptedProtectedData] = kinds.as_slice() else {
-        return Err(OpenPgpError::Damaged);
-    };
-    if !readers.iter().all(|kind| {
-        matches!(
-            kind,
-            Tag::PublicKeyEncryptedSessionKey | Tag::SymKeyEncryptedSessionKey
-        )
-    }) {
-        return Err(OpenPgpError::Damaged);
-    }
-    let Ok(Message::Encrypted { esk, mut edata, .. }) = Message::from_bytes(message) else {
-        return Err(OpenPgpError::Damaged);
-    };
+    let (esk, mut edata) = envelope(message)?;
     let session_key = esk
         .iter()
         .find_map(|esk| match esk {
@@ -105,6 +108,27 @@ fn open(message: &[u8], own: &[SecretKey]) -> Result<Bytes, OpenPgpError> {
         .decrypt_with_options(&session_key, check_first)
         .map_err(|_| OpenPgpError::Damaged)?;
     packets::read::<Edata<'_>>(&mut edata, message.len())
+}
+
+/// The parts of an encrypted message: its key, once for each reader, and
+/// what is encrypted.
+fn envelope(message: &[u8]) -> Result<(Vec<Esk>, Edata<'_>), OpenPgpError> {
+    let kinds = packets::kinds(message, packets::MOST_READERS)?;
+    let [readers @ .., Tag::SymEncryptedProtectedData] = kinds.as_slice() else {
+        return Err(OpenPgpError::Damaged);
+    };
+    if !readers.iter().all(|kind| {
+        matches!(
+            kind,
+            Tag::PublicKeyEncryptedSessionKey | Tag::SymKeyEncryptedSessionKey
+        )
+    }) {
+        return Err(OpenPgpError::Damaged);
+    }
+    match Message::from_bytes(message) {
+        Ok(Message::Encrypted { esk, edata, .. }) => Ok((esk, edata)),
+        _ => Err(OpenPgpError::Damaged),
+    }
 }
 
 /// The key of the message, if `esk` holds it for one of the subkeys of `key`.
@@ -182,7 +206,7 @@ fn check_signatures(
         let now = policy::seconds(now);
         let made = signature.created().map_or(0, |time| time.as_secs());
         let valid = policy::message_signature_counts(signature, now)
-            && is_for(signature, own)
+            && is_addressed_to(signature, own)
             && policy::signing_keys(sender.signed(), now, made.into())
                 .into_iter()
                 .any(|key| message.verify_nested_explicit(index, key).is_ok());
@@ -207,7 +231,7 @@ fn names(signature: &Signature, key: &PublicKey) -> bool {
 
 /// Whether `signature` was made for one of `own` keys. One that names no
 /// reader is for everybody.
-fn is_for(signature: &Signature, own: &[SecretKey]) -> bool {
+fn is_addressed_to(signature: &Signature, own: &[SecretKey]) -> bool {
     let Some(config) = signature.config() else {
         return false;
     };

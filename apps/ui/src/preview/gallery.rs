@@ -12,12 +12,14 @@ use super::accounts::{
 };
 use super::conversations::{
     conversation, conversation_delete, conversation_delete_chat, conversation_drop,
-    conversation_encrypted, conversation_files, conversation_forwarded, conversation_later,
-    conversation_lock_held, conversation_lock_open, conversation_lock_question, conversation_menu,
-    conversation_original, conversation_original_remembered, conversation_original_text,
-    conversation_search, conversation_thread,
+    conversation_encrypted, conversation_files, conversation_forwarded, conversation_key_changed,
+    conversation_later, conversation_lock_held, conversation_lock_open, conversation_lock_question,
+    conversation_menu, conversation_original, conversation_original_remembered,
+    conversation_original_text, conversation_search, conversation_thread,
 };
-use super::encryption::settings_encryption;
+use super::encryption::{
+    key_changed, key_compare, key_unknown, settings_encryption, settings_replace_key,
+};
 use super::files::{files_empty, files_tab};
 use super::fixtures::{account, address, chat_rows};
 use super::newsletter::{
@@ -77,6 +79,9 @@ pub const SCREENS: &[Screen] = &[
     ("forward-sealed", forward_sealed),
     ("people", people_tab),
     ("people-card", people_card),
+    ("key-unknown", key_unknown),
+    ("key-compare", key_compare),
+    ("key-changed", key_changed),
     ("files", files_tab),
     ("files-empty", files_empty),
     ("conversation", conversation),
@@ -89,6 +94,7 @@ pub const SCREENS: &[Screen] = &[
     ("conversation-encrypted", conversation_encrypted),
     ("conversation-lock-open", conversation_lock_open),
     ("conversation-lock-held", conversation_lock_held),
+    ("conversation-key-changed", conversation_key_changed),
     ("conversation-lock-question", conversation_lock_question),
     ("conversation-thread", conversation_thread),
     ("conversation-drop", conversation_drop),
@@ -115,6 +121,7 @@ pub const SCREENS: &[Screen] = &[
     ("settings-remove", settings_remove),
     ("settings-export", settings_export),
     ("settings-encryption", settings_encryption),
+    ("settings-replace-key", settings_replace_key),
     ("settings-wipe", settings_wipe),
     ("settings-wipe-left", settings_wipe_left),
     ("settings-wipe-failed", settings_wipe_failed),
@@ -337,7 +344,7 @@ fn settings_screen(removing: bool, export: ExportForm) -> Element {
                     onadd: |()| {},
                     onedit: |_| {},
                     onremove: |_| {},
-                    onencrypt: |_| {},
+                    onkey: |_| {},
                     onchange: |_| {},
                     export,
                     onexport: |_| {},

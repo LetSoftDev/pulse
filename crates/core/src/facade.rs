@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use crate::events::EventStream;
 use crate::model::{
     Attachment, Category, Contact, ConversationDeletion, Draft, DraftAttachment, EmbeddedImages,
-    Encryption, Endpoint, FoundServers, ImageSender, Lock, PhotoPreview, ProviderKind,
+    Encryption, Endpoint, FoundServers, ImageSender, KeyDecision, Lock, PhotoPreview, ProviderKind,
     RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{SearchHit, SearchQuery};
@@ -16,8 +16,8 @@ use crate::rules::LockState;
 use crate::services::SendRequest;
 use crate::views::{
     AccountView, Addressing, ChatListItem, ChatListQuery, Correspondence, ExportFile, FileItem,
-    FileQuery, ImportReport, MessageView, OriginalView, PersonView, SenderImages, UnfinishedSends,
-    UnsubscribeOffer,
+    FileQuery, ImportReport, LoadedKey, MessageView, OriginalView, PersonKeys, PersonView,
+    SenderImages, UnfinishedSends, UnsubscribeOffer,
 };
 use crate::{
     AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, Mailbox, MessageId,
@@ -164,6 +164,39 @@ pub trait Pulse: Send + Sync {
     /// [`export`](Self::export) at once: without the key nobody can read that
     /// mail again.
     async fn enable_encryption(&self, account: AccountId) -> CoreResult<()>;
+    /// Makes a new key for the account (ADR 0028). The old one is revoked
+    /// and stays in the keychain, to read the mail written to it. Others
+    /// learn the new one from the next message, or from
+    /// [`public_key_file`](Self::public_key_file). `Validation`
+    /// ([`EncryptionError::UnsentMail`](crate::EncryptionError::UnsentMail))
+    /// while a message of the account is not sent yet; `NotFound` if
+    /// encryption is switched off.
+    async fn replace_key(&self, account: AccountId) -> CoreResult<()>;
+    /// The public half of the account's key as text, for an `.asc` file: the
+    /// user gives it to others. With the revoked ones it replaced.
+    async fn public_key_file(&self, account: AccountId) -> CoreResult<Vec<u8>>;
+    /// What each account with encryption knows about the key of `address`;
+    /// empty if none has it switched on.
+    async fn person_keys(&self, address: EmailAddress) -> CoreResult<Vec<PersonKeys>>;
+    /// Stores what the user says about someone's key. `Validation`
+    /// ([`EncryptionError::KeyChanged`](crate::EncryptionError::KeyChanged))
+    /// if it is not the one they saw any more; `NotFound` if none is known.
+    async fn decide_key(
+        &self,
+        account: AccountId,
+        address: EmailAddress,
+        decision: KeyDecision,
+    ) -> CoreResult<()>;
+    /// Takes the key of `address` from an `.asc` file the user picked. It
+    /// must name that address. `Validation`
+    /// ([`EncryptionError`](crate::EncryptionError)) if it does not, cannot
+    /// be used, or is no key.
+    async fn load_key(
+        &self,
+        account: AccountId,
+        address: EmailAddress,
+        file: Vec<u8>,
+    ) -> CoreResult<LoadedKey>;
     /// Tries again to read an encrypted message that could not be read when
     /// it came, and returns how far it got: fetches all of it (over 2 MB it
     /// did not come with the rest) and decrypts it. Without a key nothing is

@@ -5,7 +5,7 @@ use std::fmt;
 
 use async_trait::async_trait;
 
-use crate::model::{Encryption, KeyPair, PublicKey};
+use crate::model::{Encryption, Fingerprint, FoundKey, KeyPair, PublicKey};
 use crate::{CoreResult, EmailAddress, Secret, Timestamp};
 
 /// Makes keys, writes encrypted messages and reads them.
@@ -20,7 +20,21 @@ pub trait OpenPgp: Send + Sync {
     async fn generate(&self, address: EmailAddress) -> CoreResult<KeyPair>;
 
     /// The key whose secret half is `secret`. `Validation` if it is none.
+    /// Of several ([`Self::renew`]) it is the newest.
     async fn key_pair(&self, secret: Secret) -> CoreResult<KeyPair>;
+
+    /// A new key for `address` in place of those in `own`. The secret half of
+    /// the result holds them all: the old ones are revoked and only read the
+    /// mail written to them. `Validation` if `own` cannot be read.
+    async fn renew(&self, own: Secret, address: EmailAddress) -> CoreResult<KeyPair>;
+
+    /// The public halves of the user's keys `own`, as a file for others. It
+    /// says which were revoked. `Validation` if `own` cannot be read.
+    async fn public_file(&self, own: Secret) -> CoreResult<Vec<u8>>;
+
+    /// Every key in a file or in a message, also those that must not be used
+    /// at `now`. `Validation` if there is none.
+    async fn read_keys(&self, bytes: Vec<u8>, now: Timestamp) -> CoreResult<Vec<FoundKey>>;
 
     /// Reads someone's public key, as their mail brought it. `Validation` if
     /// it is no key, or one that must not be used at `now`.
@@ -33,14 +47,26 @@ pub trait OpenPgp: Send + Sync {
 
     /// Decrypts a message and checks who signed it.
     async fn decrypt(&self, request: DecryptRequest) -> CoreResult<Decrypted>;
+
+    /// Whether the encrypted `message` can be read with each of the keys of
+    /// `readers`, as they are to be used at `now`. `Validation` if it is no
+    /// encrypted message.
+    async fn is_for(
+        &self,
+        message: Vec<u8>,
+        readers: Vec<PublicKey>,
+        now: Timestamp,
+    ) -> CoreResult<bool>;
 }
 
 /// What [`OpenPgp::encrypt`] takes.
 pub struct EncryptRequest {
     /// What to encrypt: a MIME part of its own.
     pub content: Vec<u8>,
-    /// The user's key.
+    /// The user's keys.
     pub own: Secret,
+    /// The one of them that signs, and reads the message in *Sent*.
+    pub signer: Fingerprint,
     /// Who else can read it.
     pub readers: Vec<PublicKey>,
     /// "Now": when it is signed.
@@ -59,7 +85,7 @@ impl fmt::Debug for EncryptRequest {
 pub struct DecryptRequest {
     /// The encrypted message, as text or bytes.
     pub message: Vec<u8>,
-    /// The user's key.
+    /// The user's keys, any of which may read it.
     pub own: Secret,
     /// The key known for the sender, if any: only what it signed counts as
     /// signed by them.
@@ -123,6 +149,7 @@ mod tests {
         let request = EncryptRequest {
             content: b"See you at ten".to_vec(),
             own: Secret::from("hunter2".to_owned()),
+            signer: Fingerprint::new("ABCDEF"),
             readers: Vec::new(),
             now: Timestamp::from_millis(1),
         };

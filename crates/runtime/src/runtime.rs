@@ -257,12 +257,13 @@ async fn compose(
         keys,
         reader,
         writer,
-    } = mail_services(&store, &secrets, &codec, &clock);
+    } = mail_services(&store, &blobs, &secrets, &codec, &clock);
     let supervisor = Supervisor::start(Arc::new(SyncContext {
         store: store.clone(),
         blobs: blobs.clone(),
         transport: transport.clone(),
         reader: reader.clone(),
+        writer: writer.clone(),
         credentials: credentials.clone(),
         clock: clock.clone(),
         events: events.clone(),
@@ -311,6 +312,7 @@ struct MailServices {
 
 fn mail_services(
     store: &Arc<dyn Store>,
+    blobs: &Arc<dyn BlobStore>,
     secrets: &Arc<dyn SecretStore>,
     codec: &Arc<dyn MimeCodec>,
     clock: &Arc<dyn Clock>,
@@ -331,6 +333,7 @@ fn mail_services(
     ));
     let writer = MailWriter::new(
         store.clone(),
+        blobs.clone(),
         codec.clone(),
         openpgp,
         keys.clone(),

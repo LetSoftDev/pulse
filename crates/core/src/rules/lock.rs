@@ -11,18 +11,22 @@ use crate::{EmailAddress, EncryptionError};
 pub struct Readers {
     /// Those whose key Pulse does not have, or must not use any more.
     pub without_key: Vec<EmailAddress>,
-    /// Whether all of them asked for encrypted mail.
+    /// Those for whom another key came, until the user says which is right.
+    pub changed: Vec<EmailAddress>,
+    /// Whether all of them asked for encrypted mail, whatever became of the
+    /// key that came with it.
     pub all_ask: bool,
     /// Whether some get a hidden copy. An encrypted message names the keys
     /// it is for, so they would not be hidden.
     pub hidden: bool,
 }
 
-/// `Debug` shows the count only.
+/// `Debug` shows the counts only.
 impl fmt::Debug for Readers {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Readers")
             .field("without_key", &self.without_key.len())
+            .field("changed", &self.changed.len())
             .field("all_ask", &self.all_ask)
             .field("hidden", &self.hidden)
             .finish()
@@ -46,7 +50,8 @@ impl LockState {
     /// The lock of a conversation. What is stored for it stands
     /// ([`Conversation::lock`](crate::model::Conversation::lock)); an
     /// encrypted message closes it there. Without that it is closed if
-    /// everybody asks for encryption and can have it.
+    /// everybody asks for encryption. What becomes of their keys does not
+    /// open it: another one came, say, or this one expired.
     #[must_use]
     pub fn new(stored: Option<Lock>, own_key: bool, readers: Readers) -> Self {
         let mut lock = Self {
@@ -55,7 +60,7 @@ impl LockState {
             readers,
         };
         if stored.is_none() {
-            lock.closed = lock.readers.all_ask && lock.can_encrypt();
+            lock.closed = lock.readers.all_ask && own_key;
         }
         lock
     }
@@ -63,6 +68,12 @@ impl LockState {
     /// Whether the message could be encrypted for everybody.
     #[must_use]
     pub fn can_encrypt(&self) -> bool {
+        self.has_keys() && self.readers.changed.is_empty()
+    }
+
+    /// Whether there is a key for everybody, be it the right one or not.
+    #[must_use]
+    pub fn has_keys(&self) -> bool {
         self.own_key && self.readers.without_key.is_empty() && !self.readers.hidden
     }
 
@@ -83,6 +94,7 @@ impl LockState {
     pub fn check(&self, encrypted: bool) -> Result<(), EncryptionError> {
         match encrypted {
             true if !self.own_key => Err(EncryptionError::OwnKeyMissing),
+            true if !self.readers.changed.is_empty() => Err(EncryptionError::KeyChanged),
             true if !self.can_encrypt() => Err(EncryptionError::NotForEverybody),
             false if self.closed => Err(EncryptionError::LockClosed),
             _ => Ok(()),
@@ -122,10 +134,12 @@ mod tests {
     }
 
     #[test]
-    fn it_closes_for_who_asks_and_can_have_it() {
+    fn it_closes_for_who_asks() {
         assert!(!LockState::new(None, true, readers(false)).closed);
         assert!(LockState::new(None, true, readers(true)).closed);
-        assert!(!LockState::new(None, true, keyless()).closed);
+        assert!(!LockState::new(None, false, readers(true)).closed);
+        let expired = LockState::new(None, true, keyless());
+        assert!(expired.closed && expired.holds_back());
     }
 
     /// A key that went missing, anybody's, does not open a closed lock.
@@ -146,6 +160,23 @@ mod tests {
             assert_eq!(lock.check(true), Err(why));
             assert_eq!(lock.check(false), Err(EncryptionError::LockClosed));
         }
+    }
+
+    /// Only the user knows whether the new key is theirs.
+    #[test]
+    fn a_changed_key_holds_the_message_back_and_opens_nothing() {
+        let changed = Readers {
+            changed: vec![addr("anna@pulse.example")],
+            ..readers(true)
+        };
+        for stored in [None, Some(Lock::Closed)] {
+            let lock = LockState::new(stored, true, changed.clone());
+            assert!(lock.closed && lock.holds_back(), "{stored:?}");
+            assert_eq!(lock.check(true), Err(EncryptionError::KeyChanged));
+            assert_eq!(lock.check(false), Err(EncryptionError::LockClosed));
+        }
+        let open = LockState::new(Some(Lock::Open), true, changed);
+        assert!(open.check(false).is_ok() && !open.can_encrypt() && open.has_keys());
     }
 
     #[test]

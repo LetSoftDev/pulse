@@ -117,9 +117,10 @@ fn icon_buttons_have_labels() {
                         onsend_later: |()| {},
                         onattach: |_| {},
                         onremove_file: |_| {},
-                        lock: Some(LockView { closed: true, held: None }),
+                        lock: Some(LockView { closed: true, held: None, ask_about: None }),
                         onclear_reply: |()| {},
                         onlock: |()| {},
+                        onkey: |_| {},
                     }
                 }
     });
@@ -309,6 +310,7 @@ fn composer_send_is_disabled_when_empty() {
                 onremove_file: |_| {},
                 onclear_reply: |()| {},
                 onlock: |()| {},
+                onkey: |_| {},
             }
         }
     });
@@ -335,6 +337,7 @@ fn the_reply_chip_can_be_removed() {
                 onremove_file: |_| {},
                 onclear_reply: |()| {},
                 onlock: |()| {},
+                onkey: |_| {},
             }
         }
     });

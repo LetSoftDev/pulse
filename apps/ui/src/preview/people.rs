@@ -4,10 +4,12 @@
 use dioxus::prelude::*;
 use pulse_core::model::AccountActivity;
 
+use super::encryption::annas_key;
 use super::fixtures::{NOW, account, letters_with_anna, people, people_views, zone};
 use super::gallery::list;
 use crate::context::use_strings;
 use crate::screens::{DesktopLayout, ForwardPane, NewChatPane, PeoplePane, Tab};
+use crate::view::key_check::person_key_rows;
 use crate::view::lock::ForwardLock;
 use crate::view::people::{new_chat_target, people_sections, person_card};
 use crate::view::timeline::QuoteView;
@@ -133,12 +135,14 @@ fn people_screen(chosen: bool) -> Element {
                     sections,
                     card,
                     chosen,
+                    keys: person_key_rows(&[annas_key(Some((chosen, false)))], s),
                     notice: None,
                     onsearch: |_| {},
                     onchoose: |_| {},
                     onback: |()| {},
                     onmessage: |_| {},
                     oncopy: |_| {},
+                    onkey: |_| {},
                     onfile: |_| {},
                 }
             },

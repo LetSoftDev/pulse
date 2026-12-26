@@ -185,6 +185,23 @@ fn a_message_that_did_not_go_out_says_why() {
     assert_eq!(bubbles[1].problem_reason, None);
 }
 
+/// The core's own words are for the log; the user learns what to do.
+#[test]
+fn a_message_stopped_for_a_key_says_so() {
+    let mut view = with_job(
+        message("k@x.example", at(0, 8, 0), true),
+        OutboxState::Queued,
+    );
+    view.outbox.as_mut().unwrap().stop_for_key().unwrap();
+    let items = build(&[view], None, at(0, 12, 0), &tz(), &EN);
+    let bubble = &bubbles(&items)[0];
+    assert_eq!(
+        bubble.problem_reason.as_deref(),
+        Some(EN.not_sent_key_changed)
+    );
+    assert!(matches!(bubble.problem, Some(SendProblem::Failed(_))));
+}
+
 /// *Send later*: when it goes out matters, not when it was written.
 #[test]
 fn a_message_for_later_says_when_and_then_why_not() {

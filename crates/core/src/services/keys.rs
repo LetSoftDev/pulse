@@ -1,12 +1,13 @@
-//! The keys of end-to-end encryption (ADR 0025): making the user's own,
-//! finding it in the keychain, and learning other people's from their mail.
+//! The keys of end-to-end encryption (ADR 0025 and 0028): making and
+//! replacing the user's own and finding it in the keychain. Those of other
+//! people are in `peer_keys.rs`.
 
 use std::sync::Arc;
 
-use crate::model::{Account, KeyPair, OwnKey, PeerKey, PublicKey, SecretRef, SentKey};
+use crate::model::{Account, KeyPair, OutboxState, OwnKey, PublicKey, SecretRef};
 use crate::ports::{Clock, OpenPgp, SecretStore, Store};
-use crate::rules::{Readers, Recipients};
-use crate::{AccountId, CoreError, CoreResult, EmailAddress, Secret, Timestamp};
+use crate::rules::Readers;
+use crate::{AccountId, CoreError, CoreResult, EmailAddress, EncryptionError, Secret};
 
 /// The keys a message is encrypted for.
 #[derive(Default)]
@@ -19,12 +20,14 @@ pub(super) struct ReaderKeys {
 
 /// The user's keys and those of the people they write with.
 pub struct KeyService {
-    store: Arc<dyn Store>,
+    pub(super) store: Arc<dyn Store>,
     secrets: Arc<dyn SecretStore>,
-    openpgp: Arc<dyn OpenPgp>,
-    clock: Arc<dyn Clock>,
+    pub(super) openpgp: Arc<dyn OpenPgp>,
+    pub(super) clock: Arc<dyn Clock>,
     /// One key is made at a time: two would overwrite each other's secret.
     making: tokio::sync::Mutex<()>,
+    /// One person's key changes at a time: it is read, changed and stored.
+    pub(super) changing: tokio::sync::Mutex<()>,
 }
 
 impl KeyService {
@@ -42,6 +45,7 @@ impl KeyService {
             openpgp,
             clock,
             making: tokio::sync::Mutex::default(),
+            changing: tokio::sync::Mutex::default(),
         }
     }
 
@@ -65,8 +69,61 @@ impl KeyService {
         stored
     }
 
-    /// The secret half of `account`'s key. `None` if it has none, or the
-    /// keychain lost it.
+    /// See [`Pulse::replace_key`](crate::facade::Pulse::replace_key).
+    pub async fn replace(&self, id: AccountId) -> CoreResult<()> {
+        let _making = self.making.lock().await;
+        let account = self.store.account(id).await?;
+        if self.has_unsent_mail(id).await? {
+            return Err(EncryptionError::UnsentMail.into());
+        }
+        // `None` too if the keychain lost it: then only a new key helps.
+        let old = self.secret(id).await?;
+        let pair = match old.clone() {
+            Some(old) => self.openpgp.renew(old, account.address).await?,
+            None => self.openpgp.generate(account.address).await?,
+        };
+        // The keychain first, as in `enable`: nothing it held is lost. If
+        // Pulse stops in between, the next try makes another key.
+        self.keep_secret(id, &pair.secret).await?;
+        let key = self.own_key(id, pair);
+        let stored = self.store.replace_own_key(&key).await;
+        if let Err(error) = &stored {
+            // The account is on its way out: nothing would delete the secret.
+            let gone = matches!(error, CoreError::NotFound(_));
+            let _ = match old.filter(|_| !gone) {
+                Some(old) => self.keep_secret(id, &old).await,
+                None => self.forget(id).await,
+            };
+        }
+        stored
+    }
+
+    /// Whether a message of `account` is still to be sent, or can be sent
+    /// again: it carries the key in use when it was written.
+    async fn has_unsent_mail(&self, account: AccountId) -> CoreResult<bool> {
+        for state in [
+            OutboxState::Queued,
+            OutboxState::Sending,
+            OutboxState::Failed,
+            OutboxState::Uncertain,
+        ] {
+            let jobs = self.store.jobs_in_state(state).await?;
+            if jobs.iter().any(|job| job.account_id == account) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    /// See [`Pulse::public_key_file`](crate::facade::Pulse::public_key_file).
+    pub async fn public_file(&self, id: AccountId) -> CoreResult<Vec<u8>> {
+        let own = self.secret(id).await?;
+        let own = own.ok_or(EncryptionError::OwnKeyMissing)?;
+        self.openpgp.public_file(own).await
+    }
+
+    /// The secret half of `account`'s key, and of those it replaced. `None`
+    /// if it has none, or the keychain lost it.
     pub async fn secret(&self, account: AccountId) -> CoreResult<Option<Secret>> {
         if self.store.own_key(account).await?.is_none() {
             return Ok(None);
@@ -90,47 +147,6 @@ impl KeyService {
             .await
     }
 
-    /// Remembers the key a message from `sender` brought, if it is the first
-    /// one and can be used, and whether they ask for encrypted mail.
-    pub(crate) async fn learn(
-        &self,
-        account: &Account,
-        sender: &EmailAddress,
-        sent: &SentKey,
-    ) -> CoreResult<()> {
-        // The own mail in Sent carries the own key.
-        if *sender == account.address {
-            return Ok(());
-        }
-        let known = self.store.peer_key(account.id, sender).await?;
-        // Nothing new, as with nearly all mail.
-        if known.as_ref().is_some_and(|known| known.asks || !sent.asks) {
-            return Ok(());
-        }
-        let now = self.clock.now();
-        let public = match self.openpgp.public_key(sent.key.clone(), now).await {
-            Ok(public) => public,
-            // Not a key, or one that must not be used: as if none came.
-            Err(CoreError::Validation(_) | CoreError::Protocol(_)) => return Ok(()),
-            Err(error) => return Err(error),
-        };
-        if let Some(known) = known {
-            // Somebody else's key asks for nothing in this one's name.
-            if known.public.fingerprint == public.fingerprint {
-                self.store.set_peer_asks(account.id, sender).await?;
-            }
-            return Ok(());
-        }
-        let key = PeerKey {
-            account_id: account.id,
-            address: sender.clone(),
-            public,
-            first_seen: now,
-            asks: sent.asks,
-        };
-        self.store.add_peer_key(&key).await
-    }
-
     /// The key known for `sender`, the user included.
     pub(super) async fn of_sender(
         &self,
@@ -143,44 +159,6 @@ impl KeyService {
         }
         let peer = self.store.peer_key(account.id, sender).await?;
         Ok(peer.map(|key| key.public))
-    }
-
-    /// The keys of everybody in `to` but the user, whose mail is always
-    /// encrypted for themselves too. A key that must not be used `at` that time
-    /// (it expired, say) counts as none.
-    pub(super) async fn of_readers(
-        &self,
-        account: &Account,
-        to: &Recipients,
-        at: Timestamp,
-    ) -> CoreResult<ReaderKeys> {
-        let (mut keys, mut without_key, mut asking) = (Vec::new(), Vec::new(), 0);
-        for person in to.to.iter().chain(&to.cc) {
-            let address = &person.address;
-            if *address == account.address {
-                continue;
-            }
-            let Some(known) = self.store.peer_key(account.id, address).await? else {
-                without_key.push(address.clone());
-                continue;
-            };
-            match self.openpgp.public_key(known.public.bytes, at).await {
-                Ok(key) => {
-                    keys.push(key);
-                    asking += usize::from(known.asks);
-                }
-                Err(CoreError::Validation(_) | CoreError::Protocol(_)) => {
-                    without_key.push(address.clone());
-                }
-                Err(error) => return Err(error),
-            }
-        }
-        let readers = Readers {
-            all_ask: !keys.is_empty() && without_key.is_empty() && asking == keys.len(),
-            without_key,
-            hidden: !to.bcc.is_empty(),
-        };
-        Ok(ReaderKeys { keys, readers })
     }
 
     async fn keep_secret(&self, account: AccountId, secret: &Secret) -> CoreResult<()> {

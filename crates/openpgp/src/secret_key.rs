@@ -81,6 +81,10 @@ impl SecretKey {
         PublicKey::from_signed(self.0.to_public_key())
     }
 
+    pub(crate) const fn from_signed(key: SignedSecretKey) -> Self {
+        Self(key)
+    }
+
     pub(crate) const fn signed(&self) -> &SignedSecretKey {
         &self.0
     }

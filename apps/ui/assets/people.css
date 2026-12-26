@@ -235,6 +235,16 @@
   overflow-wrap: anywhere;
 }
 
+.person-text .person-key {
+  font: var(--text-body);
+  font-weight: 500;
+  white-space: normal;
+}
+
+.person-text .person-key[data-attention] {
+  color: var(--danger);
+}
+
 .person-copy {
   width: var(--control-small);
   height: var(--control-small);

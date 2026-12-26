@@ -16,6 +16,7 @@ use super::env::{AppEnv, Launch};
 use super::events::use_core_events;
 use super::file_list::FilesContainer;
 use super::forward::ForwardContainer;
+use super::key_check::KeyCheckContainer;
 use super::lock::UnlockingDialog;
 use super::new_chat::NewChatContainer;
 use super::notice_clicks::use_notice_clicks;
@@ -99,6 +100,7 @@ fn Running() -> Element {
                 RowMenuContainer {}
                 DeleteQuestionDialog {}
                 UnlockingDialog {}
+                KeyCheckContainer {}
                 RemindContainer {}
                 SendLaterContainer {}
                 UnsubscribeContainer {}

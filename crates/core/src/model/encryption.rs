@@ -5,7 +5,7 @@ use std::fmt;
 
 use sha2::{Digest, Sha256};
 
-use crate::{AccountId, EmailAddress, Secret, Timestamp};
+use crate::{AccountId, Secret, Timestamp};
 
 string_enum! {
     /// How far Pulse got with an encrypted message. A message that was not
@@ -127,6 +127,8 @@ impl fmt::Debug for PublicKey {
 }
 
 /// A key of the user, both halves. The secret one goes to the keychain only.
+/// It also holds the keys this one replaced
+/// ([`OpenPgp::renew`](crate::ports::OpenPgp::renew)).
 #[derive(Clone, Debug)]
 pub struct KeyPair {
     /// What reads mail and signs it.
@@ -147,22 +149,6 @@ pub struct OwnKey {
     pub public: PublicKey,
     /// When Pulse got it.
     pub created_at: Timestamp,
-}
-
-/// The key someone the user writes with uses, as `account_id` learnt it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PeerKey {
-    /// The account whose mail brought it.
-    pub account_id: AccountId,
-    /// Whose it is, by their word only.
-    pub address: EmailAddress,
-    /// The key.
-    pub public: PublicKey,
-    /// When it came.
-    pub first_seen: Timestamp,
-    /// Whether they ever asked for encrypted mail (`prefer-encrypt=mutual`).
-    /// Kept once it is true: anybody can write a header that does not ask.
-    pub asks: bool,
 }
 
 /// What an `Autocrypt` header says.
@@ -187,6 +173,8 @@ impl fmt::Debug for SentKey {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::EmailAddress;
+    use crate::model::PeerKey;
 
     #[test]
     fn debug_shows_no_key() {
@@ -198,13 +186,11 @@ mod tests {
             secret: Secret::from("hunter2".to_owned()),
             public: public.clone(),
         };
-        let peer = PeerKey {
-            account_id: AccountId::new(),
-            address: EmailAddress::parse("anna@pulse.example").unwrap(),
-            public,
-            first_seen: Timestamp::from_millis(1),
-            asks: true,
-        };
+        let address = EmailAddress::parse("anna@pulse.example").unwrap();
+        let times = (Timestamp::from_millis(1), Timestamp::from_millis(1));
+        let mut peer = PeerKey::first(AccountId::new(), address, public.clone(), times);
+        peer.offered = vec![public];
+        peer.declined = vec![Fingerprint::new("ABCDEF")];
         let sent = SentKey {
             key: b"anna@pulse.example".to_vec(),
             asks: true,

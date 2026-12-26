@@ -8,8 +8,9 @@ use pulse_core::model::Category;
 use pulse_core::{AccountId, AttachmentId, ConversationId, MessageId};
 
 use super::chat_actions::DeleteQuestion;
-use super::encryption::Enabling;
+use super::encryption::MakingKey;
 use super::forward::{Forward, Forwards};
+use super::key_check::Checking;
 use super::lock::ShownLock;
 use super::original::ShownOriginal;
 use super::remind::Reminding;
@@ -113,8 +114,10 @@ pub struct AppState {
     pub removals: Signal<Vec<Removal>>,
     /// The open question before removing an account.
     pub removal_question: Signal<Option<RemovalQuestion>>,
-    /// The open question before switching encryption on for an account.
-    pub enabling: Signal<Option<Enabling>>,
+    /// The open question before a key is made for an account.
+    pub making_key: Signal<Option<MakingKey>>,
+    /// Whose key the open dialog shows.
+    pub checking_key: Signal<Option<Checking>>,
     /// The lock beside the composer; `None` until it is known.
     pub lock: Signal<Option<ShownLock>>,
     /// The chat whose lock is about to open: the question is shown.
@@ -166,7 +169,8 @@ impl AppState {
             uploads: Signal::new(Uploads::new()),
             removals: Signal::new(Vec::new()),
             removal_question: Signal::new(None),
-            enabling: Signal::new(None),
+            making_key: Signal::new(None),
+            checking_key: Signal::new(None),
             lock: Signal::new(None),
             unlocking: Signal::new(None),
             decrypting: Signal::new(HashSet::new()),

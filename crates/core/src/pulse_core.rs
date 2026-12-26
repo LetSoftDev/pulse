@@ -9,8 +9,8 @@ use crate::events::{CoreEvent, EventBus, EventStream};
 use crate::facade::{AccountChange, NewAccount, Pulse};
 use crate::model::{
     Attachment, Category, Contact, ConversationDeletion, Direction, Draft, DraftAttachment,
-    EmbeddedImages, Encryption, FoundServers, ImageSender, Lock, OutboxJob, PhotoPreview,
-    ProviderKind, RemoteImages, Settings, UnreadableMessage,
+    EmbeddedImages, Encryption, FoundServers, ImageSender, KeyDecision, Lock, OutboxJob,
+    PhotoPreview, ProviderKind, RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{
     ArchiveCodec, BlobStore, Clock, MailSessions, MailTransport, MimeCodec, Notifier, SearchHit,
@@ -25,8 +25,8 @@ use crate::services::{
 };
 use crate::views::{
     AccountView, Addressing, ChatListItem, ChatListQuery, Correspondence, ExportFile, FileItem,
-    FileQuery, ImportReport, MessageView, OriginalView, PersonView, SenderImages, UnfinishedSends,
-    UnsubscribeOffer,
+    FileQuery, ImportReport, LoadedKey, MessageView, OriginalView, PersonKeys, PersonView,
+    SenderImages, UnfinishedSends, UnsubscribeOffer,
 };
 use crate::{
     AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, Mailbox, MessageId,
@@ -105,6 +105,11 @@ impl PulseCore {
     /// next start tries again.
     pub async fn resume_account_deletions(&self) -> CoreResult<()> {
         self.accounts.resume_deletions().await
+    }
+
+    fn account_changed(&self, account: AccountId) {
+        self.events
+            .publish(CoreEvent::AccountStateChanged { account });
     }
 
     /// The facade over `ports`.
@@ -225,9 +230,45 @@ impl Pulse for PulseCore {
 
     async fn enable_encryption(&self, account: AccountId) -> CoreResult<()> {
         self.keys.enable(account).await?;
-        self.events
-            .publish(CoreEvent::AccountStateChanged { account });
+        self.account_changed(account);
         Ok(())
+    }
+
+    async fn replace_key(&self, account: AccountId) -> CoreResult<()> {
+        self.keys.replace(account).await?;
+        self.account_changed(account);
+        Ok(())
+    }
+
+    async fn public_key_file(&self, account: AccountId) -> CoreResult<Vec<u8>> {
+        self.keys.public_file(account).await
+    }
+
+    async fn person_keys(&self, address: EmailAddress) -> CoreResult<Vec<PersonKeys>> {
+        self.keys.of_person(&address).await
+    }
+
+    async fn decide_key(
+        &self,
+        account: AccountId,
+        address: EmailAddress,
+        decision: KeyDecision,
+    ) -> CoreResult<()> {
+        self.keys.decide(account, &address, &decision).await?;
+        self.account_changed(account);
+        Ok(())
+    }
+
+    async fn load_key(
+        &self,
+        account: AccountId,
+        address: EmailAddress,
+        file: Vec<u8>,
+    ) -> CoreResult<LoadedKey> {
+        let loaded = self.keys.load(account, &address, file).await;
+        // Even a file that brings no key may have revoked one.
+        self.account_changed(account);
+        loaded
     }
 
     async fn decrypt_message(&self, message: MessageId) -> CoreResult<Option<Encryption>> {

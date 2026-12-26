@@ -12,7 +12,7 @@ use pgp::composed::{
 };
 use pgp::crypto::ecc_curve::ECCCurve;
 use pgp::crypto::hash::HashAlgorithm;
-use pgp::packet::{Notation, PacketTrait, Signature, SignatureType, SubpacketData};
+use pgp::packet::{Notation, PacketTrait, Signature, SignatureType, Subpacket, SubpacketData};
 use pgp::ser::Serialize;
 use pgp::types::Password;
 use pulse_core::Timestamp;
@@ -134,6 +134,39 @@ fn a_key_must_not_hang_on_a_broken_hash() {
     let (signature, valid) = on_agreement(sha256);
     assert_eq!(signature, valid);
     assert_eq!(on_agreement(sha1).0, SignatureCheck::UnknownKey);
+}
+
+/// Some programs write the agreement of a subkey where anybody can write. It
+/// is kept, without what others added there.
+#[test]
+fn an_agreement_that_is_not_signed_itself_counts() {
+    let anna = rsa_person();
+    let (ben, ben_raw) = person("ben");
+    let mut key = anna.to_public_key();
+    let subkey = &mut key.public_subkeys[0];
+    let mut binding = Statement::new(&anna, SUBKEY)
+        .says(can(|flags| flags.set_sign(true)))
+        .on_subkey(&subkey.key);
+    let note = |text: &str| SubpacketData::PolicyURI(text.repeat(1000));
+    let mut agreed = agreement(&anna, HashAlgorithm::Sha256);
+    if let SubpacketData::EmbeddedSignature(agreed) = &mut agreed {
+        let note = Subpacket::regular(note("a")).unwrap();
+        agreed.unhashed_subpacket_push(note).unwrap();
+    }
+    for data in [note("b"), agreed, note("c")] {
+        let packet = Subpacket::regular(data).unwrap();
+        binding.unhashed_subpacket_push(packet).unwrap();
+    }
+    subkey.signatures = vec![binding];
+    let size = key.to_bytes().unwrap().len();
+
+    let read = read(&key);
+
+    assert_eq!(read.to_bytes().unwrap().len() / 1000, size / 1000 - 3);
+    let message = Recipe::signed_by(&anna.secret_subkeys[0].key).encrypted_to(&ben_raw);
+    let own = std::slice::from_ref(&ben);
+    let opened = decrypt(&message, own, &[read], now()).unwrap();
+    assert_eq!(opened.signature, valid(&key));
 }
 
 #[test]

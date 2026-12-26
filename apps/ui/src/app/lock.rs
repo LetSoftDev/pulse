@@ -37,6 +37,16 @@ pub fn seals(state: AppState, chat: ConversationId) -> Option<bool> {
     }
 }
 
+/// Whether the user sees a closed lock beside the composer of `chat`. Follows
+/// it when it changes.
+pub fn is_closed(state: AppState, chat: ConversationId) -> bool {
+    let shown = state.lock.read();
+    let shown = shown.as_ref().filter(|shown| shown.chat == chat);
+    shown
+        .and_then(|shown| shown.lock.as_ref())
+        .is_some_and(|lock| lock.closed)
+}
+
 /// Another chat opens: its lock is not known, and no question about the last
 /// one stays.
 pub fn forget(state: AppState) {

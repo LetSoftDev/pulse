@@ -24,6 +24,12 @@ pub enum EncryptionView {
         /// Whether the signature is wrong.
         danger: bool,
     },
+    /// It was not encrypted, in a chat whose lock is closed: a line under the
+    /// bubble.
+    Clear {
+        /// That.
+        mark: &'static str,
+    },
     /// It was not read: this stands instead of its text.
     Locked {
         /// Why.
@@ -48,7 +54,7 @@ impl EncryptionView {
     /// Whether the message was read.
     #[must_use]
     pub const fn is_read(self) -> bool {
-        matches!(self, Self::Read { .. })
+        matches!(self, Self::Read { .. } | Self::Clear { .. })
     }
 }
 
@@ -93,6 +99,21 @@ pub const fn encryption_view(
             mark: s.encrypted_bad_signature,
             danger: true,
         },
+    }
+}
+
+/// Marks every message in the clear, for a chat whose lock is closed. Anybody
+/// can write one in another's name, the user's included, and the closed lock
+/// beside the composer would vouch for it.
+pub fn mark_clear(items: &mut [TimelineItem], s: &Strings) {
+    for item in items {
+        if let TimelineItem::Message(bubble) = item
+            && bubble.encryption.is_none()
+        {
+            bubble.encryption = Some(EncryptionView::Clear {
+                mark: s.not_encrypted,
+            });
+        }
     }
 }
 

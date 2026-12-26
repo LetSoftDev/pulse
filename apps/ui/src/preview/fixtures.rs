@@ -83,6 +83,7 @@ pub fn message(header: &str, text: &str, date: Timestamp, outgoing: bool) -> Mes
             attachments: Vec::new(),
             encryption: None,
             content_digest: None,
+            quotable: false,
         },
         outbox: None,
     }

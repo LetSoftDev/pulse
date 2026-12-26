@@ -113,6 +113,10 @@ pub struct Message {
     /// What was decrypted, if it was: its files are fetched later, and must
     /// come from the same content its signature was checked on.
     pub content_digest: Option<ContentDigest>,
+    /// Whether an encrypted answer may repeat it if it was encrypted: its
+    /// signature says who wrote it to whom, or only the one who signed it
+    /// gets the answer (ADR 0029).
+    pub quotable: bool,
     /// Read by the user.
     pub seen: bool,
     /// Attachments.
@@ -140,6 +144,8 @@ pub struct MessageContent {
     pub encryption: Option<Encryption>,
     /// See [`Message::content_digest`].
     pub digest: Option<ContentDigest>,
+    /// See [`Message::quotable`].
+    pub quotable: bool,
     /// Its files.
     pub attachments: Vec<AttachmentMeta>,
 }
@@ -154,6 +160,7 @@ impl From<IncomingMessage> for MessageContent {
             html_omitted: message.html_omitted,
             encryption: message.encryption,
             digest: message.content_digest,
+            quotable: message.quotable,
             attachments: message.attachments,
         }
     }
@@ -173,6 +180,7 @@ impl IncomingMessage {
             html_omitted: content.html_omitted,
             encryption: content.encryption,
             content_digest: content.digest,
+            quotable: content.quotable,
             attachments: content.attachments,
             ..self
         }
@@ -212,6 +220,15 @@ impl fmt::Debug for Message {
 }
 
 impl Message {
+    /// Whether an answer, `encrypted` or not, may carry the text and the
+    /// subject of this message. What was encrypted must not get into mail that
+    /// is not. Nor must it go to somebody it was not written to: they may have
+    /// sent on what they could not read, to get it back in the answer.
+    #[must_use]
+    pub const fn may_be_quoted(&self, encrypted: bool) -> bool {
+        self.encryption.is_none() || (encrypted && self.quotable)
+    }
+
     /// Builds the stored message for a filed one. Incoming mail is
     /// `Received`; outgoing mail found on the server is `Sent` and read.
     /// A message with `html_omitted` keeps no `body_html`.
@@ -257,6 +274,7 @@ impl Message {
             partial: incoming.partial,
             encryption: incoming.encryption,
             content_digest: incoming.content_digest,
+            quotable: incoming.quotable,
             seen: incoming.seen || outgoing,
             attachments: incoming
                 .attachments
@@ -295,6 +313,7 @@ mod tests {
             partial: false,
             encryption: None,
             content_digest: None,
+            quotable: false,
             headers: HeaderFacts::default(),
             seen,
             attachments: Vec::new(),

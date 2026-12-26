@@ -83,8 +83,8 @@ impl fmt::Debug for OutgoingMessage {
 pub enum Composition {
     /// A new message.
     New,
-    /// A reply: threads under the original and quotes it, unless that was
-    /// encrypted: its text must not get into mail that is not.
+    /// A reply: threads under the original and quotes it, unless that
+    /// would give away what was encrypted ([`Message::may_be_quoted`]).
     Reply {
         /// The original's Message-ID; `None` when it had none of its own,
         /// so the reply carries no `In-Reply-To`.
@@ -121,7 +121,8 @@ impl Composition {
         Self::Reply {
             in_reply_to: id.map(str::to_owned),
             references: reply_references(&original.references, id),
-            original: (encrypted || original.encryption.is_none())
+            original: original
+                .may_be_quoted(encrypted)
                 .then(|| OriginalMessage::from_message(original)),
         }
     }

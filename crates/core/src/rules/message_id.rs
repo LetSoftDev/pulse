@@ -138,6 +138,7 @@ mod tests {
             partial: false,
             encryption: None,
             content_digest: None,
+            quotable: false,
             headers: HeaderFacts::default(),
             seen: false,
             attachments: Vec::new(),

@@ -181,22 +181,6 @@ pub struct FoundKey {
     pub state: KeyState,
 }
 
-impl FoundKey {
-    /// Whether this copy of a key takes the place of `known`, a copy of the
-    /// same key: its owner prolonged or revoked it since. A key that was
-    /// revoked stays so, whatever older copy comes along.
-    #[must_use]
-    pub fn updates(&self, known: &Self) -> bool {
-        self.public.fingerprint == known.public.fingerprint
-            && match (known.state, self.state) {
-                (KeyState::Revoked, _) => false,
-                (_, KeyState::Revoked) => true,
-                (_, KeyState::Usable) => self.said_at > known.said_at,
-                (_, KeyState::Unusable) => false,
-            }
-    }
-}
-
 /// `Debug` shows no address.
 impl fmt::Debug for FoundKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -335,23 +319,13 @@ mod tests {
     }
 
     #[test]
-    fn the_newer_copy_of_a_key_counts_and_a_revoked_one_for_good() {
-        let copy = |said_at, state| FoundKey {
+    fn a_found_key_shows_no_address() {
+        let found = FoundKey {
             public: key("old"),
             addresses: vec![addr("anna@pulse.example")],
-            said_at: at(said_at),
-            state,
+            said_at: at(5),
+            state: KeyState::Usable,
         };
-        let known = copy(5, KeyState::Usable);
-        assert!(copy(6, KeyState::Usable).updates(&known));
-        assert!(!copy(5, KeyState::Usable).updates(&known));
-        assert!(!copy(6, KeyState::Unusable).updates(&known));
-        assert!(copy(1, KeyState::Revoked).updates(&known));
-        assert!(copy(6, KeyState::Usable).updates(&copy(5, KeyState::Unusable)));
-        assert!(!copy(6, KeyState::Usable).updates(&copy(5, KeyState::Revoked)));
-        let mut other = copy(6, KeyState::Usable);
-        other.public = key("new");
-        assert!(!other.updates(&known));
-        assert!(!format!("{known:?}").contains("anna"));
+        assert!(!format!("{found:?}").contains("anna"));
     }
 }

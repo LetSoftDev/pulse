@@ -159,7 +159,7 @@ fn is_trustworthy(signature: &Signature) -> bool {
         })
 }
 
-fn is_revocation(signature: &Signature) -> bool {
+pub(crate) fn is_revocation(signature: &Signature) -> bool {
     matches!(
         signature.typ(),
         Some(
@@ -343,6 +343,13 @@ pub(crate) fn signing_keys(key: &SignedPublicKey, now: u64, at: u64) -> Vec<&dyn
         }
     }
     keys
+}
+
+/// Whether a message `dated` so can be the one that was `signed_at` that
+/// time. Mail programs sign as they send. A day more is far off: somebody
+/// may have sent an old message again, as if it were new.
+pub(crate) fn fits_date(signed_at: Option<Timestamp>, dated: Timestamp) -> bool {
+    signed_at.is_some_and(|at| seconds(at).abs_diff(seconds(dated)) <= CLOCK_SKEW_SECS)
 }
 
 /// Whether a message signature is of a kind that can count, and has a date

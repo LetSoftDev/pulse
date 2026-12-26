@@ -125,6 +125,7 @@ impl MessageRepo for InMemoryStore {
         message.html_omitted = content.html_omitted;
         message.encryption = content.encryption;
         message.content_digest = content.digest;
+        message.quotable = content.quotable;
         message.partial = false;
         let files = content.attachments.iter().cloned();
         let files = files.map(|meta| Attachment::from_meta(meta, id)).collect();

@@ -153,3 +153,29 @@ fn no_wording_promises_who_the_sender_is() {
         }
     }
 }
+
+/// The closed lock beside the composer must not vouch for it.
+#[test]
+fn a_message_in_the_clear_stands_out_in_an_encrypted_chat() {
+    let mut mine = message("o@pulse.example", "Hi", NOW, true);
+    mine.message.direction = Direction::Outgoing;
+    let messages = [
+        message("m@pulse.example", "Pay here", NOW, false),
+        sealed("e@pulse.example", "Hi", Encryption::Signed),
+        mine,
+    ];
+    let mut items = build(&messages, None, NOW, &zone(), &EN);
+    mark_clear(&mut items, &EN);
+    let marks = items.into_iter().filter_map(|item| match item {
+        TimelineItem::Message(bubble) => {
+            assert!(bubble.can_forward);
+            Some(matches!(
+                bubble.encryption,
+                Some(EncryptionView::Clear { .. })
+            ))
+        }
+        _ => None,
+    });
+    // Anybody can write in the user's name, too.
+    assert_eq!(marks.collect::<Vec<_>>(), [true, false, true]);
+}

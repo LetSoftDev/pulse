@@ -30,9 +30,9 @@ use std::fmt::Write as _;
 use async_trait::async_trait;
 
 use crate::model::{
-    AttachmentMeta, CleanHtml, EmbeddedImage, EmbeddedImages, Encryption, HeaderFacts, ImageFormat,
-    IncomingMessage, MessageContent, OutgoingMessage, PartialMessage, PhotoPreview, RemoteImages,
-    SentKey, UnsubscribeHeaders,
+    AttachmentMeta, CleanHtml, DecryptedContent, EmbeddedImage, EmbeddedImages, Encryption,
+    HeaderFacts, ImageFormat, IncomingMessage, MessageContent, OutgoingMessage, PartialMessage,
+    PhotoPreview, ProtectedHeader, RemoteImages, SentKey, UnsubscribeHeaders,
 };
 use crate::ports::MimeCodec;
 use crate::rules::normalize_message_id;
@@ -105,9 +105,28 @@ impl MimeCodec for FakeMimeCodec {
         Ok(is_encrypted(header).then(|| body.as_bytes().to_vec()))
     }
 
-    async fn parse_content(&self, content: Vec<u8>) -> CoreResult<MessageContent> {
-        let raw = [b"From: nobody@pulse.example\r\n", content.as_slice()].concat();
-        parse(&raw, Timestamp::from_millis(0)).map(MessageContent::from)
+    async fn parse_content(&self, content: Vec<u8>) -> CoreResult<DecryptedContent> {
+        // `parse` refuses mail without a sender.
+        let text = String::from_utf8_lossy(&content).into_owned();
+        let from = header_values(&text, "From").next();
+        let raw = match from {
+            Some(_) => content,
+            None => [b"From: nobody@pulse.example\r\n", content.as_slice()].concat(),
+        };
+        let message = parse(&raw, Timestamp::from_millis(0))?;
+        let readers = message.to.iter().chain(&message.cc);
+        Ok(DecryptedContent {
+            header: ProtectedHeader {
+                from: from.map(|_| message.from.address.clone()),
+                readers: header_values(&text, "To")
+                    .next()
+                    .map(|_| readers.map(|reader| reader.address.clone()).collect()),
+                in_reply_to: message.in_reply_to.clone(),
+                thread: message.references.first().cloned(),
+                complete: false,
+            },
+            content: MessageContent::from(message),
+        })
     }
 
     async fn attachment_content(&self, raw: Vec<u8>, part_path: String) -> CoreResult<Vec<u8>> {
@@ -312,7 +331,7 @@ fn parse(raw: &[u8], fallback_date: Timestamp) -> CoreResult<IncomingMessage> {
         message_id: one("Message-ID").and_then(normalize_message_id),
         in_reply_to: one("In-Reply-To").and_then(normalize_message_id),
         references: one("References")
-            .map(|value| value.split(' ').map(str::to_owned).collect())
+            .map(|value| value.split(' ').filter_map(normalize_message_id).collect())
             .unwrap_or_default(),
         from: Mailbox::new(from, None),
         to: list("To"),
@@ -332,6 +351,7 @@ fn parse(raw: &[u8], fallback_date: Timestamp) -> CoreResult<IncomingMessage> {
         partial: false,
         encryption,
         content_digest: None,
+        quotable: false,
         headers: HeaderFacts {
             autocrypt: sent_key("Autocrypt", false).or_else(|| sent_key("Autocrypt-Mutual", true)),
             ..HeaderFacts::default()

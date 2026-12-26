@@ -5,9 +5,9 @@
 mod common;
 
 use common::{fixture_file, now, person};
-use pulse_core::model::{Encryption, KeyPair, KeyState, PublicKey as KnownKey};
+use pulse_core::model::{Encryption, KeyPair, KeyState, PublicKey};
 use pulse_core::ports::{DecryptRequest, Decrypted, EncryptRequest, OpenPgp};
-use pulse_core::{CoreError, EmailAddress, Secret};
+use pulse_core::{CoreError, EmailAddress, Secret, Timestamp};
 use pulse_openpgp::{PgpEngine, SecretKey, encrypt};
 
 const CONTENT: &[u8] = b"Content-Type: text/plain\r\n\r\nAt noon";
@@ -25,10 +25,20 @@ fn message(from: &KeyPair, to: &KeyPair) -> Vec<u8> {
 }
 
 async fn open(message: Vec<u8>, own: &KeyPair, sender: Option<&KeyPair>) -> Decrypted {
+    open_dated(message, own, sender, now()).await
+}
+
+async fn open_dated(
+    message: Vec<u8>,
+    own: &KeyPair,
+    sender: Option<&KeyPair>,
+    dated: Timestamp,
+) -> Decrypted {
     let request = DecryptRequest {
         message,
         own: own.secret.clone(),
         sender: sender.map(|key| key.public.clone()),
+        dated,
         now: now(),
     };
     PgpEngine.decrypt(request).await.unwrap()
@@ -70,7 +80,7 @@ async fn a_message_is_written_for_its_readers_and_the_user() {
         new_key("me").await,
         new_key("eve").await,
     );
-    let request = |readers: Vec<KnownKey>, own: &KeyPair| EncryptRequest {
+    let request = |readers: Vec<PublicKey>, own: &KeyPair| EncryptRequest {
         content: CONTENT.to_vec(),
         own: own.secret.clone(),
         signer: own.public.fingerprint.clone(),
@@ -94,7 +104,7 @@ async fn a_message_is_written_for_its_readers_and_the_user() {
     let not_for_eve = open(sealed, &eve, Some(&me)).await;
     assert_eq!(not_for_eve, Decrypted::NotRead(Encryption::NoKey));
 
-    let expired = KnownKey {
+    let expired = PublicKey {
         bytes: fixture_file("expired"),
         fingerprint: anna.public.fingerprint.clone(),
     };
@@ -142,7 +152,7 @@ async fn a_secret_gives_its_key_back() {
 async fn a_key_that_must_not_be_used_is_refused() {
     let (key, _) = person("anna");
     let public = key.public_key();
-    let KnownKey { bytes, fingerprint } = PgpEngine
+    let PublicKey { bytes, fingerprint } = PgpEngine
         .public_key(public.to_bytes().unwrap(), now())
         .await
         .unwrap();
@@ -227,4 +237,62 @@ async fn a_public_file_brings_every_key_and_its_state() {
         matches!(nothing, Err(CoreError::Validation(_))),
         "{nothing:?}"
     );
+}
+
+/// An old message that comes again under a new date is not what its sender
+/// says now.
+#[tokio::test]
+async fn a_signature_counts_only_near_the_date_of_the_message() {
+    let (anna, me) = (new_key("anna").await, new_key("me").await);
+    let sealed = message(&anna, &me);
+    let hours = |hours: i64| Timestamp::from_millis(now().as_millis() + hours * 60 * 60 * 1000);
+    for (apart, state) in [
+        (-25, Encryption::BadSignature),
+        (-23, Encryption::Signed),
+        (23, Encryption::Signed),
+        (25, Encryption::BadSignature),
+    ] {
+        let opened = open_dated(sealed.clone(), &me, Some(&anna), hours(apart)).await;
+        assert_eq!(opened, read(state), "{apart} hours");
+    }
+}
+
+/// Someone may hand on a copy without what the owner said last.
+#[tokio::test]
+async fn copies_of_a_key_are_put_together() {
+    let anna = new_key("anna").await;
+    let new = PgpEngine
+        .renew(
+            anna.secret.clone(),
+            EmailAddress::parse("anna@pulse.example").unwrap(),
+        )
+        .await
+        .unwrap();
+    let file = PgpEngine.public_file(new.secret).await.unwrap();
+    let keys = PgpEngine.read_keys(file, now()).await.unwrap();
+    let revoked = keys[1].public.clone();
+    assert_eq!(revoked.fingerprint, anna.public.fingerprint);
+    let state = |key: PublicKey| async move {
+        PgpEngine.read_keys(key.bytes, now()).await.unwrap()[0].state
+    };
+
+    for (known, copy) in [(&anna.public, &revoked), (&revoked, &anna.public)] {
+        let merged = PgpEngine.merge(known.clone(), copy.clone()).await.unwrap();
+        assert_eq!(state(merged).await, KeyState::Revoked);
+    }
+    let same = PgpEngine
+        .merge(anna.public.clone(), anna.public.clone())
+        .await;
+    assert_eq!(same.unwrap(), anna.public, "nothing new");
+    let other = PgpEngine.merge(anna.public.clone(), new.public).await;
+    assert_eq!(other.unwrap(), anna.public, "another key");
+
+    let junk = |key: &PublicKey| PublicKey {
+        bytes: b"junk".to_vec(),
+        fingerprint: key.fingerprint.clone(),
+    };
+    let replaced = PgpEngine.merge(junk(&revoked), revoked.clone()).await;
+    assert_eq!(replaced.unwrap(), revoked, "one nobody can read any more");
+    let refused = PgpEngine.merge(revoked.clone(), junk(&revoked)).await;
+    assert!(matches!(refused, Err(CoreError::Validation(_))));
 }

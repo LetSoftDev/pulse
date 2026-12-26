@@ -121,7 +121,7 @@ pub fn decrypt(
         let problem = match result {
             Ok(None) => return,
             Ok(Some(encryption)) => match encryption_view(encryption, false, s) {
-                EncryptionView::Read { .. } => return,
+                EncryptionView::Read { .. } | EncryptionView::Clear { .. } => return,
                 EncryptionView::Locked { reason, .. } => reason,
             },
             Err(error) => error_text(s, &error).headline,

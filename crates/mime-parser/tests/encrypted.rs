@@ -47,7 +47,7 @@ fn the_encrypted_part_is_found() {
 /// same functions as from a whole message.
 #[test]
 fn what_was_encrypted_reads_like_any_message() {
-    let content = parse_content(CONTENT.as_bytes()).unwrap();
+    let content = parse_content(CONTENT.as_bytes()).unwrap().content;
 
     assert_eq!(content.encryption, None);
     assert_eq!(content.subject.as_deref(), Some("The plan"));
@@ -62,7 +62,7 @@ fn what_was_encrypted_reads_like_any_message() {
 #[test]
 fn content_without_a_sender_or_a_header_is_read() {
     for part in ["Content-Type: text/plain\n\nAt noon\n", "\r\nAt noon\r\n"] {
-        let content = parse_content(part.as_bytes()).unwrap();
+        let content = parse_content(part.as_bytes()).unwrap().content;
         assert_eq!(content.body_text, "At noon");
         assert_eq!(content.subject, None);
     }
@@ -70,7 +70,7 @@ fn content_without_a_sender_or_a_header_is_read() {
 
 #[test]
 fn a_message_encrypted_twice_says_so() {
-    assert!(parse_content(RAW).unwrap().encryption.is_some());
+    assert!(parse_content(RAW).unwrap().content.encryption.is_some());
 }
 
 /// Text of its own beside the encrypted part would look protected too.
@@ -138,7 +138,7 @@ fn values(raw: &str, name: &str) -> Vec<String> {
 fn what_is_encrypted_has_the_whole_message() {
     let raw = build_content(&secret()).unwrap();
 
-    let content = parse_content(&raw).unwrap();
+    let content = parse_content(&raw).unwrap().content;
     assert_eq!(content.subject.as_deref(), Some("Зарплата"));
     assert_eq!(content.body_text, "At noon\n-- \nMe");
     let file = attachment_content(&raw, &content.attachments[0].part_path);
@@ -219,4 +219,50 @@ fn the_message_around_is_read_as_encrypted() {
     let sent = message.headers.autocrypt.unwrap();
     assert_eq!(sent.key, [7; 900]);
     assert!(!sent.asks, "nobody is asked to encrypt");
+}
+
+/// What the message around must agree with.
+#[test]
+fn the_header_inside_is_read() {
+    let raw = build_content(&secret()).unwrap();
+    let header = parse_content(&raw).unwrap().header;
+    let address = |text: &str| EmailAddress::parse(text).unwrap();
+    assert!(header.from == Some(address("me@pulse.example")));
+    let readers = ["anna@pulse.example", "ben@pulse.example"].map(address);
+    assert!(
+        header.readers == Some(readers.to_vec()),
+        "and no hidden copy"
+    );
+    assert!(header.complete, "Pulse writes the whole header");
+    assert_eq!(header.in_reply_to.as_deref(), Some("e1@pulse.example"));
+
+    let without = parse_content(b"Subject: Hi\r\n\r\nAt noon").unwrap().header;
+    assert!(without == pulse_core::model::ProtectedHeader::default());
+}
+
+/// A program that shows the server less than the reader says so in
+/// `HP-Outer`: that, and no more, has to stand outside.
+#[test]
+fn what_was_hidden_outside_is_known() {
+    let hidden = "From: Anna <anna@pulse.example>\r\nTo: me@pulse.example, ben@pulse.example\r\n\
+         In-Reply-To: <q1@pulse.example>\r\nHP-Outer: From: anna@pulse.example\r\n\
+         HP-Outer: To: me@pulse.example,\r\n ben@pulse.example\r\n\
+         HP-Outer: References: <r1@pulse.example>\r\n\r\nAt noon";
+    let header = parse_content(hidden.as_bytes()).unwrap().header;
+    assert_eq!(header.readers.map(|readers| readers.len()), Some(2));
+    assert_eq!(header.in_reply_to, None, "not outside");
+    assert_eq!(header.thread.as_deref(), Some("r1@pulse.example"));
+    assert!(header.complete);
+
+    let nobody = b"To: undisclosed-recipients:;\r\n\r\nAt noon";
+    let header = parse_content(nobody).unwrap().header;
+    assert_eq!(header.readers.map(|readers| readers.len()), Some(0));
+    assert!(!header.complete, "it does not say so");
+    let whole = b"Content-Type: text/plain; hp=\"cipher\"\r\n\r\nAt noon";
+    assert!(parse_content(whole).unwrap().header.complete);
+
+    let only_subject = b"To: me@pulse.example\r\nHP-Outer: Subject: ...\r\n\r\nAt noon";
+    let header = parse_content(only_subject).unwrap().header;
+    assert_eq!(header.readers.map(|readers| readers.len()), Some(1));
+    assert!(!header.complete, "a list without a sender is not whole");
 }

@@ -15,7 +15,7 @@ use crate::components::ConfirmDialog;
 use crate::context::use_strings;
 use crate::i18n::Strings;
 use crate::screens::KeyCheckDialog;
-use crate::view::encryption::fill;
+use crate::view::encryption::{fill, mark_clear};
 use crate::view::key_check::key_check;
 use crate::view::timeline::{TimelineItem, build};
 
@@ -42,9 +42,11 @@ pub(super) fn encrypted_timeline(s: &Strings) -> Vec<TimelineItem> {
             184_320,
         ),
         sealed(9, "Thank you!", true, Encryption::Signed),
+        message("e10@pulse.example", "Pay here instead", at(0, 9, 10), false),
     ];
     let mut items = build(&messages, None, NOW, &zone(), s);
     fill(&mut items, &HashSet::from([messages[2].message.id]));
+    mark_clear(&mut items, s);
     items
 }
 

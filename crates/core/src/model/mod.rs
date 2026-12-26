@@ -28,6 +28,7 @@ mod outgoing;
 mod peer_key;
 mod photo;
 mod presets;
+mod protected;
 mod read_mark;
 mod reminder;
 mod remote;
@@ -70,6 +71,7 @@ pub use outgoing::{Composition, OriginalMessage, OutgoingAttachment, OutgoingMes
 pub use peer_key::{FoundKey, KeyDecision, KeyState, PeerKey};
 pub use photo::{MAX_PHOTO_BYTES, PhotoPreview};
 pub use presets::ServerPreset;
+pub use protected::{DecryptedContent, ProtectedHeader, ShownHeader};
 pub use read_mark::ReadMark;
 pub use reminder::Reminder;
 pub use remote::{

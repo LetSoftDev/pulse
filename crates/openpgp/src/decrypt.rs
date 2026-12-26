@@ -22,6 +22,8 @@ pub struct Decrypted {
     pub content: Zeroizing<Vec<u8>>,
     /// Who vouches for it.
     pub signature: SignatureCheck,
+    /// When they signed it; `None` unless the signature is valid.
+    pub signed_at: Option<Timestamp>,
 }
 
 impl fmt::Debug for Decrypted {
@@ -66,8 +68,12 @@ pub fn decrypt(
     let opened = unpack(open(&packets::to_binary(message)?, own)?)?;
     let mut signed = Message::from_bytes(&opened[..]).map_err(|_| OpenPgpError::Damaged)?;
     let content = packets::read(&mut signed, opened.len())?;
-    let signature = check_signatures(&signed, own, senders, now);
-    Ok(Decrypted { content, signature })
+    let (signature, signed_at) = check_signatures(&signed, own, senders, now);
+    Ok(Decrypted {
+        content,
+        signature,
+        signed_at,
+    })
 }
 
 /// Whether each of `readers` can read `message` with the key that is to be
@@ -183,15 +189,15 @@ fn is_signed_text(kinds: &[Tag]) -> bool {
 }
 
 /// The best the signatures of a message read to its end say: one that is
-/// valid is enough.
+/// valid is enough. And when that one was made.
 fn check_signatures(
     message: &Message<'_>,
     own: &[SecretKey],
     senders: &[PublicKey],
     now: Timestamp,
-) -> SignatureCheck {
+) -> (SignatureCheck, Option<Timestamp>) {
     let Message::Signed { reader, .. } = message else {
-        return SignatureCheck::Unsigned;
+        return (SignatureCheck::Unsigned, None);
     };
     let count = reader.num_signatures().unwrap_or(0);
     let mut result = SignatureCheck::UnknownKey;
@@ -204,18 +210,19 @@ fn check_signatures(
             continue;
         };
         let now = policy::seconds(now);
-        let made = signature.created().map_or(0, |time| time.as_secs());
+        let made = signature.created().map_or(0, |time| time.as_secs().into());
         let valid = policy::message_signature_counts(signature, now)
             && is_addressed_to(signature, own)
-            && policy::signing_keys(sender.signed(), now, made.into())
+            && policy::signing_keys(sender.signed(), now, made)
                 .into_iter()
                 .any(|key| message.verify_nested_explicit(index, key).is_ok());
         if valid {
-            return SignatureCheck::Valid(sender.fingerprint());
+            let made = policy::to_timestamp(made);
+            return (SignatureCheck::Valid(sender.fingerprint()), Some(made));
         }
         result = SignatureCheck::Invalid;
     }
-    result
+    (result, None)
 }
 
 /// Whether `signature` says it was made by `key` or by one of its subkeys.

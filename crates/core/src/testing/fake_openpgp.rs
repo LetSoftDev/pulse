@@ -213,6 +213,14 @@ impl OpenPgp for FakeOpenPgp {
         }
     }
 
+    /// The later copy, or the one that is revoked.
+    async fn merge(&self, known: PublicKey, copy: PublicKey) -> CoreResult<PublicKey> {
+        let text = |key: &PublicKey| String::from_utf8_lossy(&key.bytes).into_owned();
+        let rank = |key: &str| (key.ends_with(" revoked"), time(key, "said"));
+        let newer = rank(&text(&copy)) > rank(&text(&known));
+        Ok(if newer { copy } else { known })
+    }
+
     async fn encrypt(&self, request: EncryptRequest) -> CoreResult<Vec<u8>> {
         let own = keys(text_of(&request.own)?)?.into_iter().map(public);
         let own = own
@@ -240,15 +248,24 @@ impl OpenPgp for FakeOpenPgp {
         if !own.into_iter().any(|key| readers.contains(&id(key))) {
             return Ok(Decrypted::NotRead(Encryption::NoKey));
         }
-        let (signer, signed_at) = signer.split_once(" at ").unwrap_or((signer, "0"));
-        let signed_at = Timestamp::from_millis(signed_at.parse().unwrap_or_default());
+        // A test that says no time means the right one.
+        let (signer, signed_at) = match signer.split_once(" at ") {
+            Some((signer, at)) => (signer, Timestamp::from_millis(at.parse().unwrap_or(0))),
+            None => (signer, request.dated),
+        };
+        let apart = signed_at.as_millis().abs_diff(request.dated.as_millis());
+        let day = Duration::from_secs(24 * 60 * 60);
         let signature = match request.sender {
             // As the real one: clocks differ, but not by more than a day.
-            _ if signed_at > request.now.plus(Duration::from_secs(24 * 60 * 60)) => {
-                Encryption::BadSignature
-            }
+            _ if signed_at > request.now.plus(day) => Encryption::BadSignature,
             _ if signer == "nobody" => Encryption::Unsigned,
-            Some(sender) if sender.fingerprint == public(signer).fingerprint => Encryption::Signed,
+            Some(sender) if sender.fingerprint == public(signer).fingerprint => {
+                if u128::from(apart) > day.as_millis() {
+                    Encryption::BadSignature
+                } else {
+                    Encryption::Signed
+                }
+            }
             _ => Encryption::UnknownSigner,
         };
         let content = lines.next().unwrap_or_default().as_bytes().to_vec();

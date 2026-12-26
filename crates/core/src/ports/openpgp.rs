@@ -36,6 +36,11 @@ pub trait OpenPgp: Send + Sync {
     /// at `now`. `Validation` if there is none.
     async fn read_keys(&self, bytes: Vec<u8>, now: Timestamp) -> CoreResult<Vec<FoundKey>>;
 
+    /// `known` with everything `copy`, a copy of the same key, proves
+    /// besides, so that nothing its owner said gets lost: neither a new date
+    /// nor a revocation. `Validation` if `copy` cannot be read.
+    async fn merge(&self, known: PublicKey, copy: PublicKey) -> CoreResult<PublicKey>;
+
     /// Reads someone's public key, as their mail brought it. `Validation` if
     /// it is no key, or one that must not be used at `now`.
     async fn public_key(&self, bytes: Vec<u8>, now: Timestamp) -> CoreResult<PublicKey>;
@@ -90,6 +95,9 @@ pub struct DecryptRequest {
     /// The key known for the sender, if any: only what it signed counts as
     /// signed by them.
     pub sender: Option<PublicKey>,
+    /// The date on the message. What was signed more than a day before or
+    /// after has a bad signature: somebody sent an old message again.
+    pub dated: Timestamp,
     /// "Now".
     pub now: Timestamp,
 }
@@ -143,6 +151,7 @@ mod tests {
             message: b"cipher".to_vec(),
             own: Secret::from("hunter2".to_owned()),
             sender: None,
+            dated: Timestamp::from_millis(1),
             now: Timestamp::from_millis(1),
         };
         assert_eq!(format!("{request:?}"), "DecryptRequest { .. }");

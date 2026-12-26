@@ -79,6 +79,9 @@ pub struct IncomingMessage {
     /// See [`Message::content_digest`](crate::model::Message). The parser
     /// leaves it empty.
     pub content_digest: Option<ContentDigest>,
+    /// See [`Message::quotable`](crate::model::Message). The parser leaves
+    /// it out.
+    pub quotable: bool,
     /// Bulk-mail header facts.
     pub headers: HeaderFacts,
     /// The server's `\Seen` flag.

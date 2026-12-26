@@ -35,6 +35,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0018_encryption.sql"),
     include_str!("../migrations/0019_encrypted_sending.sql"),
     include_str!("../migrations/0020_key_trust.sql"),
+    include_str!("../migrations/0021_quotable.sql"),
 ];
 
 /// Brings the schema up to date, one transaction per migration.

@@ -32,6 +32,7 @@ mod partial;
 mod parts;
 mod photo;
 mod protected;
+mod protected_header;
 mod quote;
 mod sanitize;
 mod text_cap;

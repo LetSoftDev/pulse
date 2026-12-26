@@ -19,6 +19,7 @@ mod policy;
 mod port;
 mod public_key;
 mod secret_key;
+mod unsigned;
 
 pub use decrypt::{Decrypted, SignatureCheck, decrypt, is_for};
 pub use encrypt::encrypt;

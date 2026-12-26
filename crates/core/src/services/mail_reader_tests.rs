@@ -126,3 +126,64 @@ async fn a_keychain_that_refuses_does_not_hold_up_mail() {
     let message = read(&f, raw).await;
     assert_eq!(message.encryption, Some(Encryption::NoKey));
 }
+
+/// Whoever carries the mail puts something the sender did write into another
+/// message (ADR 0029).
+#[tokio::test]
+async fn a_signature_counts_only_for_the_message_it_was_made_for() {
+    let f = enabled().await;
+    let anna = f.knows_key(ANNA, false).await;
+    for (inside, state) in [
+        ("", Encryption::Signed),
+        ("From: anna@pulse.example\r\n", Encryption::Signed),
+        ("From: ben@pulse.example\r\n", Encryption::BadSignature),
+        ("To: ben@pulse.example\r\n", Encryption::BadSignature),
+        (
+            "In-Reply-To: <q1@pulse.example>\r\n",
+            Encryption::BadSignature,
+        ),
+    ] {
+        let content = format!("{inside}Subject: Plan\r\n\r\nYes");
+        let raw = f.encrypted("e1@pulse.example", &content, Some(&anna)).await;
+        let message = read(&f, raw).await;
+        assert_eq!(message.encryption, Some(state), "{inside}");
+        assert_eq!(message.body_text, "Yes", "it is shown all the same");
+    }
+}
+
+#[tokio::test]
+async fn an_old_message_sent_again_has_a_bad_signature() {
+    let f = enabled().await;
+    let mut anna = f.knows_key(ANNA, false).await;
+    // The message around it is of 1000.
+    anna.bytes.extend_from_slice(b" at 90000000");
+    let raw = f
+        .encrypted("e1@pulse.example", "\r\nYes", Some(&anna))
+        .await;
+    let message = read(&f, raw).await;
+    assert_eq!(message.encryption, Some(Encryption::BadSignature));
+}
+
+/// If the sender's program does not say inside whom it wrote to, anybody could
+/// have added themselves outside, to get the text back in the answer.
+#[tokio::test]
+async fn it_is_quoted_only_to_those_it_was_written_to() {
+    let f = enabled().await;
+    let anna = f.knows_key(ANNA, false).await;
+    let to = format!("To: {OWNER}, ben@pulse.example\r\n");
+    for (inside, outside, quotable) in [
+        ("", format!("To: {OWNER}\r\n"), true),
+        ("", to.clone(), false),
+        (to.as_str(), to.clone(), true),
+    ] {
+        let content = format!("{inside}Subject: Plan\r\n\r\nYes");
+        let raw = f.encrypted("e1@pulse.example", &content, Some(&anna)).await;
+        let raw = String::from_utf8(raw).unwrap();
+        let raw = raw.replacen(&format!("To: {OWNER}\r\n"), &outside, 1);
+        let message = read(&f, raw.into_bytes()).await;
+        assert_eq!(message.encryption, Some(Encryption::Signed), "{inside}");
+        assert_eq!(message.quotable, quotable, "{inside}{outside}");
+    }
+    let unsigned = f.encrypted("e2@pulse.example", "\r\nYes", None).await;
+    assert!(!read(&f, unsigned).await.quotable);
+}

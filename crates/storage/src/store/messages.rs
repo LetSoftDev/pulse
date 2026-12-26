@@ -270,7 +270,7 @@ fn replace_content(
     conn.execute(
         "UPDATE messages SET subject = ?2, body_text = ?3, quoted_text = ?4, body_html = ?5,
              html_omitted = ?6, partial = 0, encryption = ?7,
-             content_digest = ?8
+             content_digest = ?8, quotable = ?9
          WHERE seq = ?1",
         params![
             seq,
@@ -281,6 +281,7 @@ fn replace_content(
             content.html_omitted,
             content.encryption.map(Encryption::as_str),
             content.digest.as_ref().map(ContentDigest::as_bytes),
+            content.quotable,
         ],
     )?;
     conn.execute("DELETE FROM attachments WHERE message_seq = ?1", [seq])?;

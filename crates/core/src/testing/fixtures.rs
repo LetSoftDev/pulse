@@ -72,6 +72,7 @@ pub fn incoming(message_id: &str, from: &str, to: &[&str], date_millis: i64) -> 
         partial: false,
         encryption: None,
         content_digest: None,
+        quotable: false,
         headers: HeaderFacts::default(),
         seen: false,
         attachments: Vec::new(),

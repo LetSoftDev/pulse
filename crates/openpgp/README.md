@@ -10,9 +10,9 @@ what is good enough to be used. `PgpEngine` (`src/port.rs`) implements the
 - **The own keys over time** (`KeyRing`): the one in use and those it replaced,
   which are revoked and only read old mail. One secret holds them all.
 - **Other people's keys** (`PublicKey`): one key (`parse`) or all of a file
-  (`parse_file`), reduced to what it
-  proves about itself. `check` says whether it can be written to, and if not,
-  why (`KeyProblem`).
+  (`parse_file`), reduced to what it proves about itself. `merged` puts two
+  copies together, so that no revocation gets lost. `check` says whether it can
+  be written to, and if not, why (`KeyProblem`).
 - **Messages**: `encrypt` always signs, and always encrypts to the sender's own
   key too. `decrypt` returns nothing of a message that was changed, and says
   who signed it (`SignatureCheck`).

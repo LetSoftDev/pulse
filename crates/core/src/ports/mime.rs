@@ -7,7 +7,7 @@
 use async_trait::async_trait;
 
 use crate::model::{
-    CleanHtml, EmbeddedImages, IncomingMessage, MessageContent, OutgoingMessage, PartialMessage,
+    CleanHtml, DecryptedContent, EmbeddedImages, IncomingMessage, OutgoingMessage, PartialMessage,
     PhotoPreview, RemoteImages, UnsubscribeHeaders,
 };
 use crate::{CoreResult, Timestamp};
@@ -52,7 +52,7 @@ pub trait MimeCodec: Send + Sync {
     /// (ADR 0025). The methods that take a raw message for its files and
     /// pictures take `content` as well. The result has no digest;
     /// `Protocol` as in [`Self::parse`].
-    async fn parse_content(&self, content: Vec<u8>) -> CoreResult<MessageContent>;
+    async fn parse_content(&self, content: Vec<u8>) -> CoreResult<DecryptedContent>;
 
     /// The decoded content of the attachment at `part_path` (an
     /// [`AttachmentMeta::part_path`](crate::model::AttachmentMeta), IMAP

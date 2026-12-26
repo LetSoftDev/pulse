@@ -347,6 +347,33 @@ async fn an_encrypted_answer_keeps_the_subject_and_the_quote() {
     assert!(!mime.contains("The plan"), "{mime}");
 }
 
+/// Somebody sends on what they caught and cannot read, as their own mail: an
+/// answer must not bring them its text.
+#[tokio::test]
+async fn an_encrypted_answer_does_not_decrypt_for_its_reader() {
+    let f = fixture().await;
+    f.world.knows_key(ANNA, false).await;
+    let ben = FakeOpenPgp::key_of("ben@pulse.example", 1);
+    for (id, signer) in [("e1@pulse.example", Some(&ben)), ("e2@pulse.example", None)] {
+        let content = "Subject: The code\r\n\r\nIt is 4711";
+        let raw = f.world.encrypted(id, content, signer).await;
+        let caught = f.world.arrive(&raw).await;
+        // Chosen with *Reply*, and just the next message of the chat.
+        for reply_to in [Some(caught), None] {
+            let answer = SendRequest {
+                reply_to,
+                ..request(f.chat, true)
+            };
+            let (message, mime) = f.sent(answer).await;
+            assert!(
+                !mime.contains("4711") && !mime.contains("The code"),
+                "{mime}"
+            );
+            assert_ne!(message.subject.as_deref(), Some("Re: The code"));
+        }
+    }
+}
+
 /// The files of a message that waits in the outbox are only in its
 /// encrypted bytes.
 #[tokio::test]

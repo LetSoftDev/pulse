@@ -54,7 +54,7 @@ impl KeyService {
             }
             None => return Ok(()),
         };
-        self.update(&mut key, &found, now).await?;
+        self.update(&mut key, &found).await?;
         if key.public.fingerprint == found.public.fingerprint {
             key.asks |= sent.asks;
         } else if found.state == KeyState::Usable {
@@ -87,7 +87,7 @@ impl KeyService {
         if let Some(known) = &mut known {
             // Even if the file brings nothing else, a revocation counts.
             for copy in &keys {
-                self.update(known, copy, now).await?;
+                self.update(known, copy).await?;
             }
             self.store.save_peer_key(known).await?;
         }
@@ -256,9 +256,9 @@ impl KeyService {
         }
     }
 
-    /// Takes over `copy` of a key in `key`, if its owner changed it since. An
-    /// offered one they revoked is not in question any more.
-    async fn update(&self, key: &mut PeerKey, copy: &FoundKey, now: Timestamp) -> CoreResult<()> {
+    /// Adds to a key in `key` what its owner says in `copy` of it. An offered
+    /// one they revoked is not in question any more.
+    async fn update(&self, key: &mut PeerKey, copy: &FoundKey) -> CoreResult<()> {
         let number = &copy.public.fingerprint;
         if copy.state == KeyState::Revoked && key.public.fingerprint != *number {
             key.withdraw(number);
@@ -267,12 +267,14 @@ impl KeyService {
         let Some(known) = all.find(|known| known.fingerprint == *number) else {
             return Ok(());
         };
-        if known.bytes == copy.public.bytes {
-            return Ok(());
-        }
-        let old = self.single_key(known.bytes.clone(), now).await?;
-        if old.is_none_or(|old| copy.updates(&old)) {
-            *known = copy.public.clone();
+        if known.bytes != copy.public.bytes {
+            let copy = copy.public.clone();
+            match self.openpgp.merge(known.clone(), copy).await {
+                Ok(merged) => *known = merged,
+                // Nothing to learn from it, and mail must not wait for that.
+                Err(CoreError::Validation(_) | CoreError::Protocol(_)) => {}
+                Err(error) => return Err(error),
+            }
         }
         Ok(())
     }

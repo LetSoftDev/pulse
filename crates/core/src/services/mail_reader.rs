@@ -4,11 +4,13 @@
 //! are never joined as bytes: whoever carried the message could have written
 //! anything into its unprotected part. From outside come the sender, the
 //! addressees, the date and the ids; from inside everything the message says.
+//! A signature counts only if it was made for just that outside (ADR 0029).
 
 use std::sync::Arc;
 
 use crate::model::{
     Account, ContentDigest, Encryption, IncomingMessage, Message, MessageContent, PartialMessage,
+    ProtectedHeader, ShownHeader,
 };
 use crate::ports::{Clock, DecryptRequest, Decrypted, MimeCodec, OpenPgp, Store};
 use crate::services::KeyService;
@@ -68,6 +70,20 @@ impl MailReader {
         self.read_at(account, raw, fallback_date, now).await
     }
 
+    /// [`Self::read`] for bytes that were fetched again for the stored
+    /// `message`. That one is shown and filed as it came first, so that is
+    /// what its signature has to fit, not what the server sends now.
+    pub(super) async fn read_again(
+        &self,
+        account: &Account,
+        raw: Vec<u8>,
+        message: &Message,
+    ) -> CoreResult<IncomingMessage> {
+        let (shown, now) = (ShownHeader::from(message), self.clock.now());
+        let outside = self.outside(account, raw.clone(), message.date).await?;
+        self.inside(account, raw, outside, &shown, now).await
+    }
+
     /// [`Self::read`] as if it were `now`, for a message that is dated
     /// later.
     pub(super) async fn read_at(
@@ -77,19 +93,43 @@ impl MailReader {
         fallback_date: Timestamp,
         now: Timestamp,
     ) -> CoreResult<IncomingMessage> {
-        if self.store.own_key(account.id).await?.is_none() {
-            return self.codec.parse(raw, fallback_date).await;
+        let outside = self.outside(account, raw.clone(), fallback_date).await?;
+        let shown = ShownHeader::from(&outside);
+        self.inside(account, raw, outside, &shown, now).await
+    }
+
+    /// The message as anybody can read it. The key it brings is remembered.
+    async fn outside(
+        &self,
+        account: &Account,
+        raw: Vec<u8>,
+        fallback_date: Timestamp,
+    ) -> CoreResult<IncomingMessage> {
+        let outside = self.codec.parse(raw, fallback_date).await?;
+        if let Some(key) = &outside.headers.autocrypt
+            && self.store.own_key(account.id).await?.is_some()
+        {
+            let (sender, date) = (&outside.from.address, outside.date);
+            self.keys.learn(account, sender, key, date).await?;
         }
-        let mut outside = self.codec.parse(raw.clone(), fallback_date).await?;
-        let sender = outside.from.address.clone();
-        if let Some(key) = &outside.headers.autocrypt {
-            let date = outside.date;
-            self.keys.learn(account, &sender, key, date).await?;
-        }
-        if outside.encryption.is_none() {
+        Ok(outside)
+    }
+
+    /// `outside` with what is encrypted in it, whose signature has to fit
+    /// `shown`.
+    async fn inside(
+        &self,
+        account: &Account,
+        raw: Vec<u8>,
+        mut outside: IncomingMessage,
+        shown: &ShownHeader,
+        now: Timestamp,
+    ) -> CoreResult<IncomingMessage> {
+        if outside.encryption.is_none() || self.store.own_key(account.id).await?.is_none() {
             return Ok(outside);
         }
-        let (content, state) = match self.open(account, &sender, raw, now).await? {
+        let sender = outside.from.address.clone();
+        let (content, state) = match self.open(account, &sender, raw, shown.date, now).await? {
             Opened::Read(content, state) => (content, state),
             Opened::NotRead(why) => {
                 outside.encryption = Some(why);
@@ -98,11 +138,18 @@ impl MailReader {
         };
         let digest = ContentDigest::of(&content);
         match self.codec.parse_content(content).await {
-            Ok(inside) if inside.encryption.is_none() => Ok(outside.with_content(MessageContent {
-                encryption: Some(state),
-                digest: Some(digest),
-                ..inside
-            })),
+            Ok(inside) if inside.content.encryption.is_none() => {
+                let state = judge(state, &inside.header, shown);
+                Ok(outside.with_content(MessageContent {
+                    encryption: Some(state),
+                    digest: Some(digest),
+                    // Without the readers inside, somebody may have added
+                    // one outside who would get the answer.
+                    quotable: state == Encryption::Signed
+                        && (inside.header.names_readers() || shown.is_only_to(&account.address)),
+                    ..inside.content
+                }))
+            }
             // Encrypted nonsense, or encrypted once more, which no mail
             // program does. The envelope is still worth showing.
             Ok(_) | Err(CoreError::Protocol(_)) => {
@@ -130,7 +177,7 @@ impl MailReader {
         }
         let account = self.store.account(message.account_id).await?;
         let (sender, now) = (&message.from.address, self.clock.now());
-        match self.open(&account, sender, raw, now).await? {
+        match self.open(&account, sender, raw, message.date, now).await? {
             Opened::Read(content, _)
                 if message.content_digest == Some(ContentDigest::of(&content)) =>
             {
@@ -151,6 +198,7 @@ impl MailReader {
         account: &Account,
         sender: &EmailAddress,
         raw: Vec<u8>,
+        dated: Timestamp,
         now: Timestamp,
     ) -> CoreResult<Opened> {
         let message = match self.codec.encrypted_content(raw).await {
@@ -170,6 +218,7 @@ impl MailReader {
             message,
             own,
             sender: self.keys.of_sender(account, sender).await?,
+            dated,
             now,
         };
         match self.openpgp.decrypt(request).await {
@@ -180,6 +229,14 @@ impl MailReader {
             Err(error) => Err(error),
         }
     }
+}
+
+/// A valid signature is none for this message if it was made for another.
+fn judge(state: Encryption, inside: &ProtectedHeader, shown: &ShownHeader) -> Encryption {
+    if state == Encryption::Signed && !inside.fits(shown) {
+        return Encryption::BadSignature;
+    }
+    state
 }
 
 #[cfg(test)]

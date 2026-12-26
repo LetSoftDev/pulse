@@ -97,7 +97,7 @@ impl DecryptService {
         message: &Message,
         raw: Vec<u8>,
     ) -> CoreResult<MessageContent> {
-        let read = match self.reader.read(account, raw, message.date).await {
+        let read = match self.reader.read_again(account, raw, message).await {
             Ok(read) => read,
             // The parser gave up on these bytes and would again.
             Err(CoreError::Protocol(_)) => return Ok(damaged(message)),

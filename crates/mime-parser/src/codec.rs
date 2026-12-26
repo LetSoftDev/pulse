@@ -2,7 +2,7 @@
 
 use async_trait::async_trait;
 use pulse_core::model::{
-    CleanHtml, EmbeddedImages, IncomingMessage, MessageContent, OutgoingMessage, PartialMessage,
+    CleanHtml, DecryptedContent, EmbeddedImages, IncomingMessage, OutgoingMessage, PartialMessage,
     PhotoPreview, RemoteImages, UnsubscribeHeaders,
 };
 use pulse_core::ports::MimeCodec;
@@ -41,7 +41,7 @@ impl MimeCodec for MailCodec {
         off_the_runtime(move || encrypted_content(&raw)).await
     }
 
-    async fn parse_content(&self, content: Vec<u8>) -> CoreResult<MessageContent> {
+    async fn parse_content(&self, content: Vec<u8>) -> CoreResult<DecryptedContent> {
         off_the_runtime(move || parse_content(&content)).await
     }
 

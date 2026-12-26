@@ -5,7 +5,8 @@ use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
 use pulse_core::model::{Category, Lock};
 use pulse_core::ports::MessageRepo;
-use pulse_core::testing::FakeCore;
+use pulse_core::testing::fixtures::OWNER;
+use pulse_core::testing::{FakeCore, FakeMimeCodec};
 use pulse_core::views::ChatListQuery;
 use pulse_core::{ConversationId, MessageId};
 
@@ -113,6 +114,40 @@ async fn a_locked_message_is_decrypted_in_place() {
         .until("the warning", |html| html.contains(EN.reply_not_encrypted))
         .await;
     assert!(!html.contains(&reason), "{html}");
+}
+
+/// Anybody can write in the clear in Anna's name; the closed lock must not
+/// vouch for that.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_in_the_clear_says_so_while_the_lock_is_closed() {
+    let fake = FakeCore::new().await;
+    let (mut app, chat, _) = locked_chat(&fake).await;
+    let forged = FakeMimeCodec::mail("m1@pulse.example", "anna@pulse.example", &[OWNER], 2000);
+    fake.world.arrive(&forged).await;
+    app.act(|state| chats::open(state, chat));
+    app.until("the mark", |html| html.contains(EN.not_encrypted))
+        .await;
+    ok(fake.core.set_lock(chat, Lock::Open).await);
+    app.until("no mark", |html| {
+        html.contains("Body of m1") && !html.contains(EN.not_encrypted)
+    })
+    .await;
+}
+
+/// The lock is closed too if nobody touched it and Anna asks for encryption.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_lock_that_closed_by_itself_counts_as_well() {
+    let fake = FakeCore::new().await;
+    let world = &fake.world;
+    ok(fake.core.enable_encryption(world.account.id).await);
+    world.knows_key("anna@pulse.example", true).await;
+    let mail = FakeMimeCodec::mail("m1@pulse.example", "anna@pulse.example", &[OWNER], 2000);
+    let message = world.arrive(&mail).await;
+    let chat = ok(world.store.message(message).await).conversation_id;
+    let mut app = Harness::running(&fake, true);
+    app.act(|state| chats::open(state, chat));
+    app.until("the mark", |html| html.contains(EN.not_encrypted))
+        .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -85,6 +85,12 @@ pub fn Bubble(
                 }
                 MessageActions { can_reply: bubble.can_reply, can_forward: bubble.can_forward, can_show_original: bubble.encryption.is_none_or(EncryptionView::is_read), onreply, onforward, onshow_original, onsave_original, ondelete }
             }
+            if let Some(EncryptionView::Clear { mark }) = bubble.encryption {
+                p { class: "encryption-line",
+                    Icon { name: IconName::Unlocked, size: 14 }
+                    {mark}
+                }
+            }
             if let Some(EncryptionView::Read { mark, danger }) = bubble.encryption {
                 p { class: "encryption-line", class: if danger { "danger" },
                     Icon { name: IconName::Lock, size: 14 }

@@ -319,7 +319,8 @@ pub const EN: Strings = Strings {
     encrypted_signed: "Encrypted, signed with this sender’s known key",
     encrypted_signed_by_you: "Encrypted, signed with your key",
     encrypted_unknown_signer: "Encrypted, signed with an unknown key",
-    encrypted_bad_signature: "Encrypted, but the signature is wrong: the message may be forged",
+    encrypted_bad_signature: "Encrypted, but the signature does not fit this message: it may be forged",
+    not_encrypted: "Not encrypted",
 
     accounts: "Accounts",
     add_account: "Add account",

@@ -31,7 +31,7 @@ use crate::view::authors;
 use crate::view::chat_menu::{ChatAction, chat_actions};
 use crate::view::chat_rows::row;
 use crate::view::chat_search::ChatSearchEvent;
-use crate::view::encryption::{answers_encrypted, fill as fill_encryption};
+use crate::view::encryption::{answers_encrypted, fill as fill_encryption, mark_clear};
 use crate::view::files::eml_name;
 use crate::view::pages::{PAGE_SIZE, has_more, merge_older, refresh_newest};
 use crate::view::photos::fill;
@@ -99,6 +99,9 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
         }
         uploads::fill(&mut items, &messages, &state.uploads.read(), s);
         fill_encryption(&mut items, &state.decrypting.read());
+        if lock::is_closed(state, id) {
+            mark_clear(&mut items, s);
+        }
         let has_incoming = messages
             .iter()
             .any(|view| view.message.direction == Direction::Incoming);

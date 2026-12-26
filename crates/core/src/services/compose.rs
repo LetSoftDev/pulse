@@ -169,11 +169,12 @@ async fn composition(
 const LOOK_BACK: u32 = 10;
 
 /// The subject of a reply to `original`. The one of an encrypted message was
-/// hidden too, so it does not get into mail that is not encrypted.
+/// hidden too, so it is kept as the text is.
 fn subject_after(original: &Message, request: &SendRequest) -> Option<String> {
-    match original.encryption {
-        Some(_) if !request.encrypted => opening_subject(&request.body_text),
-        _ => Some(reply_subject(original.subject.as_deref())),
+    if original.may_be_quoted(request.encrypted) {
+        Some(reply_subject(original.subject.as_deref()))
+    } else {
+        opening_subject(&request.body_text)
     }
 }
 

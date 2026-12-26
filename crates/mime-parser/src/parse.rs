@@ -2,7 +2,7 @@
 
 use mail_parser::{Message, MessagePart, PartFlags, PartKind};
 use pulse_core::Timestamp;
-use pulse_core::model::{Encryption, IncomingMessage, MessageContent};
+use pulse_core::model::{DecryptedContent, Encryption, IncomingMessage, MessageContent};
 use pulse_core::rules::normalize_message_id;
 
 use crate::MimeError;
@@ -12,6 +12,7 @@ use crate::html_limits::within_size;
 use crate::html_quote::split_html_quote;
 use crate::parser::parse;
 use crate::parts::{attachments, part_content};
+use crate::protected_header::protected_header;
 use crate::quote::split_quote;
 use crate::text_cap::{BODY_CUT_MARKER, MAX_BODY_TEXT_BYTES, cut_to};
 
@@ -42,6 +43,7 @@ pub fn parse_message(raw: &[u8], fallback_date: Timestamp) -> Result<IncomingMes
         partial: false,
         encryption: content.encryption,
         content_digest: None,
+        quotable: false,
         headers: header_facts(&message),
         seen: false,
         attachments: content.attachments,
@@ -50,14 +52,18 @@ pub fn parse_message(raw: &[u8], fallback_date: Timestamp) -> Result<IncomingMes
 }
 
 /// What was encrypted, once it is decrypted: a MIME part of its own, read
-/// apart from the message it came in. Whom that is from is no part of the
-/// result (ADR 0025).
+/// apart from the message it came in (ADR 0025), whose header has to agree
+/// with the one inside (ADR 0029).
 ///
 /// # Errors
 ///
 /// As [`parse_message`]; a missing sender is none.
-pub fn parse_content(content_part: &[u8]) -> Result<MessageContent, MimeError> {
-    Ok(content(&parse(content_part)?))
+pub fn parse_content(content_part: &[u8]) -> Result<DecryptedContent, MimeError> {
+    let message = parse(content_part)?;
+    Ok(DecryptedContent {
+        content: content(&message),
+        header: protected_header(&message),
+    })
 }
 
 /// Everything `message` says, without who wrote it to whom.
@@ -95,6 +101,7 @@ fn content(message: &Message<'_>) -> MessageContent {
         },
         encryption,
         digest: None,
+        quotable: false,
     }
 }
 

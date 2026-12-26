@@ -5,6 +5,7 @@ use pulse_core::model::{Encryption, FoundKey, KeyPair, KeyState, PublicKey as Kn
 use pulse_core::ports::{DecryptRequest, Decrypted, EncryptRequest, OpenPgp};
 use pulse_core::{CoreError, CoreResult, EmailAddress, Secret, Timestamp};
 
+use crate::policy::fits_date;
 use crate::{
     KeyProblem, KeyRing, OpenPgpError, PublicKey, SecretKey, SignatureCheck, decrypt, encrypt,
     is_for,
@@ -47,6 +48,19 @@ impl OpenPgp for PgpEngine {
             let key = PublicKey::parse(&bytes)?;
             key.check(now).map_err(OpenPgpError::from)?;
             Ok(known(&key)?)
+        })
+        .await
+    }
+
+    async fn merge(&self, known: KnownKey, copy: KnownKey) -> CoreResult<KnownKey> {
+        off_the_runtime(move || {
+            let copy = PublicKey::parse(&copy.bytes)?;
+            // One an older Pulse stored and this one cannot read any more.
+            let merged = match PublicKey::parse(&known.bytes) {
+                Ok(known) => known.merged(&copy)?,
+                Err(_) => copy,
+            };
+            Ok(self::known(&merged)?)
         })
         .await
     }
@@ -101,7 +115,10 @@ fn read(request: &DecryptRequest) -> Decrypted {
             content: read.content.to_vec(),
             signature: match read.signature {
                 SignatureCheck::Unsigned => Encryption::Unsigned,
-                SignatureCheck::Valid(_) => Encryption::Signed,
+                SignatureCheck::Valid(_) if fits_date(read.signed_at, request.dated) => {
+                    Encryption::Signed
+                }
+                SignatureCheck::Valid(_) => Encryption::BadSignature,
                 SignatureCheck::UnknownKey => Encryption::UnknownSigner,
                 SignatureCheck::Invalid => Encryption::BadSignature,
             },

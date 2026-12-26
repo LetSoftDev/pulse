@@ -320,7 +320,8 @@ pub const RU: Strings = Strings {
     encrypted_signed: "Зашифровано, подписано известным ключом отправителя",
     encrypted_signed_by_you: "Зашифровано, подписано вашим ключом",
     encrypted_unknown_signer: "Зашифровано, подписано неизвестным ключом",
-    encrypted_bad_signature: "Зашифровано, но подпись неверна: сообщение могли подделать",
+    encrypted_bad_signature: "Зашифровано, но подпись не подходит к этому сообщению: его могли подделать",
+    not_encrypted: "Без шифрования",
 
     accounts: "Аккаунты",
     add_account: "Добавить аккаунт",

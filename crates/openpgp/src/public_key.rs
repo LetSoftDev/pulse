@@ -5,15 +5,20 @@ use std::fmt;
 use pgp::composed::{ArmorOptions, Deserializable, SignedPublicKey, SignedPublicSubKey};
 use pgp::packet::{Packet, PacketParser, Signature, SignatureType};
 use pgp::ser::Serialize;
-use pgp::types::KeyDetails;
+use pgp::types::{KeyDetails, SignedUser};
 use pulse_core::model::Fingerprint;
 use pulse_core::{EmailAddress, Timestamp};
 
-use crate::{KeyProblem, OpenPgpError, packets, policy};
+use crate::{KeyProblem, OpenPgpError, packets, policy, unsigned};
 
 /// The largest key read. Real ones are a few kilobytes, up to some hundred
 /// with other people's signatures on them.
 pub const MAX_KEY_BYTES: usize = 1024 * 1024;
+
+/// The largest key its copies may grow to together: it is read for every
+/// message of its owner. Without other people's signatures, real ones are a
+/// few kilobytes.
+const MAX_MERGED_KEY_BYTES: usize = 256 * 1024;
 
 /// The most keys read from one file.
 const MOST_KEYS: usize = 32;
@@ -82,6 +87,42 @@ fn split(file: &[u8]) -> Result<Vec<Vec<u8>>, OpenPgpError> {
     Ok(keys)
 }
 
+/// Adds to `known` those of `more` it does not have. They are told apart by
+/// the signature itself: the rest of the packet is not protected, so anybody
+/// could make any number of copies that differ.
+fn add_signatures(known: &mut Vec<Signature>, more: &[Signature]) {
+    for signature in more {
+        let value = signature.signature();
+        if !known.iter().any(|known| known.signature() == value) {
+            known.push(signature.clone());
+        }
+    }
+}
+
+fn add_users(known: &mut Vec<SignedUser>, more: &[SignedUser]) {
+    for user in more {
+        match known.iter_mut().find(|known| known.id.id() == user.id.id()) {
+            Some(known) => add_signatures(&mut known.signatures, &user.signatures),
+            None => known.push(user.clone()),
+        }
+    }
+}
+
+/// Keys are told apart by their fingerprints: the packets around one and the
+/// same may be written in two ways, by whoever passes it on.
+fn add_subkeys(known: &mut Vec<SignedPublicSubKey>, more: &[SignedPublicSubKey]) {
+    for subkey in more {
+        let number = subkey.key.fingerprint();
+        match known
+            .iter_mut()
+            .find(|known| known.key.fingerprint() == number)
+        {
+            Some(known) => add_signatures(&mut known.signatures, &subkey.signatures),
+            None => known.push(subkey.clone()),
+        }
+    }
+}
+
 /// A public key, reduced to what it proves about itself: other people's
 /// signatures and pictures are dropped when it is read.
 #[derive(Clone, PartialEq, Eq)]
@@ -111,7 +152,9 @@ impl PublicKey {
             return Err(OpenPgpError::SeveralKeys);
         }
         key.details.revocation_signatures = revocations(&bytes);
-        Ok(Self::from_signed(key))
+        policy::keep_what_is_proven(&mut key);
+        unsigned::drop_what_is_not_signed(&mut key);
+        Ok(Self(key))
     }
 
     /// Reads every key of a file someone gave the user: often one, but a key
@@ -134,6 +177,33 @@ impl PublicKey {
     pub(crate) fn from_signed(mut key: SignedPublicKey) -> Self {
         policy::keep_what_is_proven(&mut key);
         Self(key)
+    }
+
+    /// This key with everything `copy` of it proves besides: whoever passes a
+    /// copy on can leave things out, such as that a part of it was revoked.
+    /// A copy of another key changes nothing.
+    ///
+    /// Only what its owner signed can make it grow. Should it pass 256 KB, one
+    /// of the two stays: a revoked one, or else this one.
+    pub fn merged(&self, copy: &Self) -> Result<Self, OpenPgpError> {
+        if self.fingerprint() != copy.fingerprint() {
+            return Ok(self.clone());
+        }
+        let mut all = self.0.clone();
+        let (known, more) = (&mut all.details, &copy.0.details);
+        add_signatures(
+            &mut known.revocation_signatures,
+            &more.revocation_signatures,
+        );
+        add_signatures(&mut known.direct_signatures, &more.direct_signatures);
+        add_users(&mut known.users, &more.users);
+        add_subkeys(&mut all.public_subkeys, &copy.0.public_subkeys);
+        let merged = Self(all);
+        if merged.to_bytes()?.len() <= MAX_MERGED_KEY_BYTES {
+            return Ok(merged);
+        }
+        let revoked = copy.is_revoked() && !self.is_revoked();
+        Ok(if revoked { copy } else { self }.clone())
     }
 
     /// The key as bytes, for storing and for an `Autocrypt` header.

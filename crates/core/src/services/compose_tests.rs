@@ -187,6 +187,7 @@ async fn an_encrypted_subject_is_not_repeated() {
         let mut mail = incoming(&format!("e{n}@pulse.example"), ANNA, to, 1_000);
         mail.subject = Some("The secret plan".into());
         mail.encryption = Some(crate::model::Encryption::Signed);
+        mail.quotable = true;
         let stored = f.store.ingest(&batch(&f.account, vec![mail], None)).await;
         let stored = stored.unwrap();
         let chat = stored.conversations[0];
@@ -210,6 +211,7 @@ async fn only_an_encrypted_answer_quotes_an_encrypted_message() {
     let f = fixture().await;
     let mut mail = incoming("e1@pulse.example", ANNA, &[OWNER, BEN], 1_000);
     mail.encryption = Some(crate::model::Encryption::Signed);
+    mail.quotable = true;
     let stored = f.store.ingest(&batch(&f.account, vec![mail], None)).await;
     let stored = stored.unwrap();
     let thread = stored.conversations[0];

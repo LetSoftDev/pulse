@@ -636,6 +636,9 @@ strings! {
         encrypted_unknown_signer,
         /// Encrypted, the signature is wrong.
         encrypted_bad_signature,
+        /// Under a message that was not encrypted, in a chat whose lock is
+        /// closed.
+        not_encrypted,
 
         // Settings.
         /// Section: accounts.

@@ -134,6 +134,7 @@ fn plan() -> MessageContent {
         html_omitted: false,
         encryption: Some(Encryption::Signed),
         digest: Some(ContentDigest::of(b"At noon")),
+        quotable: true,
         attachments: vec![AttachmentMeta {
             part_path: "1.2".into(),
             file_name: "map.pdf".into(),
@@ -172,6 +173,7 @@ pub async fn a_decrypted_message_gets_its_content(store: &dyn Store) {
     expected.body_html.clone_from(&content.body_html);
     expected.encryption = content.encryption;
     expected.content_digest = content.digest;
+    expected.quotable = content.quotable;
     expected.attachments.clone_from(&after.attachments);
     assert_eq!(after, expected);
     let missing = store.set_message_content(MessageId::new(), &content).await;

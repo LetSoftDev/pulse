@@ -4,6 +4,7 @@
 
 use super::*;
 use crate::ports::{AccountRepo, MessageRepo};
+use crate::testing::fixtures::OWNER;
 use crate::testing::server_fixture::{ServerFixture, with_file};
 
 const CONTENT: &str = "Subject: The plan\r\nAttachment: application/pdf 25 plan.pdf\r\n\r\nAt noon";
@@ -227,4 +228,36 @@ async fn a_message_that_can_never_be_read_says_so() {
     let message = f.store.message(id).await.unwrap();
     assert_eq!(message.encryption, Some(Encryption::Damaged));
     assert_eq!(message.subject.as_deref(), Some("..."));
+}
+
+/// What is shown came first and stays, so the signature must fit that, not
+/// what the server sends along when the user clicks.
+#[tokio::test]
+async fn a_signature_must_fit_the_message_that_is_shown() {
+    let thread = "In-Reply-To: <q1@pulse.example>\r\nReferences: <r1@pulse.example>\r\n";
+    let content = format!("To: {OWNER}\r\n{thread}\r\nYes");
+    let mallory = "Cc: mallory@evil.example\r\nDate:";
+    for (what, with, state) in [
+        ("Date: 1000", "Date: 1000", Encryption::Signed),
+        ("Date: 1000", "Date: 90000000", Encryption::BadSignature),
+        ("Date:", mallory, Encryption::BadSignature),
+        ("<q1@", "<q2@", Encryption::BadSignature),
+        ("<r1@", "<r2@", Encryption::BadSignature),
+    ] {
+        let f = ServerFixture::new().await;
+        f.keys.enable(f.account.id).await.unwrap();
+        let mut anna = f.knows_key("anna@pulse.example", false).await;
+        anna.bytes.extend_from_slice(b" at 1000");
+        let raw = f.encrypted("e1@pulse.example", &content, Some(&anna)).await;
+        let real = String::from_utf8(raw).unwrap();
+        let real = real.replacen("Date:", &format!("{thread}Date:"), 1);
+        let shown = real.replacen(what, with, 1);
+        let id = swapped(&f, shown.as_bytes(), real.as_bytes()).await;
+
+        let now = service(&f).decrypt(id).await.unwrap();
+
+        assert_eq!(now, Some(state), "{with}");
+        let message = f.store.message(id).await.unwrap();
+        assert_eq!(message.may_be_quoted(true), state == Encryption::Signed);
+    }
 }

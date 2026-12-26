@@ -45,6 +45,7 @@ fn reply_threads_under_the_original() {
 fn a_reply_does_not_quote_an_encrypted_message() {
     let mut message = original();
     message.encryption = Some(crate::model::Encryption::Signed);
+    message.quotable = true;
     let Composition::Reply {
         in_reply_to,
         original,

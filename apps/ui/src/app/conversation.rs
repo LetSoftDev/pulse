@@ -18,6 +18,7 @@ use super::encryption;
 use super::env::{AppEnv, SaveDownload};
 use super::files;
 use super::forward;
+use super::lock;
 use super::original::{self, OriginalContainer};
 use super::photos::use_photos;
 use super::state::AppState;
@@ -411,6 +412,7 @@ pub async fn confirm(
 /// *Try again* and *Send again*.
 pub async fn retry(pulse: Arc<dyn Pulse>, job: OutboxJobId, state: AppState, s: &'static Strings) {
     if let Err(error) = pulse.resend_outbox(job).await {
+        lock::read_again_after(state, &error);
         let mut notice = state.notice;
         notice.set(Some(error_text(s, &error).headline.to_owned()));
     }

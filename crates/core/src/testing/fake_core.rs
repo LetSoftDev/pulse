@@ -78,6 +78,7 @@ impl FakeCore {
             credentials: world.credentials.clone(),
             keys: world.keys.clone(),
             reader: world.reader.clone(),
+            writer: world.writer.clone(),
             workers: workers.clone(),
             sessions: world.sessions.clone(),
             clock: world.clock.clone(),

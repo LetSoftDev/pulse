@@ -404,7 +404,7 @@ mod tests {
         let send = SendService::new(
             f.store.clone(),
             f.blobs.clone(),
-            Arc::new(FakeMimeCodec),
+            f.writer.clone(),
             Arc::new(RecordingWorkers::new()),
             f.clock.clone(),
             f.events.clone(),
@@ -417,6 +417,7 @@ mod tests {
                 attachments: Vec::new(),
                 reply_to: None,
                 forward_of: None,
+                encrypted: false,
                 reveals_encrypted: false,
                 draft_revision: None,
                 send_at: None,

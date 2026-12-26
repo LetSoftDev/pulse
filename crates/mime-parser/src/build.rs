@@ -4,11 +4,15 @@
 
 use mail_builder::MessageBuilder;
 use mail_builder::headers::address::Address;
+use mail_builder::headers::content_type::ContentType;
 use mail_builder::headers::date::Date;
+use mail_builder::headers::raw::Raw;
+use mail_builder::mime::MimePart;
 use pulse_core::Mailbox;
 use pulse_core::model::{Composition, OriginalMessage, OutgoingMessage};
 
 use crate::MimeError;
+use crate::autocrypt::autocrypt_value;
 use crate::file_name::safe_file_name;
 
 /// The MIME bytes of `message`. Every header value goes through
@@ -21,14 +25,19 @@ use crate::file_name::safe_file_name;
 /// only Bcc recipients gets `To: undisclosed-recipients:;`, as RFC 5322
 /// §3.6.3 suggests, so no recipient sees an empty or missing `To`.
 pub fn build_message(message: &OutgoingMessage) -> Result<Vec<u8>, MimeError> {
+    let content = content(message, |content_type| content_type);
+    Ok(header(message)?.body(content).write_to_vec()?)
+}
+
+/// The header of `message`, without a body yet.
+pub(crate) fn header(message: &OutgoingMessage) -> Result<MessageBuilder<'_>, MimeError> {
     if message.to.is_empty() && message.cc.is_empty() && message.bcc.is_empty() {
         return Err(MimeError::NoRecipients);
     }
     let mut builder = MessageBuilder::new()
         .message_id(message.message_id.as_str())
         .from(address(&message.from))
-        .date(Date::new(message.date.as_millis().div_euclid(1_000)))
-        .text_body(body(message));
+        .date(Date::new(message.date.as_millis().div_euclid(1_000)));
     if !message.to.is_empty() {
         builder = builder.to(addresses(&message.to));
     } else if message.cc.is_empty() {
@@ -58,14 +67,34 @@ pub fn build_message(message: &OutgoingMessage) -> Result<Vec<u8>, MimeError> {
     if !references.is_empty() {
         builder = builder.references(references.to_vec());
     }
-    for attachment in &message.attachments {
-        builder = builder.attachment(
-            safe_mime_type(&attachment.mime_type),
-            safe_file_name(Some(&attachment.file_name), "attachment"),
-            attachment.content.as_slice(),
-        );
+    if let Some(key) = &message.key {
+        let value = autocrypt_value(&message.from.address, key);
+        builder = builder.header("Autocrypt", Raw::new(value));
     }
-    Ok(builder.write_to_vec()?)
+    Ok(builder)
+}
+
+/// The text and the files of `message`. `marked` may add to the type of the
+/// outermost part.
+pub(crate) fn content<'x>(
+    message: &'x OutgoingMessage,
+    marked: impl FnOnce(ContentType<'static>) -> ContentType<'static>,
+) -> MimePart<'x> {
+    let text = || ContentType::new("text/plain").attribute("charset", "utf-8");
+    if message.attachments.is_empty() {
+        return MimePart::new(marked(text()), body(message));
+    }
+    let files = message.attachments.iter().map(|attachment| {
+        MimePart::new(
+            safe_mime_type(&attachment.mime_type),
+            attachment.content.as_slice(),
+        )
+        .attachment(safe_file_name(Some(&attachment.file_name), "attachment"))
+    });
+    let parts: Vec<_> = std::iter::once(MimePart::new(text(), body(message)))
+        .chain(files)
+        .collect();
+    MimePart::new(marked(ContentType::new("multipart/mixed")), parts)
 }
 
 fn address(mailbox: &Mailbox) -> Address<'_> {

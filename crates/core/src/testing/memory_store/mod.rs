@@ -79,6 +79,12 @@ impl InMemoryStore {
         self.lock().job_saves_fail = on;
     }
 
+    /// Just before the next `OutboxRepo::save_job`, someone else saves
+    /// `job`: as when an attempt begins between a read and a write.
+    pub fn overtake_next_job_save(&self, job: crate::model::OutboxJob) {
+        self.lock().overtaking_job = Some(job);
+    }
+
     /// While `on`, every call of `ImageSenderRepo` fails with `Storage`.
     pub fn fail_image_senders(&self, on: bool) {
         self.lock().image_senders_fail = on;

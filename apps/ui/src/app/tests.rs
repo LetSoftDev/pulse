@@ -22,11 +22,12 @@ fn pulse(fake: &FakeCore) -> Arc<dyn Pulse> {
     fake.core.clone()
 }
 
-/// Opens conversation `id` and waits until its draft is loaded.
+/// Opens conversation `id` and waits until its draft and its
+/// lock are loaded: a message can be sent.
 pub(super) async fn open_with_composer(app: &mut Harness, id: ConversationId) {
     app.act(|state| chats::open(state, id));
     app.until_state("the composer", |state: AppState| {
-        state.composer.peek().is_for(id)
+        state.composer.peek().is_for(id) && state.lock.peek().is_some()
     })
     .await;
 }

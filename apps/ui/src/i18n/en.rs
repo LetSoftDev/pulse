@@ -207,6 +207,7 @@ pub const EN: Strings = Strings {
     forward_files: "Its files are forwarded too.",
     forward_reveal: "Forward without encryption",
     forward_reveal_note: "This message was encrypted. Mail providers will be able to read what you forward.",
+    forward_sealed: "It goes out encrypted.",
     forward_send: "Forward",
     save_original: "Save original",
     delete_from_server: "Delete from server…",
@@ -286,7 +287,21 @@ pub const EN: Strings = Strings {
     attach: "Attach",
     send: "Send",
     remove_reply: "Remove reply",
-    reply_not_encrypted: "Your answer goes out without encryption: Pulse can only read encrypted mail so far.",
+    reply_not_encrypted: "Your answer to an encrypted message goes out without encryption.",
+    lock_label: "Encrypt messages in this chat",
+    lock_closed: "Only encrypted messages go out here",
+    lock_open: "Messages here go out without encryption",
+    lock_hidden_copies: "A message with hidden copies can’t be encrypted. To write without encryption, open the lock.",
+    lock_no_own_key: "The message can’t be encrypted: this Mac has no encryption key for your account. Turn encryption on in Settings, or open the lock to write without it.",
+    forward_no_own_key: "It can’t be encrypted: this Mac has no encryption key for your account. Turn encryption on in Settings, or open the lock in the chat with this address.",
+    error_not_for_everybody: "Not sent: not everyone it goes to has a key that is valid when it goes out. Take a look at the lock.",
+    error_lock_closed: "Not sent: messages in this chat are encrypted now. Take a look at the lock and send it again.",
+    error_own_key_missing: "Pulse can’t get to your encryption key: it is not in the keychain of this Mac, or the Mac did not give it to Pulse.",
+    error_not_read_back: "Not sent: something went wrong with the encryption, or the message is too large. Try smaller files.",
+    lock_question: "Write without encryption?",
+    lock_question_text: "What you write in this chat will go out in the clear, where mail providers can read it, until you close the lock again.",
+    lock_question_confirm: "Open the lock",
+    encrypted_placeholder: "Encrypted",
     encrypted_message: "Encrypted message",
     locked_no_key: "Pulse has no key for it, or the Mac did not give it to Pulse.",
     locked_not_loaded: "It is large and has not been downloaded in full yet.",
@@ -306,7 +321,7 @@ pub const EN: Strings = Strings {
     remove_account_text: "Its mail, files and drafts will be deleted from this Mac. The mail stays on the server.",
     remove_key_warning: "Its encryption key is deleted too: without a copy of it, encrypted mail can’t be read again.",
     encryption_title: "End-to-end encryption",
-    encryption_note: "Experimental: the encryption has not been audited independently yet. Only the sender and those it was encrypted for can read encrypted mail; mail providers still see the addresses, times and sizes. So far Pulse reads such mail but does not send it.",
+    encryption_note: "Experimental: the encryption has not been audited independently yet. Only the sender and those it was encrypted for can read encrypted mail; mail providers still see the addresses, times and sizes. Every message you send brings your public key along. Once Pulse has a person’s key, a lock appears in the chat with them.",
     export_key_missing: "The key of your encrypted mail is not in this file: this Mac’s keychain no longer has it.",
     encryption_off: "Off",
     encryption_on: "On. Your key’s fingerprint:",
@@ -473,6 +488,20 @@ pub const EN: Strings = Strings {
         _ => format!("To: {names} and {more} more"),
     },
     hidden_copy: |person| format!("{person} (hidden copy)"),
+    lock_no_key: |names, more| {
+        let more = match more {
+            0 => String::new(),
+            _ => format!(" and {more} more"),
+        };
+        format!(
+            "The message can’t be encrypted: no valid key for {names}{more}. To write without encryption, open the lock."
+        )
+    },
+    forward_held: |address| {
+        format!(
+            "Only encrypted messages go out to {address}, and a valid key is missing. To forward it without encryption, open a chat with this address and then its lock."
+        )
+    },
     download_file: |name| format!("Download {name}"),
     open_file: |name| format!("Open {name}"),
     remove_file: |name| format!("Remove {name}"),
@@ -525,7 +554,7 @@ pub const EN: Strings = Strings {
     remove_account_title: |address| format!("Remove {address}?"),
     encryption_question_text: |address| {
         format!(
-            "Pulse makes a key for {address}, keeps it in the keychain of this Mac and reads the mail encrypted for it."
+            "Pulse makes a key for {address}, keeps it in the keychain of this Mac and reads the mail encrypted for it. Every message you send will bring its public half along."
         )
     },
     unreadable_messages: |n| {

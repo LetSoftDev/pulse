@@ -8,15 +8,15 @@ use async_trait::async_trait;
 use crate::events::EventStream;
 use crate::model::{
     Attachment, Category, Contact, ConversationDeletion, Draft, DraftAttachment, EmbeddedImages,
-    Encryption, Endpoint, FoundServers, ImageSender, PhotoPreview, ProviderKind, RemoteImages,
-    Settings, UnreadableMessage,
+    Encryption, Endpoint, FoundServers, ImageSender, Lock, PhotoPreview, ProviderKind,
+    RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{SearchHit, SearchQuery};
-use crate::rules::Recipients;
+use crate::rules::LockState;
 use crate::services::SendRequest;
 use crate::views::{
-    AccountView, ChatListItem, ChatListQuery, Correspondence, ExportFile, FileItem, FileQuery,
-    ImportReport, MessageView, OriginalView, PersonView, SenderImages, UnfinishedSends,
+    AccountView, Addressing, ChatListItem, ChatListQuery, Correspondence, ExportFile, FileItem,
+    FileQuery, ImportReport, MessageView, OriginalView, PersonView, SenderImages, UnfinishedSends,
     UnsubscribeOffer,
 };
 use crate::{
@@ -284,7 +284,16 @@ pub trait Pulse: Send + Sync {
     async fn send_message(&self, request: SendRequest) -> CoreResult<OutboxJobId>;
     /// Whom [`send_message`](Self::send_message) would send `request` to, for
     /// the composer: in a thread that is everyone in the message it answers.
-    async fn recipients(&self, request: SendRequest) -> CoreResult<Recipients>;
+    /// With its lock, which decides
+    /// [`SendRequest::encrypted`](crate::services::SendRequest::encrypted).
+    async fn recipients(&self, request: SendRequest) -> CoreResult<Addressing>;
+    /// The lock of a message to `address` alone, for a forward: there may be
+    /// no chat with them yet. `None` while the account has encryption
+    /// switched off; `Validation` if it is no address.
+    async fn lock_to(&self, account: AccountId, address: String) -> CoreResult<Option<LockState>>;
+    /// Closes the conversation's lock, or opens it. Ask before opening one:
+    /// the mail providers can read what follows.
+    async fn set_lock(&self, conversation: ConversationId, lock: Lock) -> CoreResult<()>;
     /// "Try again" (`Failed`) or "Send again" (`Uncertain`).
     async fn resend_outbox(&self, job: OutboxJobId) -> CoreResult<()>;
     /// "It arrived" (`Uncertain`): the message counts as sent. Nothing goes

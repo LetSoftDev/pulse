@@ -15,6 +15,7 @@ use super::accounts::require_account;
 use super::choices::new_conversation;
 use super::codec::{address, enum_value, first_row, text};
 use super::contacts::upsert_contact;
+use super::keys::close_lock;
 use super::read_marks::meet_copy;
 use super::rows::{find_conversation, insert_message, save_conversation};
 use super::sync_state::{forget_unreadable, save_cursor, save_unreadable};
@@ -141,6 +142,9 @@ pub(super) fn insert_new(
     save_conversation(conn, &conversation)?;
     let message = Message::from_filed(filed, batch.account_id, conversation.id);
     let seq = insert_message(conn, &message)?;
+    if message.encryption.is_some() {
+        close_lock(conn, conversation.id)?;
+    }
     Ok((seq, message.id, conversation.id))
 }
 

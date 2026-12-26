@@ -2,12 +2,12 @@
 //! restored for conversations that do not exist yet, and the one place a
 //! new conversation is made, which takes them.
 
-use pulse_core::model::{Category, Conversation, ConversationKey, PendingChoice};
+use pulse_core::model::{Category, Conversation, ConversationKey, Lock, PendingChoice};
 use pulse_core::{AccountId, Timestamp};
 use rusqlite::{Connection, Row, params};
 
 use super::codec::{enum_value, first_row, parse, text};
-use super::rows::{came_at, reminder};
+use super::rows::{came_at, lock, reminder};
 use crate::StorageError;
 
 /// A new conversation of `account` with `key`, not saved yet. Every path
@@ -35,7 +35,7 @@ const TAKE_CHOICE_SQL: &str = "\
     DELETE FROM conversation_choices
     WHERE account_id = ?1 AND key_kind = ?2 AND key_value = ?3
     RETURNING account_id, key_kind, key_value, category, pinned, muted,
-              remind_at, remind_set_at, remind_came_at";
+              remind_at, remind_set_at, remind_came_at, lock";
 
 /// Deletes the pending choice for `key` and returns it.
 fn take_pending_choice(
@@ -50,6 +50,28 @@ fn take_pending_choice(
     )
 }
 
+/// The contract of
+/// [`ConversationRepo::lock_of`](pulse_core::ports::ConversationRepo::lock_of).
+/// A pending choice waits only while there is no conversation with its key.
+pub(super) fn lock_of(
+    conn: &Connection,
+    account: AccountId,
+    key: &ConversationKey,
+) -> Result<Option<Lock>, StorageError> {
+    let found = first_row(
+        &mut conn.prepare_cached(
+            "SELECT lock FROM conversations
+             WHERE account_id = ?1 AND key_kind = ?2 AND key_value = ?3
+             UNION ALL
+             SELECT lock FROM conversation_choices
+             WHERE account_id = ?1 AND key_kind = ?2 AND key_value = ?3",
+        )?,
+        params![account.to_string(), key.kind_str(), key.value()],
+        |row| lock(row, 0),
+    )?;
+    Ok(found.flatten())
+}
+
 /// Stores `choice` as pending, replacing one for the same key.
 pub(super) fn save_pending_choice(
     conn: &Connection,
@@ -58,12 +80,12 @@ pub(super) fn save_pending_choice(
     conn.prepare_cached(
         "INSERT INTO conversation_choices
              (account_id, key_kind, key_value, category, pinned, muted, remind_at, remind_set_at,
-              remind_came_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+              remind_came_at, lock)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
          ON CONFLICT (account_id, key_kind, key_value) DO UPDATE SET
              category = excluded.category, pinned = excluded.pinned, muted = excluded.muted,
              remind_at = excluded.remind_at, remind_set_at = excluded.remind_set_at,
-             remind_came_at = excluded.remind_came_at",
+             remind_came_at = excluded.remind_came_at, lock = excluded.lock",
     )?
     .execute(params![
         choice.account_id.to_string(),
@@ -75,6 +97,7 @@ pub(super) fn save_pending_choice(
         choice.reminder.map(|reminder| reminder.at.as_millis()),
         choice.reminder.map(|reminder| reminder.set_at.as_millis()),
         came_at(choice.reminder),
+        choice.lock.map(Lock::as_str),
     ])?;
     Ok(())
 }
@@ -84,13 +107,14 @@ pub(super) fn save_pending_choice(
 const CHOICES_SQL: &str = "\
     SELECT account_id, key_kind, key_value,
            CASE category_source WHEN 'manual' THEN category END, pinned, muted,
-           remind_at, remind_set_at, remind_came_at
+           remind_at, remind_set_at, remind_came_at, lock
     FROM conversations
-    WHERE (category_source = 'manual' OR pinned = 1 OR muted = 1 OR remind_at IS NOT NULL)
+    WHERE (category_source = 'manual' OR pinned = 1 OR muted = 1 OR remind_at IS NOT NULL
+           OR lock IS NOT NULL)
       AND account_id IN (SELECT id FROM accounts WHERE deleting = 0)
     UNION ALL
     SELECT account_id, key_kind, key_value, category, pinned, muted,
-           remind_at, remind_set_at, remind_came_at
+           remind_at, remind_set_at, remind_came_at, lock
     FROM conversation_choices
     WHERE account_id IN (SELECT id FROM accounts WHERE deleting = 0)";
 
@@ -113,5 +137,6 @@ fn choice_from_row(row: &Row<'_>) -> Result<PendingChoice, StorageError> {
         pinned: row.get(4)?,
         muted: row.get(5)?,
         reminder: reminder(row, 6)?,
+        lock: lock(row, 9)?,
     })
 }

@@ -109,6 +109,22 @@ async fn a_click_closes_the_question_before_removing_an_account() {
     assert!(app.act(|state| state.removal_question.peek().is_none()));
 }
 
+/// Its *Open the lock* would be about a chat no longer on the screen.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_click_closes_the_question_before_a_lock_opens() {
+    let fake = FakeCore::new().await;
+    let (anna, boris) = two_chats(&fake).await;
+    let mut app = Harness::running(&fake, true);
+    open_with_composer(&mut app, anna.0).await;
+    app.act(|state| {
+        let mut unlocking = state.unlocking;
+        unlocking.set(Some(anna.0));
+    });
+    app.click_notice(boris);
+    app.until_state("Boris", |state| shows(state, boris)).await;
+    assert!(app.act(|state| state.unlocking.peek().is_none()));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn a_click_does_nothing_while_the_wipe_dialog_is_open() {
     let fake = FakeCore::new().await;

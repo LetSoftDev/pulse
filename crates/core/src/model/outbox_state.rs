@@ -92,6 +92,13 @@ pub(super) const MISS: Operation = Operation {
     to: &[OutboxState::Failed],
 };
 
+/// [`OutboxJob::stop_by_user`](super::OutboxJob::stop_by_user).
+pub(super) const STOP: Operation = Operation {
+    action: "stop",
+    from: &[OutboxState::Queued],
+    to: &[OutboxState::Failed],
+};
+
 /// [`OutboxJob::postpone`](super::OutboxJob::postpone) of a queued job.
 pub(super) const POSTPONE_QUEUED: Operation = Operation {
     action: "postpone",
@@ -122,13 +129,14 @@ pub(super) const CONFIRM: Operation = Operation {
 };
 
 /// Every operation, for [`OutboxState::may_become`].
-const OPERATIONS: [&Operation; 10] = [
+const OPERATIONS: [&Operation; 11] = [
     &START_SENDING,
     &RECORD_OUTCOME,
     &RELEASE,
     &RECOVER,
     &RECONCILE,
     &MISS,
+    &STOP,
     &POSTPONE_QUEUED,
     &POSTPONE_UNCERTAIN,
     &RETRY,

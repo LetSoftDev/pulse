@@ -29,6 +29,12 @@ impl KeyRepo for InMemoryStore {
             return Err(CoreError::Validation("the account has a key".into()));
         }
         state.own_keys.push(key.clone());
+        let encrypted = state.messages.iter().filter(|m| m.encryption.is_some());
+        let mut chats: Vec<_> = encrypted.map(|m| m.conversation_id).collect();
+        chats.dedup();
+        for chat in chats {
+            state.close_lock(chat)?;
+        }
         Ok(())
     }
 
@@ -53,6 +59,15 @@ impl KeyRepo for InMemoryStore {
             .any(|known| known.account_id == key.account_id && known.address == key.address);
         if !known {
             state.peer_keys.push(key.clone());
+        }
+        Ok(())
+    }
+
+    async fn set_peer_asks(&self, account: AccountId, address: &EmailAddress) -> CoreResult<()> {
+        let mut state = self.lock();
+        let mut keys = state.peer_keys.iter_mut();
+        if let Some(key) = keys.find(|key| key.account_id == account && key.address == *address) {
+            key.asks = true;
         }
         Ok(())
     }

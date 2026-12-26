@@ -3,7 +3,7 @@
 use pulse_core::model::{
     Accent, Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft,
     ArchivedFile, Category, ConversationKey, DarkTheme, Endpoint, LanguageSetting, LightTheme,
-    NotificationContent, NotificationSettings, ProviderKind, Reminder, Security, Settings,
+    Lock, NotificationContent, NotificationSettings, ProviderKind, Reminder, Security, Settings,
     SignInKind, Theme,
 };
 use pulse_core::ports::{ArchiveCodec, ExportFileError};
@@ -93,6 +93,7 @@ fn archive() -> Archive {
                     set_at: Timestamp::from_millis(2_000),
                     came_at: None,
                 }),
+                lock: Some(Lock::Closed),
             },
             ArchivedConversation {
                 account: addr("anna@corp.example"),
@@ -107,6 +108,7 @@ fn archive() -> Archive {
                     set_at: Timestamp::from_millis(1_000),
                     came_at: Some(Timestamp::from_millis(9_500)),
                 }),
+                lock: Some(Lock::Open),
             },
         ],
         drafts: vec![ArchivedDraft {
@@ -325,7 +327,8 @@ async fn a_mark_without_a_category_does_not_break_an_older_pulse() {
     assert_eq!(file["marked"].as_array().unwrap().len(), 1);
 }
 
-/// Files written before undo send, pins, mutes, reminders and colours open with the defaults.
+/// Files written before undo send, pins, mutes, reminders, colours and
+/// locks open with the defaults.
 #[tokio::test]
 async fn a_file_without_the_later_fields_opens() {
     let mut json = String::from_utf8(sealed_json(archive()).await).unwrap();
@@ -337,6 +340,7 @@ async fn a_file_without_the_later_fields_opens() {
         r#","pinned":true"#,
         r#","muted":true"#,
         r#","reminder":{"at":7000,"set_at":2000}"#,
+        r#","lock":"closed""#,
     ] {
         assert!(json.contains(later), "{later}");
         json = json.replace(later, "");
@@ -354,7 +358,7 @@ async fn a_file_without_the_later_fields_opens() {
     };
     assert_eq!(conversation.category, Some(Category::Newsletter));
     assert!(!conversation.pinned && !conversation.muted);
-    assert_eq!(conversation.reminder, None);
+    assert_eq!((conversation.reminder, conversation.lock), (None, None));
 }
 
 #[tokio::test]

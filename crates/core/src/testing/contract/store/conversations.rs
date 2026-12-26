@@ -1,7 +1,7 @@
 //! Conversation and chat-list cases of the [`Store`] contract.
 
 use super::setup;
-use crate::model::{Category, CategorySource, Direction, MessageStatus, Reminder};
+use crate::model::{Category, CategorySource, Direction, Lock, MessageStatus, Reminder};
 use crate::ports::Store;
 use crate::testing::fixtures::{OWNER, batch, incoming, mailbox};
 use crate::views::{ChatListQuery, preview_of};
@@ -376,8 +376,27 @@ pub async fn pinned_chats_come_first_and_archiving_unpins(store: &dyn Store) {
     for changed in [
         store.set_pinned(missing, true).await,
         store.set_muted(missing, true).await,
+        store.set_lock(missing, Lock::Closed).await,
     ] {
         assert!(matches!(changed, Err(CoreError::NotFound(_))));
+    }
+}
+
+/// Mail that comes later leaves the lock as the user set it.
+pub async fn the_lock_of_a_chat_is_kept(store: &dyn Store) {
+    let account = setup(store).await;
+    let anna = mailbox("anna@pulse.example", None);
+    let chat = store.open_direct(account.id, &anna, Timestamp::from_millis(1));
+    let chat = chat.await.unwrap();
+    assert_eq!(chat.lock, None);
+    for lock in [Lock::Closed, Lock::Open] {
+        store.set_lock(chat.id, lock).await.unwrap();
+        let id = format!("{}@pulse.example", lock.as_str());
+        let mail = incoming(&id, "anna@pulse.example", &[OWNER], 1_000);
+        let mail = batch(&account, vec![mail], None);
+        store.ingest(&mail).await.unwrap();
+        let kept = store.conversation(chat.id).await.unwrap();
+        assert_eq!(kept.lock, Some(lock));
     }
 }
 

@@ -189,6 +189,7 @@ impl ExportService {
                     pinned: choice.pinned,
                     muted: choice.muted,
                     reminder: choice.reminder,
+                    lock: choice.lock,
                 })
             })
             .collect::<CoreResult<_>>()?;
@@ -352,6 +353,7 @@ fn restore_rows(archive: Archive, now: Timestamp) -> CoreResult<Restored> {
                 pinned: choice.pinned,
                 muted: choice.muted,
                 reminder: choice.reminder,
+                lock: choice.lock,
             })
         })
         .collect::<Result<_, ExportFileError>>()?;

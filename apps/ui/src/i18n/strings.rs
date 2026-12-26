@@ -401,6 +401,8 @@ strings! {
         forward_reveal,
         /// Under it: what that means.
         forward_reveal_note,
+        /// Under the forwarded message: it goes out encrypted.
+        forward_sealed,
         /// Button: send the forward.
         forward_send,
         /// Button: a banner's message is not needed any more.
@@ -565,8 +567,37 @@ strings! {
         remove_reply,
         /// Above the composer: the answer to an encrypted message is not.
         reply_not_encrypted,
+        /// The lock's name for a screen reader; pressed is closed.
+        lock_label,
+        /// Tooltip of the closed lock.
+        lock_closed,
+        /// Tooltip of the open lock.
+        lock_open,
+        /// Above the composer: the closed lock holds back hidden copies.
+        lock_hidden_copies,
+        /// Above the composer: the closed lock holds the message back, for
+        /// want of the user's own key.
+        lock_no_own_key,
+        /// The same in the forward pane, which has no lock to open.
+        forward_no_own_key,
+        /// Not sent: somebody it goes to cannot get it encrypted.
+        error_not_for_everybody,
+        /// Not sent in the clear: the lock is closed by now.
+        error_lock_closed,
+        /// The user's key is missing, when sending or opening something.
+        error_own_key_missing,
+        /// Not sent: what was encrypted could not be read back.
+        error_not_read_back,
+        /// The question before the lock opens: its title.
+        lock_question,
+        /// What opening it means.
+        lock_question_text,
+        /// Button: open the lock.
+        lock_question_confirm,
 
         // Encrypted messages.
+        /// In the empty composer while the lock is closed.
+        encrypted_placeholder,
         /// Instead of the text of a message that could not be decrypted.
         encrypted_message,
         /// Why: no key for it.
@@ -916,6 +947,12 @@ strings! {
         message_goes_to: fn(&str, u32) -> String,
         /// "ben@example.com (hidden copy)": a Bcc recipient.
         hidden_copy: fn(&str) -> String,
+        /// Above the composer: the closed lock holds the message back, for
+        /// want of the keys of these people and of so many more.
+        lock_no_key: fn(&str, usize) -> String,
+        /// In the forward pane: the lock of the chat with this address is
+        /// closed, and a key is missing.
+        forward_held: fn(&str) -> String,
         /// "Messages since 2 Dec": the oldest message Pulse has with a
         /// person.
         messages_since: fn(&str) -> String,

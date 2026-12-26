@@ -2,16 +2,15 @@
 
 use super::*;
 use crate::model::DraftAttachment;
-use crate::model::{
-    MessageContent, MessageStatus, OutboxState, ProviderKind, SendOutcome, Settings,
-};
+use crate::model::{MessageStatus, OutboxState, ProviderKind, SendOutcome, Settings};
 use crate::ports::{
-    AccountRepo, ConversationRepo, DraftRepo, MessageRepo, OutboxRepo, SettingsRepo,
+    AccountRepo, ConversationRepo, DraftRepo, MessageRepo, MimeCodec, OutboxRepo, SettingsRepo,
 };
 use crate::services::SendRequest;
 use crate::testing::fixtures::{account, mailbox};
 use crate::testing::{
-    FakeMimeCodec, FixedClock, InMemoryBlobStore, InMemoryStore, RecordingWorkers, WorkerCall,
+    FakeMimeCodec, FixedClock, InMemoryBlobStore, InMemorySecretStore, InMemoryStore,
+    RecordingWorkers, WorkerCall, mail_writer,
 };
 use crate::{AccountId, Timestamp};
 
@@ -22,6 +21,13 @@ struct Fixture {
     service: SendService,
     account: AccountId,
     chat: ConversationId,
+}
+
+/// These accounts have encryption switched off; `mail_writer_tests` has the
+/// others.
+fn plain_writer(store: &Arc<InMemoryStore>) -> Arc<MailWriter> {
+    let clock = Arc::new(FixedClock::new(Timestamp::from_millis(5_000)));
+    mail_writer(store.clone(), Arc::new(InMemorySecretStore::new()), clock)
 }
 
 async fn fixture() -> Fixture {
@@ -41,7 +47,7 @@ async fn fixture() -> Fixture {
     let service = SendService::new(
         store.clone(),
         blobs.clone(),
-        Arc::new(FakeMimeCodec),
+        plain_writer(&store),
         workers.clone(),
         Arc::new(FixedClock::new(Timestamp::from_millis(5_000))),
         EventBus::default(),
@@ -64,6 +70,7 @@ fn request(chat: ConversationId, text: &str) -> SendRequest {
         attachments: Vec::new(),
         reply_to: None,
         forward_of: None,
+        encrypted: false,
         reveals_encrypted: false,
         draft_revision: None,
         send_at: None,
@@ -153,7 +160,7 @@ async fn the_undo_window_opens_when_the_message_is_queued() {
     let service = SendService::new(
         f.store.clone(),
         f.blobs.clone(),
-        Arc::new(FakeMimeCodec),
+        plain_writer(&f.store),
         f.workers.clone(),
         Arc::new(SlowWork(5_000.into())),
         EventBus::default(),
@@ -293,10 +300,25 @@ async fn cancel_asks_to_stop_a_send_in_progress_first() {
     assert_eq!(f.store.outbox_job(id).await.unwrap(), job);
 }
 
-/// The worker takes the job up while its files are read: the attempt is
-/// stopped then, instead of being let go.
+/// An attempt that begins just before the job is stopped is stopped too.
 #[tokio::test]
 async fn cancel_stops_a_send_that_begins_meanwhile() {
+    let f = fixture().await;
+    let id = f.service.send(request(f.chat, "Hi")).await.unwrap();
+    let mut begun = f.store.outbox_job(id).await.unwrap();
+    begun.start_sending().unwrap();
+    f.store.overtake_next_job_save(begun);
+
+    let refused = f.service.cancel(id).await;
+
+    assert!(matches!(refused, Err(CoreError::Validation(_))));
+    assert!(f.workers.calls().contains(&WorkerCall::StopSend(id)));
+}
+
+/// Reading the files takes a while. The worker cannot take the job up in
+/// the meantime.
+#[tokio::test]
+async fn nothing_is_sent_while_a_message_is_taken_back() {
     let f = fixture().await;
     let id = f.service.send(request(f.chat, "Hi")).await.unwrap();
     let mut job = f.store.outbox_job(id).await.unwrap();
@@ -304,15 +326,16 @@ async fn cancel_stops_a_send_that_begins_meanwhile() {
     let begins = async {
         gate.parked().await;
         job.start_sending().unwrap();
-        f.store.save_job(&job, OutboxState::Queued).await.unwrap();
+        let refused = f.store.save_job(&job, OutboxState::Queued).await;
+        assert!(matches!(refused, Err(CoreError::Validation(_))));
         gate.release();
     };
 
     let (cancelled, ()) = tokio::join!(f.service.cancel(id), begins);
 
-    // These workers cannot stop it, but they were asked to.
-    assert!(matches!(cancelled, Err(CoreError::Validation(_))));
-    assert_eq!(f.workers.calls().last(), Some(&WorkerCall::StopSend(id)));
+    cancelled.unwrap();
+    let draft = f.store.draft(f.chat).await.unwrap().unwrap();
+    assert_eq!(draft.body_text, "Hi");
 }
 
 #[tokio::test]
@@ -328,68 +351,7 @@ async fn bcc_is_kept_locally_and_left_out_of_the_mime() {
     assert!(!String::from_utf8_lossy(&mime).contains("dana"));
 }
 
-/// The user saves a newer draft while the message is being built.
-struct TypesDuringBuild {
-    store: Arc<InMemoryStore>,
-    newer: Draft,
-}
-
-#[async_trait::async_trait]
-impl MimeCodec for TypesDuringBuild {
-    async fn parse(
-        &self,
-        raw: Vec<u8>,
-        fallback_date: Timestamp,
-    ) -> CoreResult<crate::model::IncomingMessage> {
-        FakeMimeCodec.parse(raw, fallback_date).await
-    }
-    async fn parse_partial(
-        &self,
-        partial: crate::model::PartialMessage,
-    ) -> CoreResult<crate::model::IncomingMessage> {
-        FakeMimeCodec.parse_partial(partial).await
-    }
-    async fn attachment_content(&self, raw: Vec<u8>, part_path: String) -> CoreResult<Vec<u8>> {
-        FakeMimeCodec.attachment_content(raw, part_path).await
-    }
-    async fn decode_part(&self, body: Vec<u8>, encoding: String) -> CoreResult<Vec<u8>> {
-        FakeMimeCodec.decode_part(body, encoding).await
-    }
-    async fn encrypted_content(&self, raw: Vec<u8>) -> CoreResult<Option<Vec<u8>>> {
-        FakeMimeCodec.encrypted_content(raw).await
-    }
-    async fn parse_content(&self, content: Vec<u8>) -> CoreResult<MessageContent> {
-        FakeMimeCodec.parse_content(content).await
-    }
-    async fn build(&self, message: crate::model::OutgoingMessage) -> CoreResult<Vec<u8>> {
-        self.store.save_draft(&self.newer).await?;
-        FakeMimeCodec.build(message).await
-    }
-    async fn clean_html(
-        &self,
-        html: String,
-        remote: crate::model::RemoteImages,
-        embedded: crate::model::EmbeddedImages,
-    ) -> CoreResult<crate::model::CleanHtml> {
-        FakeMimeCodec.clean_html(html, remote, embedded).await
-    }
-    async fn embedded_images(&self, raw: Vec<u8>) -> CoreResult<crate::model::EmbeddedImages> {
-        FakeMimeCodec.embedded_images(raw).await
-    }
-    async fn unsubscribe_headers(
-        &self,
-        raw: Vec<u8>,
-    ) -> CoreResult<Option<crate::model::UnsubscribeHeaders>> {
-        FakeMimeCodec.unsubscribe_headers(raw).await
-    }
-    async fn photo_preview(
-        &self,
-        content: Vec<u8>,
-    ) -> CoreResult<Option<crate::model::PhotoPreview>> {
-        FakeMimeCodec.photo_preview(content).await
-    }
-}
-
+/// The user types on while the files of the message are read.
 #[tokio::test]
 async fn a_draft_saved_meanwhile_is_kept_with_its_files() {
     let f = fixture().await;
@@ -411,21 +373,17 @@ async fn a_draft_saved_meanwhile_is_kept_with_its_files() {
         updated_at: Timestamp::from_millis(4_500),
         ..first.clone()
     };
-    let service = SendService::new(
-        f.store.clone(),
-        f.blobs.clone(),
-        Arc::new(TypesDuringBuild {
-            store: f.store.clone(),
-            newer: newer.clone(),
-        }),
-        f.workers.clone(),
-        Arc::new(FixedClock::new(Timestamp::from_millis(5_000))),
-        EventBus::default(),
-    );
     let mut sent = request(f.chat, "Hello");
     sent.attachments = first.attachments.clone();
     sent.draft_revision = Some(first.updated_at);
-    service.send(sent).await.unwrap();
+    let gate = f.blobs.pause_gets();
+    let types = async {
+        gate.parked().await;
+        f.store.save_draft(&newer).await.unwrap();
+        gate.release();
+    };
+    let (sent, ()) = tokio::join!(f.service.send(sent), types);
+    sent.unwrap();
 
     assert_eq!(f.store.draft(f.chat).await.unwrap(), Some(newer));
     assert!(f.blobs.get(shared.blob).await.is_ok());

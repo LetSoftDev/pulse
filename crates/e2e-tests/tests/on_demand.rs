@@ -63,6 +63,7 @@ fn send_file(runtime: &PulseRuntime, chat: ConversationId, text: String, content
                 attachments: vec![file],
                 reply_to: None,
                 forward_of: None,
+                encrypted: false,
                 reveals_encrypted: false,
                 draft_revision: None,
                 send_at: None,

@@ -12,6 +12,7 @@
 //!
 //! [`DraftKeeper`]: super::drafts::DraftKeeper
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,19 +20,22 @@ use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
 use pulse_core::rules::Recipients;
 use pulse_core::services::SendRequest;
-use pulse_core::{AccountId, ConversationId, CoreError, Timestamp};
+use pulse_core::{AccountId, BlobId, ConversationId, CoreError, EncryptionError, Timestamp};
 
 use super::attach::{attach, use_pasted_files};
 use super::env::AppEnv;
+use super::lock::ShownLock;
 use super::photos::use_draft_photos;
-use super::send_later;
 use super::state::AppState;
+use super::{lock, send_later};
 use crate::components::{Composer, ComposerFile};
 use crate::context::use_strings;
 use crate::i18n::{Strings, error_text};
 use crate::view::composer::Composer as Draft;
 use crate::view::files::type_badge;
 use crate::view::format::file_size;
+use crate::view::lock::lock_view;
+use crate::view::photos::PhotoState;
 use crate::view::recipients::recipients_view;
 use crate::view::timeline::QuoteView;
 
@@ -61,34 +65,28 @@ pub fn ComposerContainer(
     use_save_on_leave(env.clone(), owner, state);
     use_pasted_files(env.clone(), owner, state, s);
     let photos = use_draft_photos(env.pulse.clone(), state);
-    let recipients = use_recipients(env.pulse.clone(), conversation, state);
+    let recipients = use_addressing(env.pulse.clone(), conversation, state, s);
+    let shown_lock = (state.lock)().filter(|shown| shown.chat == conversation);
+    // Until the lock is known, the user cannot see how a message goes out.
+    let lock_known = shown_lock.is_some();
     let current = state.composer.read().clone();
     // Until this conversation's draft is loaded, nothing of another one
     // shows, and nothing can be typed or sent.
     let ready = current.is_for(conversation);
     let shown = if ready { current } else { Draft::default() };
-    let files: Vec<_> = shown
-        .files
-        .iter()
-        .map(|file| ComposerFile {
-            name: file.file_name.clone(),
-            size: file_size(file.size, s),
-            badge: type_badge(&file.file_name, s),
-            photo: photos.read().get(&file.blob).cloned().unwrap_or_default(),
-        })
-        .collect();
     let env_edit = env.clone();
     let edit = move |change: Change| edit_draft(&env_edit, owner, state, change);
     let (remove, clear_reply) = (edit.clone(), edit.clone());
-    let (env_send, env_files) = (env.clone(), env);
+    let (env_send, env_files, pulse) = (env.clone(), env.clone(), env.pulse);
     rsx! {
         Composer {
             text: shown.text.clone(),
-            files,
+            files: composer_files(&shown, &photos.read(), s),
             reply: reply.filter(|_| shown.reply_to.is_some()),
-            recipients: recipients.read().clone().flatten().and_then(|to| recipients_view(&to, thread, s)),
+            recipients: recipients().and_then(|to| recipients_view(&to, thread, s)),
             answers_encrypted,
-            can_send: ready && shown.can_send(),
+            lock: shown_lock.and_then(|shown| shown.lock),
+            can_send: ready && lock_known && shown.can_send(),
             busy: !ready || shown.sending,
             oninput: move |text| edit(Change::Text(text)),
             onsend: move |()| {
@@ -100,23 +98,44 @@ pub fn ComposerContainer(
             },
             onremove_file: move |index| remove(Change::RemoveFile(index)),
             onclear_reply: move |()| clear_reply(Change::ClearReply),
+            onlock: move |()| lock::toggle(pulse.clone(), state, conversation, s),
         }
     }
 }
 
-/// Whom the composer's message would go to; read again when the draft
-/// answers another message and when the conversation changes.
-fn use_recipients(
+/// The files of `draft` as the composer shows them.
+fn composer_files(
+    draft: &Draft,
+    photos: &HashMap<BlobId, PhotoState>,
+    s: &Strings,
+) -> Vec<ComposerFile> {
+    let files = draft.files.iter().map(|file| ComposerFile {
+        name: file.file_name.clone(),
+        size: file_size(file.size, s),
+        badge: type_badge(&file.file_name, s),
+        photo: photos.get(&file.blob).cloned().unwrap_or_default(),
+    });
+    files.collect()
+}
+
+/// Whom the composer's message would go to; its lock goes to
+/// [`AppState::lock`]. Read again when the draft answers another message,
+/// when the conversation changes, and when anything about the account does
+/// (its key, somebody else's). If that fails, what was known stays: the core
+/// looks at the lock again before it sends.
+fn use_addressing(
     pulse: Arc<dyn Pulse>,
     conversation: ConversationId,
     state: AppState,
-) -> Resource<Option<Recipients>> {
+    s: &'static Strings,
+) -> Signal<Option<Recipients>> {
+    let mut recipients = use_signal(|| None);
     let addressed = use_memo(move || {
         let composer = state.composer.read();
         (composer.reply_to, composer.bcc.clone())
     });
-    use_resource(move || {
-        let _ = (state.conversation)();
+    let _addressing = use_resource(move || {
+        let _ = ((state.conversation)(), (state.chats)());
         let (pulse, (reply_to, bcc)) = (pulse.clone(), addressed());
         async move {
             let request = SendRequest {
@@ -127,12 +146,27 @@ fn use_recipients(
                 reply_to,
                 forward_of: None,
                 reveals_encrypted: false,
+                encrypted: false,
                 draft_revision: None,
                 send_at: None,
             };
-            pulse.recipients(request).await.ok()
+            let (mut lock, mut notice) = (state.lock, state.notice);
+            match pulse.recipients(request).await {
+                Ok(found) => {
+                    lock.set(Some(ShownLock {
+                        chat: conversation,
+                        lock: lock_view(&found, s),
+                    }));
+                    recipients.set(Some(found.recipients));
+                }
+                Err(error) if recipients.peek().is_none() => {
+                    notice.set(Some(error_text(s, &error).headline.to_owned()));
+                }
+                Err(_) => {}
+            }
         }
-    })
+    });
+    recipients
 }
 
 /// An edit by the user.
@@ -287,13 +321,30 @@ pub async fn save_now(
     }
 }
 
-/// Sends the composer's message, now or at `send_at`. The composer is
-/// read-only meanwhile; on success it is emptied, on failure the text stays
-/// and the error shows.
-pub async fn send(
+/// Sends the composer's message, encrypted if the user sees a closed lock:
+/// now, or `at` the time they chose. The composer is read-only meanwhile; on
+/// success it is emptied, on failure the text stays and the error shows.
+/// Nothing happens while the lock holds it back. The lock is the one of this
+/// moment, not of when the work starts: the user may open another chat.
+pub fn send(
     env: AppEnv,
     conversation: ConversationId,
-    send_at: Option<Timestamp>,
+    at: Option<Timestamp>,
+    state: AppState,
+    s: &'static Strings,
+) -> impl Future<Output = ()> {
+    let seals = lock::seals(state, conversation);
+    async move {
+        if let Some(encrypted) = seals {
+            send_as(env, conversation, (at, encrypted), state, s).await;
+        }
+    }
+}
+
+async fn send_as(
+    env: AppEnv,
+    conversation: ConversationId,
+    (at, encrypted): (Option<Timestamp>, bool),
     state: AppState,
     s: &'static Strings,
 ) {
@@ -303,12 +354,12 @@ pub async fn send(
         let mut draft = composer.write();
         let request = draft
             .may_save(conversation)
-            .then(|| draft.send_request(conversation))
+            .then(|| draft.send_request(conversation, encrypted))
             .flatten();
         let Some(mut request) = request else {
             return;
         };
-        request.send_at = send_at;
+        request.send_at = at;
         draft.sending = true;
         request
     };
@@ -331,13 +382,19 @@ pub async fn send(
             draft.sent();
             notice.set(None);
         }
-        // The dialog stayed open past the time it offered.
-        Ok((_, Err(CoreError::Validation(_))))
-            if send_at.is_some_and(|at| at <= env.clock.now()) =>
-        {
-            notice.set(Some(s.when_passed.to_owned()));
+        Ok((_, Err(error))) => {
+            lock::read_again_after(state, error);
+            // The dialog stayed open past the time it offered.
+            let passed = matches!(error, CoreError::Validation(_))
+                && EncryptionError::of(error).is_none()
+                && at.is_some_and(|at| at <= env.clock.now());
+            let text = if passed {
+                s.when_passed
+            } else {
+                error_text(s, error).headline
+            };
+            notice.set(Some(text.to_owned()));
         }
-        Ok((_, Err(error))) => notice.set(Some(error_text(s, error).headline.to_owned())),
         Err(_) => notice.set(Some(s.error_storage.to_owned())),
     }
 }

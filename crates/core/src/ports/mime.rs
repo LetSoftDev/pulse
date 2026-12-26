@@ -78,6 +78,20 @@ pub trait MimeCodec: Send + Sync {
     /// recipients).
     async fn build(&self, message: OutgoingMessage) -> CoreResult<Vec<u8>>;
 
+    /// Builds what is encrypted of `message`: a MIME part of its own with the
+    /// text, the files and the whole header, the subject included (RFC 9788).
+    async fn build_content(&self, message: OutgoingMessage) -> CoreResult<Vec<u8>>;
+
+    /// Builds the message to send around `encrypted`, the encrypted
+    /// [`build_content`](Self::build_content) (PGP/MIME, RFC 3156).
+    /// `envelope` is the header everybody on the way can read
+    /// ([`OutgoingMessage::envelope`]). Otherwise as [`Self::build`].
+    async fn build_encrypted(
+        &self,
+        envelope: OutgoingMessage,
+        encrypted: Vec<u8>,
+    ) -> CoreResult<Vec<u8>>;
+
     /// Cleans a message's stored HTML for showing (ADR 0014): no scripts,
     /// event handlers, forms, frames, stylesheets or CSS that loads
     /// anything; links only to `http`, `https` and `mailto`. Remote images

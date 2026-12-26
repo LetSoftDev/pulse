@@ -32,6 +32,7 @@ async fn the_port_parses_builds_and_maps_errors() {
         body_text: "Hi".into(),
         composition: Composition::New,
         attachments: Vec::new(),
+        key: None,
     };
     let raw = codec.build(message).await.unwrap();
     let parsed = codec

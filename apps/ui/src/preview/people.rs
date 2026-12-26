@@ -8,6 +8,7 @@ use super::fixtures::{NOW, account, letters_with_anna, people, people_views, zon
 use super::gallery::list;
 use crate::context::use_strings;
 use crate::screens::{DesktopLayout, ForwardPane, NewChatPane, PeoplePane, Tab};
+use crate::view::lock::ForwardLock;
 use crate::view::people::{new_chat_target, people_sections, person_card};
 use crate::view::timeline::QuoteView;
 
@@ -56,26 +57,33 @@ fn new_chat_screen(accounts: Vec<String>) -> Element {
 
 /// *Forward message* before a recipient is chosen.
 pub(super) fn forward() -> Element {
-    forward_screen("", "", false)
+    forward_screen("", "", None)
 }
 
 /// *Forward message*, ready to send.
 pub(super) fn forward_ready() -> Element {
-    forward_screen("lena@studio.example", "The figures we talked about.", false)
+    forward_screen("lena@studio.example", "The figures we talked about.", None)
 }
 
-/// *Forward message* for one that was encrypted.
+/// *Forward message* for one that was encrypted, to somebody without a key.
 pub(super) fn forward_encrypted() -> Element {
-    forward_screen("lena@studio.example", "", true)
+    forward_screen("lena@studio.example", "", Some(ForwardLock::Open))
 }
 
-fn forward_screen(to: &'static str, text: &'static str, encrypted: bool) -> Element {
+/// The same to somebody who can get it encrypted.
+pub(super) fn forward_sealed() -> Element {
+    forward_screen("lena@studio.example", "", Some(ForwardLock::Sealed))
+}
+
+/// `lock` is there for a message that was encrypted.
+fn forward_screen(to: &'static str, text: &'static str, lock: Option<ForwardLock>) -> Element {
     rsx! {
         DesktopLayout {
             list: list(true, Tab::Chats),
             pane: rsx! {
                 ForwardPane {
                     to,
+                    addressed: new_chat_target(to).is_some(),
                     // Lena is new: nobody matches her address.
                     people: if to.is_empty() { people() } else { Vec::new() },
                     text,
@@ -84,8 +92,9 @@ fn forward_screen(to: &'static str, text: &'static str, encrypted: bool) -> Elem
                         text: "Here is the plan for the third quarter, with the figures by region.".into(),
                     },
                     has_files: true,
-                    reveals: encrypted.then_some(false),
-                    can_send: new_chat_target(to).is_some(),
+                    sealed: lock == Some(ForwardLock::Sealed),
+                    reveals: (lock == Some(ForwardLock::Open)).then_some(false),
+                    can_send: new_chat_target(to).is_some() && lock != Some(ForwardLock::Open),
                     notice: None,
                     onto: |_| {},
                     ontext: |_| {},

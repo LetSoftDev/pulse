@@ -28,6 +28,7 @@ fn request(chat: ConversationId, text: String) -> SendRequest {
         attachments: Vec::new(),
         reply_to: None,
         forward_of: None,
+        encrypted: false,
         reveals_encrypted: false,
         draft_revision: None,
         send_at: None,
@@ -37,6 +38,7 @@ fn request(chat: ConversationId, text: String) -> SendRequest {
 fn forward(chat: ConversationId, text: String, original: MessageId) -> SendRequest {
     SendRequest {
         forward_of: Some(original),
+        encrypted: false,
         reveals_encrypted: false,
         ..request(chat, text)
     }

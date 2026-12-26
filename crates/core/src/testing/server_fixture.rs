@@ -9,14 +9,14 @@ use std::sync::Arc;
 
 use crate::events::EventBus;
 use crate::model::{
-    Account, FetchLimits, FetchedContent, MessageLocation, PartialMessage, PublicKey,
+    Account, FetchLimits, FetchedContent, MessageLocation, PartialMessage, PublicKey, SentKey,
 };
 use crate::ports::{AccountRepo, KeyRepo, MailTransport, MessageRepo, SecretStore, SyncStateRepo};
-use crate::services::{CredentialService, KeyService, MailReader};
-use crate::testing::fixtures::{OWNER, account, batch};
+use crate::services::{CredentialService, KeyService, MailReader, MailWriter};
+use crate::testing::fixtures::{OWNER, account, addr, batch};
 use crate::testing::{
     DirectSessions, FakeAuthenticator, FakeMimeCodec, FakeOpenPgp, FixedClock, InMemoryBlobStore,
-    InMemoryMailServer, InMemorySecretStore, InMemoryStore, mail_reader,
+    InMemoryMailServer, InMemorySecretStore, InMemoryStore, mail_reader, mail_writer,
 };
 use crate::{MessageId, Secret, Timestamp};
 
@@ -45,6 +45,8 @@ pub struct ServerFixture {
     pub keys: Arc<KeyService>,
     /// Reads fetched mail with those keys.
     pub reader: Arc<MailReader>,
+    /// Writes outgoing mail.
+    pub writer: Arc<MailWriter>,
     /// Starts at 10 000 ms.
     pub clock: Arc<FixedClock>,
     /// The events of the services built on this fixture.
@@ -105,6 +107,7 @@ impl ServerFixture {
             credentials.clone(),
         ));
         let (keys, reader) = mail_reader(store.clone(), secrets.clone(), clock.clone());
+        let writer = mail_writer(store.clone(), secrets.clone(), clock.clone());
         Self {
             store,
             blobs: Arc::new(InMemoryBlobStore::new()),
@@ -115,6 +118,7 @@ impl ServerFixture {
             credentials,
             keys,
             reader,
+            writer,
             clock,
             events: EventBus::default(),
             account,
@@ -204,8 +208,26 @@ impl ServerFixture {
         signer: Option<&PublicKey>,
     ) -> Vec<u8> {
         let own = self.store.own_key(self.account.id).await.unwrap();
-        let body = FakeOpenPgp::encrypt(content, &own.unwrap().public, signer);
+        let body = FakeOpenPgp::encrypted(content, &own.unwrap().public, signer);
         FakeMimeCodec::encrypted(message_id, "anna@pulse.example", &[OWNER], &body)
+    }
+
+    /// The key of `address` becomes known, as from their mail; `asks`: they
+    /// ask for encrypted mail.
+    pub async fn knows_key(&self, address: &str, asks: bool) -> PublicKey {
+        self.learns(address, FakeOpenPgp::key_of(address, 1), asks)
+            .await
+    }
+
+    /// `address` sent their key `public`; `asks` for encrypted mail.
+    pub async fn learns(&self, address: &str, public: PublicKey, asks: bool) -> PublicKey {
+        let sent = SentKey {
+            key: public.bytes.clone(),
+            asks,
+        };
+        let learned = self.keys.learn(&self.account, &addr(address), &sent).await;
+        learned.unwrap();
+        public
     }
 
     /// Delivers `raw` to INBOX and stores it whole.

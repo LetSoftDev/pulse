@@ -1,7 +1,7 @@
 //! What an export reads ([`ArchiveRepo::archive_rows`](crate::ports::ArchiveRepo::archive_rows)).
 
 use super::{RESTORED_AT, changed_settings, choice, choices, import_of, plan, restored_draft};
-use crate::model::{Category, ConversationKey, Draft, PendingChoice};
+use crate::model::{Category, ConversationKey, Draft, Lock, PendingChoice};
 use crate::ports::Store;
 use crate::testing::fixtures::{OWNER, account, account_at, addr, batch, incoming, mailbox};
 
@@ -59,7 +59,8 @@ pub async fn archive_rows_lists_only_what_the_user_changed(store: &dyn Store) {
     assert_eq!(rows.drafts[0].draft, draft);
 }
 
-/// A pinned or muted conversation is in, with no category of its own.
+/// A pinned, muted or locked conversation is in, with no category of its
+/// own.
 pub async fn archive_rows_keep_pinned_and_muted_chats(store: &dyn Store) {
     let account = account();
     store.insert_account(&account).await.unwrap();
@@ -70,6 +71,7 @@ pub async fn archive_rows_keep_pinned_and_muted_chats(store: &dyn Store) {
         .unwrap();
     store.set_pinned(chat.id, true).await.unwrap();
     store.set_muted(chat.id, true).await.unwrap();
+    store.set_lock(chat.id, Lock::Closed).await.unwrap();
     let set = PendingChoice {
         account_id: account.id,
         key: chat.key,
@@ -77,6 +79,7 @@ pub async fn archive_rows_keep_pinned_and_muted_chats(store: &dyn Store) {
         pinned: true,
         muted: true,
         reminder: None,
+        lock: Some(Lock::Closed),
     };
     assert_eq!(store.archive_rows().await.unwrap().choices, [set]);
 }

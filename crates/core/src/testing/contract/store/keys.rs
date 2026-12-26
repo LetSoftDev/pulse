@@ -35,6 +35,7 @@ fn anna(account_id: AccountId, name: &str) -> PeerKey {
         address: addr(ANNA),
         public: public(name),
         first_seen: Timestamp::from_millis(9),
+        asks: false,
     }
 }
 
@@ -70,6 +71,32 @@ pub async fn first_peer_key_stays(store: &dyn Store) {
     assert_eq!(elsewhere, None);
     let ben = addr("ben@pulse.example");
     assert_eq!(store.peer_key(account.id, &ben).await.unwrap(), None);
+}
+
+/// Once somebody asked for encrypted mail, they did.
+pub async fn a_peer_asks_for_good(store: &dyn Store) {
+    let account = setup(store).await;
+    let other = account_at("other@pulse.example");
+    store.insert_account(&other).await.unwrap();
+    // No key is known yet: nothing happens.
+    store.set_peer_asks(account.id, &addr(ANNA)).await.unwrap();
+    for id in [account.id, other.id] {
+        store.add_peer_key(&anna(id, "aa")).await.unwrap();
+    }
+
+    store.set_peer_asks(account.id, &addr(ANNA)).await.unwrap();
+
+    let asks = |id| async move {
+        let key = store.peer_key(id, &addr(ANNA)).await.unwrap();
+        key.unwrap().asks
+    };
+    assert!(asks(account.id).await);
+    assert!(!asks(other.id).await);
+    let mut ben = anna(account.id, "bb");
+    (ben.address, ben.asks) = (addr("ben@pulse.example"), true);
+    store.add_peer_key(&ben).await.unwrap();
+    let known = store.peer_key(account.id, &ben.address).await.unwrap();
+    assert_eq!(known, Some(ben));
 }
 
 /// Keys go with their account; an unknown account takes none.

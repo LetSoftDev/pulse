@@ -3,13 +3,14 @@
 //! with its files, and one too large to come at once is read on request. Run
 //! with `cargo xtask test-integration`.
 //!
-//! Other tests use the same GreenMail users, so this one finds its
-//! messages by a token in the text.
+//! Other tests use the same GreenMail users: this one empties their folders
+//! first and finds its messages by a token in the text.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use empty::EMPTY_FOLDERS;
 use pulse_core::model::{Encryption, SecretRef};
 use pulse_core::ports::SecretStore;
 use pulse_core::{EmailAddress, Timestamp};
@@ -17,6 +18,8 @@ use pulse_openpgp::{PublicKey, SecretKey, encrypt};
 use pulse_support::{ANNA, BEN, Machine, all_idle, greenmail_account, tagged, wait_for};
 use support::{env, raw_imap};
 
+#[path = "support/empty.rs"]
+mod empty;
 #[path = "support/pulse.rs"]
 mod pulse_support;
 mod support;
@@ -62,7 +65,7 @@ fn content(text: &str, file: &str) -> String {
 #[ignore = "needs GreenMail: cargo xtask test-integration"]
 fn encrypted_mail_is_read_with_its_files() {
     let host = env("PULSE_GREENMAIL_HOST");
-    let machine = Machine::for_greenmail(&host, &["CREATE Sent", "CREATE Trash"]);
+    let machine = Machine::for_greenmail(&host, &EMPTY_FOLDERS);
     let dir = tempfile::tempdir().unwrap();
     let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
     let token = format!("sealed{}", since.as_nanos());

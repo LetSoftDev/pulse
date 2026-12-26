@@ -41,6 +41,18 @@ impl Encryption {
     }
 }
 
+string_enum! {
+    /// Whether the mail of a conversation goes out encrypted: what the user
+    /// chose, or closed by the first encrypted message. Until then
+    /// [`LockState`](crate::rules::LockState) decides.
+    pub enum Lock {
+        /// Encrypted, or not at all.
+        Closed => "closed",
+        /// In the clear; the user was warned.
+        Open => "open",
+    }
+}
+
 /// The SHA-256 of what was decrypted, to know the same content again. It can
 /// confirm a guess at a short message, so `Debug` hides it.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -148,6 +160,28 @@ pub struct PeerKey {
     pub public: PublicKey,
     /// When it came.
     pub first_seen: Timestamp,
+    /// Whether they ever asked for encrypted mail (`prefer-encrypt=mutual`).
+    /// Kept once it is true: anybody can write a header that does not ask.
+    pub asks: bool,
+}
+
+/// What an `Autocrypt` header says.
+///
+/// `Debug` does not show the key: it holds an address.
+#[derive(Clone, PartialEq, Eq)]
+pub struct SentKey {
+    /// The sender's key, as bytes; not looked into.
+    pub key: Vec<u8>,
+    /// Whether the sender would like encrypted mail.
+    pub asks: bool,
+}
+
+impl fmt::Debug for SentKey {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SentKey")
+            .field("asks", &self.asks)
+            .finish_non_exhaustive()
+    }
 }
 
 #[cfg(test)]
@@ -169,9 +203,17 @@ mod tests {
             address: EmailAddress::parse("anna@pulse.example").unwrap(),
             public,
             first_seen: Timestamp::from_millis(1),
+            asks: true,
+        };
+        let sent = SentKey {
+            key: b"anna@pulse.example".to_vec(),
+            asks: true,
         };
         let digest = ContentDigest::from_bytes([97; 32]);
-        let debug = format!("{pair:?} {peer:?} {:?} {digest:?}", peer.public.fingerprint);
+        let debug = format!(
+            "{pair:?} {peer:?} {:?} {digest:?} {sent:?}",
+            peer.public.fingerprint
+        );
         for hidden in ["97, 97", "ABCDEF", "anna", "hunter2", "97, 110"] {
             assert!(!debug.contains(hidden), "{debug}");
         }

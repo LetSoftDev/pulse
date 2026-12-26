@@ -4,7 +4,7 @@
 
 use pulse_core::EmailAddress;
 use pulse_core::model::{
-    AuthMethod, Category, CategorySource, ConversationKey, Direction, Encryption, FolderRole,
+    AuthMethod, Category, CategorySource, ConversationKey, Direction, Encryption, FolderRole, Lock,
     MessageKind, MessageStatus, OutboxState, ProviderKind, SecretRef, Security, UnreadableReason,
 };
 
@@ -127,7 +127,7 @@ async fn pending_choices_are_checked_and_go_with_their_account() {
     let db = seeded().await;
     let choice = |account: &str, kind: &str, category: &str| {
         format!(
-            "INSERT INTO conversation_choices VALUES ('{account}','{kind}','b@pulse.example','{category}',0,0,NULL,NULL,NULL)"
+            "INSERT INTO conversation_choices VALUES ('{account}','{kind}','b@pulse.example','{category}',0,0,NULL,NULL,NULL,NULL)"
         )
     };
     assert!(run(&db, &choice("a", "group", "chat")).await.is_err());
@@ -139,6 +139,9 @@ async fn pending_choices_are_checked_and_go_with_their_account() {
     // One that came without being set.
     let came = choice("a", "direct", "chat").replace("NULL,NULL,NULL", "NULL,NULL,5");
     assert!(run(&db, &came).await.is_err());
+    let ajar = choice("a", "direct", "chat")
+        .replace("0,0,NULL,NULL,NULL,NULL", "0,0,NULL,NULL,NULL,'ajar'");
+    assert!(run(&db, &ajar).await.is_err());
     run(&db, &choice("a", "direct", "chat")).await.unwrap();
     assert!(
         run(&db, &choice("a", "direct", "newsletter"))
@@ -330,6 +333,7 @@ async fn every_enum_variant_fits_its_check_list() {
     let unreadable_reasons =
         all_variants!(UnreadableReason: RefusedByServer, NotParseable, Unavailable);
     let (auth_kinds, key_kinds) = auth_and_key_kinds();
+    let locks = all_variants!(Lock: Closed, Open);
 
     let db = Database::open_in_memory().unwrap();
     let mut sql = String::new();
@@ -351,19 +355,25 @@ async fn every_enum_variant_fits_its_check_list() {
          INSERT INTO accounts VALUES ('s2','s2@pulse.example',NULL,'generic','h',993,'{1}','h',465,'{0}','password','s',NULL,0,NULL,0);",
         securities[0], securities[securities.len() - 1],
     ));
-    let conversation_rows = categories.len().max(sources.len()).max(key_kinds.len());
+    let conversation_rows = categories
+        .len()
+        .max(sources.len())
+        .max(key_kinds.len())
+        .max(locks.len());
     for i in 0..conversation_rows {
         sql.push_str(&format!(
-            "INSERT INTO conversations VALUES ('c{i}','a0','{}','k{i}',NULL,'{}','{}',0,0,NULL,0,0,0,0,0,0,NULL,NULL,NULL);",
+            "INSERT INTO conversations VALUES ('c{i}','a0','{}','k{i}',NULL,'{}','{}',0,0,NULL,0,0,0,0,0,0,NULL,NULL,NULL,'{}');",
             key_kinds[i % key_kinds.len()],
             categories[i % categories.len()],
             sources[i % sources.len()],
+            locks[i % locks.len()],
         ));
     }
     for (i, category) in categories.iter().enumerate() {
         sql.push_str(&format!(
-            "INSERT INTO conversation_choices VALUES ('a0','{}','p{i}','{category}',0,0,NULL,NULL,NULL);",
+            "INSERT INTO conversation_choices VALUES ('a0','{}','p{i}','{category}',0,0,NULL,NULL,NULL,'{}');",
             key_kinds[i % key_kinds.len()],
+            locks[i % locks.len()],
         ));
     }
     let message_rows = directions

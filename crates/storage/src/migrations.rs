@@ -33,6 +33,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0016_reminders.sql"),
     include_str!("../migrations/0017_send_later.sql"),
     include_str!("../migrations/0018_encryption.sql"),
+    include_str!("../migrations/0019_encrypted_sending.sql"),
 ];
 
 /// Brings the schema up to date, one transaction per migration.
@@ -426,6 +427,63 @@ mod tests {
                 ("mixed".into(), None, 1),
             ]
         );
+    }
+
+    /// Before 0019 nobody wrote down that a chat has encrypted mail.
+    #[test]
+    fn a_version_18_database_closes_the_chats_with_encrypted_mail() {
+        for own_key in [true, false] {
+            let mut connection = Connection::open_in_memory().unwrap();
+            register_search_fold(&connection).unwrap();
+            apply(&mut connection, &MIGRATIONS[..18]).unwrap();
+            let sealed = message(1, "sealed", "1@pulse.example", "...", "");
+            let sealed = format!("{sealed}; UPDATE messages SET encryption = 'no_key'");
+            let plain = CONVERSATION
+                .replace("('c',", "('plain',")
+                .replace("b@pulse", "c@pulse");
+            connection
+                .execute_batch(&format!("{ACCOUNT}; {CONVERSATION}; {plain}; {sealed}"))
+                .unwrap();
+            if own_key {
+                let key = "INSERT INTO own_keys SELECT id, x'00', 'aa', 1 FROM accounts";
+                connection.execute_batch(key).unwrap();
+            }
+
+            migrate(&mut connection).unwrap();
+
+            let lock = |chat: &str| -> Option<String> {
+                let lock = "SELECT lock FROM conversations WHERE id = ?1";
+                connection
+                    .query_row(lock, [chat], |row| row.get(0))
+                    .unwrap()
+            };
+            assert_eq!(lock("c").as_deref(), own_key.then_some("closed"));
+            assert_eq!(lock("plain"), None);
+        }
+    }
+
+    /// Nobody chose anything before 0019, and nobody was known to ask.
+    #[test]
+    fn a_version_18_database_has_no_lock_set_when_upgraded() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        register_search_fold(&connection).unwrap();
+        apply(&mut connection, &MIGRATIONS[..18]).unwrap();
+        let key =
+            "INSERT INTO peer_keys SELECT id, 'b@pulse.example', x'00', 'aa', 1 FROM accounts";
+        connection
+            .execute_batch(&format!("{ACCOUNT}; {CONVERSATION}; {key}"))
+            .unwrap();
+
+        migrate(&mut connection).unwrap();
+
+        let row: (Option<String>, bool) = connection
+            .query_row(
+                "SELECT lock, asks FROM conversations, peer_keys",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(row, (None, false));
     }
 
     #[test]

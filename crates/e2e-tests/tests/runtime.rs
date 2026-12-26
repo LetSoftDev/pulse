@@ -79,6 +79,7 @@ fn pulse_end_to_end_through_the_runtime() {
             attachments: Vec::new(),
             reply_to: None,
             forward_of: None,
+            encrypted: false,
             reveals_encrypted: false,
             draft_revision: None,
             send_at: None,

@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::model::{Direction, MessageKind, Reminder};
+use crate::model::{Direction, Lock, MessageKind, Reminder};
 // Rules are pure functions over model types; the model only calls them to
 // recompute the automatic category, so this mutual reference is intentional.
 use crate::rules::auto_category;
@@ -148,6 +148,9 @@ pub struct Conversation {
     pub muted: bool,
     /// When it comes back, or came back (then it is not archived).
     pub reminder: Option<Reminder>,
+    /// Whether its mail goes out encrypted: what the user chose, or closed
+    /// by the first encrypted message.
+    pub lock: Option<Lock>,
     /// When Pulse created the conversation.
     pub created_at: Timestamp,
     /// Date of the newest message.
@@ -186,6 +189,7 @@ impl Conversation {
             pinned: false,
             muted: false,
             reminder: None,
+            lock: None,
             created_at: now,
             last_message_at: None,
             unread_count: 0,
@@ -312,6 +316,7 @@ impl fmt::Debug for Conversation {
             .field("pinned", &self.pinned)
             .field("muted", &self.muted)
             .field("reminder", &self.reminder)
+            .field("lock", &self.lock)
             .field("unread_count", &self.unread_count)
             .finish_non_exhaustive()
     }

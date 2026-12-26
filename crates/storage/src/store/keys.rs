@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 use pulse_core::model::{Fingerprint, OwnKey, PeerKey, PublicKey};
 use pulse_core::ports::KeyRepo;
-use pulse_core::{AccountId, CoreResult, EmailAddress, Timestamp};
+use pulse_core::{AccountId, ConversationId, CoreResult, EmailAddress, Timestamp};
 use rusqlite::{Connection, Row, params};
 
 use super::SqliteStore;
@@ -54,6 +54,7 @@ impl KeyRepo for SqliteStore {
                     return Err(StorageError::InvalidValue("the account has a key"));
                 }
                 insert_own_key(&transaction, &key)?;
+                transaction.execute(CLOSE_LOCKS_SQL, [key.account_id.to_string()])?;
                 transaction.commit()?;
                 Ok(())
             })
@@ -71,17 +72,18 @@ impl KeyRepo for SqliteStore {
             .read(move |conn| {
                 let key = first_row(
                     &mut conn.prepare_cached(
-                        "SELECT public_key, fingerprint, first_seen FROM peer_keys
+                        "SELECT public_key, fingerprint, first_seen, asks FROM peer_keys
                          WHERE account_id = ?1 AND address = ?2",
                     )?,
                     params![account.to_string(), address.as_str()],
-                    key_from_row,
+                    |row| Ok((key_from_row(row)?, row.get(3)?)),
                 )?;
-                Ok(key.map(|(public, first_seen)| PeerKey {
+                Ok(key.map(|((public, first_seen), asks)| PeerKey {
                     account_id: account,
                     address,
                     public,
                     first_seen,
+                    asks,
                 }))
             })
             .await?)
@@ -96,14 +98,15 @@ impl KeyRepo for SqliteStore {
                 require_account(&transaction, key.account_id)?;
                 transaction.execute(
                     "INSERT OR IGNORE INTO peer_keys
-                         (account_id, address, public_key, fingerprint, first_seen)
-                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                         (account_id, address, public_key, fingerprint, first_seen, asks)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                     params![
                         key.account_id.to_string(),
                         key.address.as_str(),
                         key.public.bytes,
                         key.public.fingerprint.as_str(),
                         key.first_seen.as_millis(),
+                        key.asks,
                     ],
                 )?;
                 transaction.commit()?;
@@ -111,6 +114,42 @@ impl KeyRepo for SqliteStore {
             })
             .await?)
     }
+
+    async fn set_peer_asks(&self, account: AccountId, address: &EmailAddress) -> CoreResult<()> {
+        let address = address.clone();
+        Ok(self
+            .db
+            .call(move |conn| {
+                conn.execute(
+                    "UPDATE peer_keys SET asks = 1 WHERE account_id = ?1 AND address = ?2",
+                    params![account.to_string(), address.as_str()],
+                )?;
+                Ok(())
+            })
+            .await?)
+    }
+}
+
+/// The chats of an account that already hold encrypted mail, as
+/// [`close_lock`] does it from now on.
+const CLOSE_LOCKS_SQL: &str = "\
+    UPDATE conversations SET lock = 'closed'
+    WHERE account_id = ?1 AND lock IS NULL
+      AND id IN (SELECT conversation_id FROM messages
+                 WHERE account_id = ?1 AND encryption IS NOT NULL)";
+
+/// The conversation got an encrypted message: its lock closes, unless the
+/// user chose for it, or the account cannot encrypt.
+pub(super) fn close_lock(
+    conn: &Connection,
+    conversation: ConversationId,
+) -> Result<(), StorageError> {
+    conn.prepare_cached(
+        "UPDATE conversations SET lock = 'closed'
+         WHERE id = ?1 AND lock IS NULL AND account_id IN (SELECT account_id FROM own_keys)",
+    )?
+    .execute([conversation.to_string()])?;
+    Ok(())
 }
 
 /// Stores the user's key; the account has none yet.

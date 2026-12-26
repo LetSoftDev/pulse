@@ -29,6 +29,7 @@ fn forward(original: MessageId, to: ConversationId) -> SendRequest {
         attachments: Vec::new(),
         reply_to: None,
         forward_of: Some(original),
+        encrypted: false,
         reveals_encrypted: false,
         draft_revision: None,
         send_at: None,
@@ -96,6 +97,26 @@ async fn an_encrypted_message_is_forwarded_only_on_consent() {
     fake.core.send_message(agreed).await.unwrap();
     let page = fake.core.conversation_page(boris, None, 10).await.unwrap();
     assert_eq!(page[0].message.attachments.len(), 1, "its file, decrypted");
+}
+
+/// Passed on encrypted, it needs no consent.
+#[tokio::test]
+async fn an_encrypted_message_is_forwarded_encrypted() {
+    let (fake, _, boris) = fixture().await;
+    let world = &fake.world;
+    world.keys.enable(world.account.id).await.unwrap();
+    world.knows_key("boris@pulse.example", false).await;
+    let raw = world.encrypted("e1@pulse.example", "\r\nAt noon", None);
+    let original = world.arrive(&raw.await).await;
+    let sealed = SendRequest {
+        encrypted: true,
+        ..forward(original, boris)
+    };
+
+    fake.core.send_message(sealed).await.unwrap();
+
+    let page = fake.core.conversation_page(boris, None, 10).await.unwrap();
+    assert!(page[0].message.encryption.is_some());
 }
 
 /// There is nothing to forward but an empty letter.

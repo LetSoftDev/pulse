@@ -51,7 +51,9 @@ pub use credentials::{Credentials, OAuthGrant, TokenResponse};
 pub use deletion::{ConversationDeletion, DeletionStep};
 pub use draft::{Draft, DraftAttachment};
 pub use embedded_images::{EmbeddedImage, EmbeddedImages, ImageFormat};
-pub use encryption::{ContentDigest, Encryption, Fingerprint, KeyPair, OwnKey, PeerKey, PublicKey};
+pub use encryption::{
+    ContentDigest, Encryption, Fingerprint, KeyPair, Lock, OwnKey, PeerKey, PublicKey, SentKey,
+};
 pub use folder::{Folder, FolderRole};
 pub use image_sender::ImageSender;
 pub use incoming::{HeaderFacts, IncomingMessage};

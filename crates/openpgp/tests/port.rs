@@ -6,7 +6,7 @@ mod common;
 
 use common::{fixture_file, now, person};
 use pulse_core::model::{Encryption, KeyPair, PublicKey as KnownKey};
-use pulse_core::ports::{DecryptRequest, Decrypted, OpenPgp};
+use pulse_core::ports::{DecryptRequest, Decrypted, EncryptRequest, OpenPgp};
 use pulse_core::{CoreError, EmailAddress, Secret};
 use pulse_openpgp::{PgpEngine, SecretKey, encrypt};
 
@@ -60,6 +60,57 @@ async fn a_message_is_read_and_its_signature_checked() {
     assert_eq!(not_for_eve, Decrypted::NotRead(Encryption::NoKey));
     let nonsense = open(b"nonsense".to_vec(), &me, None).await;
     assert_eq!(nonsense, Decrypted::NotRead(Encryption::Damaged));
+}
+
+/// Written for Anna, it can be read by the user too, in *Sent*.
+#[tokio::test]
+async fn a_message_is_written_for_its_readers_and_the_user() {
+    let (anna, me, eve) = (
+        new_key("anna").await,
+        new_key("me").await,
+        new_key("eve").await,
+    );
+    let request = |readers: Vec<KnownKey>, own: &KeyPair| EncryptRequest {
+        content: CONTENT.to_vec(),
+        own: own.secret.clone(),
+        readers,
+        now: now(),
+    };
+
+    let sealed = PgpEngine.encrypt(request(vec![anna.public.clone()], &me));
+    let sealed = sealed.await.unwrap();
+
+    let text = String::from_utf8(sealed.clone()).unwrap();
+    assert!(
+        text.starts_with("-----BEGIN PGP MESSAGE-----\r\n"),
+        "{text}"
+    );
+    assert!(!text.replace("\r\n", "").contains(['\r', '\n']));
+    for reader in [&anna, &me] {
+        let read_by = open(sealed.clone(), reader, Some(&me)).await;
+        assert_eq!(read_by, read(Encryption::Signed));
+    }
+    let not_for_eve = open(sealed, &eve, Some(&me)).await;
+    assert_eq!(not_for_eve, Decrypted::NotRead(Encryption::NoKey));
+
+    let expired = KnownKey {
+        bytes: fixture_file("expired"),
+        fingerprint: anna.public.fingerprint.clone(),
+    };
+    let broken = KeyPair {
+        secret: Secret::new(b"junk".to_vec()),
+        public: me.public.clone(),
+    };
+    for request in [
+        request(vec![anna.public.clone(), expired], &me),
+        request(vec![anna.public.clone()], &broken),
+    ] {
+        let refused = PgpEngine.encrypt(request).await;
+        assert!(
+            matches!(refused, Err(CoreError::Validation(_))),
+            "{refused:?}"
+        );
+    }
 }
 
 /// A keychain entry that got broken must not stop the mail.

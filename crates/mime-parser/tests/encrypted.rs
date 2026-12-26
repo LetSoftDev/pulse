@@ -2,9 +2,14 @@
 
 #![allow(clippy::unwrap_used)]
 
-use pulse_core::Timestamp;
-use pulse_core::model::{Encryption, IncomingMessage};
-use pulse_mime::{MimeError, attachment_content, encrypted_content, parse_content, parse_message};
+use pulse_core::model::{
+    Composition, Encryption, IncomingMessage, OutgoingAttachment, OutgoingMessage,
+};
+use pulse_core::{EmailAddress, Mailbox, Timestamp};
+use pulse_mime::{
+    MimeError, attachment_content, build_content, build_encrypted, encrypted_content,
+    parse_content, parse_message,
+};
 
 const RAW: &[u8] = include_bytes!("fixtures/encrypted.eml");
 
@@ -27,7 +32,7 @@ fn the_envelope_of_an_encrypted_message_is_no_file() {
     assert_eq!(message.body_text, "");
     assert!(message.attachments.is_empty());
     assert_eq!(message.subject.as_deref(), Some("..."));
-    assert_eq!(message.headers.autocrypt_key.as_deref(), Some(&b"KEY"[..]));
+    assert_eq!(message.headers.autocrypt.unwrap().key, b"KEY");
 }
 
 #[test]
@@ -90,4 +95,128 @@ fn an_empty_envelope_is_an_error() {
         matches!(error, Err(MimeError::NoEncryptedPart)),
         "{error:?}"
     );
+}
+
+/// A message with everything that must not be seen on its way.
+fn secret() -> OutgoingMessage {
+    let mailbox = |address: &str, name: &str| {
+        Mailbox::new(EmailAddress::parse(address).unwrap(), Some(name.into()))
+    };
+    OutgoingMessage {
+        message_id: "new-1@pulse.example".into(),
+        from: mailbox("me@pulse.example", "Me"),
+        to: vec![mailbox("anna@pulse.example", "Анна Новак")],
+        cc: vec![mailbox("ben@pulse.example", "Ben")],
+        bcc: vec![mailbox("eve@pulse.example", "Eve")],
+        date: Timestamp::from_millis(1_797_501_600_000),
+        subject: Some("Зарплата".into()),
+        body_text: "At noon\n-- \nMe".into(),
+        composition: Composition::Reply {
+            in_reply_to: Some("e1@pulse.example".into()),
+            references: vec!["e1@pulse.example".into()],
+            original: None,
+        },
+        attachments: vec![OutgoingAttachment {
+            file_name: "rows.csv".into(),
+            mime_type: "text/csv".into(),
+            content: b"1,2".to_vec(),
+        }],
+        key: None,
+    }
+}
+
+/// The value of each `name` field in the header of `raw`, unfolded.
+fn values(raw: &str, name: &str) -> Vec<String> {
+    let header = raw.split("\r\n\r\n").next().unwrap();
+    let header = header.replace("\r\n ", " ");
+    let fields = header.lines().filter_map(|line| line.split_once(": "));
+    let found = fields.filter(|(field, _)| *field == name);
+    found.map(|(_, value)| value.to_owned()).collect()
+}
+
+#[test]
+fn what_is_encrypted_has_the_whole_message() {
+    let raw = build_content(&secret()).unwrap();
+
+    let content = parse_content(&raw).unwrap();
+    assert_eq!(content.subject.as_deref(), Some("Зарплата"));
+    assert_eq!(content.body_text, "At noon\n-- \nMe");
+    let file = attachment_content(&raw, &content.attachments[0].part_path);
+    assert_eq!(file.unwrap(), b"1,2");
+    let text = String::from_utf8(raw).unwrap();
+    let kind = values(&text, "Content-Type");
+    for part in [
+        "multipart/mixed",
+        "hp=\"cipher\"",
+        "protected-headers=\"v1\"",
+    ] {
+        assert!(kind[0].contains(part), "{kind:?}");
+    }
+    assert!(!text.contains("eve@"), "{text}");
+
+    let mut short = secret();
+    short.attachments.clear();
+    let text = String::from_utf8(build_content(&short).unwrap()).unwrap();
+    let kind = values(&text, "Content-Type");
+    for part in ["text/plain", "charset=\"utf-8\"", "hp=\"cipher\""] {
+        assert!(kind[0].contains(part), "{kind:?}");
+    }
+}
+
+/// RFC 9788: the header outside is repeated inside, so that a change on the
+/// way shows.
+#[test]
+fn the_inside_says_what_stood_outside() {
+    let content = String::from_utf8(build_content(&secret()).unwrap()).unwrap();
+    let envelope = build_encrypted(&secret().envelope(), b"sealed".to_vec()).unwrap();
+    let envelope = String::from_utf8(envelope).unwrap();
+    let inside = values(&content, "HP-Outer");
+    let names = [
+        "Message-ID",
+        "From",
+        "Date",
+        "To",
+        "Cc",
+        "Subject",
+        "In-Reply-To",
+        "References",
+    ];
+    assert_eq!(inside.len(), names.len(), "{inside:?}");
+    for name in names {
+        let outside = values(&envelope, name);
+        assert_eq!(outside.len(), 1, "{name}");
+        let expected = format!("{name}: {}", outside[0]);
+        assert!(inside.contains(&expected), "{expected} in {inside:?}");
+    }
+    assert!(inside.contains(&"Subject: [...]".to_owned()));
+}
+
+#[test]
+fn the_message_around_is_read_as_encrypted() {
+    let sealed = "-----BEGIN PGP MESSAGE-----\r\n\r\nabc=\r\n-----END PGP MESSAGE-----\r\n";
+    let envelope = OutgoingMessage {
+        key: Some(vec![7; 900]),
+        ..secret().envelope()
+    };
+
+    let raw = build_encrypted(&envelope, sealed.into()).unwrap();
+
+    let text = String::from_utf8(raw.clone()).unwrap();
+    assert!(text.lines().all(|line| line.len() <= 200), "{text}");
+    for hidden in ["eve@", "rows.csv", "noon", "Зарплата"] {
+        assert!(!text.contains(hidden), "{hidden} in {text}");
+    }
+    let content = encrypted_content(&raw).unwrap().unwrap();
+    assert_eq!(
+        String::from_utf8(content).unwrap().trim_end(),
+        sealed.trim_end()
+    );
+    let message = parse(&raw);
+    assert_eq!(message.encryption, Some(Encryption::NoKey));
+    assert_eq!(message.subject.as_deref(), Some("[...]"));
+    assert_eq!(message.message_id.as_deref(), Some("new-1@pulse.example"));
+    assert_eq!(message.in_reply_to.as_deref(), Some("e1@pulse.example"));
+    let sent = message.headers.autocrypt.unwrap();
+    assert_eq!(sent.key, [7; 900]);
+    assert!(!sent.asks, "nobody is asked to encrypt");
 }

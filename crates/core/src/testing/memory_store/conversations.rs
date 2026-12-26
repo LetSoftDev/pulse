@@ -6,7 +6,7 @@ use async_trait::async_trait;
 
 use super::InMemoryStore;
 use super::state::to_usize;
-use crate::model::{Category, CategorySource, Conversation, ConversationKey, Reminder};
+use crate::model::{Category, CategorySource, Conversation, ConversationKey, Lock, Reminder};
 use crate::ports::ConversationRepo;
 use crate::views::{ChatListItem, ChatListQuery, preview_of};
 use crate::{AccountId, BlobId, ConversationId, CoreResult, Mailbox, Timestamp};
@@ -111,6 +111,22 @@ impl ConversationRepo for InMemoryStore {
     async fn set_muted(&self, id: ConversationId, muted: bool) -> CoreResult<()> {
         self.lock().conversation_mut(id)?.muted = muted;
         Ok(())
+    }
+
+    async fn set_lock(&self, id: ConversationId, lock: Lock) -> CoreResult<()> {
+        self.lock().conversation_mut(id)?.lock = Some(lock);
+        Ok(())
+    }
+
+    async fn lock_of(&self, account: AccountId, key: &ConversationKey) -> CoreResult<Option<Lock>> {
+        let state = self.lock();
+        let mut chats = state.conversations.iter();
+        if let Some(chat) = chats.find(|c| c.account_id == account && c.key == *key) {
+            return Ok(chat.lock);
+        }
+        let mut waiting = state.pending_choices.iter();
+        let choice = waiting.find(|c| c.account_id == account && c.key == *key);
+        Ok(choice.and_then(|choice| choice.lock))
     }
 
     async fn set_reminder(&self, id: ConversationId, reminder: Reminder) -> CoreResult<()> {

@@ -6,9 +6,11 @@
 //!
 //! [`MessageRepo::delete_messages`]: pulse_core::ports::MessageRepo::delete_messages
 
+use pulse_core::model::PendingChoice;
 use pulse_core::{BlobId, ConversationId, MessageId};
 use rusqlite::Connection;
 
+use super::choices::save_pending_choice;
 use super::codec::{id_list, parse, text};
 use super::contacts::prune_contacts;
 use super::drafts::take_draft;
@@ -86,12 +88,13 @@ pub(super) fn remove_messages(
 const HAS_MESSAGES_SQL: &str = "SELECT 1 FROM messages WHERE conversation_id = ?1 LIMIT 1";
 
 /// Deletes the conversation if it has no messages, with its draft and
-/// contact; returns the draft's blobs. `None` while it has messages.
+/// contact; returns the draft's blobs. What [`PendingChoice::left_by`] says
+/// stays for a new one with the same key. `None` while it has messages.
 pub(super) fn delete_empty_conversation(
     conn: &Connection,
     id: ConversationId,
 ) -> Result<Option<Vec<BlobId>>, StorageError> {
-    load_conversation(conn, id)?;
+    let conversation = load_conversation(conn, id)?;
     if conn
         .prepare_cached(HAS_MESSAGES_SQL)?
         .exists([id.to_string()])?
@@ -101,5 +104,8 @@ pub(super) fn delete_empty_conversation(
     let blobs = take_draft(conn, id)?;
     conn.execute("DELETE FROM conversations WHERE id = ?1", [id.to_string()])?;
     prune_contacts(conn)?;
+    if let Some(choice) = PendingChoice::left_by(&conversation) {
+        save_pending_choice(conn, &choice)?;
+    }
     Ok(Some(blobs))
 }

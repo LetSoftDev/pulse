@@ -60,13 +60,16 @@ pub(super) async fn outgoing(
         body_text: request.body_text.clone(),
         composition,
         attachments,
+        key: None,
     })
 }
 
 fn check_forward(original: &Message, request: &SendRequest, files: usize) -> CoreResult<()> {
     let refused = match original.encryption {
         Some(encryption) if !encryption.is_read() => "the forwarded message was not decrypted",
-        Some(_) if !request.reveals_encrypted => "the forwarded message was encrypted",
+        Some(_) if !request.reveals_encrypted && !request.encrypted => {
+            "the forwarded message was encrypted"
+        }
         _ if original.attachments.len() != files => "the forwarded message's files are missing",
         _ => return Ok(()),
     };
@@ -90,16 +93,17 @@ fn addressees(
     .ok_or_else(|| CoreError::Validation("the thread has no messages".into()))
 }
 
-/// Whom [`outgoing`] would send `request` to: the composer shows it before
-/// the user presses *Send*.
+/// The conversation and account of `request`, and whom [`outgoing`] would
+/// send it to: the composer shows it before the user presses *Send*.
 pub(super) async fn recipients_of(
     store: &dyn Store,
     request: &SendRequest,
-) -> CoreResult<Recipients> {
+) -> CoreResult<(Conversation, Account, Recipients)> {
     let conversation = store.conversation(request.conversation).await?;
     let account = store.account(conversation.account_id).await?;
     let (_, _, latest) = composition(store, request, &conversation).await?;
-    addressees(&conversation, &account, latest.as_ref(), &request.bcc)
+    let to = addressees(&conversation, &account, latest.as_ref(), &request.bcc)?;
+    Ok((conversation, account, to))
 }
 
 /// The composition, subject and the message recipients are taken from.
@@ -119,8 +123,12 @@ async fn composition(
                     "the reply is in another conversation".into(),
                 ));
             }
-            let subject = subject_after(&original, &request.body_text);
-            Ok((Composition::reply_to(&original), subject, Some(original)))
+            let subject = subject_after(&original, request);
+            Ok((
+                Composition::reply_to(&original, request.encrypted),
+                subject,
+                Some(original),
+            ))
         }
         (None, Some(id)) => {
             let original = store.message(id).await?;
@@ -137,13 +145,13 @@ async fn composition(
             let latest = latest(store, conversation.id).await?;
             match (&conversation.key, &latest) {
                 (ConversationKey::Thread { .. }, Some(newest)) => Ok((
-                    Composition::reply_to(newest),
-                    subject_after(newest, &request.body_text),
+                    Composition::reply_to(newest, request.encrypted),
+                    subject_after(newest, request),
                     latest,
                 )),
                 (ConversationKey::Direct { .. }, Some(newest)) => Ok((
                     Composition::continuation_of(newest),
-                    continued_subject(newest, &request.body_text),
+                    continued_subject(newest, request),
                     latest,
                 )),
                 (_, None) => Ok((
@@ -162,19 +170,19 @@ const LOOK_BACK: u32 = 10;
 
 /// The subject of a reply to `original`. The one of an encrypted message was
 /// hidden too, so it does not get into mail that is not encrypted.
-fn subject_after(original: &Message, text: &str) -> Option<String> {
+fn subject_after(original: &Message, request: &SendRequest) -> Option<String> {
     match original.encryption {
-        Some(_) => opening_subject(text),
-        None => Some(reply_subject(original.subject.as_deref())),
+        Some(_) if !request.encrypted => opening_subject(&request.body_text),
+        _ => Some(reply_subject(original.subject.as_deref())),
     }
 }
 
 /// The subject of a message that carries on a chat without answering one
 /// message. A chat that never had one gets it from the text.
-fn continued_subject(newest: &Message, text: &str) -> Option<String> {
+fn continued_subject(newest: &Message, request: &SendRequest) -> Option<String> {
     match newest.subject.as_deref().map(str::trim) {
-        Some(subject) if !subject.is_empty() => subject_after(newest, text),
-        _ => opening_subject(text),
+        Some(subject) if !subject.is_empty() => subject_after(newest, request),
+        _ => opening_subject(&request.body_text),
     }
 }
 

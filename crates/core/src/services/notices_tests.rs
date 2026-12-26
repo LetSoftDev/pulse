@@ -9,8 +9,8 @@ use crate::ports::{AccountRepo, ConversationRepo, MessageRepo, OutboxRepo, Setti
 use crate::services::{SendRequest, SendService};
 use crate::testing::fixtures::{OWNER, account, batch, incoming, mailbox};
 use crate::testing::{
-    FakeMimeCodec, FixedClock, InMemoryBlobStore, InMemoryStore, RecordingNotifier,
-    RecordingWorkers,
+    FixedClock, InMemoryBlobStore, InMemorySecretStore, InMemoryStore, RecordingNotifier,
+    RecordingWorkers, mail_writer,
 };
 use crate::{CoreError, MessageId, Timestamp};
 
@@ -234,7 +234,11 @@ async fn failed_and_uncertain_sends_notify() {
     let send = SendService::new(
         f.store.clone(),
         Arc::new(InMemoryBlobStore::new()),
-        Arc::new(FakeMimeCodec),
+        mail_writer(
+            f.store.clone(),
+            Arc::new(InMemorySecretStore::new()),
+            Arc::new(FixedClock::new(Timestamp::from_millis(5_000))),
+        ),
         Arc::new(RecordingWorkers::new()),
         Arc::new(FixedClock::new(Timestamp::from_millis(5_000))),
         EventBus::default(),
@@ -247,6 +251,7 @@ async fn failed_and_uncertain_sends_notify() {
             attachments: Vec::new(),
             reply_to: None,
             forward_of: None,
+            encrypted: false,
             reveals_encrypted: false,
             draft_revision: None,
             send_at: None,

@@ -5,9 +5,9 @@
 use async_trait::async_trait;
 
 use crate::model::{
-    Account, Attachment, Category, Contact, Conversation, DeletionStep, DownloadedBlob, Draft,
-    Folder, FolderCursor, ImageSender, IngestBatch, IngestOutcome, Message, MessageContent,
-    MessageLocation, Reminder, Settings, UnreadableMessage,
+    Account, Attachment, Category, Contact, Conversation, ConversationKey, DeletionStep,
+    DownloadedBlob, Draft, Folder, FolderCursor, ImageSender, IngestBatch, IngestOutcome, Lock,
+    Message, MessageContent, MessageLocation, Reminder, Settings, UnreadableMessage,
 };
 use crate::ports::{ArchiveRepo, KeyRepo, OutboxRepo, ReadMarkRepo};
 use crate::views::{ChatListItem, ChatListQuery, Correspondence, FileItem, FileQuery};
@@ -109,6 +109,13 @@ pub trait ConversationRepo: Send + Sync {
     async fn set_pinned(&self, id: ConversationId, pinned: bool) -> CoreResult<()>;
     /// Sets whether it is muted. `NotFound` if missing.
     async fn set_muted(&self, id: ConversationId, muted: bool) -> CoreResult<()>;
+    /// Sets the lock of its mail. `NotFound` if missing. An encrypted
+    /// message closes it too, as soon as it is stored, if the account has a
+    /// key of its own and the user did not choose.
+    async fn set_lock(&self, id: ConversationId, lock: Lock) -> CoreResult<()>;
+    /// The lock of the conversation of `account` with `key`, or the one that
+    /// waits for it ([`PendingChoice`](crate::model::PendingChoice)) if it does not exist.
+    async fn lock_of(&self, account: AccountId, key: &ConversationKey) -> CoreResult<Option<Lock>>;
     /// Applies [`Conversation::set_reminder`]. `NotFound` if missing.
     async fn set_reminder(&self, id: ConversationId, reminder: Reminder) -> CoreResult<()>;
     /// Applies [`Conversation::bring_back`] to every archived conversation
@@ -118,6 +125,8 @@ pub trait ConversationRepo: Send + Sync {
     /// Applies [`Conversation::set_manual_category`]. `NotFound` if missing.
     async fn set_category(&self, id: ConversationId, category: Option<Category>) -> CoreResult<()>;
     /// Deletes the conversation if it has no messages, in one transaction:
+    /// a closed lock stays for the next one with its key
+    /// ([`PendingChoice::left_by`](crate::model::PendingChoice::left_by));
     /// with its draft, and with its contact if no other direct chat has
     /// that person. Returns the draft's attachment blobs for the caller to
     /// delete. `None`, changing nothing, while it has messages (one may

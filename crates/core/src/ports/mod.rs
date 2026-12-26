@@ -43,7 +43,7 @@ pub use clock::Clock;
 pub use keys::KeyRepo;
 pub use mime::MimeCodec;
 pub use notifier::Notifier;
-pub use openpgp::{DecryptRequest, Decrypted, OpenPgp};
+pub use openpgp::{DecryptRequest, Decrypted, EncryptRequest, OpenPgp};
 pub use outbox::{OutboxRepo, QueuedSend, Typed};
 pub use read_marks::ReadMarkRepo;
 pub use search::{SearchFrom, SearchHit, SearchIndex, SearchQuery};

@@ -5,8 +5,8 @@ use std::collections::HashMap;
 
 use crate::model::{
     Account, Attachment, Contact, Conversation, ConversationKey, Draft, Folder, FolderCursor,
-    ImageSender, Message, MessageLocation, OutboxJob, OwnKey, PeerKey, PendingChoice, Settings,
-    UnreadableMessage,
+    ImageSender, Lock, Message, MessageLocation, OutboxJob, OwnKey, PeerKey, PendingChoice,
+    Settings, UnreadableMessage,
 };
 use crate::ports::Typed;
 use crate::{
@@ -47,6 +47,8 @@ pub(super) struct State {
     pub(super) image_senders_fail: bool,
     /// `InMemoryStore::fail_job_saves`.
     pub(super) job_saves_fail: bool,
+    /// `InMemoryStore::overtake_next_job_save`.
+    pub(super) overtaking_job: Option<OutboxJob>,
     /// Messages whose reads fail (`InMemoryStore::fail_message_reads`).
     pub(super) unreadable_rows: Vec<MessageId>,
     /// Accounts whose reads find nothing
@@ -150,6 +152,16 @@ impl State {
         }
         self.conversations.push(conversation);
         self.conversations.len() - 1
+    }
+
+    /// The conversation got an encrypted message: its lock closes, unless
+    /// the user chose for it, or the account cannot encrypt.
+    pub(super) fn close_lock(&mut self, id: ConversationId) -> CoreResult<()> {
+        let account = self.conversation(id)?.account_id;
+        if self.own_keys.iter().any(|key| key.account_id == account) {
+            self.conversation_mut(id)?.lock.get_or_insert(Lock::Closed);
+        }
+        Ok(())
     }
 
     pub(super) fn last_message(&self, conversation: ConversationId) -> Option<&Message> {

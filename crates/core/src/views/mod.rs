@@ -2,6 +2,7 @@
 //! UI renders them.
 
 mod account;
+mod addressing;
 mod chat_list;
 mod export_file;
 mod files;
@@ -14,6 +15,7 @@ mod unfinished_sends;
 mod unsubscribe_offer;
 
 pub use account::AccountView;
+pub use addressing::Addressing;
 pub use chat_list::{ChatListItem, ChatListQuery, PREVIEW_CHARS, preview_of};
 pub use export_file::ExportFile;
 pub use files::{FileItem, FileKind, FileQuery};

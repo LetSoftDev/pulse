@@ -14,8 +14,8 @@
 use std::fmt;
 
 use crate::model::{
-    AuthMethod, Category, CategorySource, Conversation, ConversationKey, Endpoint, ProviderKind,
-    Reminder, SecretRef, Settings,
+    AuthMethod, Category, CategorySource, Conversation, ConversationKey, Endpoint, Lock,
+    ProviderKind, Reminder, SecretRef, Settings,
 };
 use crate::{AccountId, EmailAddress, Mailbox, Secret};
 
@@ -114,6 +114,8 @@ pub struct ArchivedConversation {
     pub muted: bool,
     /// Its reminder, waiting or already come.
     pub reminder: Option<Reminder>,
+    /// Its lock ([`Conversation::lock`]).
+    pub lock: Option<Lock>,
 }
 
 /// A draft as exported, with what it needs to recreate its conversation.
@@ -147,7 +149,7 @@ pub struct ArchivedFile {
 }
 
 /// What the user set for a conversation by hand (category, pinned, muted,
-/// a reminder), kept by its key: when a conversation with that key is
+/// a reminder, the lock), kept by its key: when a conversation with that key is
 /// created (by sync, by sending, or by opening a chat), it takes the
 /// choice, which is used up.
 #[derive(Clone, PartialEq, Eq)]
@@ -165,6 +167,9 @@ pub struct PendingChoice {
     /// Its reminder. If it did not come yet, a new conversation waits with
     /// it, also when the time has passed: it comes back soon then.
     pub reminder: Option<Reminder>,
+    /// Its lock ([`Conversation::lock`]). Lost, a closed one would open by
+    /// itself.
+    pub lock: Option<Lock>,
 }
 
 impl PendingChoice {
@@ -176,7 +181,8 @@ impl PendingChoice {
         let any = category.is_some()
             || conversation.pinned
             || conversation.muted
-            || conversation.reminder.is_some();
+            || conversation.reminder.is_some()
+            || conversation.lock.is_some();
         any.then(|| Self {
             account_id: conversation.account_id,
             key: conversation.key.clone(),
@@ -184,6 +190,23 @@ impl PendingChoice {
             pinned: conversation.pinned,
             muted: conversation.muted,
             reminder: conversation.reminder,
+            lock: conversation.lock,
+        })
+    }
+
+    /// What stays of `conversation` when it is deleted: its closed lock. The
+    /// next message to the same people must not go out in the clear because
+    /// the chat was cleared.
+    #[must_use]
+    pub fn left_by(conversation: &Conversation) -> Option<Self> {
+        (conversation.lock == Some(Lock::Closed)).then(|| Self {
+            account_id: conversation.account_id,
+            key: conversation.key.clone(),
+            category: None,
+            pinned: false,
+            muted: false,
+            reminder: None,
+            lock: conversation.lock,
         })
     }
 
@@ -194,6 +217,7 @@ impl PendingChoice {
         }
         conversation.set_pinned(self.pinned);
         conversation.muted = self.muted;
+        conversation.lock = self.lock;
         match self.reminder {
             Some(reminder) if reminder.came_at.is_none() => conversation.set_reminder(reminder),
             // It came: the chat stays in its list, perhaps pinned.
@@ -321,6 +345,7 @@ mod tests {
                 pinned: false,
                 muted: false,
                 reminder: None,
+                lock: None,
             }],
             drafts: vec![ArchivedDraft {
                 account: addr("anna@corp.example"),
@@ -376,6 +401,7 @@ mod tests {
                     pinned: false,
                     muted: false,
                     reminder: None,
+                    lock: None,
                 }
             ),
         ];

@@ -4,7 +4,7 @@
 
 use super::{RESTORED_AT, anna, choices, import_of, plan, restored};
 use crate::Timestamp;
-use crate::model::{Category, CategorySource, PendingChoice, Reminder};
+use crate::model::{Category, CategorySource, Lock, PendingChoice, Reminder};
 use crate::ports::Store;
 use crate::testing::fixtures::{OWNER, account, batch, incoming, mailbox};
 
@@ -86,6 +86,7 @@ pub async fn a_pending_reminder_applies_to_the_new_chat(store: &dyn Store) {
         pinned: false,
         muted: false,
         reminder: Some(reminder),
+        lock: None,
     };
     let mut rows = import_of(&account);
     rows.choices = vec![choice.clone()];
@@ -120,6 +121,7 @@ pub async fn a_pending_reminder_that_came_only_marks_the_new_chat(store: &dyn St
         pinned: true,
         muted: false,
         reminder: Some(reminder),
+        lock: None,
     };
     let mut rows = import_of(&account);
     rows.choices = vec![choice];
@@ -144,6 +146,7 @@ pub async fn a_pending_pin_and_mute_apply_to_the_new_chat(store: &dyn Store) {
         pinned: true,
         muted: true,
         reminder: None,
+        lock: None,
     };
     let mut rows = import_of(&account);
     rows.choices = vec![choice.clone()];
@@ -163,4 +166,30 @@ pub async fn a_pending_pin_and_mute_apply_to_the_new_chat(store: &dyn Store) {
     store.set_pinned(opened.id, false).await.unwrap();
     store.set_muted(opened.id, false).await.unwrap();
     assert_eq!(store.archive_rows().await.unwrap().choices, []);
+}
+
+/// A closed lock comes back closed, or mail would go out in the clear.
+/// Nothing else has to be set for it.
+pub async fn a_pending_lock_applies_to_the_new_chat(store: &dyn Store) {
+    let account = account();
+    let choice = PendingChoice {
+        account_id: account.id,
+        key: anna(),
+        category: None,
+        pinned: false,
+        muted: false,
+        reminder: None,
+        lock: Some(Lock::Closed),
+    };
+    let mut rows = import_of(&account);
+    rows.choices = vec![choice.clone()];
+    store.restore(&rows, RESTORED_AT).await.unwrap();
+    let waiting = store.archive_rows().await.unwrap().choices;
+    assert_eq!(waiting, std::slice::from_ref(&choice));
+
+    let peer = mailbox("anna@pulse.example", None);
+    let opened = store.open_direct(account.id, &peer, RESTORED_AT).await;
+
+    assert_eq!(opened.unwrap().lock, Some(Lock::Closed));
+    assert_eq!(store.archive_rows().await.unwrap().choices, [choice]);
 }

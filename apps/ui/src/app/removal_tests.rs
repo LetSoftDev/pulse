@@ -44,6 +44,7 @@ async fn seed_uncertain_send(fake: &FakeCore) -> OutboxJobId {
             attachments: Vec::new(),
             reply_to: None,
             forward_of: None,
+            encrypted: false,
             reveals_encrypted: false,
             draft_revision: None,
             send_at: None,

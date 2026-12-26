@@ -27,6 +27,10 @@ pub struct SendRequest {
     /// The message forwarded, with its files; any message of the same
     /// account. It is content enough: the user need not type anything.
     pub forward_of: Option<MessageId>,
+    /// Whether the user saw a closed lock
+    /// ([`LockState::closed`](crate::rules::LockState)) when they pressed
+    /// *Send*. The message goes out as they saw it, or not at all.
+    pub encrypted: bool,
     /// The user agreed that the forwarded message, which reached them
     /// encrypted, goes on for everyone on the way to read.
     pub reveals_encrypted: bool,
@@ -57,6 +61,7 @@ impl fmt::Debug for SendRequest {
             .field("attachments", &self.attachments.len())
             .field("reply_to", &self.reply_to)
             .field("forward_of", &self.forward_of)
+            .field("encrypted", &self.encrypted)
             .field("reveals_encrypted", &self.reveals_encrypted)
             .field("draft_revision", &self.draft_revision)
             .field("send_at", &self.send_at)
@@ -83,6 +88,7 @@ mod tests {
             }],
             reply_to: None,
             forward_of: None,
+            encrypted: false,
             reveals_encrypted: false,
             draft_revision: None,
             send_at: None,

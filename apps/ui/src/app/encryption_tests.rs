@@ -3,7 +3,7 @@
 
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
-use pulse_core::model::Category;
+use pulse_core::model::{Category, Lock};
 use pulse_core::ports::MessageRepo;
 use pulse_core::testing::FakeCore;
 use pulse_core::views::ChatListQuery;
@@ -105,7 +105,14 @@ async fn a_locked_message_is_decrypted_in_place() {
     let html = app.until("the text", |html| html.contains(TEXT)).await;
     assert!(html.contains(EN.encrypted_unsigned), "{html}");
     assert!(!html.contains(EN.locked_no_key), "{html}");
-    assert!(html.contains(EN.reply_not_encrypted), "{html}");
+    // The answer would be encrypted too, but Pulse has no key of Anna's.
+    let reason = (EN.lock_no_key)("anna@pulse.example", 0);
+    assert!(html.contains(&reason), "{html}");
+    ok(fake.core.set_lock(chat, Lock::Open).await);
+    let html = app
+        .until("the warning", |html| html.contains(EN.reply_not_encrypted))
+        .await;
+    assert!(!html.contains(&reason), "{html}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -140,6 +147,22 @@ async fn an_encrypted_message_is_forwarded_only_with_consent() {
         }
     });
     let html = app
+        .until("the pane", |html| html.contains(EN.forward_title))
+        .await;
+    assert!(
+        !html.contains(EN.forward_reveal),
+        "nobody to agree about yet"
+    );
+    let shown = Forward {
+        to: "boris@pulse.example".into(),
+        opening: shown.opening + 1,
+        ..shown
+    };
+    app.act(|state| {
+        let mut pane = state.pane;
+        pane.set(Pane::Forward(shown.clone()));
+    });
+    let html = app
         .until("the pane", |html| html.contains(EN.forward_reveal))
         .await;
     assert!(html.contains(EN.forward_reveal_note), "{html}");
@@ -148,7 +171,6 @@ async fn an_encrypted_message_is_forwarded_only_with_consent() {
 
     // The core refuses what the pane's button would not have sent.
     let to_boris = |reveals| Forward {
-        to: "boris@pulse.example".into(),
         reveals,
         ..shown.clone()
     };

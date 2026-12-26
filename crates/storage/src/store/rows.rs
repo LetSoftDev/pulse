@@ -4,7 +4,8 @@
 use pulse_core::model::{
     Account, Attachment, AttachmentMeta, AuthMethod, Category, CategorySource, Contact,
     ContentDigest, Conversation, ConversationKey, ConversationStats, Direction, Encryption,
-    Endpoint, Message, MessageKind, MessageStatus, ProviderKind, Reminder, SecretRef, Security,
+    Endpoint, Lock, Message, MessageKind, MessageStatus, ProviderKind, Reminder, SecretRef,
+    Security,
 };
 use pulse_core::{AccountId, ConversationId, MessageId, Timestamp};
 use rusqlite::{Connection, Row, params};
@@ -69,13 +70,20 @@ pub(super) fn came_at(reminder: Option<Reminder>) -> Option<i64> {
     reminder?.came_at.map(Timestamp::as_millis)
 }
 
+/// The user's choice in the column `at`.
+pub(super) fn lock(row: &Row<'_>, at: usize) -> Result<Option<Lock>, StorageError> {
+    row.get::<_, Option<String>>(at)?
+        .map(|value| enum_value(&value, Lock::parse, "lock"))
+        .transpose()
+}
+
 /// Columns read into a `Conversation`, by position in `conversation_from_row`.
 /// Must change together with `SAVE_CONVERSATION_SQL` (same columns, same
 /// order) when a conversation field is added.
 pub(super) const CONVERSATION_COLUMNS: &str = "id, account_id, key_kind, key_value, title, \
      category, category_source, archived, created_at, last_message_at, unread_count, \
      message_count, has_direct, user_sent, pinned, muted, \
-     remind_at, remind_set_at, remind_came_at";
+     remind_at, remind_set_at, remind_came_at, lock";
 
 pub(super) fn conversation_from_row(row: &Row<'_>) -> Result<Conversation, StorageError> {
     Ok(Conversation {
@@ -90,6 +98,7 @@ pub(super) fn conversation_from_row(row: &Row<'_>) -> Result<Conversation, Stora
         pinned: row.get(14)?,
         muted: row.get(15)?,
         reminder: reminder(row, 16)?,
+        lock: lock(row, 19)?,
         created_at: Timestamp::from_millis(row.get(8)?),
         last_message_at: row.get::<_, Option<i64>>(9)?.map(Timestamp::from_millis),
         unread_count: row.get(10)?,
@@ -107,9 +116,9 @@ const SAVE_CONVERSATION_SQL: &str = "\
     INSERT INTO conversations (id, account_id, key_kind, key_value, title, category,
         category_source, archived, created_at, last_message_at, unread_count,
         message_count, has_direct, user_sent, pinned, muted,
-        remind_at, remind_set_at, remind_came_at)
+        remind_at, remind_set_at, remind_came_at, lock)
     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16,
-        ?17, ?18, ?19)
+        ?17, ?18, ?19, ?20)
     ON CONFLICT (id) DO UPDATE SET
         title = excluded.title, category = excluded.category,
         category_source = excluded.category_source, archived = excluded.archived,
@@ -117,7 +126,7 @@ const SAVE_CONVERSATION_SQL: &str = "\
         message_count = excluded.message_count, has_direct = excluded.has_direct,
         user_sent = excluded.user_sent, pinned = excluded.pinned, muted = excluded.muted,
         remind_at = excluded.remind_at, remind_set_at = excluded.remind_set_at,
-        remind_came_at = excluded.remind_came_at";
+        remind_came_at = excluded.remind_came_at, lock = excluded.lock";
 
 /// Inserts or updates a conversation. Never use `INSERT OR REPLACE` here:
 /// a replace deletes the row first and would cascade-delete its messages.
@@ -143,6 +152,7 @@ pub(super) fn save_conversation(conn: &Connection, c: &Conversation) -> Result<(
             c.reminder.map(|reminder| reminder.at.as_millis()),
             c.reminder.map(|reminder| reminder.set_at.as_millis()),
             came_at(c.reminder),
+            c.lock.map(Lock::as_str),
         ])?;
     Ok(())
 }

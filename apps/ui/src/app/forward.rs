@@ -14,12 +14,14 @@ use pulse_core::{AccountId, AttachmentId, ConversationId, CoreResult, MessageId}
 
 use super::chats;
 use super::env::AppEnv;
+use super::lock;
 use super::new_chat::use_people;
 use super::state::{AppState, Pane};
 use crate::components::{Banner, BannerTone, TextButton};
 use crate::context::use_strings;
 use crate::i18n::{Strings, error_text};
 use crate::screens::ForwardPane;
+use crate::view::lock::{ForwardLock, forward_lock};
 use crate::view::people::new_chat_target;
 use crate::view::timeline::{QuoteView, quote};
 
@@ -40,9 +42,12 @@ pub struct Forward {
     pub quote: QuoteView,
     /// Its files; they are forwarded too.
     pub files: Vec<AttachmentId>,
-    /// Whether it was encrypted: it goes on in the clear.
+    /// Whether it was encrypted.
     pub encrypted: bool,
-    /// Whether the user agreed to that.
+    /// Whether the forward goes out encrypted, as the pane showed.
+    pub sealed: bool,
+    /// Whether the user agreed that an encrypted message goes on in the
+    /// clear.
     pub reveals: bool,
     /// Who to.
     pub to: String,
@@ -89,6 +94,7 @@ pub fn open(state: AppState, messages: &[MessageView], message: MessageId, s: &S
             .map(|file| file.id)
             .collect(),
         encrypted: found.message.encryption.is_some(),
+        sealed: false,
         reveals: false,
         to: String::new(),
         text: String::new(),
@@ -109,6 +115,25 @@ fn show(state: AppState, mut forward: Forward, notice: Option<String>) {
     pane.set(Pane::Forward(forward));
 }
 
+impl Forward {
+    /// This forward as it is sent to `address` with `text`, in the way
+    /// (`how`) the pane shows. `None` if it must not be sent: a lock holds
+    /// it back, or it was encrypted, would go out in the clear and the user
+    /// did not agree.
+    fn ready(&self, address: String, text: &str, how: &ForwardLock, agreed: bool) -> Option<Self> {
+        let open = *how == ForwardLock::Open;
+        let sealed = *how == ForwardLock::Sealed;
+        let reveals = self.encrypted && open;
+        (sealed || (open && (agreed || !reveals))).then(|| Self {
+            to: address,
+            text: text.trim().to_owned(),
+            sealed,
+            reveals,
+            ..self.clone()
+        })
+    }
+}
+
 /// The forward pane, starting with `forward`.
 #[component]
 pub fn ForwardContainer(forward: Forward) -> Element {
@@ -117,44 +142,77 @@ pub fn ForwardContainer(forward: Forward) -> Element {
     let s = use_strings();
     let mut to = use_signal(|| forward.to.clone());
     let mut text = use_signal(|| forward.text.clone());
-    let mut reveals = use_signal(|| forward.reveals);
+    // To whom the user agreed to forward it in the clear: to nobody else.
+    let mut agreed_for = use_signal(|| forward.reveals.then(|| forward.to.clone()));
     let people = use_people(env.pulse.clone(), to);
     let target = new_chat_target(&to());
+    let how = use_how(env.pulse.clone(), &forward, to, s);
+    let agreed = target.is_some() && agreed_for() == target;
+    let ready = target
+        .clone()
+        .zip(how.clone())
+        .and_then(|(address, how)| forward.ready(address, &text.read(), &how, agreed));
     let forwards = state.forwards.read();
     let is_mine = |sending: &Forward| sending.opening == forward.opening;
-    let busy = forwards.sending.iter().any(is_mine);
-    let can_send = target
-        .as_ref()
-        .is_some_and(|address| !forwards.is_sending(forward.message, address));
     let from = forward.from;
     rsx! {
         ForwardPane {
             to: to(),
+            addressed: target.is_some(),
             people: people(),
             text: text(),
             quote: forward.quote.clone(),
             has_files: !forward.files.is_empty(),
-            reveals: forward.encrypted.then_some(reveals()),
-            can_send,
-            busy,
-            notice: (state.notice)(),
+            sealed: how == Some(ForwardLock::Sealed),
+            reveals: (forward.encrypted && how == Some(ForwardLock::Open)).then_some(agreed),
+            can_send: ready
+                .as_ref()
+                .is_some_and(|ready| !forwards.is_sending(ready.message, &ready.to)),
+            busy: forwards.sending.iter().any(is_mine),
+            notice: match how {
+                Some(ForwardLock::Held(reason)) => Some(reason),
+                _ => (state.notice)(),
+            },
             onto: move |typed| to.set(typed),
             ontext: move |typed| text.set(typed),
-            onreveal: move |agreed| reveals.set(agreed),
+            onreveal: move |agreed: bool| agreed_for.set(target.clone().filter(|_| agreed)),
             onsend: move |()| {
-                if let Some(address) = target.clone() {
-                    let filled = Forward {
-                        to: address,
-                        text: text.peek().trim().to_owned(),
-                        reveals: *reveals.peek(),
-                        ..forward.clone()
-                    };
-                    send(env.pulse.clone(), state, filled, s);
+                if let Some(ready) = ready.clone() {
+                    send(env.pulse.clone(), state, ready, s);
                 }
             },
             oncancel: move |()| chats::open(state, from),
         }
     }
+}
+
+/// How `forward` would go out to the address in `to`. `None` until the lock
+/// of this very address is known: nothing is sent before.
+fn use_how(
+    pulse: Arc<dyn Pulse>,
+    forward: &Forward,
+    to: Signal<String>,
+    s: &'static Strings,
+) -> Option<ForwardLock> {
+    let account = forward.account;
+    let state = use_context::<AppState>();
+    let target = use_memo(move || new_chat_target(&to()));
+    let lock = use_resource(move || {
+        // The lock of that chat or a key may change meanwhile.
+        let _ = (state.chats)();
+        let (pulse, address) = (pulse.clone(), target());
+        async move {
+            let address = address?;
+            let lock = pulse.lock_to(account, address.clone()).await;
+            Some((address, lock))
+        }
+    });
+    let lock = lock.read();
+    let (address, lock) = lock.as_ref()?.as_ref()?;
+    (Some(address) == target.read().as_ref()).then(|| match lock {
+        Ok(lock) => forward_lock(lock.as_ref(), address, forward.encrypted, s),
+        Err(error) => ForwardLock::Held(error_text(s, error).headline.to_owned()),
+    })
 }
 
 /// Sends `forward` and opens the chat with its recipient. A failure shows
@@ -181,6 +239,7 @@ pub fn send(pulse: Arc<dyn Pulse>, state: AppState, forward: Forward, s: &'stati
             Ok(chat) if shown => chats::open(state, chat),
             Ok(_) => {}
             Err(error) => {
+                lock::read_again_after(state, &error);
                 let error = error_text(s, &error).headline.to_owned();
                 if shown {
                     notice.set(Some(error));
@@ -211,6 +270,7 @@ async fn deliver(pulse: &dyn Pulse, forward: &Forward) -> CoreResult<Conversatio
             reply_to: None,
             forward_of: Some(forward.message),
             reveals_encrypted: forward.reveals,
+            encrypted: forward.sealed,
             // A draft in that chat is not part of this: it stays.
             draft_revision: None,
             send_at: None,
@@ -262,4 +322,51 @@ fn take_failed(state: AppState, opening: u64) -> Option<(Forward, String)> {
     let mut failed = forwards.failed.iter();
     let at = failed.position(|(forward, _)| forward.opening == opening)?;
     Some(forwards.failed.remove(at))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn forward(encrypted: bool) -> Forward {
+        Forward {
+            opening: 1,
+            message: MessageId::new(),
+            account: AccountId::new(),
+            from: ConversationId::new(),
+            quote: QuoteView {
+                author: "Anna".into(),
+                text: "At noon".into(),
+            },
+            files: Vec::new(),
+            encrypted,
+            sealed: false,
+            reveals: false,
+            to: String::new(),
+            text: String::new(),
+        }
+    }
+
+    /// Whether it goes out, as (sealed, reveals).
+    fn sent(encrypted: bool, how: &ForwardLock, agreed: bool) -> Option<(bool, bool)> {
+        let to = "boris@pulse.example";
+        let ready = forward(encrypted).ready(to.into(), " Look \n", how, agreed)?;
+        assert_eq!((ready.to.as_str(), ready.text.as_str()), (to, "Look"));
+        Some((ready.sealed, ready.reveals))
+    }
+
+    #[test]
+    fn a_forward_goes_out_as_the_pane_shows() {
+        let (open, sealed) = (ForwardLock::Open, ForwardLock::Sealed);
+        for agreed in [true, false] {
+            assert_eq!(sent(false, &open, agreed), Some((false, false)));
+            assert_eq!(sent(false, &sealed, agreed), Some((true, false)));
+            assert_eq!(sent(true, &sealed, agreed), Some((true, false)));
+            let held = ForwardLock::Held("no key".into());
+            assert_eq!(sent(false, &held, agreed), None);
+            assert_eq!(sent(true, &held, agreed), None);
+        }
+        assert_eq!(sent(true, &open, true), Some((false, true)));
+        assert_eq!(sent(true, &open, false), None, "not without a yes");
+    }
 }

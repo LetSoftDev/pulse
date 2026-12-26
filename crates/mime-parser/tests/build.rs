@@ -28,6 +28,7 @@ fn outgoing(body: &str, composition: Composition) -> OutgoingMessage {
         body_text: body.into(),
         composition,
         attachments: Vec::new(),
+        key: None,
     }
 }
 
@@ -74,7 +75,10 @@ fn a_new_message_round_trips() {
 
 #[test]
 fn a_reply_threads_and_its_quote_is_split_back_off() {
-    let mut reply = outgoing("Numbers look right.", Composition::reply_to(&original()));
+    let mut reply = outgoing(
+        "Numbers look right.",
+        Composition::reply_to(&original(), false),
+    );
     reply.subject = Some(reply_subject(original().subject.as_deref()));
     let (_, parsed) = round_trip(&reply);
     assert_eq!(parsed.subject.as_deref(), Some("Re: Budget"));
@@ -124,7 +128,7 @@ fn a_reply_to_mail_without_message_id_sends_no_local_id() {
     received.references = vec!["root@pulse.example".into()];
     let filed = FiledMessage::new(&addr(OWNER), received);
     let original = Message::from_filed(&filed, AccountId::new(), ConversationId::new());
-    let (raw, parsed) = round_trip(&outgoing("Seen.", Composition::reply_to(&original)));
+    let (raw, parsed) = round_trip(&outgoing("Seen.", Composition::reply_to(&original, false)));
     let text = String::from_utf8(raw).unwrap();
     assert!(!text.contains("In-Reply-To"), "{text}");
     assert!(!text.contains("pulse-fallback-"), "{text}");
@@ -288,7 +292,7 @@ fn an_original_without_text_still_quotes() {
 #[test]
 fn built_mail_uses_crlf_line_ends_only() {
     let body = "line one\nline two\r\nline three\rline four\n.dot\n";
-    let mut message = outgoing(body, Composition::reply_to(&original()));
+    let mut message = outgoing(body, Composition::reply_to(&original(), false));
     message.subject = Some("Bare\nline\rends".into());
     message.attachments = vec![OutgoingAttachment {
         file_name: "notes.txt".into(),

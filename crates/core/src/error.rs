@@ -142,6 +142,56 @@ impl From<ExportFileError> for CoreError {
     }
 }
 
+/// Why encrypted mail cannot be sent, or taken back. Each becomes a
+/// [`CoreError::Validation`] that the UI words with [`EncryptionError::of`],
+/// as it does with [`ExportFileError`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum EncryptionError {
+    /// Somebody the message goes to has no key, or would no longer be
+    /// hidden.
+    #[error("not everybody can get the message encrypted")]
+    NotForEverybody,
+    /// The message was not to be encrypted, but the lock is closed by now.
+    #[error("the message has to be encrypted")]
+    LockClosed,
+    /// The account has no key of its own, or the keychain does not give it
+    /// out.
+    #[error("the encryption key of the account is missing")]
+    OwnKeyMissing,
+    /// What was encrypted could not be decrypted again, as a check: it is
+    /// too large, say.
+    #[error("the encrypted message could not be read back")]
+    NotReadBack,
+}
+
+impl EncryptionError {
+    /// Every case.
+    pub const ALL: [Self; 4] = [
+        Self::NotForEverybody,
+        Self::LockClosed,
+        Self::OwnKeyMissing,
+        Self::NotReadBack,
+    ];
+
+    /// The case `error` came from, if it came from one; see
+    /// [`ExportFileError::of`].
+    #[must_use]
+    pub fn of(error: &CoreError) -> Option<Self> {
+        let CoreError::Validation(message) = error else {
+            return None;
+        };
+        Self::ALL
+            .into_iter()
+            .find(|case| case.to_string() == *message)
+    }
+}
+
+impl From<EncryptionError> for CoreError {
+    fn from(error: EncryptionError) -> Self {
+        Self::Validation(error.to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,6 +246,17 @@ mod tests {
             .map(ToString::to_string)
             .collect();
         assert_eq!(unique.len(), ExportFileError::ALL.len(), "{unique:?}");
+    }
+
+    #[test]
+    fn encryption_errors_are_read_back_from_their_core_errors() {
+        for case in EncryptionError::ALL {
+            let error = CoreError::from(case);
+            assert_eq!(EncryptionError::of(&error), Some(case));
+            assert_eq!(ExportFileError::of(&error), None);
+        }
+        let other = CoreError::Validation("this account is already added".into());
+        assert_eq!(EncryptionError::of(&other), None);
     }
 
     #[test]

@@ -3,9 +3,19 @@
 
 use std::sync::Arc;
 
-use crate::model::{Account, KeyPair, OwnKey, PeerKey, PublicKey, SecretRef};
+use crate::model::{Account, KeyPair, OwnKey, PeerKey, PublicKey, SecretRef, SentKey};
 use crate::ports::{Clock, OpenPgp, SecretStore, Store};
-use crate::{AccountId, CoreError, CoreResult, EmailAddress, Secret};
+use crate::rules::{Readers, Recipients};
+use crate::{AccountId, CoreError, CoreResult, EmailAddress, Secret, Timestamp};
+
+/// The keys a message is encrypted for.
+#[derive(Default)]
+pub(super) struct ReaderKeys {
+    /// One for everybody who has one; the user's own is not among them.
+    pub keys: Vec<PublicKey>,
+    /// What the lock has to know about the people.
+    pub readers: Readers,
+}
 
 /// The user's keys and those of the people they write with.
 pub struct KeyService {
@@ -81,29 +91,42 @@ impl KeyService {
     }
 
     /// Remembers the key a message from `sender` brought, if it is the first
-    /// one and can be used.
-    pub(super) async fn learn(
+    /// one and can be used, and whether they ask for encrypted mail.
+    pub(crate) async fn learn(
         &self,
         account: &Account,
         sender: &EmailAddress,
-        key: &[u8],
+        sent: &SentKey,
     ) -> CoreResult<()> {
         // The own mail in Sent carries the own key.
-        if *sender == account.address || self.store.peer_key(account.id, sender).await?.is_some() {
+        if *sender == account.address {
+            return Ok(());
+        }
+        let known = self.store.peer_key(account.id, sender).await?;
+        // Nothing new, as with nearly all mail.
+        if known.as_ref().is_some_and(|known| known.asks || !sent.asks) {
             return Ok(());
         }
         let now = self.clock.now();
-        let public = match self.openpgp.public_key(key.to_vec(), now).await {
+        let public = match self.openpgp.public_key(sent.key.clone(), now).await {
             Ok(public) => public,
             // Not a key, or one that must not be used: as if none came.
             Err(CoreError::Validation(_) | CoreError::Protocol(_)) => return Ok(()),
             Err(error) => return Err(error),
         };
+        if let Some(known) = known {
+            // Somebody else's key asks for nothing in this one's name.
+            if known.public.fingerprint == public.fingerprint {
+                self.store.set_peer_asks(account.id, sender).await?;
+            }
+            return Ok(());
+        }
         let key = PeerKey {
             account_id: account.id,
             address: sender.clone(),
             public,
             first_seen: now,
+            asks: sent.asks,
         };
         self.store.add_peer_key(&key).await
     }
@@ -120,6 +143,44 @@ impl KeyService {
         }
         let peer = self.store.peer_key(account.id, sender).await?;
         Ok(peer.map(|key| key.public))
+    }
+
+    /// The keys of everybody in `to` but the user, whose mail is always
+    /// encrypted for themselves too. A key that must not be used `at` that time
+    /// (it expired, say) counts as none.
+    pub(super) async fn of_readers(
+        &self,
+        account: &Account,
+        to: &Recipients,
+        at: Timestamp,
+    ) -> CoreResult<ReaderKeys> {
+        let (mut keys, mut without_key, mut asking) = (Vec::new(), Vec::new(), 0);
+        for person in to.to.iter().chain(&to.cc) {
+            let address = &person.address;
+            if *address == account.address {
+                continue;
+            }
+            let Some(known) = self.store.peer_key(account.id, address).await? else {
+                without_key.push(address.clone());
+                continue;
+            };
+            match self.openpgp.public_key(known.public.bytes, at).await {
+                Ok(key) => {
+                    keys.push(key);
+                    asking += usize::from(known.asks);
+                }
+                Err(CoreError::Validation(_) | CoreError::Protocol(_)) => {
+                    without_key.push(address.clone());
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        let readers = Readers {
+            all_ask: !keys.is_empty() && without_key.is_empty() && asking == keys.len(),
+            without_key,
+            hidden: !to.bcc.is_empty(),
+        };
+        Ok(ReaderKeys { keys, readers })
     }
 
     async fn keep_secret(&self, account: AccountId, secret: &Secret) -> CoreResult<()> {

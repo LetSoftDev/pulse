@@ -13,18 +13,21 @@ use crate::view::timeline::QuoteView;
 /// one only fills it in. Mail leaves with the *Forward* button alone:
 /// Enter in the field sends nothing, since what is typed so far can be a
 /// valid address of someone else (`anna@pulse.co` on the way to `.com`).
-/// `quote` is the forwarded message, `has_files` whether it has files
-/// (they go along); `reveals` is there for a message that was encrypted:
-/// whether the user agreed to forward it in the clear, without which it
-/// cannot be sent; `can_send` when `to` is an address; `notice` is the
+/// `addressed` says whether `to` is an address; `quote` is the forwarded
+/// message, `has_files` whether it has files (they go along); `sealed`
+/// whether it goes out encrypted; `reveals` is there for a message that was
+/// encrypted and would go out in the clear: whether the user agreed to that;
+/// `can_send` whether everything is there to send it; `notice` is the
 /// pane's notice line (a forward that could not be sent).
 #[component]
 pub fn ForwardPane(
     to: String,
+    addressed: bool,
     people: Vec<PersonRowView>,
     text: String,
     quote: QuoteView,
     has_files: bool,
+    #[props(default)] sealed: bool,
     #[props(into)] reveals: Option<bool>,
     can_send: bool,
     #[props(default)] busy: bool,
@@ -37,10 +40,9 @@ pub fn ForwardPane(
 ) -> Element {
     let s = use_strings();
     let searching = !to.trim().is_empty();
-    let agreed = reveals != Some(false);
     // Offered until one is chosen; a new address needs no "nobody found".
     let chosen = people.iter().any(|person| person.address == to.trim());
-    let offered = !chosen && !(can_send && people.is_empty());
+    let offered = !chosen && !(addressed && people.is_empty());
     let mut text_field = use_signal(|| None::<Rc<MountedData>>);
     rsx! {
         section { class: "conversation new-chat", "aria-label": s.forward_title,
@@ -94,6 +96,9 @@ pub fn ForwardPane(
                     if has_files {
                         span { class: "field-hint", {s.forward_files} }
                     }
+                    if sealed {
+                        span { class: "field-hint", role: "status", {s.forward_sealed} }
+                    }
                 }
                 if let Some(checked) = reveals {
                     Switch {
@@ -110,7 +115,7 @@ pub fn ForwardPane(
                 button {
                     r#type: "button",
                     class: "btn-primary",
-                    disabled: !can_send || !agreed || busy,
+                    disabled: !can_send || busy,
                     "aria-busy": if busy { "true" },
                     onclick: move |_| onsend.call(()),
                     {s.forward_send}

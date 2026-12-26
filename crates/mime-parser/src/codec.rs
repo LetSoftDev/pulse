@@ -11,9 +11,9 @@ use pulse_core::{CoreError, CoreResult, Timestamp};
 use tokio::sync::Semaphore;
 
 use crate::{
-    MimeError, attachment_content, build_message, clean_html, decode_transfer, embedded_images,
-    encrypted_content, parse_content, parse_message, parse_partial_message, photo_preview,
-    unsubscribe_headers,
+    MimeError, attachment_content, build_content, build_encrypted, build_message, clean_html,
+    decode_transfer, embedded_images, encrypted_content, parse_content, parse_message,
+    parse_partial_message, photo_preview, unsubscribe_headers,
 };
 
 /// One photo is drawn at a time: each may take [`MAX_PHOTO_PIXEL_BYTES`].
@@ -55,6 +55,18 @@ impl MimeCodec for MailCodec {
 
     async fn build(&self, message: OutgoingMessage) -> CoreResult<Vec<u8>> {
         off_the_runtime(move || build_message(&message)).await
+    }
+
+    async fn build_content(&self, message: OutgoingMessage) -> CoreResult<Vec<u8>> {
+        off_the_runtime(move || build_content(&message)).await
+    }
+
+    async fn build_encrypted(
+        &self,
+        envelope: OutgoingMessage,
+        encrypted: Vec<u8>,
+    ) -> CoreResult<Vec<u8>> {
+        off_the_runtime(move || build_encrypted(&envelope, encrypted)).await
     }
 
     async fn clean_html(

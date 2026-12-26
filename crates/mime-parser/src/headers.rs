@@ -6,7 +6,7 @@ use pulse_core::rules::normalize_message_id;
 use pulse_core::{EmailAddress, Mailbox, Timestamp};
 
 use crate::MimeError;
-use crate::autocrypt::autocrypt_key;
+use crate::autocrypt::sent_key;
 
 /// The sender: the first valid `From` address, else the `Sender` header.
 /// Mail without one cannot be filed (spec §3).
@@ -72,7 +72,7 @@ pub(crate) fn header_facts(message: &Message<'_>) -> HeaderFacts {
         precedence: raw("Precedence"),
         auto_submitted: raw("Auto-Submitted"),
         delivery_report: is_delivery_report(message),
-        autocrypt_key: autocrypt_key(message),
+        autocrypt: sent_key(message),
     }
 }
 

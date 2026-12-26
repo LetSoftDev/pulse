@@ -13,8 +13,9 @@ use super::accounts::{
 use super::conversations::{
     conversation, conversation_delete, conversation_delete_chat, conversation_drop,
     conversation_encrypted, conversation_files, conversation_forwarded, conversation_later,
-    conversation_menu, conversation_original, conversation_original_remembered,
-    conversation_original_text, conversation_search, conversation_thread,
+    conversation_lock_held, conversation_lock_open, conversation_lock_question, conversation_menu,
+    conversation_original, conversation_original_remembered, conversation_original_text,
+    conversation_search, conversation_thread,
 };
 use super::encryption::settings_encryption;
 use super::files::{files_empty, files_tab};
@@ -24,7 +25,8 @@ use super::newsletter::{
     unsubscribe_page, unsubscribe_question,
 };
 use super::people::{
-    forward, forward_encrypted, forward_ready, new_chat, new_chat_accounts, people_card, people_tab,
+    forward, forward_encrypted, forward_ready, forward_sealed, new_chat, new_chat_accounts,
+    people_card, people_tab,
 };
 use super::reminders::{archived_rows, remind};
 use super::search::{search_nothing, search_results};
@@ -72,6 +74,7 @@ pub const SCREENS: &[Screen] = &[
     ("forward", forward),
     ("forward-ready", forward_ready),
     ("forward-encrypted", forward_encrypted),
+    ("forward-sealed", forward_sealed),
     ("people", people_tab),
     ("people-card", people_card),
     ("files", files_tab),
@@ -84,6 +87,9 @@ pub const SCREENS: &[Screen] = &[
     ("conversation-forwarded", conversation_forwarded),
     ("conversation-files", conversation_files),
     ("conversation-encrypted", conversation_encrypted),
+    ("conversation-lock-open", conversation_lock_open),
+    ("conversation-lock-held", conversation_lock_held),
+    ("conversation-lock-question", conversation_lock_question),
     ("conversation-thread", conversation_thread),
     ("conversation-drop", conversation_drop),
     ("conversation-later", conversation_later),

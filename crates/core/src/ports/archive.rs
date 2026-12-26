@@ -236,6 +236,7 @@ mod tests {
             pinned: false,
             muted: false,
             reminder: None,
+            lock: None,
         };
         let read = ArchiveRows {
             settings: Settings::default(),

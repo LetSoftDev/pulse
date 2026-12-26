@@ -15,9 +15,11 @@ use super::send_later::later_timeline;
 use super::threads::{thread_header, thread_recipients, thread_timeline};
 use crate::components::{Composer, ConfirmDialog};
 use crate::context::use_strings;
+use crate::i18n::Strings;
 use crate::screens::{ConversationPane, DesktopLayout, OriginalPane, Tab};
 use crate::view::chat_menu::ChatAction;
 use crate::view::chat_search::{ChatSearchView, Highlight, HitRow};
+use crate::view::lock::LockView;
 use crate::view::original::{Pictures, original_screen};
 use crate::view::recipients::recipients_view;
 use crate::view::timeline::{QuoteView, TimelineItem};
@@ -43,8 +45,12 @@ enum Shown {
     Newsletter,
     /// Messages for later instead.
     Later,
-    /// Encrypted messages instead.
+    /// Encrypted messages instead, the lock closed.
     Encrypted,
+    /// The same with the lock open.
+    LockOpen,
+    /// The same with a closed lock that holds the message back.
+    LockHeld,
 }
 
 pub(super) fn conversation() -> Element {
@@ -81,6 +87,29 @@ pub(super) fn conversation_later() -> Element {
 
 pub(super) fn conversation_encrypted() -> Element {
     conversation_screen(Shown::Encrypted)
+}
+
+pub(super) fn conversation_lock_open() -> Element {
+    conversation_screen(Shown::LockOpen)
+}
+
+pub(super) fn conversation_lock_held() -> Element {
+    conversation_screen(Shown::LockHeld)
+}
+
+/// The question before the lock of a chat opens.
+pub(super) fn conversation_lock_question() -> Element {
+    let s = use_strings();
+    rsx! {
+        {conversation_screen(Shown::Encrypted)}
+        ConfirmDialog {
+            title: s.lock_question,
+            text: s.lock_question_text,
+            confirm: s.lock_question_confirm,
+            onconfirm: |()| {},
+            oncancel: |()| {},
+        }
+    }
 }
 
 pub(super) fn conversation_drop() -> Element {
@@ -130,7 +159,7 @@ fn conversation_screen(shown: Shown) -> Element {
         Shown::Thread => thread_timeline(s),
         Shown::Newsletter => newsletter_timeline(s),
         Shown::Later => later_timeline(s),
-        Shown::Encrypted => encrypted_timeline(s),
+        Shown::Encrypted | Shown::LockOpen | Shown::LockHeld => encrypted_timeline(s),
         _ => anna_timeline(s),
     };
     let files = if shown == Shown::Files {
@@ -145,7 +174,8 @@ fn conversation_screen(shown: Shown) -> Element {
         turn: 0,
     });
     let thread = shown == Shown::Thread;
-    let annas = !matches!(shown, Shown::Thread | Shown::Newsletter | Shown::Encrypted);
+    let lock = sample_lock(shown, s);
+    let annas = lock.is_none() && !matches!(shown, Shown::Thread | Shown::Newsletter);
     let (replying_to, quote) = anna_quote(&items).filter(|_| annas).unzip();
     let header = match shown {
         Shown::Thread => thread_header(s),
@@ -185,7 +215,8 @@ fn conversation_screen(shown: Shown) -> Element {
                             files,
                             reply: quote,
                             recipients: recipients_view(&thread_recipients(), thread, s),
-                            answers_encrypted: shown == Shown::Encrypted,
+                            answers_encrypted: lock.is_some(),
+                            lock,
                             can_send: true,
                             oninput: |_| {},
                             onsend: |()| {},
@@ -193,6 +224,7 @@ fn conversation_screen(shown: Shown) -> Element {
                             onattach: |_| {},
                             onremove_file: |_| {},
                             onclear_reply: |()| {},
+                            onlock: |()| {},
                         }
                     },
                     onchat: |_| {},
@@ -213,6 +245,17 @@ fn conversation_screen(shown: Shown) -> Element {
             },
         }
     }
+}
+
+/// The lock beside the composer in the encrypted chats.
+fn sample_lock(shown: Shown, s: &Strings) -> Option<LockView> {
+    let (closed, held) = match shown {
+        Shown::Encrypted => (true, None),
+        Shown::LockOpen => (false, None),
+        Shown::LockHeld => (true, Some((s.lock_no_key)("Anna", 0))),
+        _ => return None,
+    };
+    Some(LockView { closed, held })
 }
 
 /// The reply the composer shows: Anna's first message without files.

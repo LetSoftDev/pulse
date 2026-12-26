@@ -14,6 +14,7 @@ use rusqlite::{Connection, params};
 use super::SqliteStore;
 use super::codec::{first_row, id_list, limit, parse, text, to_i64};
 use super::ingest::ingest;
+use super::keys::close_lock;
 use super::rows::{
     MESSAGE_COLUMNS, attachment_from_row, insert_attachments, load_message, load_message_details,
     message_from_row,
@@ -295,6 +296,9 @@ fn replace_content(
             before.subject
         ],
     )?;
+    if content.encryption.is_some() {
+        close_lock(conn, before.conversation_id)?;
+    }
     let replaced = before.attachments.into_iter();
     Ok(replaced.filter_map(|file| file.blob).collect())
 }

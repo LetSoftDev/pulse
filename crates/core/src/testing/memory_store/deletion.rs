@@ -4,7 +4,7 @@
 
 use super::drafts::take_draft;
 use super::state::State;
-use crate::model::{Direction, OutboxState};
+use crate::model::{Direction, OutboxState, PendingChoice};
 use crate::{BlobId, ConversationId, CoreError, CoreResult, MessageId};
 
 /// Deletes `ids` and what refers to them; returns their blobs.
@@ -77,13 +77,14 @@ pub(super) fn delete_empty_conversation(
     state: &mut State,
     id: ConversationId,
 ) -> CoreResult<Option<Vec<BlobId>>> {
-    state.conversation(id)?;
+    let left = PendingChoice::left_by(state.conversation(id)?);
     if state.messages.iter().any(|m| m.conversation_id == id) {
         return Ok(None);
     }
     let blobs = take_draft(state, id);
     state.conversations.retain(|c| c.id != id);
     state.prune_contacts();
+    state.pending_choices.extend(left);
     Ok(Some(blobs))
 }
 

@@ -7,20 +7,24 @@ use std::time::Duration;
 
 use crate::events::{CoreEvent, EventBus};
 use crate::model::{
-    Draft, DraftAttachment, FiledMessage, OutboxJob, OutboxState, OutgoingAttachment,
+    Account, ConversationKey, Draft, DraftAttachment, FiledMessage, IncomingMessage, Lock,
+    OutboxJob, OutboxState, OutgoingAttachment,
 };
-use crate::ports::{BlobStore, Clock, MimeCodec, QueuedSend, Store, Typed, WorkerControl};
-use crate::rules::Recipients;
-use crate::services::SendRequest;
+use crate::ports::{BlobStore, Clock, QueuedSend, Store, Typed, WorkerControl};
+use crate::rules::{LockState, Recipients};
 use crate::services::compose::{outgoing, recipients_of};
-use crate::views::UnfinishedSends;
-use crate::{AccountId, BlobId, ConversationId, CoreError, CoreResult, OutboxJobId};
+use crate::services::{MailWriter, SendRequest};
+use crate::views::{Addressing, UnfinishedSends};
+use crate::{
+    AccountId, BlobId, ConversationId, CoreError, CoreResult, EmailAddress, Mailbox, OutboxJobId,
+    Timestamp,
+};
 
 /// `send_message`, `resend_outbox`, `confirm_outbox` and `cancel_outbox` of the facade.
 pub struct SendService {
     store: Arc<dyn Store>,
     blobs: Arc<dyn BlobStore>,
-    codec: Arc<dyn MimeCodec>,
+    writer: Arc<MailWriter>,
     workers: Arc<dyn WorkerControl>,
     clock: Arc<dyn Clock>,
     events: EventBus,
@@ -37,7 +41,7 @@ impl SendService {
     pub fn new(
         store: Arc<dyn Store>,
         blobs: Arc<dyn BlobStore>,
-        codec: Arc<dyn MimeCodec>,
+        writer: Arc<MailWriter>,
         workers: Arc<dyn WorkerControl>,
         clock: Arc<dyn Clock>,
         events: EventBus,
@@ -45,7 +49,7 @@ impl SendService {
         Self {
             store,
             blobs,
-            codec,
+            writer,
             workers,
             clock,
             events,
@@ -65,9 +69,14 @@ impl SendService {
     /// `Validation` if there is nothing to send, `send_at` has passed, both
     /// `reply_to` and `forward_of` are set, or they name a message the
     /// conversation (the account) does not hold; `NotFound` if the
-    /// conversation is missing.
+    /// conversation is missing. `Validation` too if it cannot go out
+    /// as the user saw it, encrypted or not (`request.encrypted`): the lock
+    /// changed meanwhile, or a key is missing.
     /// A forward of a message with files goes through [`Self::forward`]:
     /// here it is refused (`Validation`).
+    ///
+    /// An encrypted message closes a lock the user did not set
+    /// ([`ConversationRepo::set_lock`](crate::ports::ConversationRepo::set_lock)).
     pub async fn send(&self, request: SendRequest) -> CoreResult<OutboxJobId> {
         self.forward(request, Vec::new()).await
     }
@@ -105,13 +114,38 @@ impl SendService {
         )
         .await?;
         let bcc = message.bcc.clone();
-        let mime = self.codec.build(message).await?;
-        let mut local = self.codec.parse(mime.clone(), now).await?;
+        let written = self
+            .writer
+            .write(&account, conversation.lock, message, request.encrypted)
+            .await?;
+        let (mime, mut local) = (written.mime, written.local);
         local.bcc = bcc;
         if request.send_at.is_some() {
             // Its own date comes with its time (`OutboxJob::message_date`).
             local.date = now;
         }
+        let job = self.queue(&request, &account, mime, local, now).await?;
+        let used = request.attachments.iter().map(|a| a.blob);
+        let drafted = draft
+            .iter()
+            .flat_map(|d| d.attachments.iter().map(|a| a.blob));
+        self.delete_unreferenced(conversation.id, used.chain(drafted).collect())
+            .await;
+        self.publish(&job);
+        self.workers.wake_outbox();
+        Ok(job.id)
+    }
+
+    /// Stores the message of `request`, built at `now`: `mime`, its bytes,
+    /// and `local`, what the chat shows.
+    async fn queue(
+        &self,
+        request: &SendRequest,
+        account: &Account,
+        mime: Vec<u8>,
+        local: IncomingMessage,
+        now: Timestamp,
+    ) -> CoreResult<OutboxJob> {
         let undo = self.store.settings().await?.undo_send;
         let mime_blob = self.blobs.put(&mime).await?;
         // Read again: building a message with large files takes a while, and
@@ -134,27 +168,50 @@ impl SendService {
                 reply_to: request.reply_to,
             }),
         };
-        let job = match self.store.enqueue(&send).await {
-            Ok(job) => job,
-            Err(error) => {
-                let _ = self.blobs.delete(mime_blob).await;
-                return Err(error);
-            }
-        };
-        let used = request.attachments.iter().map(|a| a.blob);
-        let drafted = draft
-            .iter()
-            .flat_map(|d| d.attachments.iter().map(|a| a.blob));
-        self.delete_unreferenced(conversation.id, used.chain(drafted).collect())
-            .await;
-        self.publish(&job);
-        self.workers.wake_outbox();
-        Ok(job.id)
+        let queued = self.store.enqueue(&send).await;
+        if queued.is_err() {
+            let _ = self.blobs.delete(mime_blob).await;
+        }
+        queued
     }
 
     /// See [`Pulse::recipients`](crate::facade::Pulse::recipients).
-    pub async fn recipients(&self, request: &SendRequest) -> CoreResult<Recipients> {
-        recipients_of(self.store.as_ref(), request).await
+    pub async fn recipients(&self, request: &SendRequest) -> CoreResult<Addressing> {
+        let found = recipients_of(self.store.as_ref(), request).await?;
+        let (conversation, account, recipients) = found;
+        let lock = self.writer.lock(&account, conversation.lock, &recipients);
+        Ok(Addressing {
+            lock: lock.await?,
+            recipients,
+        })
+    }
+
+    /// See [`Pulse::lock_to`](crate::facade::Pulse::lock_to).
+    pub async fn lock_to(
+        &self,
+        account: AccountId,
+        address: &str,
+    ) -> CoreResult<Option<LockState>> {
+        let account = self.store.account(account).await?;
+        let peer = Mailbox::new(EmailAddress::parse(address)?, None);
+        let key = ConversationKey::Direct {
+            peer: peer.address.clone(),
+        };
+        let stored = self.store.lock_of(account.id, &key).await?;
+        let to = Recipients {
+            to: vec![peer],
+            cc: Vec::new(),
+            bcc: Vec::new(),
+        };
+        self.writer.lock(&account, stored, &to).await
+    }
+
+    /// See [`Pulse::set_lock`](crate::facade::Pulse::set_lock).
+    pub async fn set_lock(&self, id: ConversationId, lock: Lock) -> CoreResult<()> {
+        self.store.set_lock(id, lock).await?;
+        self.events
+            .publish(CoreEvent::MessagesChanged { conversation: id });
+        Ok(())
     }
 
     /// See [`Pulse::unfinished_sends`](crate::facade::Pulse::unfinished_sends).
@@ -173,9 +230,11 @@ impl SendService {
 
     /// The user's "Try again" (`Failed`) or "Send again" (`Uncertain`,
     /// after the UI warned that the message may arrive twice): queues the
-    /// job afresh and wakes the worker. `Validation` in any other state.
+    /// job afresh and wakes the worker. `Validation` in any other state, and
+    /// for a message in the clear once the lock of its chat is closed.
     pub async fn retry(&self, id: OutboxJobId) -> CoreResult<()> {
         let mut job = self.store.outbox_job(id).await?;
+        self.writer.check_again(&job).await?;
         let expected = job.state;
         job.retry_by_user(self.clock.now())?;
         self.store.save_job(&job, expected).await?;
@@ -198,43 +257,61 @@ impl SendService {
 
     /// Cancels a job: its message leaves the chat and comes back into the
     /// conversation's draft (after any text already there), with its Bcc,
-    /// its files and the message it answered. One that is being sent is stopped first.
-    /// `Validation` if the mail may already be out.
+    /// its files and the message it answered. If it cannot come back (its
+    /// files are encrypted and the key is missing, say), it stays in the
+    /// chat and is not sent. `Validation` if the mail may already be out.
     pub async fn cancel(&self, id: OutboxJobId) -> CoreResult<()> {
-        let queued = self.store.outbox_job(id).await?.state == OutboxState::Queued;
-        match self.try_cancel(id).await {
-            // An attempt began while the files were read: that one can
-            // still be stopped.
-            Err(CoreError::Validation(_)) if queued => match self.try_cancel(id).await {
-                // Sent meanwhile.
-                Err(CoreError::NotFound(_)) => Err(too_late()),
-                result => result,
-            },
-            result => result,
-        }
+        let job = self.stop(id).await?;
+        let result = self.bring_back(&job).await;
+        self.publish(&job);
+        // Nothing may be left that waits for a server which refused.
+        self.workers.wake_outbox();
+        result
     }
 
-    async fn try_cancel(&self, id: OutboxJobId) -> CoreResult<()> {
+    /// Makes sure that nothing sends the job any more: first of all, since
+    /// reading the files of its message takes a while, and may fail.
+    async fn stop(&self, id: OutboxJobId) -> CoreResult<OutboxJob> {
         let mut job = self.store.outbox_job(id).await?;
-        if job.state == OutboxState::Sending {
-            self.workers.stop_send(id).await;
+        let mut asked = false;
+        loop {
+            match job.state {
+                OutboxState::Failed => return Ok(job),
+                OutboxState::Queued => {
+                    job.stop_by_user()?;
+                    match self.store.save_job(&job, OutboxState::Queued).await {
+                        Ok(()) => return Ok(job),
+                        // An attempt began meanwhile: it can be stopped too.
+                        Err(CoreError::Validation(_) | CoreError::NotFound(_)) => {}
+                        Err(error) => return Err(error),
+                    }
+                }
+                OutboxState::Sending if !asked => {
+                    self.workers.stop_send(id).await;
+                    asked = true;
+                }
+                _ => return Err(too_late()),
+            }
             job = match self.store.outbox_job(id).await {
                 // Sent before it could be stopped.
                 Err(CoreError::NotFound(_)) => return Err(too_late()),
                 job => job?,
             };
         }
-        if !job.can_cancel() {
-            return Err(too_late());
-        }
+    }
+
+    async fn bring_back(&self, job: &OutboxJob) -> CoreResult<()> {
         let message = self.store.message(job.message_id).await?;
         let mime = self.blobs.get(job.mime_blob).await?;
-        let mut attachments = Vec::new();
-        for meta in &message.attachments {
-            let content = self
-                .codec
-                .attachment_content(mime.clone(), meta.meta.part_path.clone())
-                .await?;
+        let files = self.writer.files(&message, mime).await?;
+        if message.encryption.is_some() {
+            // Its text must not go out in the clear, even if the user opened
+            // the lock for another message since.
+            let chat = job.conversation_id;
+            self.store.set_lock(chat, Lock::Closed).await?;
+        }
+        let mut attachments = Vec::with_capacity(files.len());
+        for (meta, content) in message.attachments.iter().zip(files) {
             attachments.push(DraftAttachment {
                 file_name: meta.meta.file_name.clone(),
                 mime_type: meta.meta.mime_type.clone(),
@@ -255,18 +332,15 @@ impl SendService {
         match self.store.cancel_job(job.id, &returned).await {
             Ok(mime_blob) => {
                 let _ = self.blobs.delete(mime_blob).await;
+                Ok(())
             }
             Err(error) => {
                 for attachment in returned.attachments {
                     let _ = self.blobs.delete(attachment.blob).await;
                 }
-                return Err(error);
+                Err(error)
             }
         }
-        self.publish(&job);
-        // Nothing may be left that waits for a server which refused.
-        self.workers.wake_outbox();
-        Ok(())
     }
 
     /// Deletes those of `candidates` that the conversation's draft does

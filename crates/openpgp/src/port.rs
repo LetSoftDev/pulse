@@ -2,10 +2,10 @@
 
 use async_trait::async_trait;
 use pulse_core::model::{Encryption, KeyPair, PublicKey as KnownKey};
-use pulse_core::ports::{DecryptRequest, Decrypted, OpenPgp};
+use pulse_core::ports::{DecryptRequest, Decrypted, EncryptRequest, OpenPgp};
 use pulse_core::{CoreError, CoreResult, EmailAddress, Secret, Timestamp};
 
-use crate::{OpenPgpError, PublicKey, SecretKey, SignatureCheck, decrypt};
+use crate::{OpenPgpError, PublicKey, SecretKey, SignatureCheck, decrypt, encrypt};
 
 /// OpenPGP by `pgp` and Pulse's rules. Stateless: share one instance. Every
 /// method runs on tokio's blocking pool, so it needs a tokio runtime.
@@ -27,6 +27,21 @@ impl OpenPgp for PgpEngine {
             let key = PublicKey::parse(&bytes)?;
             key.check(now).map_err(OpenPgpError::from)?;
             Ok(known(&key)?)
+        })
+        .await
+    }
+
+    async fn encrypt(&self, request: EncryptRequest) -> CoreResult<Vec<u8>> {
+        off_the_runtime(move || {
+            let own = SecretKey::from_secret(&request.own)?;
+            let readers: Result<Vec<_>, _> = request
+                .readers
+                .iter()
+                .map(|key| PublicKey::parse(&key.bytes))
+                .collect();
+            let sealed = encrypt(&request.content, &own, &readers?, request.now)?;
+            // `pgp` ends lines with LF alone, which mail must not have.
+            Ok(sealed.replace("\r\n", "\n").replace('\n', "\r\n").into())
         })
         .await
     }

@@ -30,7 +30,7 @@ pub use fake_auth::FakeAuthenticator;
 pub use fake_core::FakeCore;
 pub use fake_finder::{FakeServerFinder, mail_servers};
 pub use fake_mime::FakeMimeCodec;
-pub use fake_openpgp::{FakeOpenPgp, mail_reader};
+pub use fake_openpgp::{FakeOpenPgp, mail_reader, mail_writer};
 pub use fake_unsubscriber::FakeUnsubscriber;
 pub use memory_blobs::{GetGate, InMemoryBlobStore};
 pub use memory_mail::{InMemoryMailServer, SentMail};

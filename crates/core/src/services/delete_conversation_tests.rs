@@ -7,9 +7,9 @@ use crate::Timestamp;
 use crate::model::{Draft, FolderRole};
 use crate::ports::{ConversationRepo, DraftRepo, MessageRepo, SyncStateRepo};
 use crate::services::SendService;
+use crate::testing::RecordingWorkers;
 use crate::testing::fixtures::{OWNER, mailbox};
 use crate::testing::server_fixture::ServerFixture;
-use crate::testing::{FakeMimeCodec, RecordingWorkers};
 
 async fn chat_of(f: &ServerFixture, message: MessageId) -> ConversationId {
     f.store.message(message).await.unwrap().conversation_id
@@ -86,7 +86,7 @@ async fn an_unsent_message_keeps_the_whole_chat() {
     let send = SendService::new(
         f.store.clone(),
         f.blobs.clone(),
-        Arc::new(FakeMimeCodec),
+        f.writer.clone(),
         Arc::new(RecordingWorkers::new()),
         f.clock.clone(),
         f.events.clone(),

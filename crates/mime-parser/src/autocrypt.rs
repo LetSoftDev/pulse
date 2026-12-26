@@ -1,15 +1,32 @@
 //! The `Autocrypt` header (Autocrypt Level 1): the sender's public key,
-//! brought along by their mail.
+//! brought along by their mail. Read and written here.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use mail_parser::Message;
 use pulse_core::EmailAddress;
+use pulse_core::model::SentKey;
+
+/// What the `Autocrypt` header of mail from `address` says. It does not ask
+/// others to encrypt: the user may read this mail on devices without Pulse
+/// too (ADR 0027).
+pub(crate) fn autocrypt_value(address: &EmailAddress, key: &[u8]) -> String {
+    let key = STANDARD.encode(key);
+    let mut value = format!("addr={}; keydata=", address.as_str());
+    // A header is folded at spaces only; readers leave them out.
+    for (index, letter) in key.chars().enumerate() {
+        if index > 0 && index % 76 == 0 {
+            value.push(' ');
+        }
+        value.push(letter);
+    }
+    value
+}
 
 /// The key the message brings, as bytes; not looked into. `None` unless
 /// exactly one header is valid and it is for the one address in `From`: what
 /// may be read in two ways is not read at all.
-pub(crate) fn autocrypt_key(message: &Message<'_>) -> Option<Vec<u8>> {
+pub(crate) fn sent_key(message: &Message<'_>) -> Option<SentKey> {
     // A returned report quotes the header of somebody else's mail.
     if message.is_content_type("multipart", "report") {
         return None;
@@ -29,25 +46,26 @@ pub(crate) fn autocrypt_key(message: &Message<'_>) -> Option<Vec<u8>> {
 }
 
 /// The key of the header `value` if it is valid and for `sender`.
-fn key_for(sender: &EmailAddress, value: &[u8]) -> Option<Vec<u8>> {
+fn key_for(sender: &EmailAddress, value: &[u8]) -> Option<SentKey> {
     let value: String = std::str::from_utf8(value)
         .ok()?
         .split_ascii_whitespace()
         .collect();
-    let (mut address, mut key) = (None, None);
+    let (mut address, mut key, mut asks) = (None, None, false);
     for attribute in value.split(';').filter(|attribute| !attribute.is_empty()) {
         let (name, value) = attribute.split_once('=')?;
         match name {
             "addr" => address = EmailAddress::parse(value).ok(),
             "keydata" => key = STANDARD.decode(value).ok(),
-            // Only says whether its owner would like encrypted mail.
-            "prefer-encrypt" => {}
+            // Any other value means the same as none.
+            "prefer-encrypt" => asks = value == "mutual",
             _ if name.starts_with('_') => {}
             // Something that must be understood, and is not.
             _ => return None,
         }
     }
-    (address.as_ref() == Some(sender)).then_some(key).flatten()
+    let key = key.filter(|_| address.as_ref() == Some(sender))?;
+    Some(SentKey { key, asks })
 }
 
 #[cfg(test)]
@@ -58,9 +76,24 @@ mod tests {
     const GOOD: &str = "Autocrypt: addr=Anna@pulse.example; prefer-encrypt=mutual;\r\n \
                         keydata=S0\r\n VZ";
 
-    fn key(lines: &[&str]) -> Option<Vec<u8>> {
+    fn sent(lines: &[&str]) -> Option<SentKey> {
         let raw = format!("{}\r\n\r\nHi\r\n", lines.join("\r\n"));
-        autocrypt_key(&crate::parser::parse(raw.as_bytes()).unwrap())
+        sent_key(&crate::parser::parse(raw.as_bytes()).unwrap())
+    }
+
+    fn key(lines: &[&str]) -> Option<Vec<u8>> {
+        sent(lines).map(|sent| sent.key)
+    }
+
+    #[test]
+    fn who_wants_encrypted_mail_says_so() {
+        assert!(sent(&[ANNA, GOOD]).unwrap().asks);
+        for other in ["nopreference", "Mutual", ""] {
+            let header = GOOD.replace("mutual", other);
+            assert!(!sent(&[ANNA, &header]).unwrap().asks, "{other}");
+        }
+        let silent = "Autocrypt: addr=anna@pulse.example; keydata=S0VZ";
+        assert!(!sent(&[ANNA, silent]).unwrap().asks);
     }
 
     #[test]

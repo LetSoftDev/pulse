@@ -151,6 +151,7 @@ async fn send_and_draft(pulse: &dyn Pulse, account: AccountId, chat: Conversatio
             attachments: vec![file],
             reply_to: None,
             forward_of: None,
+            encrypted: false,
             reveals_encrypted: false,
             draft_revision: None,
             send_at: None,

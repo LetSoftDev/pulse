@@ -15,7 +15,7 @@
 use pulse_core::model::{
     Accent, Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft,
     ArchivedFile, Category, ConversationKey, DarkTheme, Endpoint, LanguageSetting, LightTheme,
-    NotificationContent, NotificationSettings, ProviderKind, Reminder, Security, Settings,
+    Lock, NotificationContent, NotificationSettings, ProviderKind, Reminder, Security, Settings,
     SignInKind, Theme,
 };
 use pulse_core::ports::ExportFileError;
@@ -46,7 +46,7 @@ pub(super) struct ExportFileV1 {
     contacts: Vec<ContactV1>,
     conversations: Vec<ConversationV1>,
     drafts: Vec<DraftV1>,
-    /// Pinned and muted chats without a category of their own. Apart from
+    /// Pinned, muted and locked chats without a category of their own. Apart from
     /// `conversations`, where a Pulse without this list requires one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     marked: Vec<MarkedV1>,
@@ -128,6 +128,8 @@ struct ConversationV1 {
     muted: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reminder: Option<ReminderV1>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lock: Option<String>,
 }
 
 /// Unix milliseconds.
@@ -167,6 +169,8 @@ struct MarkedV1 {
     muted: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reminder: Option<ReminderV1>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lock: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -244,6 +248,7 @@ fn conversations_to_file(
         let key = KeyV1::from(&conversation.key);
         let (pinned, muted) = (conversation.pinned, conversation.muted);
         let reminder = conversation.reminder.map(ReminderV1::from);
+        let lock = conversation.lock.map(|lock| lock.as_str().to_owned());
         match conversation.category {
             Some(category) => sorted.push(ConversationV1 {
                 account,
@@ -252,6 +257,7 @@ fn conversations_to_file(
                 pinned,
                 muted,
                 reminder,
+                lock,
             }),
             None => marked.push(MarkedV1 {
                 account,
@@ -259,6 +265,7 @@ fn conversations_to_file(
                 pinned,
                 muted,
                 reminder,
+                lock,
             }),
         }
     }
@@ -277,6 +284,7 @@ fn conversations_from_file(
             pinned: conversation.pinned,
             muted: conversation.muted,
             reminder: conversation.reminder.map(Reminder::from),
+            lock: lock(conversation.lock)?,
         })
     })?;
     conversations.extend(collect(marked, |conversation| {
@@ -287,9 +295,14 @@ fn conversations_from_file(
             pinned: conversation.pinned,
             muted: conversation.muted,
             reminder: conversation.reminder.map(Reminder::from),
+            lock: lock(conversation.lock)?,
         })
     })?);
     Ok(conversations)
+}
+
+fn lock(value: Option<String>) -> Result<Option<Lock>, ExportFileError> {
+    value.map(|value| parsed(Lock::parse(&value))).transpose()
 }
 
 impl From<Settings> for SettingsV1 {

@@ -8,7 +8,7 @@ use async_trait::async_trait;
 use crate::model::{Encryption, KeyPair, PublicKey};
 use crate::{CoreResult, EmailAddress, Secret, Timestamp};
 
-/// Makes keys and reads encrypted messages.
+/// Makes keys, writes encrypted messages and reads them.
 ///
 /// Every method is CPU work on untrusted input; the adapter moves it off the
 /// async threads and reports a panic as an error, as
@@ -26,8 +26,33 @@ pub trait OpenPgp: Send + Sync {
     /// it is no key, or one that must not be used at `now`.
     async fn public_key(&self, bytes: Vec<u8>, now: Timestamp) -> CoreResult<PublicKey>;
 
+    /// Encrypts for the readers and the user, signed by the user. The result
+    /// is text, with lines ending in CRLF. `Validation` if a key must not be
+    /// used at `now`, or it is too large.
+    async fn encrypt(&self, request: EncryptRequest) -> CoreResult<Vec<u8>>;
+
     /// Decrypts a message and checks who signed it.
     async fn decrypt(&self, request: DecryptRequest) -> CoreResult<Decrypted>;
+}
+
+/// What [`OpenPgp::encrypt`] takes.
+pub struct EncryptRequest {
+    /// What to encrypt: a MIME part of its own.
+    pub content: Vec<u8>,
+    /// The user's key.
+    pub own: Secret,
+    /// Who else can read it.
+    pub readers: Vec<PublicKey>,
+    /// "Now": when it is signed.
+    pub now: Timestamp,
+}
+
+impl fmt::Debug for EncryptRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EncryptRequest")
+            .field("readers", &self.readers.len())
+            .finish_non_exhaustive()
+    }
 }
 
 /// What [`OpenPgp::decrypt`] takes.
@@ -95,5 +120,12 @@ mod tests {
             now: Timestamp::from_millis(1),
         };
         assert_eq!(format!("{request:?}"), "DecryptRequest { .. }");
+        let request = EncryptRequest {
+            content: b"See you at ten".to_vec(),
+            own: Secret::from("hunter2".to_owned()),
+            readers: Vec::new(),
+            now: Timestamp::from_millis(1),
+        };
+        assert_eq!(format!("{request:?}"), "EncryptRequest { readers: 0, .. }");
     }
 }

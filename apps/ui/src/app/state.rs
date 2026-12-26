@@ -10,6 +10,7 @@ use pulse_core::{AccountId, AttachmentId, ConversationId, MessageId};
 use super::chat_actions::DeleteQuestion;
 use super::encryption::Enabling;
 use super::forward::{Forward, Forwards};
+use super::lock::ShownLock;
 use super::original::ShownOriginal;
 use super::remind::Reminding;
 use super::row_menu::RowMenu;
@@ -114,6 +115,10 @@ pub struct AppState {
     pub removal_question: Signal<Option<RemovalQuestion>>,
     /// The open question before switching encryption on for an account.
     pub enabling: Signal<Option<Enabling>>,
+    /// The lock beside the composer; `None` until it is known.
+    pub lock: Signal<Option<ShownLock>>,
+    /// The chat whose lock is about to open: the question is shown.
+    pub unlocking: Signal<Option<ConversationId>>,
     /// The messages being decrypted.
     pub decrypting: Signal<HashSet<MessageId>>,
     /// The open question before deleting a message or a chat on the
@@ -162,6 +167,8 @@ impl AppState {
             removals: Signal::new(Vec::new()),
             removal_question: Signal::new(None),
             enabling: Signal::new(None),
+            lock: Signal::new(None),
+            unlocking: Signal::new(None),
             decrypting: Signal::new(HashSet::new()),
             delete_question: Signal::new(None),
             reminding: Signal::new(None),

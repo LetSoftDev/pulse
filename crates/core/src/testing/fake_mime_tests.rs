@@ -41,6 +41,7 @@ async fn build_and_parse_round_trip() {
             mime_type: "text/plain".into(),
             content: b"abc".to_vec(),
         }],
+        key: None,
     };
     let raw = FakeMimeCodec.build(message).await.unwrap();
     let parsed = FakeMimeCodec

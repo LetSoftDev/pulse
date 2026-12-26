@@ -2,8 +2,8 @@
 
 use async_trait::async_trait;
 use pulse_core::model::{
-    Category, CategorySource, Conversation, ConversationKey, Direction, Encryption, MessageStatus,
-    Reminder,
+    Category, CategorySource, Conversation, ConversationKey, Direction, Encryption, Lock,
+    MessageStatus, Reminder,
 };
 use pulse_core::ports::ConversationRepo;
 use pulse_core::views::{ChatListItem, ChatListQuery, preview_of};
@@ -12,7 +12,7 @@ use rusqlite::{Row, params};
 
 use super::SqliteStore;
 use super::accounts::require_account;
-use super::choices::new_conversation;
+use super::choices::{lock_of, new_conversation};
 use super::codec::{enum_value, limit, parse, text};
 use super::contacts::upsert_contact;
 use super::deletion::delete_empty_conversation;
@@ -142,6 +142,18 @@ impl ConversationRepo for SqliteStore {
 
     async fn set_muted(&self, id: ConversationId, muted: bool) -> CoreResult<()> {
         self.change(id, move |chat| chat.muted = muted).await
+    }
+
+    async fn set_lock(&self, id: ConversationId, lock: Lock) -> CoreResult<()> {
+        self.change(id, move |chat| chat.lock = Some(lock)).await
+    }
+
+    async fn lock_of(&self, account: AccountId, key: &ConversationKey) -> CoreResult<Option<Lock>> {
+        let key = key.clone();
+        Ok(self
+            .db
+            .read(move |conn| lock_of(conn, account, &key))
+            .await?)
     }
 
     async fn set_reminder(&self, id: ConversationId, reminder: Reminder) -> CoreResult<()> {

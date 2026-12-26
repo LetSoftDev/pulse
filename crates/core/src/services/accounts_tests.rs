@@ -10,9 +10,8 @@ use crate::ports::{
 use crate::services::{SendRequest, SendService};
 use crate::testing::fixtures::mailbox;
 use crate::testing::{
-    FakeAuthenticator, FakeMimeCodec, FixedClock, InMemoryBlobStore, InMemoryMailServer,
-    InMemorySecretStore, InMemoryStore, RecordingNotifier, RecordingWorkers, WorkerCall,
-    mail_reader,
+    FakeAuthenticator, FixedClock, InMemoryBlobStore, InMemoryMailServer, InMemorySecretStore,
+    InMemoryStore, RecordingNotifier, RecordingWorkers, WorkerCall, mail_reader, mail_writer,
 };
 use crate::{CoreError, Timestamp};
 
@@ -474,7 +473,11 @@ async fn queue_send(f: &Fixture, account: AccountId) -> crate::OutboxJobId {
     let send = SendService::new(
         f.store.clone(),
         f.blobs.clone(),
-        Arc::new(FakeMimeCodec),
+        mail_writer(
+            f.store.clone(),
+            Arc::new(InMemorySecretStore::new()),
+            Arc::new(FixedClock::new(Timestamp::from_millis(2_000))),
+        ),
         Arc::new(RecordingWorkers::new()),
         Arc::new(FixedClock::new(Timestamp::from_millis(2_000))),
         EventBus::default(),
@@ -486,6 +489,7 @@ async fn queue_send(f: &Fixture, account: AccountId) -> crate::OutboxJobId {
         attachments: Vec::new(),
         reply_to: None,
         forward_of: None,
+        encrypted: false,
         reveals_encrypted: false,
         draft_revision: None,
         send_at: None,

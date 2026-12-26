@@ -85,10 +85,14 @@ impl Composer {
         }
     }
 
-    /// The message to send, or `None` when there is nothing to send (no
-    /// text and no files).
+    /// The message to send, `encrypted` or not, or `None` when there is
+    /// nothing to send (no text and no files).
     #[must_use]
-    pub fn send_request(&self, conversation: ConversationId) -> Option<SendRequest> {
+    pub fn send_request(
+        &self,
+        conversation: ConversationId,
+        encrypted: bool,
+    ) -> Option<SendRequest> {
         let request = SendRequest {
             conversation,
             body_text: self.text.trim_end().to_owned(),
@@ -97,6 +101,7 @@ impl Composer {
             reply_to: self.reply_to,
             forward_of: None,
             reveals_encrypted: false,
+            encrypted,
             draft_revision: self.revision,
             send_at: None,
         };
@@ -147,9 +152,17 @@ mod tests {
     #[test]
     fn an_empty_composer_sends_nothing() {
         let mut composer = Composer::default();
-        assert!(composer.send_request(ConversationId::new()).is_none());
+        assert!(
+            composer
+                .send_request(ConversationId::new(), false)
+                .is_none()
+        );
         composer.text = " \n ".into();
-        assert!(composer.send_request(ConversationId::new()).is_none());
+        assert!(
+            composer
+                .send_request(ConversationId::new(), false)
+                .is_none()
+        );
         assert!(!composer.can_send());
     }
 
@@ -160,7 +173,7 @@ mod tests {
             ..Composer::default()
         };
         assert!(composer.can_send());
-        let request = composer.send_request(ConversationId::new());
+        let request = composer.send_request(ConversationId::new(), false);
         assert_eq!(request.map(|r| r.attachments.len()), Some(1));
     }
 
@@ -175,13 +188,14 @@ mod tests {
         };
         let conversation = ConversationId::new();
         let request = composer
-            .send_request(conversation)
+            .send_request(conversation, true)
             .unwrap_or_else(|| panic!("a request"));
         assert_eq!(request.conversation, conversation);
         assert_eq!(request.body_text, "Yes");
         assert_eq!(request.reply_to, Some(reply));
         assert_eq!(request.draft_revision, Some(Timestamp::from_millis(7)));
         assert_eq!(request.forward_of, None);
+        assert!(request.encrypted);
     }
 
     #[test]
@@ -203,7 +217,7 @@ mod tests {
         assert_eq!(composer.revision, Some(Timestamp::from_millis(5)));
         let again = composer.to_draft(draft.conversation_id, draft.account_id, draft.updated_at);
         assert_eq!(again, draft);
-        let request = composer.send_request(draft.conversation_id);
+        let request = composer.send_request(draft.conversation_id, false);
         assert_eq!(
             request.map(|r| r.bcc.len()),
             Some(1),

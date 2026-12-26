@@ -8,6 +8,7 @@ use super::file_card::{FileAction, FileCard};
 use super::icon::{Icon, IconName};
 use crate::context::use_strings;
 use crate::view::keys::{ComposerKey, composer_action};
+use crate::view::lock::LockView;
 use crate::view::photos::PhotoState;
 use crate::view::recipients::RecipientsView;
 use crate::view::timeline::QuoteView;
@@ -27,7 +28,8 @@ pub struct ComposerFile {
 
 /// The composer. Enter sends, Shift+Enter adds a line, nothing happens
 /// while an input method composes; Escape drops the reply. `answers_encrypted`
-/// warns that the answer goes out in the clear.
+/// warns that the answer goes out in the clear, unless the `lock` is closed;
+/// a lock that holds the message back says why, and nothing can be sent.
 #[component]
 pub fn Composer(
     #[props(into)] text: String,
@@ -35,6 +37,7 @@ pub fn Composer(
     reply: Option<QuoteView>,
     #[props(default)] recipients: Option<RecipientsView>,
     #[props(default)] answers_encrypted: bool,
+    #[props(default)] lock: Option<LockView>,
     can_send: bool,
     #[props(default)] busy: bool,
     oninput: EventHandler<String>,
@@ -43,8 +46,14 @@ pub fn Composer(
     onattach: EventHandler<Vec<FileData>>,
     onremove_file: EventHandler<usize>,
     onclear_reply: EventHandler<()>,
+    onlock: EventHandler<()>,
 ) -> Element {
     let s = use_strings();
+    let closed = lock.as_ref().is_some_and(|lock| lock.closed);
+    let held = lock.as_ref().and_then(|lock| lock.held.clone());
+    let can_send = can_send && held.is_none();
+    let note =
+        held.or_else(|| (answers_encrypted && !closed).then(|| s.reply_not_encrypted.to_owned()));
     rsx! {
         div { class: "composer",
             if let Some(recipients) = recipients {
@@ -53,8 +62,8 @@ pub fn Composer(
             if let Some(reply) = reply {
                 ReplyChip { reply, onclear_reply }
             }
-            if answers_encrypted {
-                p { class: "composer-note", role: "status", {s.reply_not_encrypted} }
+            if let Some(note) = note {
+                p { class: "composer-note", role: "status", {note} }
             }
             if !files.is_empty() {
                 AttachedFiles { files, onremove_file }
@@ -71,7 +80,10 @@ pub fn Composer(
                     }
                     Icon { name: IconName::Plus }
                 }
-                MessageText { text, can_send, busy, oninput, onsend, onclear_reply }
+                MessageText { text, encrypted: closed, can_send, busy, oninput, onsend, onclear_reply }
+                if lock.is_some() {
+                    LockButton { closed, busy, onclick: onlock }
+                }
                 if can_send {
                     button {
                         r#type: "button",
@@ -93,6 +105,24 @@ pub fn Composer(
                     Icon { name: IconName::Send }
                 }
             }
+        }
+    }
+}
+
+/// The lock: pressed while messages go out encrypted.
+#[component]
+fn LockButton(closed: bool, busy: bool, onclick: EventHandler<()>) -> Element {
+    let s = use_strings();
+    rsx! {
+        button {
+            r#type: "button",
+            class: "btn-icon",
+            "aria-label": s.lock_label,
+            "aria-pressed": if closed { "true" } else { "false" },
+            title: if closed { s.lock_closed } else { s.lock_open },
+            disabled: busy,
+            onclick: move |_| onclick.call(()),
+            Icon { name: if closed { IconName::Lock } else { IconName::Unlocked } }
         }
     }
 }
@@ -158,6 +188,7 @@ fn AttachedFiles(files: Vec<ComposerFile>, onremove_file: EventHandler<usize>) -
 #[component]
 fn MessageText(
     text: String,
+    encrypted: bool,
     can_send: bool,
     busy: bool,
     oninput: EventHandler<String>,
@@ -165,11 +196,16 @@ fn MessageText(
     onclear_reply: EventHandler<()>,
 ) -> Element {
     let s = use_strings();
+    let placeholder = if encrypted {
+        s.encrypted_placeholder
+    } else {
+        s.message_placeholder
+    };
     let rows = text.lines().count().clamp(1, 6).to_string();
     rsx! {
         textarea {
             "aria-label": s.message_placeholder,
-            placeholder: s.message_placeholder,
+            placeholder,
             rows: "{rows}",
             // Read-only while a send is in flight: what is sent
             // is what was shown.

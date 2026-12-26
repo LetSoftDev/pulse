@@ -7,7 +7,7 @@
 //! tokio task and ends properly even if the user leaves the conversation.
 
 use dioxus::prelude::*;
-use pulse_core::{CoreError, OutboxJobId};
+use pulse_core::{CoreError, EncryptionError, OutboxJobId};
 
 use super::composer::Owner;
 use super::env::AppEnv;
@@ -57,7 +57,9 @@ pub async fn take_back(
         return;
     };
     notice.set(Some(match error {
-        CoreError::Validation(_) => s.too_late_to_cancel.to_owned(),
+        CoreError::Validation(_) if EncryptionError::of(&error).is_none() => {
+            s.too_late_to_cancel.to_owned()
+        }
         error => error_text(s, &error).headline.to_owned(),
     }));
     let mut current = composer.write();

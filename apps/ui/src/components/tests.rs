@@ -12,6 +12,7 @@ use crate::preview::dom;
 use crate::view::chat_rows::{AvatarTone, ChatRowView, PreviewTone, UnreadBadge};
 use crate::view::encryption::{Decrypt, EncryptionView};
 use crate::view::forward::ForwardView;
+use crate::view::lock::LockView;
 use crate::view::photos::PhotoState;
 use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 
@@ -116,7 +117,9 @@ fn icon_buttons_have_labels() {
                         onsend_later: |()| {},
                         onattach: |_| {},
                         onremove_file: |_| {},
+                        lock: Some(LockView { closed: true, held: None }),
                         onclear_reply: |()| {},
+                        onlock: |()| {},
                     }
                 }
     });
@@ -305,6 +308,7 @@ fn composer_send_is_disabled_when_empty() {
                 onattach: |_| {},
                 onremove_file: |_| {},
                 onclear_reply: |()| {},
+                onlock: |()| {},
             }
         }
     });
@@ -330,6 +334,7 @@ fn the_reply_chip_can_be_removed() {
                 onattach: |_| {},
                 onremove_file: |_| {},
                 onclear_reply: |()| {},
+                onlock: |()| {},
             }
         }
     });

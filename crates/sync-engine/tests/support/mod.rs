@@ -15,7 +15,7 @@ use pulse_core::services::{CredentialService, KeyService, SendRequest, SendServi
 use pulse_core::testing::fixtures::{OWNER, account, mailbox};
 use pulse_core::testing::{
     FakeAuthenticator, FakeMimeCodec, InMemoryBlobStore, InMemoryMailServer, InMemorySecretStore,
-    InMemoryStore, RecordingNotifier, mail_reader,
+    InMemoryStore, RecordingNotifier, mail_reader, mail_writer,
 };
 use pulse_core::{ConversationId, Secret, Timestamp};
 use pulse_sync::{Supervisor, SyncContext, SyncSettings};
@@ -169,7 +169,7 @@ impl Harness {
         SendService::new(
             self.store.clone(),
             self.blobs.clone(),
-            Arc::new(FakeMimeCodec),
+            mail_writer(self.store.clone(), self.secrets.clone(), self.clock.clone()),
             workers,
             self.clock.clone(),
             self.events.clone(),
@@ -193,6 +193,7 @@ impl Harness {
             attachments: Vec::new(),
             reply_to: None,
             forward_of: None,
+            encrypted: false,
             reveals_encrypted: false,
             draft_revision: None,
             send_at: None,

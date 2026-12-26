@@ -1,0 +1,166 @@
+//! The lock of a message being written (ADR 0027): the button beside the
+//! text, and why nothing can be sent.
+
+use pulse_core::Mailbox;
+use pulse_core::rules::LockState;
+use pulse_core::views::Addressing;
+
+use crate::i18n::Strings;
+
+/// How many names the reason shows.
+const NAMES: usize = 3;
+
+/// The lock beside the composer. No `Debug`: the reason names people.
+#[derive(Clone, PartialEq, Eq)]
+pub struct LockView {
+    /// Whether it is closed: the message goes out encrypted.
+    pub closed: bool,
+    /// Why nothing can be sent while it is closed.
+    pub held: Option<String>,
+}
+
+/// The lock of a message with `addressing`. `None` when there is nothing to
+/// choose: encryption is off, or somebody has no key and the lock is open.
+#[must_use]
+pub fn lock_view(addressing: &Addressing, s: &Strings) -> Option<LockView> {
+    let lock = addressing.lock.as_ref()?;
+    let to = &addressing.recipients;
+    let everyone: Vec<&Mailbox> = to.to.iter().chain(&to.cc).collect();
+    (lock.closed || lock.can_encrypt()).then(|| LockView {
+        closed: lock.closed,
+        held: held(lock, &everyone, s),
+    })
+}
+
+/// How a forward goes out. No `Debug`, like [`LockView`].
+#[derive(Clone, PartialEq, Eq)]
+pub enum ForwardLock {
+    /// Encrypted.
+    Sealed,
+    /// In the clear.
+    Open,
+    /// Not at all, for this reason.
+    Held(String),
+}
+
+/// How a forward to `address`, with `lock`, goes out. A message that
+/// `was_encrypted` stays so wherever it can, without asking.
+#[must_use]
+pub fn forward_lock(
+    lock: Option<&LockState>,
+    address: &str,
+    was_encrypted: bool,
+    s: &Strings,
+) -> ForwardLock {
+    match lock {
+        Some(lock) if lock.holds_back() && !lock.own_key => {
+            ForwardLock::Held(s.forward_no_own_key.to_owned())
+        }
+        Some(lock) if lock.holds_back() => ForwardLock::Held((s.forward_held)(address)),
+        Some(lock) if lock.closed || (was_encrypted && lock.can_encrypt()) => ForwardLock::Sealed,
+        _ => ForwardLock::Open,
+    }
+}
+
+/// Why `lock` holds the message back; `people` give names to the addresses.
+fn held(lock: &LockState, people: &[&Mailbox], s: &Strings) -> Option<String> {
+    if !lock.holds_back() {
+        return None;
+    }
+    if !lock.own_key {
+        return Some(s.lock_no_own_key.to_owned());
+    }
+    let without = &lock.readers.without_key;
+    if without.is_empty() {
+        return Some(s.lock_hidden_copies.to_owned());
+    }
+    let names = without.iter().take(NAMES).map(|address| {
+        let person = people.iter().find(|person| person.address == *address);
+        person.map_or(address.as_str(), |person| person.display_name())
+    });
+    let names = names.collect::<Vec<_>>().join(", ");
+    Some((s.lock_no_key)(&names, without.len().saturating_sub(NAMES)))
+}
+
+#[cfg(test)]
+mod tests {
+    use pulse_core::model::Lock;
+    use pulse_core::rules::{Readers, Recipients};
+    use pulse_core::testing::fixtures::{addr, mailbox};
+
+    use super::*;
+    use crate::i18n::{EN, RU};
+
+    fn state(choice: Lock, without_key: &[&str]) -> LockState {
+        let readers = Readers {
+            without_key: without_key.iter().map(|address| addr(address)).collect(),
+            ..Readers::default()
+        };
+        LockState::new(Some(choice), true, readers)
+    }
+
+    fn view(lock: Option<LockState>) -> Option<LockView> {
+        let recipients = Recipients {
+            to: vec![mailbox("anna@pulse.example", Some("Anna"))],
+            cc: vec![mailbox("ben@pulse.example", None)],
+            bcc: Vec::new(),
+        };
+        lock_view(&Addressing { recipients, lock }, &EN)
+    }
+
+    #[test]
+    fn it_shows_when_there_is_something_to_choose() {
+        assert!(view(None).is_none(), "encryption is off");
+        assert!(view(Some(state(Lock::Open, &["anna@pulse.example"]))).is_none());
+        for (choice, closed) in [(Lock::Open, false), (Lock::Closed, true)] {
+            let shown = view(Some(state(choice, &[]))).unwrap();
+            assert!(shown.closed == closed && shown.held.is_none());
+        }
+    }
+
+    #[test]
+    fn a_closed_lock_names_who_cannot_read_it() {
+        let without = ["anna@pulse.example", "ben@pulse.example"];
+        let shown = view(Some(state(Lock::Closed, &without))).unwrap();
+        let reason = (EN.lock_no_key)("Anna, ben@pulse.example", 0);
+        assert_eq!(shown.held, Some(reason));
+        let many = ["a@x.example", "b@x.example", "c@x.example", "d@x.example"];
+        let held = view(Some(state(Lock::Closed, &many))).unwrap().held;
+        assert!(held.unwrap().contains("c@x.example and 1 more."));
+    }
+
+    #[test]
+    fn a_missing_key_of_ones_own_is_the_first_reason() {
+        let readers = state(Lock::Closed, &["anna@pulse.example"]).readers;
+        let lock = LockState::new(Some(Lock::Closed), false, readers);
+        let held = view(Some(lock)).unwrap().held;
+        assert_eq!(held.as_deref(), Some(EN.lock_no_own_key));
+    }
+
+    #[test]
+    fn hidden_copies_are_the_reason_when_everybody_has_a_key() {
+        let readers = Readers {
+            hidden: true,
+            ..Readers::default()
+        };
+        let lock = LockState::new(Some(Lock::Closed), true, readers);
+        let held = view(Some(lock)).unwrap().held;
+        assert_eq!(held.as_deref(), Some(EN.lock_hidden_copies));
+    }
+
+    #[test]
+    fn an_encrypted_message_is_forwarded_encrypted_where_it_can_be() {
+        let lena = &["lena@pulse.example"];
+        let how = |lock: LockState, was| forward_lock(Some(&lock), lena[0], was, &RU);
+        assert!(forward_lock(None, lena[0], true, &RU) == ForwardLock::Open);
+        assert!(how(state(Lock::Open, &[]), true) == ForwardLock::Sealed);
+        assert!(how(state(Lock::Open, &[]), false) == ForwardLock::Open);
+        assert!(how(state(Lock::Closed, &[]), false) == ForwardLock::Sealed);
+        assert!(how(state(Lock::Open, lena), true) == ForwardLock::Open);
+        let no_key = LockState::new(Some(Lock::Closed), false, Readers::default());
+        let reason = RU.forward_no_own_key.to_owned();
+        assert!(how(no_key, true) == ForwardLock::Held(reason));
+        let reason = (RU.forward_held)("lena@pulse.example");
+        assert!(how(state(Lock::Closed, lena), true) == ForwardLock::Held(reason));
+    }
+}

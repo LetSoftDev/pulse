@@ -25,7 +25,7 @@ async fn an_encrypted_message_arrives_decrypted() {
     let own = h.store.own_key(h.account.id).await.unwrap().unwrap();
     let sealed = |id: &str, text: &str| {
         let content = format!("Subject: The plan\r\n\r\n{text}");
-        let body = FakeOpenPgp::encrypt(&content, &own.public, None);
+        let body = FakeOpenPgp::encrypted(&content, &own.public, None);
         FakeMimeCodec::encrypted(id, PEER, &[OWNER], &body)
     };
 

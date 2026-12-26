@@ -224,6 +224,7 @@ impl AttachmentService {
                 .await?
                 .ok_or_else(|| CoreError::NotFound("the message is not on the server".into()))?;
             let mime = self.blobs.get(job.mime_blob).await?;
+            let mime = self.reader.plain(message, mime).await?;
             return self
                 .codec
                 .attachment_content(mime, part_path.to_owned())

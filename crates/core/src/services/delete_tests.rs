@@ -5,9 +5,9 @@ use crate::events::CoreEvent;
 use crate::model::{DownloadedBlob, FolderRole, OutboxState, ProviderKind, SendOutcome};
 use crate::ports::{ConversationRepo, MessageRepo, OutboxRepo};
 use crate::services::{SendRequest, SendService};
+use crate::testing::RecordingWorkers;
 use crate::testing::fixtures::{account, account_at, mailbox};
 use crate::testing::server_fixture::{ServerFixture, with_file};
-use crate::testing::{FakeMimeCodec, RecordingWorkers};
 use crate::{Timestamp, testing::fixtures::OWNER};
 
 pub(super) fn service(f: &ServerFixture) -> DeleteService {
@@ -152,7 +152,7 @@ async fn a_send_that_may_be_out_blocks_the_delete() {
     let send = SendService::new(
         f.store.clone(),
         f.blobs.clone(),
-        Arc::new(FakeMimeCodec),
+        f.writer.clone(),
         Arc::new(RecordingWorkers::new()),
         f.clock.clone(),
         f.events.clone(),
@@ -191,6 +191,7 @@ pub(super) fn request(chat: crate::ConversationId) -> SendRequest {
         attachments: Vec::new(),
         reply_to: None,
         forward_of: None,
+        encrypted: false,
         reveals_encrypted: false,
         draft_revision: None,
         send_at: None,
@@ -213,7 +214,7 @@ async fn a_message_not_on_the_server_yet_is_refused() {
     let send = SendService::new(
         f.store.clone(),
         f.blobs.clone(),
-        Arc::new(FakeMimeCodec),
+        f.writer.clone(),
         Arc::new(RecordingWorkers::new()),
         f.clock.clone(),
         f.events.clone(),

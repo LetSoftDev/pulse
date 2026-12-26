@@ -146,7 +146,7 @@ async fn a_message_not_on_the_server_yet_takes_the_file_from_its_outbox_job() {
     let send = SendService::new(
         f.store.clone(),
         f.blobs.clone(),
-        Arc::new(FakeMimeCodec),
+        f.writer.clone(),
         Arc::new(RecordingWorkers::new()),
         f.clock.clone(),
         f.events.clone(),
@@ -158,6 +158,7 @@ async fn a_message_not_on_the_server_yet_takes_the_file_from_its_outbox_job() {
         attachments: vec![file],
         reply_to: None,
         forward_of: None,
+        encrypted: false,
         reveals_encrypted: false,
         draft_revision: None,
         send_at: None,

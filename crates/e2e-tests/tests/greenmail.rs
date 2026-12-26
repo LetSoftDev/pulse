@@ -18,7 +18,9 @@ use pulse_core::model::{Account, AuthMethod, Endpoint, SecretRef, Security};
 use pulse_core::ports::{
     AccountRepo, ConversationRepo, MessageRepo, Store, SyncStateRepo, WorkerControl,
 };
-use pulse_core::services::{CredentialService, KeyService, MailReader, SendRequest, SendService};
+use pulse_core::services::{
+    CredentialService, KeyService, MailReader, MailWriter, SendRequest, SendService,
+};
 use pulse_core::testing::fixtures::{account_at, mailbox};
 use pulse_core::testing::{
     FakeAuthenticator, InMemoryBlobStore, InMemorySecretStore, RecordingNotifier,
@@ -118,19 +120,27 @@ async fn a_sent_message_is_synced_once_and_a_restart_adds_nothing() {
     let clock = Arc::new(SystemClock);
     let secrets = Arc::new(InMemorySecretStore::new());
     let openpgp = Arc::new(PgpEngine);
-    let keys = KeyService::new(
+    let keys = Arc::new(KeyService::new(
         store.clone(),
         secrets.clone(),
         openpgp.clone(),
         clock.clone(),
-    );
+    ));
     let reader = Arc::new(MailReader::new(
         store.clone(),
         Arc::new(MailCodec),
-        openpgp,
-        Arc::new(keys),
+        openpgp.clone(),
+        keys.clone(),
         clock.clone(),
     ));
+    let writer = MailWriter::new(
+        store.clone(),
+        Arc::new(MailCodec),
+        openpgp,
+        keys,
+        reader.clone(),
+        clock.clone(),
+    );
     let credentials = Arc::new(CredentialService::new(
         secrets,
         Arc::new(FakeAuthenticator::new()),
@@ -177,7 +187,7 @@ async fn a_sent_message_is_synced_once_and_a_restart_adds_nothing() {
     let send = SendService::new(
         store.clone(),
         blobs.clone(),
-        Arc::new(MailCodec),
+        Arc::new(writer),
         workers.clone(),
         clock.clone(),
         events.clone(),
@@ -194,6 +204,7 @@ async fn a_sent_message_is_synced_once_and_a_restart_adds_nothing() {
             attachments: Vec::new(),
             reply_to: None,
             forward_of: None,
+            encrypted: false,
             reveals_encrypted: false,
             draft_revision: None,
             send_at: None,
@@ -247,6 +258,7 @@ async fn a_sent_message_is_synced_once_and_a_restart_adds_nothing() {
             attachments: Vec::new(),
             reply_to: None,
             forward_of: None,
+            encrypted: false,
             reveals_encrypted: false,
             draft_revision: None,
             send_at: None,

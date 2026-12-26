@@ -19,11 +19,11 @@
 //! and counts the others as missing. A file starting with `photo` is a
 //! picture of 4 by 3 pixels. `List-Unsubscribe: <links separated by
 //! spaces>` and `List-Unsubscribe-Post: yes` are the unsubscribe headers.
-//! With `Encrypted: yes` the body is what [`FakeOpenPgp::encrypt`] gives:
+//! With `Encrypted: yes` the body is what [`FakeOpenPgp::encrypted`] gives:
 //! header lines and text, hidden from `parse`. `Autocrypt: <key>` is the
-//! sender's key.
+//! sender's key; `Autocrypt-Mutual: <key>` one that asks for encrypted mail.
 //!
-//! [`FakeOpenPgp::encrypt`]: super::FakeOpenPgp::encrypt
+//! [`FakeOpenPgp::encrypted`]: super::FakeOpenPgp::encrypted
 
 use std::fmt::Write as _;
 
@@ -32,7 +32,7 @@ use async_trait::async_trait;
 use crate::model::{
     AttachmentMeta, CleanHtml, EmbeddedImage, EmbeddedImages, Encryption, HeaderFacts, ImageFormat,
     IncomingMessage, MessageContent, OutgoingMessage, PartialMessage, PhotoPreview, RemoteImages,
-    UnsubscribeHeaders,
+    SentKey, UnsubscribeHeaders,
 };
 use crate::ports::MimeCodec;
 use crate::rules::normalize_message_id;
@@ -56,7 +56,7 @@ impl FakeMimeCodec {
     }
 
     /// Like [`mail`](Self::mail), with the subject `...` and `encrypted`
-    /// ([`FakeOpenPgp::encrypt`](super::FakeOpenPgp::encrypt)) as its body.
+    /// ([`FakeOpenPgp::encrypted`](super::FakeOpenPgp::encrypted)) as its body.
     #[must_use]
     pub fn encrypted(message_id: &str, from: &str, to: &[&str], encrypted: &str) -> Vec<u8> {
         format!(
@@ -178,6 +178,9 @@ impl MimeCodec for FakeMimeCodec {
         if let Some(subject) = &message.subject {
             let _ = write!(out, "Subject: {subject}\r\n");
         }
+        if let Some(key) = &message.key {
+            let _ = write!(out, "Autocrypt: {}\r\n", String::from_utf8_lossy(key));
+        }
         for attachment in &message.attachments {
             let hex: String = attachment
                 .content
@@ -193,6 +196,19 @@ impl MimeCodec for FakeMimeCodec {
         out.push_str("\r\n");
         out.push_str(&message.body_text);
         Ok(out.into_bytes())
+    }
+
+    async fn build_content(&self, message: OutgoingMessage) -> CoreResult<Vec<u8>> {
+        self.build(message).await
+    }
+
+    async fn build_encrypted(
+        &self,
+        envelope: OutgoingMessage,
+        encrypted: Vec<u8>,
+    ) -> CoreResult<Vec<u8>> {
+        let envelope = self.build(envelope).await?;
+        Ok([b"Encrypted: yes\r\n", envelope.as_slice(), &encrypted].concat())
     }
 
     async fn clean_html(
@@ -288,6 +304,10 @@ fn parse(raw: &[u8], fallback_date: Timestamp) -> CoreResult<IncomingMessage> {
             }
         })
         .collect();
+    let sent_key = |name: &str, asks| {
+        let key = one(name)?.as_bytes().to_vec();
+        Some(SentKey { key, asks })
+    };
     Ok(IncomingMessage {
         message_id: one("Message-ID").and_then(normalize_message_id),
         in_reply_to: one("In-Reply-To").and_then(normalize_message_id),
@@ -313,7 +333,7 @@ fn parse(raw: &[u8], fallback_date: Timestamp) -> CoreResult<IncomingMessage> {
         encryption,
         content_digest: None,
         headers: HeaderFacts {
-            autocrypt_key: one("Autocrypt").map(|key| key.as_bytes().to_vec()),
+            autocrypt: sent_key("Autocrypt", false).or_else(|| sent_key("Autocrypt-Mutual", true)),
             ..HeaderFacts::default()
         },
         seen: false,

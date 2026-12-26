@@ -75,10 +75,12 @@ impl OutboxJob {
     /// The date its message has in the chat from now on, if it is not the
     /// one it was written at: a scheduled message moves to its time once
     /// that has come. Until then it stands where it was written, or the
-    /// chat would lead the list with a date in the future.
+    /// chat would lead the list with a date in the future; so does one the
+    /// user stopped.
     #[must_use]
     pub fn message_date(&self) -> Option<Timestamp> {
-        self.send_at.filter(|_| self.state != OutboxState::Queued)
+        let waits = self.state == OutboxState::Queued || self.was_stopped();
+        self.send_at.filter(|_| !waits)
     }
 }
 
@@ -194,6 +196,23 @@ mod tests {
             .unwrap();
         assert!(!job.has_missed_its_time());
         assert!(job.miss().is_err(), "only a queued job can miss its time");
+    }
+
+    /// Its date and its signature are of that time already.
+    #[test]
+    fn one_stopped_before_its_time_can_wait_for_it_again() {
+        let mut job = job();
+        job.stop_by_user().unwrap();
+        assert_eq!(job.message_date(), None, "it stands where it was written");
+        let mut late = job.clone();
+
+        job.retry_by_user(at(5)).unwrap();
+        assert!(!job.is_due(at(9)) && job.is_due(at(10)));
+        assert_eq!(job.send_at, Some(at(10)));
+
+        late.retry_by_user(at(11)).unwrap();
+        assert!(late.is_due(at(11)));
+        assert_eq!(late.send_at, None);
     }
 
     #[test]

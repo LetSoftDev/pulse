@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used)]
 
 use super::*;
+use crate::model::SentKey;
 use crate::ports::KeyRepo;
 use crate::testing::fixtures::{OWNER, addr};
 use crate::testing::server_fixture::ServerFixture;
@@ -46,10 +47,11 @@ async fn a_signature_is_checked_against_the_known_key() {
     let before = read(&f, signed.clone()).await;
     assert_eq!(before.encryption, Some(Encryption::UnknownSigner));
 
-    f.keys
-        .learn(&f.account, &addr(ANNA), &anna.bytes)
-        .await
-        .unwrap();
+    let sent = SentKey {
+        key: anna.bytes,
+        asks: false,
+    };
+    f.keys.learn(&f.account, &addr(ANNA), &sent).await.unwrap();
 
     let after = read(&f, signed).await;
     assert_eq!(after.encryption, Some(Encryption::Signed));
@@ -89,9 +91,9 @@ async fn a_key_is_learned_from_mail_only_with_encryption_on() {
 async fn a_message_that_cannot_be_read_says_why() {
     let f = enabled().await;
     let stranger = FakeOpenPgp::key_of("ben@pulse.example", 1);
-    let for_other = FakeOpenPgp::encrypt("\r\nHi", &stranger, None);
+    let for_other = FakeOpenPgp::encrypted("\r\nHi", &stranger, None);
     let own = f.store.own_key(f.account.id).await.unwrap().unwrap();
-    let twice = FakeOpenPgp::encrypt("Encrypted: yes\r\n\r\nHi", &own.public, None);
+    let twice = FakeOpenPgp::encrypted("Encrypted: yes\r\n\r\nHi", &own.public, None);
     for (body, why) in [
         (for_other.as_str(), Encryption::NoKey),
         ("nonsense", Encryption::Damaged),

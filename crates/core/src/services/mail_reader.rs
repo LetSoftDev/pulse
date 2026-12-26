@@ -12,7 +12,7 @@ use crate::model::{
 };
 use crate::ports::{Clock, DecryptRequest, Decrypted, MimeCodec, OpenPgp, Store};
 use crate::services::KeyService;
-use crate::{CoreError, CoreResult, EmailAddress, Timestamp};
+use crate::{CoreError, CoreResult, EmailAddress, EncryptionError, Timestamp};
 
 /// Parses fetched mail, decrypting it where the user has the key.
 pub struct MailReader {
@@ -64,18 +64,31 @@ impl MailReader {
         raw: Vec<u8>,
         fallback_date: Timestamp,
     ) -> CoreResult<IncomingMessage> {
+        let now = self.clock.now();
+        self.read_at(account, raw, fallback_date, now).await
+    }
+
+    /// [`Self::read`] as if it were `now`, for a message that is dated
+    /// later.
+    pub(super) async fn read_at(
+        &self,
+        account: &Account,
+        raw: Vec<u8>,
+        fallback_date: Timestamp,
+        now: Timestamp,
+    ) -> CoreResult<IncomingMessage> {
         if self.store.own_key(account.id).await?.is_none() {
             return self.codec.parse(raw, fallback_date).await;
         }
         let mut outside = self.codec.parse(raw.clone(), fallback_date).await?;
         let sender = outside.from.address.clone();
-        if let Some(key) = &outside.headers.autocrypt_key {
+        if let Some(key) = &outside.headers.autocrypt {
             self.keys.learn(account, &sender, key).await?;
         }
         if outside.encryption.is_none() {
             return Ok(outside);
         }
-        let (content, state) = match self.open(account, &sender, raw).await? {
+        let (content, state) = match self.open(account, &sender, raw, now).await? {
             Opened::Read(content, state) => (content, state),
             Opened::NotRead(why) => {
                 outside.encryption = Some(why);
@@ -106,16 +119,17 @@ impl MailReader {
     }
 
     /// What the files and pictures of the stored `message` are taken from:
-    /// `raw`, its bytes, or what was encrypted in them. `Validation` if it
-    /// can no longer be decrypted (its key is gone); `Protocol` if it holds
-    /// something else than when it was read: a server could otherwise slip
+    /// `raw`, its bytes, or what was encrypted in them.
+    /// [`EncryptionError::OwnKeyMissing`] if its key is gone; `Protocol` if
+    /// it holds something else than when it was read: a server could otherwise slip
     /// files into a message somebody signed.
     pub(super) async fn plain(&self, message: &Message, raw: Vec<u8>) -> CoreResult<Vec<u8>> {
         if message.encryption.is_none() {
             return Ok(raw);
         }
         let account = self.store.account(message.account_id).await?;
-        match self.open(&account, &message.from.address, raw).await? {
+        let (sender, now) = (&message.from.address, self.clock.now());
+        match self.open(&account, sender, raw, now).await? {
             Opened::Read(content, _)
                 if message.content_digest == Some(ContentDigest::of(&content)) =>
             {
@@ -124,7 +138,8 @@ impl MailReader {
             Opened::Read(..) => Err(CoreError::Protocol(
                 "the server sent another message than before".into(),
             )),
-            Opened::NotRead(_) => Err(CoreError::Validation(
+            Opened::NotRead(Encryption::NoKey) => Err(EncryptionError::OwnKeyMissing.into()),
+            Opened::NotRead(_) => Err(CoreError::Protocol(
                 "the message can no longer be decrypted".into(),
             )),
         }
@@ -135,6 +150,7 @@ impl MailReader {
         account: &Account,
         sender: &EmailAddress,
         raw: Vec<u8>,
+        now: Timestamp,
     ) -> CoreResult<Opened> {
         let message = match self.codec.encrypted_content(raw).await {
             Ok(Some(message)) => message,
@@ -153,7 +169,7 @@ impl MailReader {
             message,
             own,
             sender: self.keys.of_sender(account, sender).await?,
-            now: self.clock.now(),
+            now,
         };
         match self.openpgp.decrypt(request).await {
             Ok(Decrypted::Read { content, signature }) => Ok(Opened::Read(content, signature)),

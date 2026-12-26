@@ -9,7 +9,9 @@ use pulse_core::facade::Pulse;
 use pulse_core::ports::{
     BlobStore, Clock, MailSessions, MimeCodec, Notifier, SecretStore, Store, WorkerControl,
 };
-use pulse_core::services::{CredentialService, KeyService, MailReader, collect_orphan_blobs};
+use pulse_core::services::{
+    CredentialService, KeyService, MailReader, MailWriter, collect_orphan_blobs,
+};
 use pulse_core::{CorePorts, PulseCore};
 use pulse_mime::MailCodec;
 use pulse_openpgp::PgpEngine;
@@ -251,7 +253,11 @@ async fn compose(
         authenticator,
         clock.clone(),
     ));
-    let (keys, reader) = mail_reader(&store, &secrets, &codec, &clock);
+    let MailServices {
+        keys,
+        reader,
+        writer,
+    } = mail_services(&store, &secrets, &codec, &clock);
     let supervisor = Supervisor::start(Arc::new(SyncContext {
         store: store.clone(),
         blobs: blobs.clone(),
@@ -278,6 +284,7 @@ async fn compose(
         credentials,
         keys,
         reader,
+        writer,
         workers,
         sessions,
         clock,
@@ -294,14 +301,20 @@ async fn compose(
     Ok((running, core))
 }
 
-/// The keys of encrypted mail, and what reads mail with them. The workers
-/// and the facade share both.
-fn mail_reader(
+/// The keys of encrypted mail, and what reads and writes mail with them. The
+/// workers and the facade share them.
+struct MailServices {
+    keys: Arc<KeyService>,
+    reader: Arc<MailReader>,
+    writer: Arc<MailWriter>,
+}
+
+fn mail_services(
     store: &Arc<dyn Store>,
     secrets: &Arc<dyn SecretStore>,
     codec: &Arc<dyn MimeCodec>,
     clock: &Arc<dyn Clock>,
-) -> (Arc<KeyService>, Arc<MailReader>) {
+) -> MailServices {
     let openpgp = Arc::new(PgpEngine);
     let keys = Arc::new(KeyService::new(
         store.clone(),
@@ -309,14 +322,26 @@ fn mail_reader(
         openpgp.clone(),
         clock.clone(),
     ));
-    let reader = MailReader::new(
+    let reader = Arc::new(MailReader::new(
+        store.clone(),
+        codec.clone(),
+        openpgp.clone(),
+        keys.clone(),
+        clock.clone(),
+    ));
+    let writer = MailWriter::new(
         store.clone(),
         codec.clone(),
         openpgp,
         keys.clone(),
+        reader.clone(),
         clock.clone(),
     );
-    (keys, Arc::new(reader))
+    MailServices {
+        keys,
+        reader,
+        writer: Arc::new(writer),
+    }
 }
 
 /// Starts every stored account's sync; one that cannot start is logged

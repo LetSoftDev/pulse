@@ -200,6 +200,13 @@ a.btn-primary {
   box-shadow: none;
 }
 
+/* The closed lock of the composer. */
+.btn-icon[aria-pressed="true"] {
+  background: var(--surface-2);
+  box-shadow: var(--shadow-inset);
+  color: var(--accent-text);
+}
+
 .btn-icon.attach {
   cursor: pointer;
 }
@@ -1262,7 +1269,7 @@ a.btn-primary {
   overflow-wrap: anywhere;
 }
 
-/* The answer to an encrypted message goes out in the clear. */
+/* An answer goes out in the clear, or the closed lock holds it back. */
 .composer-note {
   margin: 0;
   padding: 0 14px 6px;

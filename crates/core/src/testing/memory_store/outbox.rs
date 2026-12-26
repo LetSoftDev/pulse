@@ -156,11 +156,15 @@ impl OutboxRepo for InMemoryStore {
         if state.job_saves_fail {
             return Err(CoreError::Storage("disk full".into()));
         }
+        let overtaking = state.overtaking_job.take();
         let stored = state
             .outbox
             .iter_mut()
             .find(|stored| stored.id == job.id)
             .ok_or_else(|| CoreError::NotFound("outbox job".into()))?;
+        if let Some(job) = overtaking {
+            *stored = job;
+        }
         if stored.state != expected {
             return Err(CoreError::Validation(
                 "the outbox job changed meanwhile".into(),

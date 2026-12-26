@@ -1,6 +1,6 @@
 //! A [`CoreError`] as the user reads it (plan decision 9).
 
-use pulse_core::{CoreError, ExportFileError};
+use pulse_core::{CoreError, EncryptionError, ExportFileError};
 
 use super::Strings;
 
@@ -8,7 +8,8 @@ use super::Strings;
 /// category and, for `Validation` and `NotFound`, the core's own detail.
 /// The detail is English and never holds mail content (spec §7); it is
 /// the useful part of "this address is already added". An export file
-/// error has a sentence of its own in the user's language instead.
+/// error and one of encrypted mail have a sentence of their own in the
+/// user's language instead.
 #[derive(Clone, PartialEq, Eq)]
 pub struct ErrorText {
     /// The localized sentence.
@@ -20,9 +21,12 @@ pub struct ErrorText {
 /// The text for `error`.
 #[must_use]
 pub fn error_text(s: &Strings, error: &CoreError) -> ErrorText {
-    if let Some(case) = ExportFileError::of(error) {
+    let own_text = ExportFileError::of(error)
+        .map(|case| export_file_text(s, case))
+        .or_else(|| EncryptionError::of(error).map(|case| encryption_text(s, case)));
+    if let Some(headline) = own_text {
         return ErrorText {
-            headline: export_file_text(s, case),
+            headline,
             detail: None,
         };
     }
@@ -60,6 +64,16 @@ const fn export_file_text(s: &Strings, case: ExportFileError) -> &'static str {
     }
 }
 
+/// What is said when encrypted mail cannot be sent, or read again.
+const fn encryption_text(s: &Strings, case: EncryptionError) -> &'static str {
+    match case {
+        EncryptionError::NotForEverybody => s.error_not_for_everybody,
+        EncryptionError::LockClosed => s.error_lock_closed,
+        EncryptionError::OwnKeyMissing => s.error_own_key_missing,
+        EncryptionError::NotReadBack => s.error_not_read_back,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,12 +97,15 @@ mod tests {
     }
 
     #[test]
-    fn export_file_errors_are_worded_in_the_language() {
+    fn errors_with_a_text_of_their_own_are_worded_in_the_language() {
         for strings in [&EN, &RU] {
-            let headlines: Vec<_> = ExportFileError::ALL
+            let files = ExportFileError::ALL.map(CoreError::from);
+            let encryption = EncryptionError::ALL.map(CoreError::from);
+            let headlines: Vec<_> = files
                 .into_iter()
+                .chain(encryption)
                 .map(|case| {
-                    let text = error_text(strings, &CoreError::from(case));
+                    let text = error_text(strings, &case);
                     assert_eq!(text.detail, None, "{case:?}: no English detail");
                     assert_ne!(text.headline, strings.error_validation, "{case:?}");
                     text.headline

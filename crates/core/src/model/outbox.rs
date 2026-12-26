@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use super::outbox_state::{
     CONFIRM, Operation, OutboxState, POSTPONE_QUEUED, POSTPONE_UNCERTAIN, RECONCILE,
-    RECORD_OUTCOME, RECOVER, RELEASE, RETRY, START_SENDING,
+    RECORD_OUTCOME, RECOVER, RELEASE, RETRY, START_SENDING, STOP,
 };
 use crate::model::{MessageStatus, ProviderKind};
 use crate::{AccountId, BlobId, ConversationId, MessageId, OutboxJobId, Timestamp};
@@ -278,15 +278,26 @@ impl OutboxJob {
     }
 
     /// The user's "Try again" / "Send again": queues the job afresh. An
-    /// uncertain one is looked for in Sent before it goes out again.
+    /// uncertain one is looked for in Sent before it goes out again. One
+    /// stopped before its time waits for it again: it was built for then.
     pub fn retry_by_user(&mut self, now: Timestamp) -> Result<(), InvalidTransition> {
         self.require(&RETRY)?;
         self.reconcile_checks = u8::from(self.state == OutboxState::Uncertain);
         self.state = OutboxState::Queued;
         self.attempts = 0;
-        self.next_attempt_at = Some(now);
-        // The time is now: it can no longer be too late.
-        self.send_at = None;
+        // Once its time has passed, it is due now and never too late.
+        self.send_at = self.send_at.filter(|at| *at > now);
+        self.next_attempt_at = Some(self.send_at.unwrap_or(now));
+        self.last_error = None;
+        Ok(())
+    }
+
+    /// The user takes the message back before it goes out: from now on it
+    /// waits for them, as after [`SendOutcome::Stopped`].
+    pub fn stop_by_user(&mut self) -> Result<(), InvalidTransition> {
+        self.require(&STOP)?;
+        self.state = OutboxState::Failed;
+        self.next_attempt_at = None;
         self.last_error = None;
         Ok(())
     }

@@ -137,6 +137,10 @@ impl MessageRepo for InMemoryStore {
         if thread && conversation.title == old_subject {
             conversation.title.clone_from(&content.subject);
         }
+        let id = conversation.id;
+        if content.encryption.is_some() {
+            state.close_lock(id)?;
+        }
         Ok(replaced.into_iter().filter_map(|file| file.blob).collect())
     }
 
@@ -263,7 +267,11 @@ pub(super) fn ingest(state: &mut State, batch: &IngestBatch) -> CoreResult<Inges
             let conversation_id = conversation.id;
             let message = Message::from_filed(filed, batch.account_id, conversation_id);
             let id = message.id;
+            let encrypted = message.encryption.is_some();
             state.messages.push(message);
+            if encrypted {
+                state.close_lock(conversation_id)?;
+            }
             outcome.inserted.push(id);
             if !outcome.conversations.contains(&conversation_id) {
                 outcome.conversations.push(conversation_id);

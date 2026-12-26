@@ -8,8 +8,8 @@ use super::*;
 use crate::events::CoreEvent;
 use crate::facade::Pulse;
 use crate::model::{
-    Archive, ArchivedDraft, AuthMethod, Category, ConversationKey, Draft, SecretRef, Settings,
-    Theme,
+    Archive, ArchivedDraft, AuthMethod, Category, ConversationKey, Draft, Lock, SecretRef,
+    Settings, Theme,
 };
 use crate::ports::{
     AccountRepo, ArchiveRepo, ConversationRepo, DraftRepo, ExportFileError, KeyRepo, SettingsRepo,
@@ -226,6 +226,22 @@ async fn the_key_of_encrypted_mail_comes_along() {
     assert_eq!(restored.unwrap().public, own.public);
     let secret = target.world.keys.secret(account.id).await.unwrap();
     assert_eq!(secret, source.world.keys.secret(id).await.unwrap());
+}
+
+/// The new Pulse must not write in the clear where the old one did not.
+#[tokio::test]
+async fn a_closed_lock_comes_along() {
+    let (source, anna) = source().await;
+    source.core.set_lock(anna, Lock::Closed).await.unwrap();
+
+    let (target, _) = imported(&source).await;
+
+    let chats = target.world.store.direct_conversations().await.unwrap();
+    let anna = chats.iter().find(|chat| {
+        let peer = chat.key.peer();
+        peer.is_some_and(|peer| peer.as_str() == "anna@pulse.example")
+    });
+    assert_eq!(anna.unwrap().lock, Some(Lock::Closed));
 }
 
 /// An export that leaves the key out without a word would be a trap.

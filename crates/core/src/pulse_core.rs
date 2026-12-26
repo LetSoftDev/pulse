@@ -9,23 +9,23 @@ use crate::events::{CoreEvent, EventBus, EventStream};
 use crate::facade::{AccountChange, NewAccount, Pulse};
 use crate::model::{
     Attachment, Category, Contact, ConversationDeletion, Direction, Draft, DraftAttachment,
-    EmbeddedImages, Encryption, FoundServers, ImageSender, OutboxJob, PhotoPreview, ProviderKind,
-    RemoteImages, Settings, UnreadableMessage,
+    EmbeddedImages, Encryption, FoundServers, ImageSender, Lock, OutboxJob, PhotoPreview,
+    ProviderKind, RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{
     ArchiveCodec, BlobStore, Clock, MailSessions, MailTransport, MimeCodec, Notifier, SearchHit,
     SearchIndex, SearchQuery, ServerFinder, Store, Unsubscriber, WorkerControl,
 };
-use crate::rules::Recipients;
+use crate::rules::LockState;
 use crate::services::{
     AccountPorts, AccountService, AttachmentService, ConversationService, CredentialService,
-    DecryptService, DeleteService, DraftService, ExportService, KeyService, MailReader,
+    DecryptService, DeleteService, DraftService, ExportService, KeyService, MailReader, MailWriter,
     OriginalService, ReminderService, SendRequest, SendService, UnsubscribeService, find_servers,
     people,
 };
 use crate::views::{
-    AccountView, ChatListItem, ChatListQuery, Correspondence, ExportFile, FileItem, FileQuery,
-    ImportReport, MessageView, OriginalView, PersonView, SenderImages, UnfinishedSends,
+    AccountView, Addressing, ChatListItem, ChatListQuery, Correspondence, ExportFile, FileItem,
+    FileQuery, ImportReport, MessageView, OriginalView, PersonView, SenderImages, UnfinishedSends,
     UnsubscribeOffer,
 };
 use crate::{
@@ -57,6 +57,8 @@ pub struct CorePorts {
     pub keys: Arc<KeyService>,
     /// Reads fetched mail, encrypted or not; shared with the sync workers.
     pub reader: Arc<MailReader>,
+    /// Writes outgoing mail, encrypted or not.
+    pub writer: Arc<MailWriter>,
     /// The workers (the runtime's `Supervisor`).
     pub workers: Arc<dyn WorkerControl>,
     /// IMAP work outside the sync loop (the runtime's `Supervisor` too).
@@ -120,6 +122,7 @@ impl PulseCore {
             credentials,
             keys,
             reader,
+            writer,
             workers,
             sessions,
             clock,
@@ -172,7 +175,7 @@ impl PulseCore {
             send: SendService::new(
                 store.clone(),
                 blobs.clone(),
-                codec,
+                writer,
                 workers.clone(),
                 clock.clone(),
                 events.clone(),
@@ -421,8 +424,16 @@ impl Pulse for PulseCore {
         self.send.forward(request, files).await
     }
 
-    async fn recipients(&self, request: SendRequest) -> CoreResult<Recipients> {
+    async fn recipients(&self, request: SendRequest) -> CoreResult<Addressing> {
         self.send.recipients(&request).await
+    }
+
+    async fn lock_to(&self, account: AccountId, address: String) -> CoreResult<Option<LockState>> {
+        self.send.lock_to(account, &address).await
+    }
+
+    async fn set_lock(&self, conversation: ConversationId, lock: Lock) -> CoreResult<()> {
+        self.send.set_lock(conversation, lock).await
     }
 
     async fn resend_outbox(&self, job: OutboxJobId) -> CoreResult<()> {

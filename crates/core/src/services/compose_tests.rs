@@ -80,6 +80,7 @@ fn request(conversation: ConversationId, text: &str) -> SendRequest {
         attachments: Vec::new(),
         reply_to: None,
         forward_of: None,
+        encrypted: false,
         reveals_encrypted: false,
         draft_revision: None,
         send_at: None,
@@ -123,7 +124,8 @@ async fn the_recipients_shown_are_the_recipients_used() {
     let thread = f
         .received("t1@pulse.example", &[OWNER, BEN], "Plan", 1_000)
         .await;
-    let shown = recipients_of(&f.store, &request(thread, "")).await.unwrap();
+    let shown = recipients_of(&f.store, &request(thread, "")).await;
+    let (_, _, shown) = shown.unwrap();
     let message = f.compose(thread, "Fine").await;
     assert_eq!((&shown.to, &shown.cc), (&message.to, &message.cc));
     assert_eq!(shown.to[0].address.as_str(), ANNA);
@@ -198,5 +200,31 @@ async fn an_encrypted_subject_is_not_repeated() {
         };
         let reply = f.compose_request(&reply).await;
         assert_eq!(reply.subject.as_deref(), Some("Agreed"));
+    }
+}
+
+/// An encrypted answer quotes the encrypted message, to a message chosen or
+/// to the last one of a thread; one in the clear never does.
+#[tokio::test]
+async fn only_an_encrypted_answer_quotes_an_encrypted_message() {
+    let f = fixture().await;
+    let mut mail = incoming("e1@pulse.example", ANNA, &[OWNER, BEN], 1_000);
+    mail.encryption = Some(crate::model::Encryption::Signed);
+    let stored = f.store.ingest(&batch(&f.account, vec![mail], None)).await;
+    let stored = stored.unwrap();
+    let thread = stored.conversations[0];
+    for reply_to in [None, Some(stored.inserted[0])] {
+        for encrypted in [true, false] {
+            let request = SendRequest {
+                reply_to,
+                encrypted,
+                ..request(thread, "Agreed")
+            };
+            let message = f.compose_request(&request).await;
+            let Composition::Reply { original, .. } = message.composition else {
+                panic!("not a reply");
+            };
+            assert_eq!(original.is_some(), encrypted, "{reply_to:?}");
+        }
     }
 }

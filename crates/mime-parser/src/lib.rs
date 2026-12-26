@@ -5,10 +5,12 @@
 //! The crate lives in `crates/mime-parser`; its package name is
 //! `pulse-mime`.
 
+mod autocrypt;
 mod build;
 mod cid;
 mod codec;
 mod embedded;
+mod encrypted;
 mod error;
 mod file_name;
 mod headers;
@@ -38,6 +40,7 @@ mod unsubscribe;
 pub use build::build_message;
 pub use codec::MailCodec;
 pub use embedded::{MAX_EMBEDDED_BYTES, MAX_EMBEDDED_IMAGES, embedded_images};
+pub use encrypted::encrypted_content;
 pub use error::MimeError;
 pub use file_name::{MAX_FILE_NAME_BYTES, safe_file_name};
 pub use html_budget::{
@@ -45,7 +48,7 @@ pub use html_budget::{
 };
 pub use html_limits::MAX_HTML_BYTES;
 pub use html_text::html_to_text;
-pub use parse::{attachment_content, parse_message};
+pub use parse::{attachment_content, parse_content, parse_message};
 pub use parser::MAX_MESSAGE_BYTES;
 pub use partial::parse_partial_message;
 pub use photo::{MAX_PHOTO_PIXEL_BYTES, PREVIEW_EDGE, photo_preview};

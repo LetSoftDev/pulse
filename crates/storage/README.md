@@ -26,7 +26,9 @@ The encrypted local store (spec §2.2, §6).
   outbox (`OutboxRepo`) and the export rows (`ArchiveRepo`) included.
   Categories, pins and mutes an import restored for conversations not
   synced yet wait in `conversation_choices`; `store/choices.rs` is the
-  one place a new conversation is made, and it takes them.
+  one place a new conversation is made, and it takes them. Public keys of
+  end-to-end encryption are in `own_keys` and `peer_keys` (`store/keys.rs`);
+  the secret halves are in the keychain, never here.
 - `FileBlobStore` — encrypted files for attachments and outbox MIME.
 - `PassphraseArchiveCodec` — export files (ADR 0013): the archive as
   versioned JSON (`archive_file/format.rs`, apart from the domain types)

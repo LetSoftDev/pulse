@@ -56,6 +56,8 @@ pub struct RemovalQuestion {
     pub address: String,
     /// What of its outgoing mail would be lost.
     pub unfinished: UnfinishedSends,
+    /// Whether it has an encryption key, which goes with it.
+    pub has_key: bool,
 }
 
 /// Ids and counts only: the address stays out of logs (ENGINEERING §2).
@@ -64,20 +66,22 @@ impl fmt::Debug for RemovalQuestion {
         f.debug_struct("RemovalQuestion")
             .field("account", &self.account)
             .field("unfinished", &self.unfinished)
+            .field("has_key", &self.has_key)
             .finish_non_exhaustive()
     }
 }
 
 /// What the question warns of, if anything.
 #[must_use]
-pub fn removal_warning(unfinished: UnfinishedSends, s: &Strings) -> Option<String> {
+pub fn removal_warning(asked: &RemovalQuestion, s: &Strings) -> Option<String> {
     let UnfinishedSends {
         uncertain,
         scheduled,
-    } = unfinished;
+    } = asked.unfinished;
     let lines = [
         (uncertain > 0).then(|| (s.uncertain_sends_warning)(uncertain)),
         (scheduled > 0).then(|| (s.scheduled_sends_warning)(scheduled)),
+        asked.has_key.then(|| s.remove_key_warning.to_owned()),
     ];
     let lines: Vec<_> = lines.into_iter().flatten().collect();
     (!lines.is_empty()).then(|| lines.join(" "))
@@ -167,12 +171,21 @@ mod tests {
 
     #[test]
     fn the_warning_names_every_loss() {
-        let warning = |uncertain, scheduled| {
-            let unfinished = UnfinishedSends {
+        let mut asked = RemovalQuestion {
+            account: AccountId::new(),
+            address: "me@pulse.example".into(),
+            unfinished: UnfinishedSends::default(),
+            has_key: true,
+        };
+        let key = removal_warning(&asked, &RU);
+        assert_eq!(key.as_deref(), Some(RU.remove_key_warning));
+        asked.has_key = false;
+        let mut warning = |uncertain, scheduled| {
+            asked.unfinished = UnfinishedSends {
                 uncertain,
                 scheduled,
             };
-            removal_warning(unfinished, &RU).unwrap_or_default()
+            removal_warning(&asked, &RU).unwrap_or_default()
         };
         assert_eq!(warning(0, 0), "");
         assert_eq!(warning(1, 0), (RU.uncertain_sends_warning)(1));
@@ -205,6 +218,7 @@ mod tests {
                 uncertain: 2,
                 scheduled: 0,
             },
+            has_key: false,
         };
         for shown in [format!("{removal:?}"), format!("{question:?}")] {
             assert!(!shown.contains("pulse.example"), "{shown}");

@@ -126,6 +126,7 @@ fn wipe_sends_nothing_that_could_still_be_taken_back() {
             attachments: Vec::new(),
             reply_to: None,
             forward_of: None,
+            reveals_encrypted: false,
             draft_revision: None,
             send_at: None,
         };

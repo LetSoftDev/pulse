@@ -14,6 +14,7 @@ use super::attach::attach;
 use super::chat_actions::{DeleteTarget, ask_delete, chat_handler};
 use super::chat_search;
 use super::composer::{Change, ComposerContainer, Owner, edit_draft};
+use super::encryption;
 use super::env::{AppEnv, SaveDownload};
 use super::files;
 use super::forward;
@@ -29,6 +30,7 @@ use crate::view::authors;
 use crate::view::chat_menu::{ChatAction, chat_actions};
 use crate::view::chat_rows::row;
 use crate::view::chat_search::ChatSearchEvent;
+use crate::view::encryption::{answers_encrypted, fill as fill_encryption};
 use crate::view::files::eml_name;
 use crate::view::pages::{PAGE_SIZE, has_more, merge_older, refresh_newest};
 use crate::view::photos::fill;
@@ -86,7 +88,7 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
     };
     let (now, tz) = (env.clock.now(), &env.time_zone);
     let thread = item.peer.is_none();
-    let (items, reply, has_incoming) = {
+    let (items, reply, open_answer, has_incoming) = {
         let messages = pages.messages.read();
         let new_from = (pages.new_from)().flatten();
         let mut items = build(&messages, new_from, now, tz, s);
@@ -95,10 +97,13 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
             authors::fill(&mut items, &messages);
         }
         uploads::fill(&mut items, &messages, &state.uploads.read(), s);
+        fill_encryption(&mut items, &state.decrypting.read());
         let has_incoming = messages
             .iter()
             .any(|view| view.message.direction == Direction::Incoming);
-        (items, reply_quote(&messages, reply_to(), s), has_incoming)
+        let reply = reply_quote(&messages, reply_to(), s);
+        let open_answer = answers_encrypted(&messages, reply_to());
+        (items, reply, open_answer, has_incoming)
     };
     let found = hits.read().clone().flatten();
     let search = chat_search::view(state, found.as_deref(), now, tz, s);
@@ -117,7 +122,9 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
             loading_more: (pages.loading)(),
             notice: (state.notice)(),
             file_states: (state.files)(),
-            composer: rsx! { ComposerContainer { conversation: id, account: item.account_id, thread, reply } },
+            composer: rsx! {
+                ComposerContainer { conversation: id, account: item.account_id, thread, reply, answers_encrypted: open_answer }
+            },
             onchat: on.chat,
             onsearch: on.search,
             onmore: on.more,
@@ -126,6 +133,7 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
             onshow_original: on.show_original,
             onsave_original: on.save_original,
             ondelete: on.delete,
+            ondecrypt: on.decrypt,
             onfile: on.file,
             onretry: on.retry,
             onedit: on.edit,
@@ -184,6 +192,7 @@ struct PaneHandlers {
     show_original: EventHandler<MessageId>,
     save_original: EventHandler<MessageId>,
     delete: EventHandler<MessageId>,
+    decrypt: EventHandler<MessageId>,
     file: EventHandler<FileRequest>,
     retry: EventHandler<OutboxJobId>,
     edit: EventHandler<OutboxJobId>,
@@ -204,12 +213,15 @@ impl PaneHandlers {
         let (id, messages) = (owner.0, pages.messages);
         let (env_more, env_reply, env_original) = (env.clone(), env.clone(), env.clone());
         let (env_retry, env_edit, env_confirm) = (env.clone(), env.clone(), env.clone());
-        let env_drop = env.clone();
+        let (env_drop, env_decrypt) = (env.clone(), env.clone());
         Self {
             chat: chat_handler(env, state, id, s),
             search: chat_search::handler(state),
             delete: EventHandler::new(move |message| {
                 ask_delete(state, DeleteTarget::Message(message))
+            }),
+            decrypt: EventHandler::new(move |message| {
+                encryption::decrypt(env_decrypt.pulse.clone(), state, (id, message), s);
             }),
             show_original: EventHandler::new(move |message| original::show(state, message)),
             more: EventHandler::new(move |()| {

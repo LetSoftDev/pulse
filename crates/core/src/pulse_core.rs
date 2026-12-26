@@ -5,12 +5,12 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
-use crate::events::{EventBus, EventStream};
+use crate::events::{CoreEvent, EventBus, EventStream};
 use crate::facade::{AccountChange, NewAccount, Pulse};
 use crate::model::{
     Attachment, Category, Contact, ConversationDeletion, Direction, Draft, DraftAttachment,
-    EmbeddedImages, FoundServers, ImageSender, OutboxJob, PhotoPreview, ProviderKind, RemoteImages,
-    Settings, UnreadableMessage,
+    EmbeddedImages, Encryption, FoundServers, ImageSender, OutboxJob, PhotoPreview, ProviderKind,
+    RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{
     ArchiveCodec, BlobStore, Clock, MailSessions, MailTransport, MimeCodec, Notifier, SearchHit,
@@ -19,12 +19,14 @@ use crate::ports::{
 use crate::rules::Recipients;
 use crate::services::{
     AccountPorts, AccountService, AttachmentService, ConversationService, CredentialService,
-    DeleteService, DraftService, ExportService, OriginalService, ReminderService, SendRequest,
-    SendService, UnsubscribeService, find_servers, people,
+    DecryptService, DeleteService, DraftService, ExportService, KeyService, MailReader,
+    OriginalService, ReminderService, SendRequest, SendService, UnsubscribeService, find_servers,
+    people,
 };
 use crate::views::{
-    AccountView, ChatListItem, ChatListQuery, Correspondence, FileItem, FileQuery, ImportReport,
-    MessageView, OriginalView, PersonView, SenderImages, UnfinishedSends, UnsubscribeOffer,
+    AccountView, ChatListItem, ChatListQuery, Correspondence, ExportFile, FileItem, FileQuery,
+    ImportReport, MessageView, OriginalView, PersonView, SenderImages, UnfinishedSends,
+    UnsubscribeOffer,
 };
 use crate::{
     AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, Mailbox, MessageId,
@@ -51,6 +53,10 @@ pub struct CorePorts {
     pub archive: Arc<dyn ArchiveCodec>,
     /// Shared with the sync workers: one refresh lock per account.
     pub credentials: Arc<CredentialService>,
+    /// The keys of encrypted mail.
+    pub keys: Arc<KeyService>,
+    /// Reads fetched mail, encrypted or not; shared with the sync workers.
+    pub reader: Arc<MailReader>,
     /// The workers (the runtime's `Supervisor`).
     pub workers: Arc<dyn WorkerControl>,
     /// IMAP work outside the sync loop (the runtime's `Supervisor` too).
@@ -74,6 +80,8 @@ pub struct PulseCore {
     events: EventBus,
     accounts: AccountService,
     attachments: AttachmentService,
+    keys: Arc<KeyService>,
+    decrypts: DecryptService,
     originals: OriginalService,
     deletes: DeleteService,
     conversations: ConversationService,
@@ -110,6 +118,8 @@ impl PulseCore {
             codec,
             archive,
             credentials,
+            keys,
+            reader,
             workers,
             sessions,
             clock,
@@ -121,6 +131,7 @@ impl PulseCore {
                 store.clone(),
                 blobs.clone(),
                 archive,
+                keys.clone(),
                 workers.clone(),
                 clock.clone(),
                 events.clone(),
@@ -130,6 +141,7 @@ impl PulseCore {
                 blobs.clone(),
                 codec.clone(),
                 sessions.clone(),
+                reader.clone(),
                 clock.clone(),
                 events.clone(),
             ),
@@ -138,6 +150,14 @@ impl PulseCore {
                 blobs.clone(),
                 sessions.clone(),
                 codec.clone(),
+                reader.clone(),
+            ),
+            decrypts: DecryptService::new(
+                store.clone(),
+                blobs.clone(),
+                sessions.clone(),
+                reader,
+                events.clone(),
             ),
             unsubscribes: UnsubscribeService::new(
                 store.clone(),
@@ -162,11 +182,13 @@ impl PulseCore {
                 blobs,
                 transport,
                 credentials,
+                keys: keys.clone(),
                 workers: workers.clone(),
                 clock,
                 events: events.clone(),
                 notifier,
             }),
+            keys,
             store,
             search,
             finder,
@@ -196,6 +218,17 @@ impl Pulse for PulseCore {
 
     async fn remove_account(&self, account: AccountId) -> CoreResult<()> {
         self.accounts.remove(account).await
+    }
+
+    async fn enable_encryption(&self, account: AccountId) -> CoreResult<()> {
+        self.keys.enable(account).await?;
+        self.events
+            .publish(CoreEvent::AccountStateChanged { account });
+        Ok(())
+    }
+
+    async fn decrypt_message(&self, message: MessageId) -> CoreResult<Option<Encryption>> {
+        self.decrypts.decrypt(message).await
     }
 
     async fn update_account(&self, change: AccountChange) -> CoreResult<()> {
@@ -415,7 +448,7 @@ impl Pulse for PulseCore {
         self.attachments.fit_cache().await
     }
 
-    async fn export(&self, passphrase: Secret) -> CoreResult<Vec<u8>> {
+    async fn export(&self, passphrase: Secret) -> CoreResult<ExportFile> {
         self.exports.export(passphrase).await
     }
 

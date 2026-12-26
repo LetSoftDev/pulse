@@ -45,12 +45,19 @@ fn is_copy(stored: &StoredCopy, filed: &FiledMessage) -> bool {
     if same_sender && same_date {
         return true;
     }
+    // Its text is still hidden: nothing tells that it is a copy, and dropped
+    // it could never be decrypted.
+    if mail.encryption.is_some_and(|state| !state.is_read()) {
+        return false;
+    }
     let (old, new) = (words(&stored.body_text), words(&mail.body_text));
     if same_sender {
         return old == new;
     }
     // Nothing of a contained text stays hidden, and a list only adds to it.
-    same_date && (old.contains(&new) || (!old.is_empty() && new.contains(&old)))
+    // An empty one says nothing: such mail is all files.
+    let both_say_something = !old.is_empty() && !new.is_empty();
+    same_date && both_say_something && (old.contains(&new) || new.contains(&old))
 }
 
 /// Headers carry whole seconds.
@@ -66,6 +73,7 @@ fn words(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Encryption;
     use crate::testing::fixtures::{OWNER, addr, incoming};
 
     const ANNA: &str = "anna@pulse.example";
@@ -116,8 +124,25 @@ mod tests {
         // The same sender under one id twice, as some programs do.
         let first = stored(ANNA, 5_000, "Report for Monday");
         assert!(apart_from(&first, &filed(ANNA, 9_000, "Report for Tuesday")).is_some());
+        // Mail without a text of its own is not contained in any other.
+        assert!(apart_from(&known, &filed(ANNA, 5_000, "")).is_some());
         // An empty mail sent ahead hides nothing.
         let empty = stored("x@other.example", 9_000, " ");
         assert!(apart_from(&empty, &real).is_some());
+    }
+
+    /// Its text is unknown, so only its sender and date can tell.
+    #[test]
+    fn a_locked_message_is_not_dropped() {
+        let locked = |from, at| {
+            let mut mail = filed(from, at, "");
+            mail.incoming.encryption = Some(Encryption::NoKey);
+            mail
+        };
+        let known = stored("x@other.example", 5_000, "Nothing to see");
+        assert!(apart_from(&known, &locked(ANNA, 5_000)).is_some());
+        let first = stored(ANNA, 5_000, "");
+        assert!(apart_from(&first, &locked(ANNA, 9_000)).is_some());
+        assert!(apart_from(&first, &locked(ANNA, 5_000)).is_none());
     }
 }

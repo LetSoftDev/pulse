@@ -13,6 +13,7 @@ mod deletion;
 mod drafts;
 mod files;
 mod image_senders;
+mod keys;
 mod latin_fold;
 mod messages;
 mod outbox;

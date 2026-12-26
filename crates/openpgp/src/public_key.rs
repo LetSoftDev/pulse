@@ -7,6 +7,7 @@ use pgp::packet::{Packet, PacketParser, Signature, SignatureType};
 use pgp::ser::Serialize;
 use pgp::types::KeyDetails;
 use pulse_core::Timestamp;
+use pulse_core::model::Fingerprint;
 
 use crate::{KeyProblem, OpenPgpError, packets, policy};
 
@@ -17,27 +18,9 @@ pub const MAX_KEY_BYTES: usize = 1024 * 1024;
 /// What each block of the text form begins with.
 const BLOCK: &[u8] = b"-----BEGIN PGP";
 
-/// The number people compare to be sure they have the right key: 40
-/// hexadecimal digits. It names a person's key, so `Debug` hides it.
-#[derive(Clone, PartialEq, Eq, Hash)]
-pub struct Fingerprint(String);
-
-impl Fingerprint {
-    pub(crate) fn of(key: &impl KeyDetails) -> Self {
-        Self(key.fingerprint().to_string().to_uppercase())
-    }
-
-    /// The digits, without spaces.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Debug for Fingerprint {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("Fingerprint([redacted])")
-    }
+/// The number of `key`: 40 hexadecimal digits.
+pub(crate) fn fingerprint(key: &impl KeyDetails) -> Fingerprint {
+    Fingerprint::new(key.fingerprint().to_string().to_uppercase())
 }
 
 /// Every signature in `key` that says the key is revoked. They belong right
@@ -109,7 +92,7 @@ impl PublicKey {
     /// The number to compare with the key's owner.
     #[must_use]
     pub fn fingerprint(&self) -> Fingerprint {
-        Fingerprint::of(&self.0.primary_key)
+        fingerprint(&self.0.primary_key)
     }
 
     /// Whether something may be encrypted to this key at `now`, and if not,

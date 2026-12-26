@@ -4,7 +4,8 @@ use std::sync::LazyLock;
 
 use async_trait::async_trait;
 use pulse_core::model::{
-    Attachment, DownloadedBlob, IngestBatch, IngestOutcome, Message, MessageLocation,
+    Attachment, ContentDigest, DownloadedBlob, Encryption, IngestBatch, IngestOutcome, Message,
+    MessageContent, MessageLocation,
 };
 use pulse_core::ports::MessageRepo;
 use pulse_core::{AttachmentId, BlobId, ConversationId, CoreResult, MessageId, Timestamp};
@@ -14,7 +15,8 @@ use super::SqliteStore;
 use super::codec::{first_row, id_list, limit, parse, text, to_i64};
 use super::ingest::ingest;
 use super::rows::{
-    MESSAGE_COLUMNS, attachment_from_row, load_message, load_message_details, message_from_row,
+    MESSAGE_COLUMNS, attachment_from_row, insert_attachments, load_message, load_message_details,
+    message_from_row,
 };
 use crate::StorageError;
 
@@ -118,6 +120,23 @@ impl MessageRepo for SqliteStore {
 
     async fn message(&self, id: MessageId) -> CoreResult<Message> {
         Ok(self.db.read(move |conn| load_message(conn, id)).await?)
+    }
+
+    async fn set_message_content(
+        &self,
+        id: MessageId,
+        content: &MessageContent,
+    ) -> CoreResult<Vec<BlobId>> {
+        let content = content.clone();
+        Ok(self
+            .db
+            .call(move |conn| {
+                let transaction = conn.transaction()?;
+                let blobs = replace_content(&transaction, id, content)?;
+                transaction.commit()?;
+                Ok(blobs)
+            })
+            .await?)
     }
 
     async fn message_locations(&self, id: MessageId) -> CoreResult<Vec<MessageLocation>> {
@@ -236,6 +255,48 @@ fn message_seq(conn: &Connection, id: MessageId) -> Result<Option<i64>, StorageE
         [id.to_string()],
         |row| Ok(row.get(0)?),
     )
+}
+
+/// The contract of [`MessageRepo::set_message_content`], in the caller's
+/// transaction. The full-text index follows by its triggers.
+fn replace_content(
+    conn: &Connection,
+    id: MessageId,
+    content: MessageContent,
+) -> Result<Vec<BlobId>, StorageError> {
+    let before = load_message(conn, id)?;
+    let seq = message_seq(conn, id)?.ok_or(StorageError::NotFound("message"))?;
+    conn.execute(
+        "UPDATE messages SET subject = ?2, body_text = ?3, quoted_text = ?4, body_html = ?5,
+             html_omitted = ?6, partial = 0, encryption = ?7,
+             content_digest = ?8
+         WHERE seq = ?1",
+        params![
+            seq,
+            content.subject,
+            content.body_text,
+            content.quoted_text,
+            content.body_html,
+            content.html_omitted,
+            content.encryption.map(Encryption::as_str),
+            content.digest.as_ref().map(ContentDigest::as_bytes),
+        ],
+    )?;
+    conn.execute("DELETE FROM attachments WHERE message_seq = ?1", [seq])?;
+    let files = content.attachments.into_iter();
+    let files: Vec<_> = files.map(|meta| Attachment::from_meta(meta, id)).collect();
+    insert_attachments(conn, seq, &files)?;
+    conn.execute(
+        "UPDATE conversations SET title = ?2
+         WHERE id = ?1 AND key_kind = 'thread' AND title IS ?3",
+        params![
+            before.conversation_id.to_string(),
+            content.subject,
+            before.subject
+        ],
+    )?;
+    let replaced = before.attachments.into_iter();
+    Ok(replaced.filter_map(|file| file.blob).collect())
 }
 
 fn page_rows(

@@ -13,7 +13,7 @@ use crate::{CoreError, CoreResult};
 /// `Secret([redacted])` and there is no `Display`, so a secret cannot reach
 /// a log or an error message by accident. Read it with [`Secret::expose`]
 /// only where it is handed to the keychain or the server.
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Secret(Zeroizing<Vec<u8>>);
 
 impl Secret {

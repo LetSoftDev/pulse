@@ -67,6 +67,7 @@ impl ConversationRepo for InMemoryStore {
                     preview: last.map(|message| preview_of(&message.body_text)),
                     last_direction: last.map(|message| message.direction),
                     last_status: last.map(|message| message.status),
+                    last_encryption: last.and_then(|message| message.encryption),
                     archived: c.archived,
                     pinned: c.pinned,
                     muted: c.muted,

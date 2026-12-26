@@ -66,6 +66,7 @@ impl ArchiveRepo for InMemoryStore {
         rows.check()?;
         state.settings = Some(rows.settings);
         state.accounts.extend(rows.accounts.iter().cloned());
+        state.own_keys.extend(rows.keys.iter().cloned());
         for contact in &rows.contacts {
             insert_contact(&mut state, contact);
         }

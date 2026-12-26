@@ -13,6 +13,7 @@ mod credentials;
 mod deletion;
 mod draft;
 mod embedded_images;
+mod encryption;
 mod folder;
 mod image_sender;
 mod incoming;
@@ -50,12 +51,15 @@ pub use credentials::{Credentials, OAuthGrant, TokenResponse};
 pub use deletion::{ConversationDeletion, DeletionStep};
 pub use draft::{Draft, DraftAttachment};
 pub use embedded_images::{EmbeddedImage, EmbeddedImages, ImageFormat};
+pub use encryption::{ContentDigest, Encryption, Fingerprint, KeyPair, OwnKey, PeerKey, PublicKey};
 pub use folder::{Folder, FolderRole};
 pub use image_sender::ImageSender;
 pub use incoming::{HeaderFacts, IncomingMessage};
 pub use ingest::{FiledMessage, IngestBatch, IngestOutcome};
 pub use mail_servers::{FoundServers, MailServers};
-pub use message::{Direction, Message, MessageKind, MessageLocation, MessageStatus};
+pub use message::{
+    Direction, Message, MessageContent, MessageKind, MessageLocation, MessageStatus,
+};
 pub use notice::{Notice, SendProblem};
 pub use outbox::{InvalidTransition, OutboxJob, SendOutcome, retry_delay};
 pub use outbox_state::OutboxState;
@@ -123,6 +127,16 @@ mod tests {
             MessageStatus::Sent => "sent",
             MessageStatus::Failed => "failed",
             MessageStatus::Uncertain => "uncertain",
+        );
+        check!(
+            Encryption,
+            Encryption::NoKey => "no_key",
+            Encryption::NotLoaded => "not_loaded",
+            Encryption::Damaged => "damaged",
+            Encryption::Unsigned => "unsigned",
+            Encryption::Signed => "signed",
+            Encryption::UnknownSigner => "unknown_signer",
+            Encryption::BadSignature => "bad_signature",
         );
     }
 }

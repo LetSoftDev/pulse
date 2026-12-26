@@ -2,10 +2,11 @@
 
 use mail_parser::{Message, MessagePart, PartFlags, PartKind};
 use pulse_core::Timestamp;
-use pulse_core::model::IncomingMessage;
+use pulse_core::model::{Encryption, IncomingMessage, MessageContent};
 use pulse_core::rules::normalize_message_id;
 
 use crate::MimeError;
+use crate::encrypted::is_encrypted;
 use crate::headers::{date, header_facts, mailboxes, message_ids, sender};
 use crate::html_limits::within_size;
 use crate::html_quote::split_html_quote;
@@ -16,17 +17,62 @@ use crate::text_cap::{BODY_CUT_MARKER, MAX_BODY_TEXT_BYTES, cut_to};
 
 /// Parses `raw`. The Message-ID stays `None` when the header is missing:
 /// the core derives its fallback id when filing (`fallback_message_id`).
+/// An encrypted message has its header only, and says so (`encryption`).
 /// `seen` is `false` and `location` `None`: only the sync engine knows them.
 /// [`MimeError::TooLarge`] over [`MAX_MESSAGE_BYTES`](crate::MAX_MESSAGE_BYTES).
 pub fn parse_message(raw: &[u8], fallback_date: Timestamp) -> Result<IncomingMessage, MimeError> {
     let message = parse(raw)?;
-    let from = sender(&message)?;
+    let content = content(&message);
+    Ok(IncomingMessage {
+        message_id: message.message_id().and_then(normalize_message_id),
+        in_reply_to: message_ids(message.in_reply_to()).into_iter().next(),
+        references: message_ids(message.references()),
+        from: sender(&message)?,
+        to: mailboxes(message.to()),
+        cc: mailboxes(message.cc()),
+        // Only the sender's own copy has one (another client's Sent
+        // copy); filing drops it from anyone else's mail.
+        bcc: mailboxes(message.bcc()),
+        date: date(&message, fallback_date),
+        subject: content.subject,
+        body_text: content.body_text,
+        quoted_text: content.quoted_text,
+        body_html: content.body_html,
+        html_omitted: content.html_omitted,
+        partial: false,
+        encryption: content.encryption,
+        content_digest: None,
+        headers: header_facts(&message),
+        seen: false,
+        attachments: content.attachments,
+        location: None,
+    })
+}
+
+/// What was encrypted, once it is decrypted: a MIME part of its own, read
+/// apart from the message it came in. Whom that is from is no part of the
+/// result (ADR 0025).
+///
+/// # Errors
+///
+/// As [`parse_message`]; a missing sender is none.
+pub fn parse_content(content_part: &[u8]) -> Result<MessageContent, MimeError> {
+    Ok(content(&parse(content_part)?))
+}
+
+/// Everything `message` says, without who wrote it to whom.
+fn content(message: &Message<'_>) -> MessageContent {
     let subject = message
         .subject()
         .map(str::trim)
         .filter(|subject| !subject.is_empty())
         .map(str::to_owned);
-    let (plain, html) = bodies(&message);
+    // The parts of an encrypted message are its envelope, not files.
+    let encryption = is_encrypted(message).then_some(Encryption::NoKey);
+    let (plain, html) = match encryption {
+        Some(_) => (None, None),
+        None => bodies(message),
+    };
     let (body_text, quoted_text) = match (plain, &html) {
         (Some(text), _) => split_quote(&text, subject.as_deref()),
         (None, Some(html)) => split_html_quote(html, subject.as_deref()),
@@ -37,28 +83,19 @@ pub fn parse_message(raw: &[u8], fallback_date: Timestamp) -> Result<IncomingMes
     let body_html = html.as_deref().map(within_size);
     let html_omitted = matches!(body_html, Some(None));
     let body_html = body_html.flatten().map(|html| html.into_owned());
-    Ok(IncomingMessage {
-        message_id: message.message_id().and_then(normalize_message_id),
-        in_reply_to: message_ids(message.in_reply_to()).into_iter().next(),
-        references: message_ids(message.references()),
-        from,
-        to: mailboxes(message.to()),
-        cc: mailboxes(message.cc()),
-        // Only the sender's own copy has one (another client's Sent
-        // copy); filing drops it from anyone else's mail.
-        bcc: mailboxes(message.bcc()),
-        date: date(&message, fallback_date),
+    MessageContent {
         subject,
         body_text,
         quoted_text,
         body_html,
         html_omitted,
-        partial: false,
-        headers: header_facts(&message),
-        seen: false,
-        attachments: attachments(&message),
-        location: None,
-    })
+        attachments: match encryption {
+            Some(_) => Vec::new(),
+            None => attachments(message),
+        },
+        encryption,
+        digest: None,
+    }
 }
 
 /// The decoded content of the part numbered `part_path` (IMAP numbering,

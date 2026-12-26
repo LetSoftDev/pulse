@@ -32,6 +32,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0015_typed_text.sql"),
     include_str!("../migrations/0016_reminders.sql"),
     include_str!("../migrations/0017_send_later.sql"),
+    include_str!("../migrations/0018_encryption.sql"),
 ];
 
 /// Brings the schema up to date, one transaction per migration.
@@ -371,6 +372,60 @@ mod tests {
             .collect::<Result<_, _>>()
             .unwrap();
         assert_eq!(rows, [("d".into(), None), ("c".into(), None)]);
+    }
+
+    /// Before 0018 an encrypted message was stored as one with two files.
+    #[test]
+    fn encrypted_mail_of_a_version_17_database_is_marked() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        register_search_fold(&connection).unwrap();
+        apply(&mut connection, &MIGRATIONS[..17]).unwrap();
+        let file = |id: u8, message: u8, position: u8, mime_type: &str| {
+            let part = position + 1;
+            format!(
+                "INSERT INTO attachments (id, message_seq, position, part_path, file_name,
+                     mime_type, size)
+                 VALUES ('f{id}', {message}, {position}, '{part}', 'f', '{mime_type}', 1)"
+            )
+        };
+        let sql = [
+            ACCOUNT.to_owned(),
+            CONVERSATION.to_owned(),
+            message(1, "sealed", "1@pulse.example", "...", ""),
+            file(1, 1, 0, "application/pgp-encrypted"),
+            file(2, 1, 1, "application/octet-stream"),
+            message(2, "large", "2@pulse.example", "...", ""),
+            "UPDATE messages SET partial = 1 WHERE seq = 2".to_owned(),
+            file(3, 2, 0, "application/pgp-encrypted"),
+            message(3, "plain", "3@pulse.example", "Plan", "See"),
+            file(4, 3, 0, "application/pdf"),
+            // Not the whole message was encrypted.
+            message(4, "mixed", "4@pulse.example", "Plan", "See"),
+            file(5, 4, 0, "application/pgp-encrypted"),
+        ];
+        connection.execute_batch(&sql.join(";")).unwrap();
+
+        migrate(&mut connection).unwrap();
+
+        let rows: Vec<(String, Option<String>, i64)> = connection
+            .prepare(
+                "SELECT id, encryption, (SELECT count(*) FROM attachments WHERE message_seq = seq)
+                 FROM messages ORDER BY seq",
+            )
+            .unwrap()
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            rows,
+            [
+                ("sealed".into(), Some("no_key".into()), 0),
+                ("large".into(), Some("not_loaded".into()), 0),
+                ("plain".into(), None, 1),
+                ("mixed".into(), None, 1),
+            ]
+        );
     }
 
     #[test]

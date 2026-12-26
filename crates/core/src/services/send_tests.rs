@@ -2,7 +2,9 @@
 
 use super::*;
 use crate::model::DraftAttachment;
-use crate::model::{MessageStatus, OutboxState, ProviderKind, SendOutcome, Settings};
+use crate::model::{
+    MessageContent, MessageStatus, OutboxState, ProviderKind, SendOutcome, Settings,
+};
 use crate::ports::{
     AccountRepo, ConversationRepo, DraftRepo, MessageRepo, OutboxRepo, SettingsRepo,
 };
@@ -62,6 +64,7 @@ fn request(chat: ConversationId, text: &str) -> SendRequest {
         attachments: Vec::new(),
         reply_to: None,
         forward_of: None,
+        reveals_encrypted: false,
         draft_revision: None,
         send_at: None,
     }
@@ -351,6 +354,12 @@ impl MimeCodec for TypesDuringBuild {
     }
     async fn decode_part(&self, body: Vec<u8>, encoding: String) -> CoreResult<Vec<u8>> {
         FakeMimeCodec.decode_part(body, encoding).await
+    }
+    async fn encrypted_content(&self, raw: Vec<u8>) -> CoreResult<Option<Vec<u8>>> {
+        FakeMimeCodec.encrypted_content(raw).await
+    }
+    async fn parse_content(&self, content: Vec<u8>) -> CoreResult<MessageContent> {
+        FakeMimeCodec.parse_content(content).await
     }
     async fn build(&self, message: crate::model::OutgoingMessage) -> CoreResult<Vec<u8>> {
         self.store.save_draft(&self.newer).await?;

@@ -83,8 +83,13 @@ fn addresses(mailboxes: &[Mailbox]) -> Address<'_> {
 fn body(message: &OutgoingMessage) -> String {
     let typed = message.body_text.trim_end();
     let text = match &message.composition {
-        Composition::New | Composition::Continuation { .. } => typed.to_owned(),
-        Composition::Reply { original, .. } => format!("{typed}\n\n{}", reply_quote(original)),
+        Composition::New
+        | Composition::Continuation { .. }
+        | Composition::Reply { original: None, .. } => typed.to_owned(),
+        Composition::Reply {
+            original: Some(original),
+            ..
+        } => format!("{typed}\n\n{}", reply_quote(original)),
         Composition::Forward { original } => format!("{typed}\n\n{}", forward_block(original)),
     };
     text.replace("\r\n", "\n").replace('\r', "\n")

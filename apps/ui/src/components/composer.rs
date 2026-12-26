@@ -26,13 +26,15 @@ pub struct ComposerFile {
 }
 
 /// The composer. Enter sends, Shift+Enter adds a line, nothing happens
-/// while an input method composes; Escape drops the reply.
+/// while an input method composes; Escape drops the reply. `answers_encrypted`
+/// warns that the answer goes out in the clear.
 #[component]
 pub fn Composer(
     #[props(into)] text: String,
     files: Vec<ComposerFile>,
     reply: Option<QuoteView>,
     #[props(default)] recipients: Option<RecipientsView>,
+    #[props(default)] answers_encrypted: bool,
     can_send: bool,
     #[props(default)] busy: bool,
     oninput: EventHandler<String>,
@@ -50,6 +52,9 @@ pub fn Composer(
             }
             if let Some(reply) = reply {
                 ReplyChip { reply, onclear_reply }
+            }
+            if answers_encrypted {
+                p { class: "composer-note", role: "status", {s.reply_not_encrypted} }
             }
             if !files.is_empty() {
                 AttachedFiles { files, onremove_file }

@@ -19,14 +19,19 @@
 //! and counts the others as missing. A file starting with `photo` is a
 //! picture of 4 by 3 pixels. `List-Unsubscribe: <links separated by
 //! spaces>` and `List-Unsubscribe-Post: yes` are the unsubscribe headers.
+//! With `Encrypted: yes` the body is what [`FakeOpenPgp::encrypt`] gives:
+//! header lines and text, hidden from `parse`. `Autocrypt: <key>` is the
+//! sender's key.
+//!
+//! [`FakeOpenPgp::encrypt`]: super::FakeOpenPgp::encrypt
 
 use std::fmt::Write as _;
 
 use async_trait::async_trait;
 
 use crate::model::{
-    AttachmentMeta, CleanHtml, EmbeddedImage, EmbeddedImages, HeaderFacts, ImageFormat,
-    IncomingMessage, OutgoingMessage, PartialMessage, PhotoPreview, RemoteImages,
+    AttachmentMeta, CleanHtml, EmbeddedImage, EmbeddedImages, Encryption, HeaderFacts, ImageFormat,
+    IncomingMessage, MessageContent, OutgoingMessage, PartialMessage, PhotoPreview, RemoteImages,
     UnsubscribeHeaders,
 };
 use crate::ports::MimeCodec;
@@ -45,6 +50,18 @@ impl FakeMimeCodec {
         format!(
             "From: {from}\r\nTo: {}\r\nSubject: Hello\r\nMessage-ID: <{message_id}>\r\n\
              Date: {date_millis}\r\n\r\nBody of {message_id}",
+            to.join(", ")
+        )
+        .into_bytes()
+    }
+
+    /// Like [`mail`](Self::mail), with the subject `...` and `encrypted`
+    /// ([`FakeOpenPgp::encrypt`](super::FakeOpenPgp::encrypt)) as its body.
+    #[must_use]
+    pub fn encrypted(message_id: &str, from: &str, to: &[&str], encrypted: &str) -> Vec<u8> {
+        format!(
+            "From: {from}\r\nTo: {}\r\nSubject: ...\r\nMessage-ID: <{message_id}>\r\n\
+             Date: 1000\r\nEncrypted: yes\r\n\r\n{encrypted}",
             to.join(", ")
         )
         .into_bytes()
@@ -75,7 +92,22 @@ impl MimeCodec for FakeMimeCodec {
             })
             .collect();
         message.partial = true;
+        if message.encryption.is_some() {
+            message.encryption = Some(Encryption::NotLoaded);
+            message.attachments.clear();
+        }
         Ok(message)
+    }
+
+    async fn encrypted_content(&self, raw: Vec<u8>) -> CoreResult<Option<Vec<u8>>> {
+        let text = String::from_utf8_lossy(&raw);
+        let (header, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+        Ok(is_encrypted(header).then(|| body.as_bytes().to_vec()))
+    }
+
+    async fn parse_content(&self, content: Vec<u8>) -> CoreResult<MessageContent> {
+        let raw = [b"From: nobody@pulse.example\r\n", content.as_slice()].concat();
+        parse(&raw, Timestamp::from_millis(0)).map(MessageContent::from)
     }
 
     async fn attachment_content(&self, raw: Vec<u8>, part_path: String) -> CoreResult<Vec<u8>> {
@@ -216,6 +248,10 @@ fn escape_html(text: &str) -> String {
     escaped
 }
 
+fn is_encrypted(header: &str) -> bool {
+    header_values(header, "Encrypted").any(|value| value == "yes")
+}
+
 fn parse(raw: &[u8], fallback_date: Timestamp) -> CoreResult<IncomingMessage> {
     let text = String::from_utf8_lossy(raw);
     let (header, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
@@ -237,6 +273,7 @@ fn parse(raw: &[u8], fallback_date: Timestamp) -> CoreResult<IncomingMessage> {
             })
             .unwrap_or_default()
     };
+    let encryption = is_encrypted(header).then_some(Encryption::NoKey);
     let attachments = header_values(header, "Attachment")
         .enumerate()
         .map(|(index, line)| {
@@ -265,12 +302,20 @@ fn parse(raw: &[u8], fallback_date: Timestamp) -> CoreResult<IncomingMessage> {
             .and_then(|value| value.parse().ok())
             .map_or(fallback_date, Timestamp::from_millis),
         subject: one("Subject").map(str::to_owned),
-        body_text: body.to_owned(),
+        body_text: match encryption {
+            Some(_) => String::new(),
+            None => body.to_owned(),
+        },
         quoted_text: None,
         body_html: None,
         html_omitted: false,
         partial: false,
-        headers: HeaderFacts::default(),
+        encryption,
+        content_digest: None,
+        headers: HeaderFacts {
+            autocrypt_key: one("Autocrypt").map(|key| key.as_bytes().to_vec()),
+            ..HeaderFacts::default()
+        },
         seen: false,
         attachments,
         location: None,

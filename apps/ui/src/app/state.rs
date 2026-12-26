@@ -1,13 +1,14 @@
 //! The signals the containers share, provided by [`App`](super::App).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use dioxus::prelude::*;
 use pulse_core::model::Category;
-use pulse_core::{AccountId, AttachmentId, ConversationId};
+use pulse_core::{AccountId, AttachmentId, ConversationId, MessageId};
 
 use super::chat_actions::DeleteQuestion;
+use super::encryption::Enabling;
 use super::forward::{Forward, Forwards};
 use super::original::ShownOriginal;
 use super::remind::Reminding;
@@ -111,6 +112,10 @@ pub struct AppState {
     pub removals: Signal<Vec<Removal>>,
     /// The open question before removing an account.
     pub removal_question: Signal<Option<RemovalQuestion>>,
+    /// The open question before switching encryption on for an account.
+    pub enabling: Signal<Option<Enabling>>,
+    /// The messages being decrypted.
+    pub decrypting: Signal<HashSet<MessageId>>,
     /// The open question before deleting a message or a chat on the
     /// server.
     pub delete_question: Signal<Option<DeleteQuestion>>,
@@ -156,6 +161,8 @@ impl AppState {
             uploads: Signal::new(Uploads::new()),
             removals: Signal::new(Vec::new()),
             removal_question: Signal::new(None),
+            enabling: Signal::new(None),
+            decrypting: Signal::new(HashSet::new()),
             delete_question: Signal::new(None),
             reminding: Signal::new(None),
             sending_later: Signal::new(None),

@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::model::{AttachmentMeta, MessageLocation};
+use crate::model::{AttachmentMeta, ContentDigest, Encryption, MessageLocation};
 use crate::{Mailbox, Timestamp};
 
 /// Header facts used to recognise bulk mail (spec §3.1). The MIME parser
@@ -23,6 +23,10 @@ pub struct HeaderFacts {
     /// Whether it is a delivery report (RFC 3464): a server says what
     /// became of a message the user sent.
     pub delivery_report: bool,
+    /// The sender's public key, as they wrote it into the `Autocrypt` header
+    /// (Autocrypt Level 1). `None` if the header is missing, malformed or
+    /// names another address than the sender's.
+    pub autocrypt_key: Option<Vec<u8>>,
 }
 
 /// A parsed message from the server (or a local outgoing one).
@@ -67,6 +71,14 @@ pub struct IncomingMessage {
     /// text part (if one was small enough) and the attachments from the
     /// server's part list. The original (.eml) is fetched on demand.
     pub partial: bool,
+    /// How far reading it got if it is encrypted. The parser only sees that
+    /// it is (`NoKey`, or `NotLoaded` for a partial message) and leaves out
+    /// the text and files;
+    /// [`MailReader`](crate::services::MailReader) decrypts it.
+    pub encryption: Option<Encryption>,
+    /// See [`Message::content_digest`](crate::model::Message). The parser
+    /// leaves it empty.
+    pub content_digest: Option<ContentDigest>,
     /// Bulk-mail header facts.
     pub headers: HeaderFacts,
     /// The server's `\Seen` flag.
@@ -85,6 +97,7 @@ impl fmt::Debug for HeaderFacts {
             .field("has_precedence", &self.precedence.is_some())
             .field("has_auto_submitted", &self.auto_submitted.is_some())
             .field("delivery_report", &self.delivery_report)
+            .field("has_autocrypt_key", &self.autocrypt_key.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -110,6 +123,7 @@ mod tests {
             precedence: Some("bulk".into()),
             auto_submitted: Some("auto-generated".into()),
             delivery_report: false,
+            autocrypt_key: Some(b"key".to_vec()),
         };
         let debug = format!("{facts:?}");
         assert!(!debug.contains("shop.example"), "{debug}");

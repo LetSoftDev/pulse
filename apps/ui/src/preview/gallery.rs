@@ -3,7 +3,7 @@
 
 use dioxus::prelude::*;
 use pulse_core::AccountId;
-use pulse_core::model::{AccountActivity, Category, ImageSender, Settings};
+use pulse_core::model::{AccountActivity, Category, Fingerprint, ImageSender, Settings};
 
 use super::accounts::{
     add_account, add_account_check, add_account_form, add_account_no_browser, add_account_oauth,
@@ -12,17 +12,20 @@ use super::accounts::{
 };
 use super::conversations::{
     conversation, conversation_delete, conversation_delete_chat, conversation_drop,
-    conversation_files, conversation_forwarded, conversation_later, conversation_menu,
-    conversation_original, conversation_original_remembered, conversation_original_text,
-    conversation_search, conversation_thread,
+    conversation_encrypted, conversation_files, conversation_forwarded, conversation_later,
+    conversation_menu, conversation_original, conversation_original_remembered,
+    conversation_original_text, conversation_search, conversation_thread,
 };
+use super::encryption::settings_encryption;
 use super::files::{files_empty, files_tab};
 use super::fixtures::{account, address, chat_rows};
 use super::newsletter::{
     unsubscribe_accepted, unsubscribe_asking, unsubscribe_failed, unsubscribe_not_offered,
     unsubscribe_page, unsubscribe_question,
 };
-use super::people::{forward, forward_ready, new_chat, new_chat_accounts, people_card, people_tab};
+use super::people::{
+    forward, forward_encrypted, forward_ready, new_chat, new_chat_accounts, people_card, people_tab,
+};
 use super::reminders::{archived_rows, remind};
 use super::search::{search_nothing, search_results};
 use super::send_later::send_later;
@@ -38,6 +41,7 @@ use crate::screens::{
 };
 use crate::view::accounts::{account_banner, account_row};
 use crate::view::chat_menu::ChatAction;
+use crate::view::encryption::encryption_row;
 use crate::view::export::{ExportForm, ImportForm, PassphraseProblem};
 use crate::view::image_senders::image_sender_rows;
 use crate::view::removal::Removal;
@@ -67,6 +71,7 @@ pub const SCREENS: &[Screen] = &[
     ("new-chat-accounts", new_chat_accounts),
     ("forward", forward),
     ("forward-ready", forward_ready),
+    ("forward-encrypted", forward_encrypted),
     ("people", people_tab),
     ("people-card", people_card),
     ("files", files_tab),
@@ -78,6 +83,7 @@ pub const SCREENS: &[Screen] = &[
     ("conversation-search", conversation_search),
     ("conversation-forwarded", conversation_forwarded),
     ("conversation-files", conversation_files),
+    ("conversation-encrypted", conversation_encrypted),
     ("conversation-thread", conversation_thread),
     ("conversation-drop", conversation_drop),
     ("conversation-later", conversation_later),
@@ -102,6 +108,7 @@ pub const SCREENS: &[Screen] = &[
     ("settings-account-browser", edit_account_browser),
     ("settings-remove", settings_remove),
     ("settings-export", settings_export),
+    ("settings-encryption", settings_encryption),
     ("settings-wipe", settings_wipe),
     ("settings-wipe-left", settings_wipe_left),
     ("settings-wipe-failed", settings_wipe_failed),
@@ -222,7 +229,7 @@ fn chats_menu() -> Element {
     }
 }
 
-fn settings() -> Element {
+pub(super) fn settings() -> Element {
     settings_screen(false, ExportForm::default())
 }
 
@@ -297,6 +304,8 @@ fn settings_screen(removing: bool, export: ExportForm) -> Element {
         account("work@company.example", AccountActivity::NeedsSignIn),
     ];
     accounts[0].unreadable = 3;
+    let key = Fingerprint::new("4F1C09AB27D35E68F0B1C2D3E4F5061728394A5B");
+    accounts[0].encryption_key = Some(key);
     let senders = [ImageSender {
         account_id: accounts[0].account.id,
         address: address("news@shop.example"),
@@ -314,6 +323,7 @@ fn settings_screen(removing: bool, export: ExportForm) -> Element {
                 SettingsPane {
                     accounts: accounts.iter().map(|a| account_row(a, s)).collect::<Vec<_>>(),
                     removals,
+                    encryption: accounts.iter().map(encryption_row).collect::<Vec<_>>(),
                     settings: Settings::default(),
                     image_senders: image_sender_rows(&senders, &accounts),
                     onforget: |_| {},
@@ -321,6 +331,7 @@ fn settings_screen(removing: bool, export: ExportForm) -> Element {
                     onadd: |()| {},
                     onedit: |_| {},
                     onremove: |_| {},
+                    onencrypt: |_| {},
                     onchange: |_| {},
                     export,
                     onexport: |_| {},

@@ -8,17 +8,20 @@
 //! values come from the server, so each is checked before it is written
 //! into a header line.
 
-use pulse_core::model::{AttachmentMeta, IncomingMessage, PartialMessage, RemotePart};
+use pulse_core::model::{AttachmentMeta, Encryption, IncomingMessage, PartialMessage, RemotePart};
 
 use crate::MimeError;
+use crate::encrypted::is_encrypted;
 use crate::parse::parse_message;
+use crate::parser::parse;
 
 /// Transfer encodings the synthetic part may declare. Anything else is
 /// not decodable, and the text part is then left out.
 const ENCODINGS: [&str; 5] = ["7bit", "8bit", "binary", "base64", "quoted-printable"];
 
 /// Parses `partial` into a message with `partial = true`. The attachments
-/// carry the server's part numbers and sizes.
+/// carry the server's part numbers and sizes. An encrypted message has none:
+/// its parts are the envelope, not files.
 pub fn parse_partial_message(partial: &PartialMessage) -> Result<IncomingMessage, MimeError> {
     let (synthetic, listed) = synthesize(partial);
     let mut message = parse_message(&synthetic, partial.fallback_date)?;
@@ -36,6 +39,11 @@ pub fn parse_partial_message(partial: &PartialMessage) -> Result<IncomingMessage
         })
         .collect();
     message.partial = true;
+    if is_encrypted(&parse(&partial.header)?) {
+        message.encryption = Some(Encryption::NotLoaded);
+        message.body_text.clear();
+        message.attachments.clear();
+    }
     Ok(message)
 }
 
@@ -254,6 +262,29 @@ Content-Type: multipart/mixed;\r\n boundary=\"outer\"\r\n\r\n";
         assert_eq!(message.attachments.len(), 1);
         assert_eq!(message.attachments[0].mime_type, "application/octet-stream");
         assert!(message.cc.is_empty());
+    }
+
+    /// The two parts of its envelope are not files to download.
+    #[test]
+    fn a_large_encrypted_message_is_not_loaded() {
+        let header = String::from_utf8(HEADER.to_vec()).unwrap().replace(
+            "multipart/mixed;",
+            "multipart/encrypted; protocol=\"application/pgp-encrypted\";",
+        );
+        let partial = PartialMessage {
+            header: header.into_bytes(),
+            parts: vec![
+                part("1", "application/pgp-encrypted", 11),
+                part("2", "application/octet-stream", 9_000_000),
+            ],
+            text: None,
+            fallback_date: Timestamp::from_millis(0),
+        };
+        let message = parse_partial_message(&partial).unwrap();
+        assert_eq!(message.encryption, Some(Encryption::NotLoaded));
+        assert!(message.partial);
+        assert!(message.attachments.is_empty());
+        assert_eq!(message.subject.as_deref(), Some("Photos"));
     }
 
     #[test]

@@ -161,6 +161,7 @@ mod tests {
             activity,
             sending: SendingState::Ready,
             unreadable: 0,
+            encryption_key: None,
         }
     }
 

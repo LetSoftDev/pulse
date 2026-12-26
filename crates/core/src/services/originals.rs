@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use crate::model::{Direction, EmbeddedImages, ImageSender, RemoteImages};
 use crate::ports::{BlobStore, MailSessions, MimeCodec, Store, on_session};
+use crate::services::MailReader;
 use crate::services::server_fetch::{MAX_FETCH_BYTES, fetch_whole};
 use crate::views::{OriginalView, SenderImages};
 use crate::{CoreError, CoreResult, MessageId};
@@ -18,6 +19,7 @@ pub struct OriginalService {
     blobs: Arc<dyn BlobStore>,
     sessions: Arc<dyn MailSessions>,
     codec: Arc<dyn MimeCodec>,
+    reader: Arc<MailReader>,
 }
 
 impl OriginalService {
@@ -28,12 +30,14 @@ impl OriginalService {
         blobs: Arc<dyn BlobStore>,
         sessions: Arc<dyn MailSessions>,
         codec: Arc<dyn MimeCodec>,
+        reader: Arc<MailReader>,
     ) -> Self {
         Self {
             store,
             blobs,
             sessions,
             codec,
+            reader,
         }
     }
 
@@ -140,10 +144,12 @@ impl OriginalService {
     pub async fn embedded_images(&self, id: MessageId) -> CoreResult<EmbeddedImages> {
         // Sync did not fetch a partial message because of its size; its
         // pictures are attachments the user can download one by one.
-        if self.store.message(id).await?.partial {
+        let message = self.store.message(id).await?;
+        if message.partial {
             return Ok(EmbeddedImages::default());
         }
         let raw = self.source(id).await?;
+        let raw = self.reader.plain(&message, raw).await?;
         self.codec.embedded_images(raw).await
     }
 
@@ -197,6 +203,7 @@ mod tests {
             f.blobs.clone(),
             f.sessions.clone(),
             Arc::new(FakeMimeCodec),
+            f.reader.clone(),
         )
     }
 
@@ -410,6 +417,7 @@ mod tests {
                 attachments: Vec::new(),
                 reply_to: None,
                 forward_of: None,
+                reveals_encrypted: false,
                 draft_revision: None,
                 send_at: None,
             })

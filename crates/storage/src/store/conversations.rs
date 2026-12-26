@@ -2,7 +2,8 @@
 
 use async_trait::async_trait;
 use pulse_core::model::{
-    Category, CategorySource, Conversation, ConversationKey, Direction, MessageStatus, Reminder,
+    Category, CategorySource, Conversation, ConversationKey, Direction, Encryption, MessageStatus,
+    Reminder,
 };
 use pulse_core::ports::ConversationRepo;
 use pulse_core::views::{ChatListItem, ChatListQuery, preview_of};
@@ -26,7 +27,8 @@ use crate::StorageError;
 const CHAT_LIST_SQL: &str = "
     SELECT c.id, c.account_id, c.title, c.category, c.last_message_at, c.unread_count,
            m.body_text, m.direction, m.status, c.archived, c.category_source,
-           c.key_kind, c.key_value, c.pinned, c.muted, c.remind_at
+           c.key_kind, c.key_value, c.pinned, c.muted, c.remind_at,
+           m.encryption
     FROM conversations c
     LEFT JOIN messages m ON m.seq = (
         SELECT seq FROM messages WHERE conversation_id = c.id ORDER BY date DESC, seq DESC LIMIT 1)
@@ -219,6 +221,7 @@ fn chat_list_item(row: &Row<'_>) -> Result<ChatListItem, StorageError> {
     let body: Option<String> = row.get(6)?;
     let direction: Option<String> = row.get(7)?;
     let status: Option<String> = row.get(8)?;
+    let encryption: Option<String> = row.get(16)?;
     Ok(ChatListItem {
         conversation_id: parse(&text(row, 0)?, "conversation id")?,
         account_id: parse(&text(row, 1)?, "account id")?,
@@ -234,6 +237,9 @@ fn chat_list_item(row: &Row<'_>) -> Result<ChatListItem, StorageError> {
             .transpose()?,
         last_status: status
             .map(|value| enum_value(&value, MessageStatus::parse, "message status"))
+            .transpose()?,
+        last_encryption: encryption
+            .map(|value| enum_value(&value, Encryption::parse, "encryption"))
             .transpose()?,
         archived: row.get(9)?,
         pinned: row.get(13)?,

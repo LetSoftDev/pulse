@@ -397,6 +397,10 @@ strings! {
         forward_plain,
         /// Under the forwarded message: its files are sent too.
         forward_files,
+        /// Switch: forward an encrypted message in the clear.
+        forward_reveal,
+        /// Under it: what that means.
+        forward_reveal_note,
         /// Button: send the forward.
         forward_send,
         /// Button: a banner's message is not needed any more.
@@ -559,6 +563,32 @@ strings! {
         send,
         /// Button: drop the reply.
         remove_reply,
+        /// Above the composer: the answer to an encrypted message is not.
+        reply_not_encrypted,
+
+        // Encrypted messages.
+        /// Instead of the text of a message that could not be decrypted.
+        encrypted_message,
+        /// Why: no key for it.
+        locked_no_key,
+        /// Why: too large to come with the rest of the mail.
+        locked_not_loaded,
+        /// Why: changed, cut off, or far too large.
+        locked_damaged,
+        /// Button: try to read it.
+        decrypt,
+        /// The same button while it runs.
+        decrypting,
+        /// Under a message: encrypted, not signed.
+        encrypted_unsigned,
+        /// Encrypted, signed with the key known for its sender.
+        encrypted_signed,
+        /// Encrypted by the user, signed with their key.
+        encrypted_signed_by_you,
+        /// Encrypted, signed with a key not known for its sender.
+        encrypted_unknown_signer,
+        /// Encrypted, the signature is wrong.
+        encrypted_bad_signature,
 
         // Settings.
         /// Section: accounts.
@@ -571,6 +601,30 @@ strings! {
         removing,
         /// What removing an account deletes.
         remove_account_text,
+        /// Removing an account deletes its encryption key too.
+        remove_key_warning,
+        /// Section: end-to-end encryption.
+        encryption_title,
+        /// Under the section: what it is, and what it is not yet.
+        encryption_note,
+        /// Under an export that could not hold every key.
+        export_key_missing,
+        /// An account without a key.
+        encryption_off,
+        /// An account with one, above the key's number.
+        encryption_on,
+        /// Under the number: why to keep a copy.
+        encryption_copy_note,
+        /// Button: open the export form, whose file holds the key.
+        encryption_save_copy,
+        /// Button: ask before switching it on.
+        encryption_open,
+        /// The question's title.
+        encryption_question,
+        /// The question: what to know first.
+        encryption_question_detail,
+        /// Button: switch it on.
+        encryption_turn_on,
         /// A removal refused while a send runs.
         remove_while_sending,
         /// A removal that failed after the account was hidden.
@@ -878,6 +932,8 @@ strings! {
         remove_account_named: fn(&str) -> String,
         /// "Remove me@example.com?": the question's title.
         remove_account_title: fn(&str) -> String,
+        /// What switching encryption on does, for the account's address.
+        encryption_question_text: fn(&str) -> String,
         /// The warning about sends that may or may not have gone out.
         uncertain_sends_warning: fn(u32) -> String,
         /// The warning about messages that wait for their time.

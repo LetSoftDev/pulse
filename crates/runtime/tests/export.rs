@@ -90,6 +90,7 @@ fn export_from(dir: &Path, server: &Arc<InMemoryMailServer>) -> Vec<u8> {
             .export(Secret::from(PASSPHRASE.to_owned()))
             .await
             .unwrap()
+            .bytes
     });
     drop(pulse);
     runtime.shutdown();

@@ -3,7 +3,8 @@
 //! rows the store reads and writes for it in
 //! [`ArchiveRepo`](crate::ports::ArchiveRepo).
 //!
-//! Mail is not exported (it syncs again), nor passwords, tokens or keys.
+//! Mail is not exported (it syncs again), nor passwords or tokens. The keys
+//! of encrypted mail are: nothing else could bring them back.
 //! Archived flags are not kept either: synced mail is incoming and
 //! un-archives its conversation (spec §2.3).
 //!
@@ -16,7 +17,7 @@ use crate::model::{
     AuthMethod, Category, CategorySource, Conversation, ConversationKey, Endpoint, ProviderKind,
     Reminder, SecretRef, Settings,
 };
-use crate::{AccountId, EmailAddress, Mailbox};
+use crate::{AccountId, EmailAddress, Mailbox, Secret};
 
 string_enum! {
     /// How an exported account signs in. Only the kind is kept: the
@@ -83,6 +84,9 @@ pub struct ArchivedAccount {
     pub sign_in: SignInKind,
     /// How many days of history to sync; `None` means all.
     pub history_days: Option<u32>,
+    /// The secret half of its encryption key: the one secret an export holds
+    /// (ADR 0025). Without it the encrypted mail could not be read elsewhere.
+    pub encryption_key: Option<Secret>,
 }
 
 /// A contact as exported.
@@ -214,6 +218,7 @@ impl fmt::Debug for ArchivedAccount {
         f.debug_struct("ArchivedAccount")
             .field("provider", &self.provider)
             .field("sign_in", &self.sign_in)
+            .field("has_encryption_key", &self.encryption_key.is_some())
             .finish_non_exhaustive()
     }
 }
@@ -301,6 +306,7 @@ mod tests {
                 login: Some("anna.secret".into()),
                 sign_in: SignInKind::Password,
                 history_days: None,
+                encryption_key: Some(Secret::from("secret key".to_owned())),
             }],
             contacts: vec![ArchivedContact {
                 address: addr("anna@pulse.example"),

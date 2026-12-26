@@ -97,7 +97,7 @@ async fn a_click_closes_the_question_before_removing_an_account() {
     app.act(|state| {
         let mut pane = state.pane;
         pane.set(Pane::Settings);
-        removal::ask(core, state, anna.1, "me@pulse.example".into(), &EN);
+        removal::ask(core, state, anna.1, ("me@pulse.example".into(), false), &EN);
     });
     app.until_state("the question", |state| {
         state.removal_question.peek().is_some()

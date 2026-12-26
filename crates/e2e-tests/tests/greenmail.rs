@@ -18,7 +18,7 @@ use pulse_core::model::{Account, AuthMethod, Endpoint, SecretRef, Security};
 use pulse_core::ports::{
     AccountRepo, ConversationRepo, MessageRepo, Store, SyncStateRepo, WorkerControl,
 };
-use pulse_core::services::{CredentialService, SendRequest, SendService};
+use pulse_core::services::{CredentialService, KeyService, MailReader, SendRequest, SendService};
 use pulse_core::testing::fixtures::{account_at, mailbox};
 use pulse_core::testing::{
     FakeAuthenticator, InMemoryBlobStore, InMemorySecretStore, RecordingNotifier,
@@ -26,6 +26,7 @@ use pulse_core::testing::{
 use pulse_core::{AccountId, Secret};
 use pulse_email::{EmailTransport, TlsTrust, TransportConfig};
 use pulse_mime::MailCodec;
+use pulse_openpgp::PgpEngine;
 use pulse_runtime::SystemClock;
 use pulse_storage::SqliteStore;
 use pulse_sync::{Supervisor, SyncContext, SyncSettings};
@@ -115,8 +116,23 @@ async fn a_sent_message_is_synced_once_and_a_restart_adds_nothing() {
     let store = Arc::new(SqliteStore::open_in_memory().unwrap());
     let blobs = Arc::new(InMemoryBlobStore::new());
     let clock = Arc::new(SystemClock);
+    let secrets = Arc::new(InMemorySecretStore::new());
+    let openpgp = Arc::new(PgpEngine);
+    let keys = KeyService::new(
+        store.clone(),
+        secrets.clone(),
+        openpgp.clone(),
+        clock.clone(),
+    );
+    let reader = Arc::new(MailReader::new(
+        store.clone(),
+        Arc::new(MailCodec),
+        openpgp,
+        Arc::new(keys),
+        clock.clone(),
+    ));
     let credentials = Arc::new(CredentialService::new(
-        Arc::new(InMemorySecretStore::new()),
+        secrets,
         Arc::new(FakeAuthenticator::new()),
         clock.clone(),
     ));
@@ -144,7 +160,7 @@ async fn a_sent_message_is_synced_once_and_a_restart_adds_nothing() {
             trust: TlsTrust::Pinned(pin),
             ..TransportConfig::default()
         })),
-        codec: Arc::new(MailCodec),
+        reader,
         credentials,
         clock: clock.clone(),
         events: events.clone(),
@@ -178,6 +194,7 @@ async fn a_sent_message_is_synced_once_and_a_restart_adds_nothing() {
             attachments: Vec::new(),
             reply_to: None,
             forward_of: None,
+            reveals_encrypted: false,
             draft_revision: None,
             send_at: None,
         })
@@ -230,6 +247,7 @@ async fn a_sent_message_is_synced_once_and_a_restart_adds_nothing() {
             attachments: Vec::new(),
             reply_to: None,
             forward_of: None,
+            reveals_encrypted: false,
             draft_revision: None,
             send_at: None,
         })

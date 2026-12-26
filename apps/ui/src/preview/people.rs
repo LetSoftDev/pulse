@@ -56,15 +56,20 @@ fn new_chat_screen(accounts: Vec<String>) -> Element {
 
 /// *Forward message* before a recipient is chosen.
 pub(super) fn forward() -> Element {
-    forward_screen("", "")
+    forward_screen("", "", false)
 }
 
 /// *Forward message*, ready to send.
 pub(super) fn forward_ready() -> Element {
-    forward_screen("lena@studio.example", "The figures we talked about.")
+    forward_screen("lena@studio.example", "The figures we talked about.", false)
 }
 
-fn forward_screen(to: &'static str, text: &'static str) -> Element {
+/// *Forward message* for one that was encrypted.
+pub(super) fn forward_encrypted() -> Element {
+    forward_screen("lena@studio.example", "", true)
+}
+
+fn forward_screen(to: &'static str, text: &'static str, encrypted: bool) -> Element {
     rsx! {
         DesktopLayout {
             list: list(true, Tab::Chats),
@@ -79,10 +84,12 @@ fn forward_screen(to: &'static str, text: &'static str) -> Element {
                         text: "Here is the plan for the third quarter, with the figures by region.".into(),
                     },
                     has_files: true,
+                    reveals: encrypted.then_some(false),
                     can_send: new_chat_target(to).is_some(),
                     notice: None,
                     onto: |_| {},
                     ontext: |_| {},
+                    onreveal: |_| {},
                     onsend: |()| {},
                     oncancel: |()| {},
                 }

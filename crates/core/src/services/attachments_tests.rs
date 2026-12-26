@@ -14,6 +14,7 @@ fn service(f: &ServerFixture) -> AttachmentService {
         f.blobs.clone(),
         Arc::new(FakeMimeCodec),
         f.sessions.clone(),
+        f.reader.clone(),
         f.clock.clone(),
         f.events.clone(),
     )
@@ -157,6 +158,7 @@ async fn a_message_not_on_the_server_yet_takes_the_file_from_its_outbox_job() {
         attachments: vec![file],
         reply_to: None,
         forward_of: None,
+        reveals_encrypted: false,
         draft_revision: None,
         send_at: None,
     })
@@ -408,4 +410,63 @@ async fn a_photo_gone_from_the_server_and_other_files_are_left_out() {
     let runs = f.sessions.runs();
     assert!(service.photo_previews(pdf).await.unwrap().is_empty());
     assert_eq!(f.sessions.runs(), runs, "a PDF is not downloaded for it");
+}
+
+/// The files of an encrypted message are inside of what was encrypted.
+#[tokio::test]
+async fn a_file_of_an_encrypted_message_is_decrypted() {
+    let f = ServerFixture::new().await;
+    f.keys.enable(f.account.id).await.unwrap();
+    let content = "Attachment: application/pdf 25504446 plan.pdf\r\n\r\nSee the file";
+    let raw = f.encrypted("e1@pulse.example", content, None).await;
+    let message = f.arrive(&raw).await;
+    let file = first_attachment(&f, message).await;
+
+    let downloaded = service(&f).download(file.id).await.unwrap();
+
+    let blob = downloaded.blob.unwrap();
+    assert_eq!(f.blobs.get(blob).await.unwrap(), b"%PDF");
+}
+
+/// A server could otherwise slip a file into a message somebody signed.
+#[tokio::test]
+async fn a_file_of_other_encrypted_content_is_refused() {
+    let f = ServerFixture::new().await;
+    f.keys.enable(f.account.id).await.unwrap();
+    let content = |hex: &str| format!("Attachment: application/pdf {hex} plan.pdf\r\n\r\nHi");
+    let raw = f.encrypted("e1@pulse.example", &content("25"), None).await;
+    let other = f.encrypted("e1@pulse.example", &content("26"), None).await;
+    let at = f.deliver("INBOX", &other);
+    let id = f.store_whole(&raw, &[at]).await;
+    let file = first_attachment(&f, id).await;
+
+    let refused = service(&f).download(file.id).await;
+
+    assert!(
+        matches!(refused, Err(CoreError::Protocol(_))),
+        "{refused:?}"
+    );
+}
+
+/// Nor may it change a picture, which is shown without anybody asking.
+#[tokio::test]
+async fn a_photo_of_other_encrypted_content_is_not_shown() {
+    let shown = async |stored: &str, on_server: &str| {
+        let f = ServerFixture::new().await;
+        f.keys.enable(f.account.id).await.unwrap();
+        let hex = |photo: &str| -> String { photo.bytes().map(|b| format!("{b:02x}")).collect() };
+        let content = |photo| format!("Attachment: image/png {} a.png\r\n\r\nHi", hex(photo));
+        let raw = f
+            .encrypted("e1@pulse.example", &content(stored), None)
+            .await;
+        let other = f
+            .encrypted("e1@pulse.example", &content(on_server), None)
+            .await;
+        let at = f.deliver("INBOX", &other);
+        let id = f.store_whole(&raw, &[at]).await;
+        service(&f).photo_previews(id).await.map(|all| all.len())
+    };
+    assert_eq!(shown("photo 1", "photo 1").await, Ok(1));
+    let refused = shown("photo 1", "photo 2").await;
+    assert!(matches!(refused, Ok(0) | Err(_)), "{refused:?}");
 }

@@ -4,10 +4,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pulse_core::events::EventBus;
-use pulse_core::ports::{
-    BlobStore, Clock, MAX_IDLE_WAIT, MailTransport, MimeCodec, Notifier, Store,
-};
-use pulse_core::services::CredentialService;
+use pulse_core::ports::{BlobStore, Clock, MAX_IDLE_WAIT, MailTransport, Notifier, Store};
+use pulse_core::services::{CredentialService, MailReader};
 
 /// The ports the workers use, built once by the runtime.
 pub struct SyncContext {
@@ -17,8 +15,8 @@ pub struct SyncContext {
     pub blobs: Arc<dyn BlobStore>,
     /// IMAP sessions and SMTP sends.
     pub transport: Arc<dyn MailTransport>,
-    /// Parses fetched mail (off the async threads, see the port).
-    pub codec: Arc<dyn MimeCodec>,
+    /// Reads fetched mail, encrypted or not (off the async threads).
+    pub reader: Arc<MailReader>,
     /// Credentials for each connection, refreshed when needed.
     pub credentials: Arc<CredentialService>,
     /// "Now", for cursors, schedules and the outbox.

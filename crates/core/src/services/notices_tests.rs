@@ -83,6 +83,24 @@ async fn a_new_message_shows_sender_and_text_by_default() {
     );
 }
 
+/// macOS keeps what a notice said, out of reach of Pulse's encryption.
+#[tokio::test]
+async fn the_text_of_an_encrypted_message_is_not_shown() {
+    let f = fixture().await;
+    let mut message = incoming("e1@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+    message.body_text = "The secret plan".into();
+    message.encryption = Some(crate::model::Encryption::Signed);
+    let id = f.store_one(message).await;
+
+    f.service.new_mail(&[id]).await.unwrap();
+
+    let [Notice::NewMessage { sender, text, .. }] = &f.notifier.notices()[..] else {
+        panic!("{:?}", f.notifier.notices());
+    };
+    assert_eq!(sender.as_deref(), Some("anna@pulse.example"));
+    assert_eq!(*text, None);
+}
+
 #[tokio::test]
 async fn a_muted_chat_is_silent_and_others_are_not() {
     let f = fixture().await;
@@ -229,6 +247,7 @@ async fn failed_and_uncertain_sends_notify() {
             attachments: Vec::new(),
             reply_to: None,
             forward_of: None,
+            reveals_encrypted: false,
             draft_revision: None,
             send_at: None,
         })

@@ -85,6 +85,24 @@ async fn export_saves_an_encrypted_file_to_downloads() {
     assert!(!after.open && !after.busy && after.error.is_none());
 }
 
+/// The user counts on the file as the copy of the key.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_export_without_the_key_says_so() {
+    let fake = FakeCore::new().await;
+    let account = fake.world.account.id;
+    let enabled = fake.core.enable_encryption(account).await;
+    let lost = fake.world.keys.forget(account).await;
+    assert!(enabled.is_ok() && lost.is_ok());
+    let mut app = settings_open(&fake).await;
+    let form = typed(&app, PASSPHRASE, PASSPHRASE);
+    let env = app.env();
+    app.act(|_| spawn(data::export(env, form, &EN)));
+    app.until_state("the export saved", |_| form.peek().saved.is_some())
+        .await;
+    let error = form.peek().error.clone();
+    assert_eq!(error.as_deref(), Some(EN.export_key_missing));
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn passphrases_that_differ_or_are_short_export_nothing() {
     let fake = FakeCore::new().await;
@@ -119,7 +137,8 @@ async fn import_from_welcome_restores_accounts() {
         .core
         .export(Secret::from(PASSPHRASE.to_owned()))
         .await
-        .unwrap_or_else(|error| panic!("{error:?}"));
+        .unwrap_or_else(|error| panic!("{error:?}"))
+        .bytes;
     let fake = FakeCore::empty_with_archives(Arc::clone(&source.archives));
     let mut app = Harness::running(&fake, true);
     app.until("welcome", |html| html.contains(EN.import_open))
@@ -152,7 +171,8 @@ async fn a_wrong_passphrase_says_so() {
         .core
         .export(Secret::from(PASSPHRASE.to_owned()))
         .await
-        .unwrap_or_else(|error| panic!("{error:?}"));
+        .unwrap_or_else(|error| panic!("{error:?}"))
+        .bytes;
     let fake = FakeCore::empty_with_archives(Arc::clone(&source.archives));
     let mut app = Harness::running(&fake, true);
     app.until("welcome", |html| html.contains(EN.import_open))

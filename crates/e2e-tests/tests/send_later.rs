@@ -50,6 +50,7 @@ fn a_message_for_later_arrives_at_its_time_and_dated_so() {
         attachments: Vec::new(),
         reply_to: None,
         forward_of: None,
+        reveals_encrypted: false,
         draft_revision: None,
         send_at: Some(at),
     };

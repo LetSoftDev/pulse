@@ -95,6 +95,7 @@ fn import_of(account: &Account) -> RestoreRows {
             choice(account.id, plan(), Category::Chat),
         ],
         drafts: vec![restored_draft(account.id, plan(), "Draft of the plan")],
+        keys: Vec::new(),
     }
 }
 

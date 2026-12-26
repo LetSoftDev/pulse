@@ -149,6 +149,8 @@ fn preview(item: &ChatListItem, s: &Strings) -> (String, PreviewTone) {
     let Some(text) = item.preview.as_deref() else {
         return (s.no_messages.to_owned(), PreviewTone::Muted);
     };
+    let locked = item.last_encryption.is_some_and(|last| !last.is_read());
+    let text = if locked { s.encrypted_message } else { text };
     if item.last_direction == Some(Direction::Outgoing) {
         (format!("{}{text}", s.you_prefix), PreviewTone::Muted)
     } else if item.unread_count > 0 {
@@ -207,6 +209,7 @@ mod tests {
             preview: Some("See you".into()),
             last_direction: Some(Direction::Incoming),
             last_status: Some(MessageStatus::Received),
+            last_encryption: None,
             archived: false,
             pinned: false,
             muted: false,

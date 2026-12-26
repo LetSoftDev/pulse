@@ -15,12 +15,13 @@ use crate::view::refresh::Refresh;
 use crate::view::removal::{Removal, RemovalQuestion, removal_failure};
 
 /// Reads what of the account's outgoing mail would be lost, then opens
-/// the question (or says why it cannot).
+/// the question (or says why it cannot). `has_key`: the account has an
+/// encryption key, which would be lost too.
 pub fn ask(
     pulse: Arc<dyn Pulse>,
     state: AppState,
     account: AccountId,
-    address: String,
+    (address, has_key): (String, bool),
     s: &'static Strings,
 ) {
     let (mut question, mut notice) = (state.removal_question, state.notice);
@@ -30,6 +31,7 @@ pub fn ask(
                 account,
                 address,
                 unfinished,
+                has_key,
             })),
             Err(error) => notice.set(Some(error_text(s, &error).headline.to_owned())),
         }

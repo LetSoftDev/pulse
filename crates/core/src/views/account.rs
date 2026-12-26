@@ -1,6 +1,6 @@
 //! An account as the account list and settings show it.
 
-use crate::model::{Account, AccountActivity, SendingState};
+use crate::model::{Account, AccountActivity, Fingerprint, SendingState};
 
 /// An account in the account list and settings.
 ///
@@ -16,4 +16,6 @@ pub struct AccountView {
     /// How many of its messages Pulse could not read; not those the server
     /// only held back, which come later by themselves.
     pub unreadable: u32,
+    /// The user's key, if encryption is switched on.
+    pub encryption_key: Option<Fingerprint>,
 }

@@ -15,7 +15,8 @@ use crate::ports::{
     ArchiveCodec, ArchiveRows, BlobStore, Clock, DraftRow, ExportFileError, MAX_EXPORT_FILE_BYTES,
     RestoreRows, RestoredDraft, Store, WorkerControl,
 };
-use crate::views::ImportReport;
+use crate::services::KeyService;
+use crate::views::{ExportFile, ImportReport};
 use crate::{AccountId, CoreError, CoreResult, EmailAddress, Secret, Timestamp};
 
 /// What the JSON of an export adds to its draft files (settings,
@@ -28,6 +29,7 @@ pub struct ExportService {
     store: Arc<dyn Store>,
     blobs: Arc<dyn BlobStore>,
     archives: Arc<dyn ArchiveCodec>,
+    keys: Arc<KeyService>,
     workers: Arc<dyn WorkerControl>,
     clock: Arc<dyn Clock>,
     events: EventBus,
@@ -41,6 +43,7 @@ impl ExportService {
         store: Arc<dyn Store>,
         blobs: Arc<dyn BlobStore>,
         archives: Arc<dyn ArchiveCodec>,
+        keys: Arc<KeyService>,
         workers: Arc<dyn WorkerControl>,
         clock: Arc<dyn Clock>,
         events: EventBus,
@@ -49,6 +52,7 @@ impl ExportService {
             store,
             blobs,
             archives,
+            keys,
             workers,
             clock,
             events,
@@ -64,11 +68,20 @@ impl ExportService {
     }
 
     /// See [`Pulse::export`](crate::facade::Pulse::export).
-    pub async fn export(&self, passphrase: Secret) -> CoreResult<Vec<u8>> {
+    pub async fn export(&self, passphrase: Secret) -> CoreResult<ExportFile> {
         let rows = self.store.archive_rows().await?;
         self.check_size(&rows)?;
+        let ids: Vec<_> = rows.accounts.iter().map(|account| account.id).collect();
         let archive = self.archive(rows).await?;
-        self.archives.seal(archive, passphrase).await
+        let mut key_missing = false;
+        for (id, account) in ids.into_iter().zip(&archive.accounts) {
+            key_missing |=
+                account.encryption_key.is_none() && self.store.own_key(id).await?.is_some();
+        }
+        Ok(ExportFile {
+            bytes: self.archives.seal(archive, passphrase).await?,
+            key_missing,
+        })
     }
 
     /// See [`Pulse::import`](crate::facade::Pulse::import).
@@ -84,9 +97,16 @@ impl ExportService {
         let archive = self.archives.open(file, passphrase).await?;
         archive.settings.validate()?;
         let now = self.clock.now();
-        let (mut rows, files) = restore_rows(archive, now)?;
+        let Restored {
+            mut rows,
+            files,
+            keys,
+        } = restore_rows(archive, now)?;
         rows.check()?;
-        let mut restored = self.put_files(&mut rows.drafts, files).await;
+        let mut restored = self.put_keys(&mut rows, keys).await;
+        if restored.is_ok() {
+            restored = self.put_files(&mut rows.drafts, files).await;
+        }
         if restored.is_ok() {
             restored = self.store.restore(&rows, now).await;
         }
@@ -95,6 +115,9 @@ impl ExportService {
             // deleted is an orphan the next start collects.
             for attachment in rows.drafts.iter().flat_map(|draft| &draft.attachments) {
                 let _ = self.blobs.delete(attachment.blob).await;
+            }
+            for key in &rows.keys {
+                let _ = self.keys.forget(key.account_id).await;
             }
             return Err(error);
         }
@@ -169,9 +192,17 @@ impl ExportService {
                 })
             })
             .collect::<CoreResult<_>>()?;
+        let mut accounts = Vec::with_capacity(rows.accounts.len());
+        for account in rows.accounts {
+            let encryption_key = self.keys.secret(account.id).await?;
+            accounts.push(ArchivedAccount {
+                encryption_key,
+                ..archived_account(account)
+            });
+        }
         Ok(Archive {
             settings: rows.settings,
-            accounts: rows.accounts.into_iter().map(archived_account).collect(),
+            accounts,
             contacts: rows
                 .contacts
                 .into_iter()
@@ -208,6 +239,20 @@ impl ExportService {
         })
     }
 
+    /// Puts each key into the keychain and lists its public half in `rows`.
+    /// On an error, those done so far are listed for the caller to undo.
+    async fn put_keys(
+        &self,
+        rows: &mut RestoreRows,
+        keys: Vec<(AccountId, Secret)>,
+    ) -> CoreResult<()> {
+        for (account, secret) in keys {
+            let key = self.keys.restore(account, secret).await?;
+            rows.keys.push(key);
+        }
+        Ok(())
+    }
+
     /// Stores each draft's files and lists them on the draft. On an
     /// error, the files stored so far are listed for the caller to
     /// delete.
@@ -231,7 +276,7 @@ impl ExportService {
     }
 }
 
-/// The exported form of `account`: everything but its id, secret and
+/// The exported form of `account`: everything but its id, secrets and
 /// creation time.
 fn archived_account(account: Account) -> ArchivedAccount {
     ArchivedAccount {
@@ -243,21 +288,31 @@ fn archived_account(account: Account) -> ArchivedAccount {
         smtp: account.smtp,
         login: account.login,
         history_days: account.history_days,
+        encryption_key: None,
     }
 }
 
+/// What an archive becomes.
+struct Restored {
+    /// For the store; its keys are listed once the keychain has them.
+    rows: RestoreRows,
+    /// The files of each of its drafts, for the blob store.
+    files: Vec<Vec<ArchivedFile>>,
+    /// The secret keys of its accounts, for the keychain.
+    keys: Vec<(AccountId, Secret)>,
+}
+
 /// The rows restoring `archive`, with new account ids and no secrets
-/// (added `now`), a known provider's own servers, and each draft's files
-/// apart, for the blob store.
-fn restore_rows(
-    archive: Archive,
-    now: Timestamp,
-) -> CoreResult<(RestoreRows, Vec<Vec<ArchivedFile>>)> {
+/// (added `now`), a known provider's own servers, and apart from them what
+/// goes elsewhere.
+fn restore_rows(archive: Archive, now: Timestamp) -> CoreResult<Restored> {
+    let mut keys = Vec::new();
     let accounts: Vec<Account> = archive
         .accounts
         .into_iter()
         .map(|account| {
             let id = AccountId::new();
+            keys.extend(account.encryption_key.map(|key| (id, key)));
             // A known provider's servers are Pulse's own, never the
             // file's: a crafted export could otherwise send the password
             // or token the user enters next to another host.
@@ -319,8 +374,9 @@ fn restore_rows(
         contacts: archive.contacts,
         choices,
         drafts,
+        keys: Vec::new(),
     };
-    Ok((rows, files))
+    Ok(Restored { rows, files, keys })
 }
 
 fn count(length: usize) -> u32 {

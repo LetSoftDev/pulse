@@ -156,6 +156,13 @@ macro_rules! store_contract_tests {
             settings_default_then_roundtrip,
             image_senders_are_remembered_per_account,
             image_senders_go_with_their_account,
+            own_key_is_never_replaced,
+            first_peer_key_stays,
+            keys_go_with_their_account,
+            an_account_being_deleted_takes_no_key,
+            a_decrypted_message_gets_its_content,
+            a_decrypted_thread_gets_its_title,
+            the_chat_list_knows_an_encrypted_message,
         );
     };
 }
@@ -180,6 +187,7 @@ macro_rules! archive_contract_tests {
             restore_writes_everything_in_one_go,
             restore_into_a_pulse_with_accounts_is_refused,
             restore_refuses_inconsistent_rows,
+            restore_brings_the_keys,
             restore_creates_conversations_only_for_drafts,
             a_pending_choice_applies_when_sync_creates_the_conversation,
             a_pending_choice_applies_when_a_chat_is_opened,
@@ -371,6 +379,7 @@ mod tests {
             include_str!("store/files.rs"),
             include_str!("store/image_senders.rs"),
             include_str!("store/ingest.rs"),
+            include_str!("store/keys.rs"),
             include_str!("store/messages.rs"),
             include_str!("store/outbox.rs"),
             include_str!("store/people.rs"),

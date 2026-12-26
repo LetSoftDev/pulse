@@ -1,0 +1,218 @@
+//! End-to-end encryption, its keys and the messages decrypted late: cases
+//! of the [`Store`] contract.
+
+use super::messages::with_attachment;
+use super::setup;
+use crate::model::{
+    Account, AttachmentMeta, ContentDigest, DownloadedBlob, Encryption, Fingerprint,
+    MessageContent, OwnKey, PeerKey, PublicKey,
+};
+use crate::ports::Store;
+use crate::testing::fixtures::{OWNER, account_at, addr, batch, incoming};
+use crate::views::ChatListQuery;
+use crate::{AccountId, BlobId, CoreError, MessageId, Timestamp};
+
+const ANNA: &str = "anna@pulse.example";
+
+fn public(name: &str) -> PublicKey {
+    PublicKey {
+        bytes: name.as_bytes().to_vec(),
+        fingerprint: Fingerprint::new(name.to_uppercase()),
+    }
+}
+
+fn own(account_id: AccountId, name: &str) -> OwnKey {
+    OwnKey {
+        account_id,
+        public: public(name),
+        created_at: Timestamp::from_millis(7),
+    }
+}
+
+fn anna(account_id: AccountId, name: &str) -> PeerKey {
+    PeerKey {
+        account_id,
+        address: addr(ANNA),
+        public: public(name),
+        first_seen: Timestamp::from_millis(9),
+    }
+}
+
+/// An account has at most one key, and never loses it to another.
+pub async fn own_key_is_never_replaced(store: &dyn Store) {
+    let account = setup(store).await;
+    assert_eq!(store.own_key(account.id).await.unwrap(), None);
+    let first = own(account.id, "aa");
+    store.add_own_key(&first).await.unwrap();
+
+    let second = store.add_own_key(&own(account.id, "bb")).await;
+
+    assert!(
+        matches!(second, Err(CoreError::Validation(_))),
+        "{second:?}"
+    );
+    assert_eq!(store.own_key(account.id).await.unwrap(), Some(first));
+}
+
+/// The first key known for an address stays; another account has its own.
+pub async fn first_peer_key_stays(store: &dyn Store) {
+    let account = setup(store).await;
+    let other = account_at("other@pulse.example");
+    store.insert_account(&other).await.unwrap();
+    let first = anna(account.id, "aa");
+    store.add_peer_key(&first).await.unwrap();
+
+    store.add_peer_key(&anna(account.id, "bb")).await.unwrap();
+
+    let known = store.peer_key(account.id, &addr(ANNA)).await.unwrap();
+    assert_eq!(known, Some(first));
+    let elsewhere = store.peer_key(other.id, &addr(ANNA)).await.unwrap();
+    assert_eq!(elsewhere, None);
+    let ben = addr("ben@pulse.example");
+    assert_eq!(store.peer_key(account.id, &ben).await.unwrap(), None);
+}
+
+/// Keys go with their account; an unknown account takes none.
+pub async fn keys_go_with_their_account(store: &dyn Store) {
+    let account = setup(store).await;
+    store.add_own_key(&own(account.id, "aa")).await.unwrap();
+    store.add_peer_key(&anna(account.id, "bb")).await.unwrap();
+
+    crate::testing::delete_whole(store, account.id, 100)
+        .await
+        .unwrap();
+
+    assert_eq!(store.own_key(account.id).await.unwrap(), None);
+    let peer = store.peer_key(account.id, &addr(ANNA)).await.unwrap();
+    assert_eq!(peer, None);
+    let late = store.add_own_key(&own(account.id, "aa")).await;
+    assert!(matches!(late, Err(CoreError::NotFound(_))), "{late:?}");
+    let late = store.add_peer_key(&anna(account.id, "bb")).await;
+    assert!(matches!(late, Err(CoreError::NotFound(_))), "{late:?}");
+}
+
+/// The key of an account on its way out would stay in the keychain for good.
+pub async fn an_account_being_deleted_takes_no_key(store: &dyn Store) {
+    let account = setup(store).await;
+    store.begin_account_deletion(account.id).await.unwrap();
+    let late = store.add_own_key(&own(account.id, "aa")).await;
+    assert!(matches!(late, Err(CoreError::NotFound(_))), "{late:?}");
+}
+
+/// What a message turned out to say once it was decrypted.
+fn plan() -> MessageContent {
+    MessageContent {
+        subject: Some("The plan".into()),
+        body_text: "At noon".into(),
+        quoted_text: Some("> When?".into()),
+        body_html: Some("<p>At noon</p>".into()),
+        html_omitted: false,
+        encryption: Some(Encryption::Signed),
+        digest: Some(ContentDigest::of(b"At noon")),
+        attachments: vec![AttachmentMeta {
+            part_path: "1.2".into(),
+            file_name: "map.pdf".into(),
+            mime_type: "application/pdf".into(),
+            size: 9,
+        }],
+    }
+}
+
+/// Everything read from a message changes; its place, date and people
+/// stay. The blobs of the files it had are returned.
+pub async fn a_decrypted_message_gets_its_content(store: &dyn Store) {
+    let account = setup(store).await;
+    let file = with_attachment(store, &account, "e1@pulse.example").await;
+    let id = store.attachment(file).await.unwrap().message_id;
+    let blob = BlobId::new();
+    let downloaded = Some(DownloadedBlob { blob, bytes: 3 });
+    store
+        .set_attachment_blob(file, downloaded, Timestamp::from_millis(5))
+        .await
+        .unwrap();
+    let before = store.message(id).await.unwrap();
+    let content = plan();
+
+    let replaced = store.set_message_content(id, &content).await.unwrap();
+
+    assert_eq!(replaced, [blob]);
+    let after = store.message(id).await.unwrap();
+    assert_eq!(after.attachments.len(), 1);
+    assert_eq!(after.attachments[0].meta.part_path, "1.2");
+    assert_eq!(after.attachments[0].blob, None);
+    let mut expected = before;
+    expected.subject.clone_from(&content.subject);
+    expected.body_text.clone_from(&content.body_text);
+    expected.quoted_text.clone_from(&content.quoted_text);
+    expected.body_html.clone_from(&content.body_html);
+    expected.encryption = content.encryption;
+    expected.content_digest = content.digest;
+    expected.attachments.clone_from(&after.attachments);
+    assert_eq!(after, expected);
+    let missing = store.set_message_content(MessageId::new(), &content).await;
+    assert!(
+        matches!(missing, Err(CoreError::NotFound(_))),
+        "{missing:?}"
+    );
+}
+
+/// A locked message with the subject `...` to two people, so a thread.
+async fn locked_thread(store: &dyn Store, account: &Account, message_id: &str) -> MessageId {
+    let ben = "ben@pulse.example";
+    let mut message = incoming(message_id, ANNA, &[OWNER, ben], 1_000);
+    message.subject = Some("...".into());
+    message.encryption = Some(Encryption::NotLoaded);
+    message.partial = true;
+    let stored = store.ingest(&batch(account, vec![message], None)).await;
+    stored.unwrap().inserted[0]
+}
+
+/// The title of a thread is its first message's subject: the one hidden by
+/// the encryption takes the place of the one that stood in for it, and of no
+/// other.
+pub async fn a_decrypted_thread_gets_its_title(store: &dyn Store) {
+    let account = setup(store).await;
+    let id = locked_thread(store, &account, "t1@pulse.example").await;
+    let before = store.message(id).await.unwrap();
+    assert_eq!(before.encryption, Some(Encryption::NotLoaded));
+    let title = || async {
+        let thread = store.conversation(before.conversation_id).await;
+        thread.unwrap().title
+    };
+    assert_eq!(title().await.as_deref(), Some("..."));
+
+    store.set_message_content(id, &plan()).await.unwrap();
+
+    assert!(!store.message(id).await.unwrap().partial);
+    assert_eq!(title().await.as_deref(), Some("The plan"));
+    let mut later = plan();
+    later.subject = Some("Lunch".into());
+    (later.body_html, later.html_omitted) = (None, true);
+    let mut second = incoming(
+        "t2@pulse.example",
+        ANNA,
+        &[OWNER, "ben@pulse.example"],
+        2_000,
+    );
+    second.subject = Some("...".into());
+    second.references = vec!["t1@pulse.example".into()];
+    let stored = store.ingest(&batch(&account, vec![second], None)).await;
+    let second = stored.unwrap().inserted[0];
+    store.set_message_content(second, &later).await.unwrap();
+    assert!(store.message(second).await.unwrap().html_omitted);
+    assert_eq!(title().await.as_deref(), Some("The plan"));
+}
+
+/// The chat list says a chat ends in an encrypted message: one that is
+/// locked has no text for the preview.
+pub async fn the_chat_list_knows_an_encrypted_message(store: &dyn Store) {
+    let account = setup(store).await;
+    let id = locked_thread(store, &account, "t1@pulse.example").await;
+    let chat = store.message(id).await.unwrap().conversation_id;
+    let category = store.conversation(chat).await.unwrap().category;
+    let rows = store.chat_list(&ChatListQuery::new(category)).await;
+    assert_eq!(
+        rows.unwrap()[0].last_encryption,
+        Some(Encryption::NotLoaded)
+    );
+}

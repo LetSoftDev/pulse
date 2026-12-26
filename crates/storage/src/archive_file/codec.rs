@@ -22,7 +22,7 @@ use pulse_core::{CoreError, CoreResult, Secret};
 use pulse_crypto::{CryptoError, KdfParams, open_with_passphrase, seal_with_passphrase};
 use zeroize::Zeroizing;
 
-use super::format::{ExportFileV1, FORMAT, Header, VERSION};
+use super::format::{ExportFileV1, FORMAT, Header, VERSIONS};
 use crate::StorageError;
 
 /// What the `PLSP` envelope adds to the JSON: a 33-byte header, a 24-byte
@@ -145,10 +145,10 @@ fn parse(json: &[u8]) -> Result<Archive, ExportFileError> {
     if header.format != FORMAT {
         return Err(ExportFileError::NotAnExport);
     }
-    if header.version > VERSION {
+    if header.version > *VERSIONS.end() {
         return Err(ExportFileError::Newer);
     }
-    if header.version < VERSION {
+    if header.version < *VERSIONS.start() {
         return Err(ExportFileError::Damaged);
     }
     let file: ExportFileV1 = serde_json::from_slice(json).map_err(|_| ExportFileError::Damaged)?;

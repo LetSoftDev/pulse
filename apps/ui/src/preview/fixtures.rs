@@ -81,6 +81,8 @@ pub fn message(header: &str, text: &str, date: Timestamp, outgoing: bool) -> Mes
             partial: false,
             seen: true,
             attachments: Vec::new(),
+            encryption: None,
+            content_digest: None,
         },
         outbox: None,
     }
@@ -253,6 +255,7 @@ pub(crate) fn item(
         preview: Some(preview_of(preview)),
         last_direction: Some(last.0),
         last_status: Some(last.1),
+        last_encryption: None,
         archived: false,
         pinned: false,
         muted: false,
@@ -345,6 +348,7 @@ pub fn account(email: &str, activity: AccountActivity) -> AccountView {
         activity,
         sending: SendingState::Ready,
         unreadable: 0,
+        encryption_key: None,
     }
 }
 

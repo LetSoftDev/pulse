@@ -57,15 +57,16 @@ impl fmt::Debug for OutgoingMessage {
 pub enum Composition {
     /// A new message.
     New,
-    /// A reply: threads under the original and quotes it.
+    /// A reply: threads under the original and quotes it, unless that was
+    /// encrypted: its text must not get into mail that is not.
     Reply {
         /// The original's Message-ID; `None` when it had none of its own,
         /// so the reply carries no `In-Reply-To`.
         in_reply_to: Option<String>,
         /// The thread's Message-IDs, from [`reply_references`].
         references: Vec<String>,
-        /// What the quote shows.
-        original: OriginalMessage,
+        /// What the quote shows; `None` for no quote.
+        original: Option<OriginalMessage>,
     },
     /// The next message of a chat: it threads under the last one, but
     /// answers no message in particular (no `In-Reply-To`, no quote).
@@ -93,7 +94,10 @@ impl Composition {
         Self::Reply {
             in_reply_to: id.map(str::to_owned),
             references: reply_references(&original.references, id),
-            original: OriginalMessage::from_message(original),
+            original: original
+                .encryption
+                .is_none()
+                .then(|| OriginalMessage::from_message(original)),
         }
     }
 
@@ -229,7 +233,24 @@ mod tests {
         };
         assert_eq!(in_reply_to.as_deref(), Some("parent@pulse.example"));
         assert_eq!(references, ["root@pulse.example", "parent@pulse.example"]);
-        assert_eq!(original.body_text, "secret numbers");
+        assert_eq!(original.unwrap().body_text, "secret numbers");
+    }
+
+    /// What was encrypted must not get into mail that is not.
+    #[test]
+    fn a_reply_does_not_quote_an_encrypted_message() {
+        let mut message = original();
+        message.encryption = Some(crate::model::Encryption::Signed);
+        let Composition::Reply {
+            in_reply_to,
+            original,
+            ..
+        } = Composition::reply_to(&message)
+        else {
+            panic!("not a reply");
+        };
+        assert_eq!(in_reply_to.as_deref(), Some("parent@pulse.example"));
+        assert!(original.is_none());
     }
 
     #[test]
@@ -260,7 +281,7 @@ mod tests {
         let Composition::Reply { original, .. } = Composition::reply_to(&message) else {
             panic!("not a reply");
         };
-        assert_eq!(original.body_text, "Agreed, see below.\n");
+        assert_eq!(original.unwrap().body_text, "Agreed, see below.\n");
     }
 
     #[test]

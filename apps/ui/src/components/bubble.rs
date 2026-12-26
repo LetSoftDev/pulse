@@ -9,8 +9,10 @@ use pulse_core::{AttachmentId, OutboxJobId};
 
 use super::bubble_files::BubbleFiles;
 use super::file_card::{FileRequest, FileState};
+use super::icon::{Icon, IconName};
 use super::menu::{Menu, MenuItem};
 use crate::context::use_strings;
+use crate::view::encryption::{Decrypt, EncryptionView};
 use crate::view::forward::ForwardView;
 use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 
@@ -20,7 +22,8 @@ use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 /// offers *Try again* and *Edit*, one not begun *Undo* (`onedit`), one being sent *Cancel sending* on its
 /// files (`onedit` too: the message goes back to the composer), an uncertain one *Send again* after a
 /// warning, and *It arrived*. A `highlighted` bubble (a chosen search hit) is marked and scrolls
-/// itself into view; a `replying` one (the composer answers it) is marked.
+/// itself into view; a `replying` one (the composer answers it) is marked. An encrypted message says
+/// so; one that could not be read offers *Decrypt* (`ondecrypt`).
 #[component]
 pub fn Bubble(
     bubble: BubbleView,
@@ -32,6 +35,7 @@ pub fn Bubble(
     onshow_original: EventHandler<()>,
     onsave_original: EventHandler<()>,
     ondelete: EventHandler<()>,
+    ondecrypt: EventHandler<()>,
     onfile: EventHandler<FileRequest>,
     onretry: EventHandler<OutboxJobId>,
     onedit: EventHandler<OutboxJobId>,
@@ -76,7 +80,16 @@ pub fn Bubble(
                 if let Some(text) = bubble.quoted_text.clone() {
                     QuotedText { text }
                 }
-                MessageActions { can_reply: bubble.can_reply, onreply, onforward, onshow_original, onsave_original, ondelete }
+                if let Some(EncryptionView::Locked { reason, decrypt }) = bubble.encryption {
+                    LockedMessage { reason, decrypt, ondecrypt }
+                }
+                MessageActions { can_reply: bubble.can_reply, can_forward: bubble.can_forward, can_show_original: bubble.encryption.is_none_or(EncryptionView::is_read), onreply, onforward, onshow_original, onsave_original, ondelete }
+            }
+            if let Some(EncryptionView::Read { mark, danger }) = bubble.encryption {
+                p { class: "encryption-line", class: if danger { "danger" },
+                    Icon { name: IconName::Lock, size: 14 }
+                    {mark}
+                }
             }
             if let Some(problem) = bubble.problem {
                 Problem { problem, reason: bubble.problem_reason.clone(), onretry, onedit, onconfirm }
@@ -122,10 +135,13 @@ fn use_scroll_into_view(highlighted: Option<u64>) -> impl FnMut(MountedEvent) {
 
 /// The actions button and its menu: *Reply*, *Forward…* and *Delete from
 /// server…* (once the message is sent or received), *Show original* and *Save
-/// original*.
+/// original*. One that could not be decrypted can be neither forwarded nor
+/// shown; its original is saved as it came.
 #[component]
 fn MessageActions(
     can_reply: bool,
+    can_forward: bool,
+    can_show_original: bool,
     onreply: EventHandler<()>,
     onforward: EventHandler<()>,
     onshow_original: EventHandler<()>,
@@ -137,12 +153,42 @@ fn MessageActions(
         Menu { label: s.message_actions, class: "message-actions",
             if can_reply {
                 MenuItem { onclick: onreply, {s.reply} }
+            }
+            if can_forward {
                 MenuItem { onclick: onforward, {s.forward} }
             }
-            MenuItem { onclick: onshow_original, {s.show_original} }
+            if can_show_original {
+                MenuItem { onclick: onshow_original, {s.show_original} }
+            }
             MenuItem { onclick: onsave_original, {s.save_original} }
             if can_reply {
                 MenuItem { danger: true, onclick: ondelete, {s.delete_from_server} }
+            }
+        }
+    }
+}
+
+/// An encrypted message that could not be read: why, and *Decrypt*.
+#[component]
+fn LockedMessage(reason: &'static str, decrypt: Decrypt, ondecrypt: EventHandler<()>) -> Element {
+    let s = use_strings();
+    let running = decrypt == Decrypt::Running;
+    rsx! {
+        div { class: "locked-message",
+            p { class: "locked-title",
+                Icon { name: IconName::Lock, size: 18 }
+                {s.encrypted_message}
+            }
+            p { {reason} }
+            if decrypt != Decrypt::No {
+                button {
+                    r#type: "button",
+                    class: "btn-soft",
+                    disabled: running,
+                    "aria-busy": if running { "true" },
+                    onclick: move |_| ondecrypt.call(()),
+                    if running { {s.decrypting} } else { {s.decrypt} }
+                }
             }
         }
     }

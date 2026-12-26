@@ -8,15 +8,16 @@ use async_trait::async_trait;
 use crate::events::EventStream;
 use crate::model::{
     Attachment, Category, Contact, ConversationDeletion, Draft, DraftAttachment, EmbeddedImages,
-    Endpoint, FoundServers, ImageSender, PhotoPreview, ProviderKind, RemoteImages, Settings,
-    UnreadableMessage,
+    Encryption, Endpoint, FoundServers, ImageSender, PhotoPreview, ProviderKind, RemoteImages,
+    Settings, UnreadableMessage,
 };
 use crate::ports::{SearchHit, SearchQuery};
 use crate::rules::Recipients;
 use crate::services::SendRequest;
 use crate::views::{
-    AccountView, ChatListItem, ChatListQuery, Correspondence, FileItem, FileQuery, ImportReport,
-    MessageView, OriginalView, PersonView, SenderImages, UnfinishedSends, UnsubscribeOffer,
+    AccountView, ChatListItem, ChatListQuery, Correspondence, ExportFile, FileItem, FileQuery,
+    ImportReport, MessageView, OriginalView, PersonView, SenderImages, UnfinishedSends,
+    UnsubscribeOffer,
 };
 use crate::{
     AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, Mailbox, MessageId,
@@ -156,6 +157,23 @@ pub trait Pulse: Send + Sync {
     /// moment); `Uncertain` sends do not block it (warn first with
     /// [`unfinished_sends`](Self::unfinished_sends)).
     async fn remove_account(&self, account: AccountId) -> CoreResult<()>;
+    /// Switches end-to-end encryption on for the account (experimental, ADR
+    /// 0025): makes the user's key, whose secret half stays in the keychain.
+    /// From now on Pulse reads mail encrypted for it and remembers the keys
+    /// senders send along. Nothing happens if it is on. Offer to
+    /// [`export`](Self::export) at once: without the key nobody can read that
+    /// mail again.
+    async fn enable_encryption(&self, account: AccountId) -> CoreResult<()>;
+    /// Tries again to read an encrypted message that could not be read when
+    /// it came, and returns how far it got: fetches all of it (over 2 MB it
+    /// did not come with the rest) and decrypts it. Without a key nothing is
+    /// fetched. `None` if it turns out not to be encrypted after all.
+    /// `Validation` if the message is not marked as encrypted; `NotFound` if
+    /// it is no longer on the server; `Protocol` if the server sent another
+    /// message in its place; `Network`, `Auth` or `Validation` (the
+    /// account is not running) as for
+    /// [`download_attachment`](Self::download_attachment).
+    async fn decrypt_message(&self, message: MessageId) -> CoreResult<Option<Encryption>>;
     /// Stores a new password for a password account and syncs it now.
     async fn set_password(&self, account: AccountId, password: Secret) -> CoreResult<()>;
     /// Signs an OAuth account in again (the browser) and syncs it now.
@@ -289,7 +307,7 @@ pub trait Pulse: Send + Sync {
     /// export file encrypted under `passphrase` (ADR 0013). Mail is not
     /// in it: it syncs again. The UI writes the file. `Validation` for a
     /// passphrase under 8 characters or an export over 256 MB.
-    async fn export(&self, passphrase: Secret) -> CoreResult<Vec<u8>>;
+    async fn export(&self, passphrase: Secret) -> CoreResult<ExportFile>;
     /// Restores an export file into a Pulse without accounts, in one go.
     /// Imported accounts need their password or OAuth sign-in again
     /// (they show *needs sign-in*); their mail syncs after that. A known

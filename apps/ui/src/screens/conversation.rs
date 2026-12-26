@@ -49,6 +49,7 @@ pub fn ConversationPane(
     onshow_original: EventHandler<MessageId>,
     onsave_original: EventHandler<MessageId>,
     ondelete: EventHandler<MessageId>,
+    ondecrypt: EventHandler<MessageId>,
     onfile: EventHandler<FileRequest>,
     onretry: EventHandler<OutboxJobId>,
     onedit: EventHandler<OutboxJobId>,
@@ -91,7 +92,7 @@ pub fn ConversationPane(
                     if has_more {
                         ShowEarlier { loading_more, onmore }
                     }
-                    Timeline { items, highlighted, replying_to, file_states, onreply, onforward, onshow_original, onsave_original, ondelete, onfile, onretry, onedit, onconfirm }
+                    Timeline { items, highlighted, replying_to, file_states, onreply, onforward, onshow_original, onsave_original, ondelete, ondecrypt, onfile, onretry, onedit, onconfirm }
                 }
             }
             if let Some(notice) = notice {
@@ -137,6 +138,7 @@ fn Timeline(
     onshow_original: EventHandler<MessageId>,
     onsave_original: EventHandler<MessageId>,
     ondelete: EventHandler<MessageId>,
+    ondecrypt: EventHandler<MessageId>,
     onfile: EventHandler<FileRequest>,
     onretry: EventHandler<OutboxJobId>,
     onedit: EventHandler<OutboxJobId>,
@@ -162,6 +164,7 @@ fn Timeline(
                             onshow_original: move |()| onshow_original.call(id),
                             onsave_original: move |()| onsave_original.call(id),
                             ondelete: move |()| ondelete.call(id),
+                            ondecrypt: move |()| ondecrypt.call(id),
                             onfile,
                             onretry,
                             onedit,

@@ -8,15 +8,15 @@
 use std::sync::Arc;
 
 use crate::events::EventBus;
-use crate::model::{Account, FetchLimits, FetchedContent, MessageLocation, PartialMessage};
-use crate::ports::{
-    AccountRepo, MailTransport, MessageRepo, MimeCodec, SecretStore, SyncStateRepo,
+use crate::model::{
+    Account, FetchLimits, FetchedContent, MessageLocation, PartialMessage, PublicKey,
 };
-use crate::services::CredentialService;
+use crate::ports::{AccountRepo, KeyRepo, MailTransport, MessageRepo, SecretStore, SyncStateRepo};
+use crate::services::{CredentialService, KeyService, MailReader};
 use crate::testing::fixtures::{OWNER, account, batch};
 use crate::testing::{
-    DirectSessions, FakeAuthenticator, FakeMimeCodec, FixedClock, InMemoryBlobStore,
-    InMemoryMailServer, InMemorySecretStore, InMemoryStore,
+    DirectSessions, FakeAuthenticator, FakeMimeCodec, FakeOpenPgp, FixedClock, InMemoryBlobStore,
+    InMemoryMailServer, InMemorySecretStore, InMemoryStore, mail_reader,
 };
 use crate::{MessageId, Secret, Timestamp};
 
@@ -41,6 +41,10 @@ pub struct ServerFixture {
     /// The credentials the sessions sign in with: give the same one to
     /// anything else that talks to the server.
     pub credentials: Arc<CredentialService>,
+    /// The keys of encrypted mail, over [`FakeOpenPgp`].
+    pub keys: Arc<KeyService>,
+    /// Reads fetched mail with those keys.
+    pub reader: Arc<MailReader>,
     /// Starts at 10 000 ms.
     pub clock: Arc<FixedClock>,
     /// The events of the services built on this fixture.
@@ -100,6 +104,7 @@ impl ServerFixture {
             server.clone(),
             credentials.clone(),
         ));
+        let (keys, reader) = mail_reader(store.clone(), secrets.clone(), clock.clone());
         Self {
             store,
             blobs: Arc::new(InMemoryBlobStore::new()),
@@ -108,6 +113,8 @@ impl ServerFixture {
             secrets,
             auth,
             credentials,
+            keys,
+            reader,
             clock,
             events: EventBus::default(),
             account,
@@ -129,8 +136,9 @@ impl ServerFixture {
 
     /// Stores `raw` (fake format) as received at `at`, whole, as sync does.
     pub async fn store_whole(&self, raw: &[u8], at: &[MessageLocation]) -> MessageId {
-        let parsed = FakeMimeCodec
-            .parse(raw.to_vec(), Timestamp::from_millis(1_000))
+        let parsed = self
+            .reader
+            .read(&self.account, raw.to_vec(), Timestamp::from_millis(1_000))
             .await
             .unwrap();
         self.store_at(parsed, at).await
@@ -148,8 +156,9 @@ impl ServerFixture {
         let FetchedContent::HeaderOnly { header, parts } = batch.messages[0].content.clone() else {
             panic!("the message came whole");
         };
-        let parsed = FakeMimeCodec
-            .parse_partial(PartialMessage {
+        let parsed = self
+            .reader
+            .read_partial(PartialMessage {
                 header,
                 parts,
                 text: None,
@@ -184,6 +193,19 @@ impl ServerFixture {
                     .map(|rest| rest.trim_end_matches('>').to_owned())
             })
             .collect()
+    }
+
+    /// Mail from Anna whose content is encrypted for the account's key
+    /// (which must be there), signed by `signer`.
+    pub async fn encrypted(
+        &self,
+        message_id: &str,
+        content: &str,
+        signer: Option<&PublicKey>,
+    ) -> Vec<u8> {
+        let own = self.store.own_key(self.account.id).await.unwrap();
+        let body = FakeOpenPgp::encrypt(content, &own.unwrap().public, signer);
+        FakeMimeCodec::encrypted(message_id, "anna@pulse.example", &[OWNER], &body)
     }
 
     /// Delivers `raw` to INBOX and stores it whole.

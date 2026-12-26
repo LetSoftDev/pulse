@@ -85,8 +85,8 @@ mod tests {
     use pulse_core::services::CredentialService;
     use pulse_core::testing::fixtures::{OWNER, account, batch, incoming};
     use pulse_core::testing::{
-        FakeAuthenticator, FakeMimeCodec, FixedClock, InMemoryBlobStore, InMemoryMailServer,
-        InMemorySecretStore, InMemoryStore, RecordingNotifier,
+        FakeAuthenticator, FixedClock, InMemoryBlobStore, InMemoryMailServer, InMemorySecretStore,
+        InMemoryStore, RecordingNotifier, mail_reader,
     };
     use pulse_core::{Secret, Timestamp};
 
@@ -103,8 +103,10 @@ mod tests {
         let account = account();
         store.insert_account(&account).await.unwrap();
         let clock = Arc::new(FixedClock::new(Timestamp::from_millis(10_000)));
+        let secrets = Arc::new(InMemorySecretStore::new());
+        let (_, reader) = mail_reader(store.clone(), secrets.clone(), clock.clone());
         let credentials = Arc::new(CredentialService::new(
-            Arc::new(InMemorySecretStore::new()),
+            secrets,
             Arc::new(FakeAuthenticator::new()),
             clock.clone(),
         ));
@@ -120,7 +122,7 @@ mod tests {
             store,
             blobs: Arc::new(InMemoryBlobStore::new()),
             transport: Arc::new(server.clone()),
-            codec: Arc::new(FakeMimeCodec),
+            reader,
             credentials,
             clock,
             events: EventBus::default(),

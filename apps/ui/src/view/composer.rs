@@ -96,6 +96,7 @@ impl Composer {
             attachments: self.files.clone(),
             reply_to: self.reply_to,
             forward_of: None,
+            reveals_encrypted: false,
             draft_revision: self.revision,
             send_at: None,
         };

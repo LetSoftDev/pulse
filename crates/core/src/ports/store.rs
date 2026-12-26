@@ -6,10 +6,10 @@ use async_trait::async_trait;
 
 use crate::model::{
     Account, Attachment, Category, Contact, Conversation, DeletionStep, DownloadedBlob, Draft,
-    Folder, FolderCursor, ImageSender, IngestBatch, IngestOutcome, Message, MessageLocation,
-    Reminder, Settings, UnreadableMessage,
+    Folder, FolderCursor, ImageSender, IngestBatch, IngestOutcome, Message, MessageContent,
+    MessageLocation, Reminder, Settings, UnreadableMessage,
 };
-use crate::ports::{ArchiveRepo, OutboxRepo, ReadMarkRepo};
+use crate::ports::{ArchiveRepo, KeyRepo, OutboxRepo, ReadMarkRepo};
 use crate::views::{ChatListItem, ChatListQuery, Correspondence, FileItem, FileQuery};
 use crate::{
     AccountId, AttachmentId, BlobId, ConversationId, CoreResult, EmailAddress, Mailbox, MessageId,
@@ -174,6 +174,15 @@ pub trait MessageRepo: Send + Sync {
     /// recipients, in no particular order: one call for callers that
     /// would otherwise read them one by one.
     async fn messages(&self, ids: &[MessageId]) -> CoreResult<Vec<Message>>;
+    /// Gives the message another content, now whole (`partial` is false), and
+    /// other attachments: it was encrypted and has been decrypted. A thread
+    /// whose title is the old subject takes the new one. Returns the blobs of
+    /// the old attachments for the caller to delete. `NotFound` if missing.
+    async fn set_message_content(
+        &self,
+        id: MessageId,
+        content: &MessageContent,
+    ) -> CoreResult<Vec<BlobId>>;
     /// Where the message lives on the server, ordered by folder, then
     /// UIDVALIDITY, then UID; empty for local mail never seen on the server.
     /// Used to set flags such as `\Seen` there. `NotFound` if the message is
@@ -357,6 +366,7 @@ pub trait Store:
     + DraftRepo
     + FileRepo
     + ImageSenderRepo
+    + KeyRepo
     + MessageRepo
     + OutboxRepo
     + ReadMarkRepo
@@ -374,6 +384,7 @@ impl<T> Store for T where
         + DraftRepo
         + FileRepo
         + ImageSenderRepo
+        + KeyRepo
         + MessageRepo
         + OutboxRepo
         + ReadMarkRepo

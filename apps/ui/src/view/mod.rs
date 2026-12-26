@@ -9,6 +9,7 @@ pub mod chat_menu;
 pub mod chat_rows;
 pub mod chat_search;
 pub mod composer;
+pub mod encryption;
 pub mod export;
 pub mod file_list;
 pub mod files;

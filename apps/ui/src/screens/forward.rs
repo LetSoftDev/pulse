@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 
-use crate::components::{FieldKind, PeopleList, Quote, TextArea, TextButton, TextField};
+use crate::components::{FieldKind, PeopleList, Quote, Switch, TextArea, TextButton, TextField};
 use crate::context::use_strings;
 use crate::view::people::PersonRowView;
 use crate::view::timeline::QuoteView;
@@ -14,7 +14,9 @@ use crate::view::timeline::QuoteView;
 /// Enter in the field sends nothing, since what is typed so far can be a
 /// valid address of someone else (`anna@pulse.co` on the way to `.com`).
 /// `quote` is the forwarded message, `has_files` whether it has files
-/// (they go along); `can_send` when `to` is an address; `notice` is the
+/// (they go along); `reveals` is there for a message that was encrypted:
+/// whether the user agreed to forward it in the clear, without which it
+/// cannot be sent; `can_send` when `to` is an address; `notice` is the
 /// pane's notice line (a forward that could not be sent).
 #[component]
 pub fn ForwardPane(
@@ -23,16 +25,19 @@ pub fn ForwardPane(
     text: String,
     quote: QuoteView,
     has_files: bool,
+    #[props(into)] reveals: Option<bool>,
     can_send: bool,
     #[props(default)] busy: bool,
     notice: Option<String>,
     onto: EventHandler<String>,
     ontext: EventHandler<String>,
+    onreveal: EventHandler<bool>,
     onsend: EventHandler<()>,
     oncancel: EventHandler<()>,
 ) -> Element {
     let s = use_strings();
     let searching = !to.trim().is_empty();
+    let agreed = reveals != Some(false);
     // Offered until one is chosen; a new address needs no "nobody found".
     let chosen = people.iter().any(|person| person.address == to.trim());
     let offered = !chosen && !(can_send && people.is_empty());
@@ -90,13 +95,22 @@ pub fn ForwardPane(
                         span { class: "field-hint", {s.forward_files} }
                     }
                 }
+                if let Some(checked) = reveals {
+                    Switch {
+                        label: s.forward_reveal,
+                        note: s.forward_reveal_note,
+                        checked,
+                        disabled: busy,
+                        onchange: onreveal,
+                    }
+                }
                 if let Some(notice) = notice {
                     p { class: "notice", role: "status", {notice} }
                 }
                 button {
                     r#type: "button",
                     class: "btn-primary",
-                    disabled: !can_send || busy,
+                    disabled: !can_send || !agreed || busy,
                     "aria-busy": if busy { "true" },
                     onclick: move |_| onsend.call(()),
                     {s.forward_send}

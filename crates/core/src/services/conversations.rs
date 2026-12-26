@@ -86,6 +86,7 @@ impl ConversationService {
                 .map(|message| preview_of(&message.body_text)),
             last_direction: newest.as_ref().map(|message| message.direction),
             last_status: newest.as_ref().map(|message| message.status),
+            last_encryption: newest.as_ref().and_then(|message| message.encryption),
             archived: conversation.archived,
             pinned: conversation.pinned,
             muted: conversation.muted,

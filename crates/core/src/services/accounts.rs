@@ -11,9 +11,9 @@ use crate::events::{CoreEvent, EventBus};
 use crate::facade::{NewAccount, SignIn};
 use crate::model::{Account, AuthMethod, Credentials, ProviderKind, SecretRef, UnreadableReason};
 use crate::ports::{BlobStore, Clock, MailTransport, Notifier, Store, WorkerControl};
-use crate::services::CredentialService;
 use crate::services::cancel::unless;
 use crate::services::credentials::FreshSignIn;
+use crate::services::{CredentialService, KeyService};
 use crate::views::AccountView;
 use crate::{AccountId, CoreError, CoreResult, EmailAddress, Secret};
 
@@ -32,6 +32,8 @@ pub struct AccountPorts {
     pub transport: Arc<dyn MailTransport>,
     /// The keychain secrets; shared with the sync workers.
     pub credentials: Arc<CredentialService>,
+    /// The keys of encrypted mail.
+    pub keys: Arc<KeyService>,
     /// Starts and stops the account's workers.
     pub workers: Arc<dyn WorkerControl>,
     /// "Now", for `created_at`.
@@ -135,7 +137,11 @@ impl AccountService {
         // syncs, and the batches need no credentials. If the keychain
         // refuses, the account stays hidden and the next start (or
         // `remove`) tries again; forgetting an absent secret is no error.
-        ports.credentials.forget(&account).await.map_err(|_| {
+        let forgotten = match ports.keys.forget(id).await {
+            Ok(()) => ports.credentials.forget(&account).await,
+            refused => refused,
+        };
+        forgotten.map_err(|_| {
             CoreError::Storage(
                 "the account's password could not be deleted from the keychain; \
                  its removal finishes at the next start"
@@ -223,10 +229,12 @@ impl AccountService {
             let blamed = unreadable
                 .iter()
                 .filter(|message| message.reason != UnreadableReason::Unavailable);
+            let key = self.ports.store.own_key(account.id).await?;
             views.push(AccountView {
                 activity: self.ports.workers.activity(account.id),
                 sending: self.ports.workers.sending(account.id),
                 unreadable: u32::try_from(blamed.count()).unwrap_or(u32::MAX),
+                encryption_key: key.map(|key| key.public.fingerprint),
                 account,
             });
         }

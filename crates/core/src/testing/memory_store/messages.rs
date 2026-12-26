@@ -8,7 +8,8 @@ use super::InMemoryStore;
 use super::read_marks::{meet_copy, push_new};
 use super::state::{State, to_usize};
 use crate::model::{
-    Attachment, DownloadedBlob, FiledMessage, IngestBatch, IngestOutcome, Message, MessageLocation,
+    Attachment, ConversationKey, DownloadedBlob, FiledMessage, IngestBatch, IngestOutcome, Message,
+    MessageContent, MessageLocation,
 };
 use crate::ports::MessageRepo;
 use crate::rules::{StoredCopy, apart_from, conversation_title};
@@ -103,6 +104,40 @@ impl MessageRepo for InMemoryStore {
             .find(|message| message.id == id)
             .cloned()
             .ok_or_else(|| CoreError::NotFound("message".into()))
+    }
+
+    async fn set_message_content(
+        &self,
+        id: MessageId,
+        content: &MessageContent,
+    ) -> CoreResult<Vec<BlobId>> {
+        let mut state = self.lock();
+        let message = state
+            .messages
+            .iter_mut()
+            .find(|message| message.id == id)
+            .ok_or_else(|| CoreError::NotFound("message".into()))?;
+        let conversation = message.conversation_id;
+        let old_subject = std::mem::replace(&mut message.subject, content.subject.clone());
+        message.body_text.clone_from(&content.body_text);
+        message.quoted_text.clone_from(&content.quoted_text);
+        message.body_html.clone_from(&content.body_html);
+        message.html_omitted = content.html_omitted;
+        message.encryption = content.encryption;
+        message.content_digest = content.digest;
+        message.partial = false;
+        let files = content.attachments.iter().cloned();
+        let files = files.map(|meta| Attachment::from_meta(meta, id)).collect();
+        let replaced = std::mem::replace(&mut message.attachments, files);
+        for file in &replaced {
+            state.cached.remove(&file.id);
+        }
+        let conversation = state.conversation_mut(conversation)?;
+        let thread = matches!(conversation.key, ConversationKey::Thread { .. });
+        if thread && conversation.title == old_subject {
+            conversation.title.clone_from(&content.subject);
+        }
+        Ok(replaced.into_iter().filter_map(|file| file.blob).collect())
     }
 
     async fn message_locations(&self, id: MessageId) -> CoreResult<Vec<MessageLocation>> {

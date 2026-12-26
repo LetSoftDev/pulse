@@ -713,6 +713,50 @@ a.btn-primary {
   color: var(--muted);
 }
 
+/* That a message was encrypted, and about its signature. */
+.encryption-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--gap-xs);
+  max-width: 100%;
+  margin: 0;
+  padding: 0 6px;
+  font: var(--text-meta);
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.encryption-line .icon {
+  flex: none;
+  align-self: center;
+}
+
+.encryption-line.danger {
+  font: var(--text-meta-strong);
+  color: var(--danger);
+}
+
+/* Instead of the text of one that could not be read. */
+.locked-message {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--gap-s);
+  padding: var(--pad-chip);
+}
+
+.locked-message p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.locked-message .locked-title {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-s);
+  font-weight: 500;
+}
+
 .message-actions {
   position: absolute;
   top: 2px;
@@ -1209,6 +1253,15 @@ a.btn-primary {
   padding: 0;
   list-style: none;
   overflow-wrap: anywhere;
+}
+
+/* The answer to an encrypted message goes out in the clear. */
+.composer-note {
+  margin: 0;
+  padding: 0 14px 6px;
+  font: var(--text-meta);
+  color: var(--muted);
+  text-wrap: pretty;
 }
 
 .reply-chip {

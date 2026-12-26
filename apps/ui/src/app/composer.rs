@@ -50,6 +50,8 @@ pub fn ComposerContainer(
     /// Whether several people get what is written here.
     thread: bool,
     reply: Option<QuoteView>,
+    /// Whether it answers an encrypted message.
+    answers_encrypted: bool,
 ) -> Element {
     let env = use_context::<AppEnv>();
     let state = use_context::<AppState>();
@@ -85,6 +87,7 @@ pub fn ComposerContainer(
             files,
             reply: reply.filter(|_| shown.reply_to.is_some()),
             recipients: recipients.read().clone().flatten().and_then(|to| recipients_view(&to, thread, s)),
+            answers_encrypted,
             can_send: ready && shown.can_send(),
             busy: !ready || shown.sending,
             oninput: move |text| edit(Change::Text(text)),
@@ -123,6 +126,7 @@ fn use_recipients(
                 attachments: Vec::new(),
                 reply_to,
                 forward_of: None,
+                reveals_encrypted: false,
                 draft_revision: None,
                 send_at: None,
             };

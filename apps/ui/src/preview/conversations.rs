@@ -6,6 +6,7 @@ use dioxus::prelude::*;
 use pulse_core::model::{Category, CleanHtml, RemoteImages};
 use pulse_core::views::{OriginalView, SenderImages};
 
+use super::encryption::encrypted_timeline;
 use super::fixtures::{address, anna_timeline, chat_rows, forwarded_timeline};
 use super::gallery::list;
 use super::newsletter::{newsletter_header, newsletter_timeline};
@@ -42,6 +43,8 @@ enum Shown {
     Newsletter,
     /// Messages for later instead.
     Later,
+    /// Encrypted messages instead.
+    Encrypted,
 }
 
 pub(super) fn conversation() -> Element {
@@ -74,6 +77,10 @@ pub(super) fn newsletter_screen() -> Element {
 
 pub(super) fn conversation_later() -> Element {
     conversation_screen(Shown::Later)
+}
+
+pub(super) fn conversation_encrypted() -> Element {
+    conversation_screen(Shown::Encrypted)
 }
 
 pub(super) fn conversation_drop() -> Element {
@@ -123,6 +130,7 @@ fn conversation_screen(shown: Shown) -> Element {
         Shown::Thread => thread_timeline(s),
         Shown::Newsletter => newsletter_timeline(s),
         Shown::Later => later_timeline(s),
+        Shown::Encrypted => encrypted_timeline(s),
         _ => anna_timeline(s),
     };
     let files = if shown == Shown::Files {
@@ -137,7 +145,7 @@ fn conversation_screen(shown: Shown) -> Element {
         turn: 0,
     });
     let thread = shown == Shown::Thread;
-    let annas = !matches!(shown, Shown::Thread | Shown::Newsletter);
+    let annas = !matches!(shown, Shown::Thread | Shown::Newsletter | Shown::Encrypted);
     let (replying_to, quote) = anna_quote(&items).filter(|_| annas).unzip();
     let header = match shown {
         Shown::Thread => thread_header(s),
@@ -177,6 +185,7 @@ fn conversation_screen(shown: Shown) -> Element {
                             files,
                             reply: quote,
                             recipients: recipients_view(&thread_recipients(), thread, s),
+                            answers_encrypted: shown == Shown::Encrypted,
                             can_send: true,
                             oninput: |_| {},
                             onsend: |()| {},
@@ -194,6 +203,7 @@ fn conversation_screen(shown: Shown) -> Element {
                     onshow_original: |_| {},
                     onsave_original: |_| {},
                     ondelete: |_| {},
+                    ondecrypt: |_| {},
                     onfile: |_| {},
                     onretry: |_| {},
                     onedit: |_| {},

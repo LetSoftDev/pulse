@@ -246,7 +246,10 @@ async fn read_message(
     }
     let fallback_date = message.internal_date.unwrap_or_else(|| ctx.clock.now());
     let parsed = match message.content {
-        FetchedContent::Full(raw) => ctx.codec.parse(raw, fallback_date).await,
+        FetchedContent::Full(raw) => {
+            let account = conn.account();
+            ctx.reader.read(account, raw, fallback_date).await
+        }
         FetchedContent::HeaderOnly { header, parts } => {
             let text = match text_part_to_fetch(&parts, ctx.settings.text_part_limit) {
                 Some(part) => text_part(conn, source, message.uid, &part.path).await?,
@@ -258,7 +261,7 @@ async fn read_message(
                 text,
                 fallback_date,
             };
-            ctx.codec.parse_partial(partial).await
+            ctx.reader.read_partial(partial).await
         }
     };
     match parsed {

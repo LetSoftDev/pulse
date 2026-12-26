@@ -12,6 +12,7 @@ use super::accounts::insert_account;
 use super::choices::{exported_choices, new_conversation, save_pending_choice};
 use super::codec::{parse, text};
 use super::drafts::{load_draft, replace_draft};
+use super::keys::insert_own_key;
 use super::rows::{ACCOUNT_COLUMNS, account_from_row, contact_from_row, save_conversation};
 use super::settings::{load_settings, save_settings};
 use crate::StorageError;
@@ -109,6 +110,9 @@ fn restore(conn: &Connection, rows: &RestoreRows, now: Timestamp) -> Result<(), 
     save_settings(conn, &rows.settings)?;
     for account in &rows.accounts {
         insert_account(conn, account)?;
+    }
+    for key in &rows.keys {
+        insert_own_key(conn, key)?;
     }
     for contact in &rows.contacts {
         insert_contact(conn, contact)?;

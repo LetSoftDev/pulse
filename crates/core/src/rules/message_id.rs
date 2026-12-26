@@ -136,6 +136,8 @@ mod tests {
             body_html: None,
             html_omitted: false,
             partial: false,
+            encryption: None,
+            content_digest: None,
             headers: HeaderFacts::default(),
             seen: false,
             attachments: Vec::new(),

@@ -65,6 +65,13 @@ impl SecretRef {
         Self(format!("pulse-{account}"))
     }
 
+    /// The keychain entry for the secret half of `account`'s encryption key:
+    /// `pulse-openpgp-<account uuid>`.
+    #[must_use]
+    pub fn for_encryption(account: AccountId) -> Self {
+        Self(format!("pulse-openpgp-{account}"))
+    }
+
     /// The keychain entry of the master key (spec §6). One per OS user:
     /// every data directory of that user is encrypted with it. The runtime
     /// reads it before opening the database and makes a new one only when
@@ -237,6 +244,7 @@ mod tests {
         assert_eq!(secret.as_str(), format!("pulse-{id}"));
         assert_ne!(secret, SecretRef::for_account(AccountId::new()));
         assert_ne!(SecretRef::master_key(), secret);
+        assert_ne!(SecretRef::for_encryption(id), secret);
     }
 
     fn account(login: Option<&str>) -> Account {

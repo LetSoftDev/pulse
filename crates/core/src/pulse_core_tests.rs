@@ -8,7 +8,7 @@ use crate::testing::fixtures::{OWNER, account, batch, incoming};
 use crate::testing::{
     DirectSessions, FakeArchiveCodec, FakeAuthenticator, FakeMimeCodec, FakeServerFinder,
     FakeUnsubscriber, FixedClock, InMemoryBlobStore, InMemoryMailServer, InMemorySecretStore,
-    InMemoryStore, RecordingNotifier, RecordingWorkers, WorkerCall,
+    InMemoryStore, RecordingNotifier, RecordingWorkers, WorkerCall, mail_reader,
 };
 use crate::views::{ChatListQuery, UnfinishedSends};
 use crate::{CoreError, Timestamp};
@@ -26,8 +26,10 @@ async fn fixture() -> Fixture {
     let account = account();
     store.insert_account(&account).await.unwrap();
     let clock = Arc::new(FixedClock::new(Timestamp::from_millis(5_000)));
+    let secrets = Arc::new(InMemorySecretStore::new());
+    let (keys, reader) = mail_reader(store.clone(), secrets.clone(), clock.clone());
     let credentials = Arc::new(CredentialService::new(
-        Arc::new(InMemorySecretStore::new()),
+        secrets,
         Arc::new(FakeAuthenticator::new()),
         clock.clone(),
     ));
@@ -49,6 +51,8 @@ async fn fixture() -> Fixture {
         codec: Arc::new(FakeMimeCodec),
         archive: Arc::new(FakeArchiveCodec::new()),
         credentials,
+        keys,
+        reader,
         workers: workers.clone(),
         sessions,
         clock,
@@ -72,6 +76,7 @@ fn request(conversation: ConversationId, text: &str) -> SendRequest {
         attachments: Vec::new(),
         reply_to: None,
         forward_of: None,
+        reveals_encrypted: false,
         draft_revision: None,
         send_at: None,
     }

@@ -2,12 +2,13 @@
 //! bubbles (P10).
 
 use jiff::tz::TimeZone;
-use pulse_core::model::{Direction, MessageStatus, OutboxState};
+use pulse_core::model::{Direction, Encryption, MessageStatus, OutboxState};
 use pulse_core::views::{MessageView, preview_of};
 use pulse_core::{AttachmentId, MessageId, OutboxJobId, Timestamp};
 
 use crate::i18n::Strings;
 use crate::view::authors::AuthorView;
+use crate::view::encryption::{EncryptionView, encryption_view};
 use crate::view::files::{opens_safely, type_badge};
 use crate::view::format::{bubble_time, day_label, file_size, local, moment};
 use crate::view::forward::{self, ForwardView};
@@ -43,6 +44,8 @@ pub struct BubbleView {
     /// The send that can still be taken back: it has not begun, and no
     /// earlier one may have got through.
     pub cancel: Option<OutboxJobId>,
+    /// That it was encrypted, and how reading it went.
+    pub encryption: Option<EncryptionView>,
     /// The message this one replies to, when it is on the page.
     pub quote: Option<QuoteView>,
     /// The mail quoted under the text, when nothing else shows it: the
@@ -61,6 +64,9 @@ pub struct BubbleView {
     /// Whether *Reply* and *Delete from server* are offered (not while
     /// the message is unsent: it is not on the server).
     pub can_reply: bool,
+    /// Whether *Forward* is offered too: there is nothing to forward of a
+    /// message that could not be read.
+    pub can_forward: bool,
 }
 
 /// The quoted message above a reply (P12).
@@ -182,6 +188,10 @@ fn bubble(
         .map(str::trim_end)
         .filter(|quoted| !quoted.is_empty() && (quote.is_none() || text.is_empty()))
         .map(str::to_owned);
+    let encryption = message
+        .encryption
+        .map(|encryption| encryption_view(encryption, outgoing, s));
+    let can_reply = matches!(status, MessageStatus::Received | MessageStatus::Sent);
     BubbleView {
         id: message.id,
         outgoing,
@@ -193,6 +203,7 @@ fn bubble(
             .as_ref()
             .filter(|job| job.state == OutboxState::Queued && !job.may_be_sent_already())
             .map(|job| job.id),
+        encryption,
         quote,
         quoted_text,
         forwarded,
@@ -224,7 +235,8 @@ fn bubble(
                 }
                 job.last_error.as_deref().map(s.not_sent_reason)
             }),
-        can_reply: matches!(status, MessageStatus::Received | MessageStatus::Sent),
+        can_reply,
+        can_forward: can_reply && encryption.is_none_or(EncryptionView::is_read),
     }
 }
 
@@ -246,7 +258,8 @@ fn quote_of(view: &MessageView, page: &[MessageView], s: &Strings) -> Option<Quo
     Some(quote(parent, s))
 }
 
-/// `message` as a quote: its author and first line.
+/// `message` as a quote: its author and first line, or that it could not
+/// be read.
 #[must_use]
 pub fn quote(message: &pulse_core::model::Message, s: &Strings) -> QuoteView {
     QuoteView {
@@ -255,7 +268,11 @@ pub fn quote(message: &pulse_core::model::Message, s: &Strings) -> QuoteView {
         } else {
             message.from.display_name().to_owned()
         },
-        text: preview_of(&message.body_text),
+        text: if message.encryption.is_none_or(Encryption::is_read) {
+            preview_of(&message.body_text)
+        } else {
+            s.encrypted_message.to_owned()
+        },
     }
 }
 

@@ -27,6 +27,8 @@ is `pulse-sync`.
   (`vanished.rs`, `whereabouts.rs`): one that another program filed in
   another folder stays, one it deleted goes here too, and one whose
   whereabouts the server does not tell stays (ADR 0019).
+- Mail is read through `MailReader` of `pulse-core`, which decrypts what is
+  encrypted for the user (ADR 0025).
 - **Outbox worker:** recovers jobs a crash left in `Sending` as
   `Uncertain`, sends due jobs of started accounts, never re-sends an
   `Uncertain` one, checks Sent for uncertain jobs where the provider saves

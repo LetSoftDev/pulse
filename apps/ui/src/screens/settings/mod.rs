@@ -1,9 +1,10 @@
-//! Settings (plan U19, U26–U29, U35–U37): accounts, notifications,
+//! Settings (plan U19, U26–U29, U35–U37): accounts, encryption, notifications,
 //! storage, remote images, theme and language, the user's data, and
 //! deleting it all.
 
 mod accounts;
 mod data;
+mod encryption;
 mod general;
 mod images;
 
@@ -13,6 +14,7 @@ use pulse_core::model::{ImageSender, Settings};
 
 use crate::context::use_strings;
 use crate::view::accounts::AccountRowView;
+use crate::view::encryption::EncryptionRowView;
 use crate::view::export::ExportForm;
 use crate::view::image_senders::ImageSenderRow;
 use crate::view::removal::Removal;
@@ -21,23 +23,27 @@ use crate::view::settings::SettingChange;
 use accounts::AccountsGroup;
 pub use data::ExportInput;
 use data::{DangerGroup, DataGroup};
+use encryption::EncryptionGroup;
 use general::{AppearanceGroup, MessagesGroup, NotificationsGroup, StorageGroup};
 use images::ImageSendersGroup;
 
 /// The settings pane. `removals` are accounts being removed (they have
-/// left `accounts`); `image_senders` are those whose remote images load,
+/// left `accounts`); `encryption` are the keys, and `onencrypt` asks before
+/// making one; `image_senders` are those whose remote images load,
 /// and `onforget` takes one off; `notice` is the pane's notice line; `export` is the
 /// export form of *Your data*; `onwipe` asks to delete all local data.
 #[component]
 pub fn SettingsPane(
     accounts: Vec<AccountRowView>,
     removals: Vec<Removal>,
+    encryption: Vec<EncryptionRowView>,
     settings: Settings,
     image_senders: Vec<ImageSenderRow>,
     notice: Option<String>,
     onadd: EventHandler<()>,
     onedit: EventHandler<AccountId>,
     onremove: EventHandler<AccountId>,
+    onencrypt: EventHandler<AccountId>,
     onchange: EventHandler<SettingChange>,
     onforget: EventHandler<ImageSender>,
     export: ExportForm,
@@ -54,6 +60,12 @@ pub fn SettingsPane(
                     p { class: "notice settings-notice", role: "status", {notice} }
                 }
                 AccountsGroup { accounts, removals, onadd, onedit, onremove }
+                EncryptionGroup {
+                    accounts: encryption,
+                    busy: exporting,
+                    onenable: onencrypt,
+                    oncopy: move |()| onexport.call(ExportInput::Open),
+                }
                 MessagesGroup { undo_send: settings.undo_send, onchange }
                 NotificationsGroup { notifications: settings.notifications, onchange }
                 StorageGroup { cache_bytes: settings.attachment_cache_bytes, onchange }

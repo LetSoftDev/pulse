@@ -173,7 +173,9 @@ fn first_recipient(message: &Message) -> Option<&Mailbox> {
 }
 
 /// The person and the start of `message`'s text, as far as `content`
-/// allows: the one place the content setting is applied.
+/// allows: the one place the content setting is applied. The text of an
+/// encrypted message is never shown: macOS keeps what a notice said, outside
+/// of Pulse's encrypted data.
 fn narrow(
     content: NotificationContent,
     person: &Mailbox,
@@ -185,7 +187,10 @@ fn narrow(
             .clone()
             .unwrap_or_else(|| person.address.as_str().to_owned())
     };
-    let text = || Some(preview_of(&message.body_text)).filter(|text| !text.is_empty());
+    let text = || {
+        Some(preview_of(&message.body_text))
+            .filter(|text| !text.is_empty() && message.encryption.is_none())
+    };
     match content {
         NotificationContent::SenderAndText => (Some(name()), text()),
         NotificationContent::SenderOnly => (Some(name()), None),

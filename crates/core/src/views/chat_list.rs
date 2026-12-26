@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::model::{Category, Direction, MessageStatus};
+use crate::model::{Category, Direction, Encryption, MessageStatus};
 use crate::{AccountId, ConversationId, EmailAddress, Timestamp};
 
 /// Maximum characters of a chat-list preview.
@@ -73,6 +73,9 @@ pub struct ChatListItem {
     pub last_direction: Option<Direction>,
     /// Status of the newest message (shows "Not sent" in the list).
     pub last_status: Option<MessageStatus>,
+    /// How the newest message was read if it was encrypted: one that was not
+    /// has nothing for the preview.
+    pub last_encryption: Option<Encryption>,
     /// Whether it is in the archive (the chat menu offers *Unarchive*).
     pub archived: bool,
     /// Whether it is listed before the others.

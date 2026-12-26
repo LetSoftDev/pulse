@@ -8,8 +8,8 @@ use std::fmt;
 use async_trait::async_trait;
 
 use crate::model::{
-    Account, ArchivedContact, Contact, ConversationKey, Draft, DraftAttachment, PendingChoice,
-    Settings,
+    Account, ArchivedContact, Contact, ConversationKey, Draft, DraftAttachment, OwnKey,
+    PendingChoice, Settings,
 };
 use crate::{AccountId, CoreError, CoreResult, Mailbox, Timestamp};
 
@@ -78,6 +78,8 @@ pub struct RestoreRows {
     pub choices: Vec<PendingChoice>,
     /// Drafts; their files are already in the blob store.
     pub drafts: Vec<RestoredDraft>,
+    /// The keys of accounts that had encryption switched on.
+    pub keys: Vec<OwnKey>,
 }
 
 impl RestoreRows {
@@ -97,7 +99,8 @@ impl RestoreRows {
             }
         }
         let named = self.choices.iter().map(|choice| choice.account_id);
-        let mut named = named.chain(self.drafts.iter().map(|draft| draft.account_id));
+        let named = named.chain(self.drafts.iter().map(|draft| draft.account_id));
+        let mut named = named.chain(self.keys.iter().map(|key| key.account_id));
         if named.any(|id| !self.accounts.iter().any(|account| account.id == id)) {
             return Err(CoreError::Validation(
                 "the export names an account it does not hold".into(),
@@ -261,6 +264,7 @@ mod tests {
                 bcc: vec![mailbox("secret@pulse.example", Some("Anna"))],
                 attachments: vec![attachment()],
             }],
+            keys: Vec::new(),
         };
         let debugs = [
             format!("{read:?}"),

@@ -7,8 +7,8 @@
 use async_trait::async_trait;
 
 use crate::model::{
-    CleanHtml, EmbeddedImages, IncomingMessage, OutgoingMessage, PartialMessage, PhotoPreview,
-    RemoteImages, UnsubscribeHeaders,
+    CleanHtml, EmbeddedImages, IncomingMessage, MessageContent, OutgoingMessage, PartialMessage,
+    PhotoPreview, RemoteImages, UnsubscribeHeaders,
 };
 use crate::{CoreResult, Timestamp};
 
@@ -39,6 +39,20 @@ pub trait MimeCodec: Send + Sync {
     /// attachments are the other parts, with the server's part numbers and
     /// sizes. Errors as in [`Self::parse`].
     async fn parse_partial(&self, partial: PartialMessage) -> CoreResult<IncomingMessage>;
+
+    /// The encrypted content of a raw message that is encrypted with OpenPGP
+    /// (PGP/MIME, RFC 3156), for
+    /// [`OpenPgp::decrypt`](super::OpenPgp::decrypt). `None` if it is not
+    /// encrypted; `Protocol` if it says it is and holds nothing, or as in
+    /// [`Self::parse`].
+    async fn encrypted_content(&self, raw: Vec<u8>) -> CoreResult<Option<Vec<u8>>>;
+
+    /// Reads `content`, what was decrypted: a MIME part of its own, never
+    /// joined with the message it came in, whose text nobody protected
+    /// (ADR 0025). The methods that take a raw message for its files and
+    /// pictures take `content` as well. The result has no digest;
+    /// `Protocol` as in [`Self::parse`].
+    async fn parse_content(&self, content: Vec<u8>) -> CoreResult<MessageContent>;
 
     /// The decoded content of the attachment at `part_path` (an
     /// [`AttachmentMeta::part_path`](crate::model::AttachmentMeta), IMAP

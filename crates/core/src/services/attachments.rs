@@ -6,6 +6,7 @@ use std::sync::Arc;
 use crate::events::{CoreEvent, EventBus};
 use crate::model::{Attachment, DownloadedBlob, Message, OutgoingAttachment, PhotoPreview};
 use crate::ports::{BlobStore, Clock, MailSessions, MimeCodec, Store, on_session};
+use crate::services::MailReader;
 use crate::services::download_locks::DownloadLocks;
 use crate::services::photo_cache::PhotoCache;
 use crate::services::server_fetch::{MAX_FETCH_BYTES, fetch_part_of, fetch_whole};
@@ -18,6 +19,7 @@ pub struct AttachmentService {
     blobs: Arc<dyn BlobStore>,
     codec: Arc<dyn MimeCodec>,
     sessions: Arc<dyn MailSessions>,
+    reader: Arc<MailReader>,
     clock: Arc<dyn Clock>,
     events: EventBus,
     /// Downloads in flight: one at a time per attachment, and never
@@ -34,6 +36,7 @@ impl AttachmentService {
         blobs: Arc<dyn BlobStore>,
         codec: Arc<dyn MimeCodec>,
         sessions: Arc<dyn MailSessions>,
+        reader: Arc<MailReader>,
         clock: Arc<dyn Clock>,
         events: EventBus,
     ) -> Self {
@@ -42,6 +45,7 @@ impl AttachmentService {
             blobs,
             codec,
             sessions,
+            reader,
             clock,
             events,
             locks: DownloadLocks::default(),
@@ -245,6 +249,7 @@ impl AttachmentService {
                         )
                     })
                     .await?;
+                    let raw = self.reader.plain(message, raw).await?;
                     fetch.whole = Some((message.id, raw.clone()));
                     raw
                 }

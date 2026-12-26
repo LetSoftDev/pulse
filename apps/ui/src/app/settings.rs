@@ -9,6 +9,7 @@ use pulse_core::model::{ImageSender, Settings};
 use pulse_core::views::AccountView;
 
 use super::data;
+use super::encryption::{self, EnablingDialog};
 use super::env::AppEnv;
 use super::removal;
 use super::state::{AppState, Pane};
@@ -18,6 +19,7 @@ use crate::context::use_strings;
 use crate::i18n::Strings;
 use crate::screens::SettingsPane;
 use crate::view::accounts::account_row;
+use crate::view::encryption::encryption_row;
 use crate::view::export::ExportForm;
 use crate::view::image_senders::image_sender_rows;
 use crate::view::removal::removal_warning;
@@ -56,10 +58,12 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
     let (remove_pulse, change_pulse) = (env.pulse.clone(), env.pulse.clone());
     let forget_pulse = env.pulse.clone();
     let export = use_signal(ExportForm::default);
+    let removable = accounts.clone();
     rsx! {
         SettingsPane {
             accounts: accounts.iter().map(|account| account_row(account, s)).collect::<Vec<_>>(),
             removals: (state.removals)(),
+            encryption: accounts.iter().map(encryption_row).collect::<Vec<_>>(),
             settings: current,
             image_senders: sender_rows,
             notice: (state.notice)(),
@@ -72,9 +76,15 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
                 pane.set(Pane::EditAccount(id));
             },
             onremove: move |id| {
-                let address = accounts.iter().find(|view| view.account.id == id);
-                if let Some(address) = address.map(|view| view.account.address.as_str().to_owned()) {
-                    removal::ask(remove_pulse.clone(), state, id, address, s);
+                if let Some(view) = removable.iter().find(|view| view.account.id == id) {
+                    let address = view.account.address.as_str().to_owned();
+                    let lost = (address, view.encryption_key.is_some());
+                    removal::ask(remove_pulse.clone(), state, id, lost, s);
+                }
+            },
+            onencrypt: move |id| {
+                if let Some(view) = accounts.iter().find(|view| view.account.id == id) {
+                    encryption::ask(state, id, view.account.address.as_str().to_owned());
                 }
             },
             onchange: move |change: SettingChange| save(change_pulse.clone(), state, change),
@@ -84,6 +94,7 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
             onwipe: move |()| wipe::ask(state),
         }
         RemovalDialog {}
+        EnablingDialog {}
     }
 }
 
@@ -120,7 +131,7 @@ fn RemovalDialog() -> Element {
         ConfirmDialog {
             title: (s.remove_account_title)(&asked.address),
             text: s.remove_account_text,
-            warning: removal_warning(asked.unfinished, s),
+            warning: removal_warning(&asked, s),
             confirm: s.remove,
             danger: true,
             onconfirm: move |()| removal::confirm(env.pulse.clone(), state, s),

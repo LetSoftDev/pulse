@@ -236,3 +236,17 @@ async fn a_secret_the_keychain_keeps_is_reported_and_the_account_stays_hidden() 
     }
     assert!(seen.contains(&CoreEvent::AccountStateChanged { account: id }));
 }
+
+/// The secret half of the encryption key goes as the password does.
+#[tokio::test]
+async fn a_removed_account_leaves_no_key_in_the_keychain() {
+    let f = fixture();
+    let id = f.service.add(generic("anna-pw")).await.unwrap();
+    f.service.ports.keys.enable(id).await.unwrap();
+    let listed = f.service.views().await.unwrap();
+    assert!(listed[0].encryption_key.is_some());
+
+    f.service.remove(id).await.unwrap();
+
+    assert!(f.secrets.is_empty());
+}

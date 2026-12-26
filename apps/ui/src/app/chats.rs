@@ -12,6 +12,7 @@ use pulse_core::{ConversationId, CoreResult};
 use super::accounts::AccountBanners;
 use super::chat_actions::{self, ListNoticeBanner};
 use super::chat_search;
+use super::encryption;
 use super::env::AppEnv;
 use super::forward::ForwardBanners;
 use super::menu_commands::use_menu_commands;
@@ -147,6 +148,7 @@ pub fn open(state: AppState, id: ConversationId) {
     unsubscribe::cancel(state);
     let mut removal = state.removal_question;
     removal.set(None);
+    encryption::cancel(state);
     chat_search::close(state);
     pane.set(Pane::Conversation(id));
 }

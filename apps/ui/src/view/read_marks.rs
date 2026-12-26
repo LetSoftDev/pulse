@@ -74,6 +74,7 @@ mod tests {
             preview: None,
             last_direction: None,
             last_status: None,
+            last_encryption: None,
             archived: false,
             pinned: false,
             muted: false,

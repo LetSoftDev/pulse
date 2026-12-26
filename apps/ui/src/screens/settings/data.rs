@@ -14,6 +14,8 @@ use crate::view::export::{ExportForm, PassphraseProblem};
 pub enum ExportInput {
     /// *Export…*: show or hide the form.
     Toggle,
+    /// *Save a copy…* of an encryption key: show the form.
+    Open,
     /// The passphrase changed.
     Passphrase(String),
     /// The second copy changed.
@@ -27,6 +29,8 @@ pub enum ExportInput {
 pub(super) fn DataGroup(export: ExportForm, onexport: EventHandler<ExportInput>) -> Element {
     let s = use_strings();
     let saved = export.saved.clone();
+    // The open form shows its own.
+    let warning = export.error.clone().filter(|_| !export.open);
     rsx! {
         SettingsGroup { id: "settings-data", title: s.your_data,
             div { class: "settings-card",
@@ -44,6 +48,9 @@ pub(super) fn DataGroup(export: ExportForm, onexport: EventHandler<ExportInput>)
                     }
                     if let Some(saved) = saved {
                         p { class: "settings-saved", role: "status", {saved} }
+                    }
+                    if let Some(warning) = warning {
+                        div { class: "form-error", role: "alert", p { {warning} } }
                     }
                 }
                 SettingRow { title: s.import_title, note: s.import_about }
@@ -91,6 +98,8 @@ fn ExportFields(export: ExportForm, onexport: EventHandler<ExportInput>) -> Elem
                 label: s.passphrase,
                 value: export.passphrase.clone(),
                 kind: FieldKind::NewPassword,
+                // Also brings the form into view, from another group.
+                autofocus: true,
                 error: problem(PassphraseProblem::TooShort),
                 hint: s.passphrase_hint,
                 disabled: busy,
@@ -112,5 +121,30 @@ fn ExportFields(export: ExportForm, onexport: EventHandler<ExportInput>) -> Elem
                 {s.export_submit}
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::i18n::{EN, Language};
+    use crate::preview::dom;
+    use pulse_core::model::Theme;
+
+    /// The form closes after an export; what it warned about must stay.
+    #[test]
+    fn a_warning_outlasts_the_form() {
+        let html = dioxus_ssr::render(&dom(Language::English, Theme::Light, || {
+            let export = ExportForm {
+                saved: Some("Saved".into()),
+                error: Some(EN.export_key_missing.into()),
+                ..ExportForm::default()
+            };
+            rsx! {
+                DataGroup { export, onexport: |_| {} }
+            }
+        }));
+        assert!(html.contains("Saved"), "{html}");
+        assert!(html.contains("The key of your encrypted mail"), "{html}");
     }
 }

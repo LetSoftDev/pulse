@@ -44,6 +44,7 @@ async fn seed_uncertain_send(fake: &FakeCore) -> OutboxJobId {
             attachments: Vec::new(),
             reply_to: None,
             forward_of: None,
+            reveals_encrypted: false,
             draft_revision: None,
             send_at: None,
         })
@@ -93,7 +94,15 @@ async fn removing_an_account_asks_first_and_warns_about_uncertain_sends() {
     seed_uncertain_send(&fake).await;
     let mut app = settings_open(&fake).await;
     let core = fake.core.clone();
-    app.act(|state| removal::ask(core, state, account, "me@pulse.example".into(), &EN));
+    app.act(|state| {
+        removal::ask(
+            core,
+            state,
+            account,
+            ("me@pulse.example".into(), false),
+            &EN,
+        )
+    });
     let html = app
         .until("the question", |html| {
             html.contains(r#"role="alertdialog""#)
@@ -122,7 +131,15 @@ async fn confirming_removes_the_account_and_shows_progress() {
     let account = one_chat(&fake).await;
     let mut app = settings_open(&fake).await;
     let core = fake.core.clone();
-    app.act(|state| removal::ask(core, state, account, "me@pulse.example".into(), &EN));
+    app.act(|state| {
+        removal::ask(
+            core,
+            state,
+            account,
+            ("me@pulse.example".into(), false),
+            &EN,
+        )
+    });
     app.until("the question", |html| {
         html.contains(r#"role="alertdialog""#)
     })
@@ -157,7 +174,15 @@ async fn a_refused_keychain_says_the_removal_finishes_later() {
     let account = one_chat(&fake).await;
     let mut app = settings_open(&fake).await;
     let core = fake.core.clone();
-    app.act(|state| removal::ask(core, state, account, "me@pulse.example".into(), &EN));
+    app.act(|state| {
+        removal::ask(
+            core,
+            state,
+            account,
+            ("me@pulse.example".into(), false),
+            &EN,
+        )
+    });
     app.until("the question", |html| {
         html.contains(r#"role="alertdialog""#)
     })

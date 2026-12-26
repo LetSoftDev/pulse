@@ -12,7 +12,7 @@ use crate::model::{
     Theme,
 };
 use crate::ports::{
-    AccountRepo, ArchiveRepo, ConversationRepo, DraftRepo, ExportFileError, SettingsRepo,
+    AccountRepo, ArchiveRepo, ConversationRepo, DraftRepo, ExportFileError, KeyRepo, SettingsRepo,
 };
 use crate::testing::fixtures::account;
 use crate::testing::server_fixture::PASSWORD;
@@ -72,7 +72,7 @@ async fn source() -> (FakeCore, ConversationId) {
 
 /// `source`'s export imported into an empty core sharing its codec.
 async fn imported(source: &FakeCore) -> (FakeCore, ImportReport) {
-    let file = source.core.export(secret(PASSPHRASE)).await.unwrap();
+    let file = source.core.export(secret(PASSPHRASE)).await.unwrap().bytes;
     let target = FakeCore::empty_with_archives(source.archives.clone());
     let report = target.core.import(file, secret(PASSPHRASE)).await.unwrap();
     (target, report)
@@ -119,7 +119,7 @@ async fn export_then_import_into_an_empty_core_restores_everything() {
 #[tokio::test]
 async fn an_import_with_accounts_present_is_refused() {
     let (source, _) = source().await;
-    let file = source.core.export(secret(PASSPHRASE)).await.unwrap();
+    let file = source.core.export(secret(PASSPHRASE)).await.unwrap().bytes;
 
     let error = source
         .core
@@ -134,7 +134,7 @@ async fn an_import_with_accounts_present_is_refused() {
 #[tokio::test]
 async fn imported_accounts_have_no_secret_and_need_sign_in() {
     let (source, _) = source().await;
-    let file = source.core.export(secret(PASSPHRASE)).await.unwrap();
+    let file = source.core.export(secret(PASSPHRASE)).await.unwrap().bytes;
     let target = FakeCore::empty_with_archives(source.archives.clone());
     let mut events = target.core.subscribe();
 
@@ -210,10 +210,56 @@ async fn the_export_holds_no_secret() {
     }
 }
 
+/// The one secret an export holds: without it the encrypted mail could not
+/// be read by the new Pulse.
+#[tokio::test]
+async fn the_key_of_encrypted_mail_comes_along() {
+    let (source, _) = source().await;
+    let id = source.world.account.id;
+    source.core.enable_encryption(id).await.unwrap();
+    let own = source.world.store.own_key(id).await.unwrap().unwrap();
+
+    let (target, _) = imported(&source).await;
+
+    let account = target.world.store.accounts().await.unwrap().remove(0);
+    let restored = target.world.store.own_key(account.id).await.unwrap();
+    assert_eq!(restored.unwrap().public, own.public);
+    let secret = target.world.keys.secret(account.id).await.unwrap();
+    assert_eq!(secret, source.world.keys.secret(id).await.unwrap());
+}
+
+/// An export that leaves the key out without a word would be a trap.
+#[tokio::test]
+async fn an_export_without_access_to_the_key_fails() {
+    let (source, _) = source().await;
+    let id = source.world.account.id;
+    source.core.enable_encryption(id).await.unwrap();
+    source.world.secrets.set_denied(true);
+
+    let refused = source.core.export(secret(PASSPHRASE)).await;
+
+    assert!(matches!(refused, Err(CoreError::Storage(_))), "{refused:?}");
+}
+
+/// Nothing can bring the key back, so the export goes on, and says so.
+#[tokio::test]
+async fn an_export_says_that_the_key_is_lost() {
+    let (source, _) = source().await;
+    let id = source.world.account.id;
+    source.core.enable_encryption(id).await.unwrap();
+    let whole = source.core.export(secret(PASSPHRASE)).await.unwrap();
+    assert!(!whole.key_missing);
+    source.world.keys.forget(id).await.unwrap();
+
+    let without = source.core.export(secret(PASSPHRASE)).await.unwrap();
+
+    assert!(without.key_missing);
+}
+
 #[tokio::test]
 async fn export_of_an_empty_pulse_works() {
     let empty = FakeCore::empty();
-    let file = empty.core.export(secret(PASSPHRASE)).await.unwrap();
+    let file = empty.core.export(secret(PASSPHRASE)).await.unwrap().bytes;
     let target = FakeCore::empty_with_archives(empty.archives.clone());
 
     let report = target.core.import(file, secret(PASSPHRASE)).await.unwrap();
@@ -225,7 +271,7 @@ async fn export_of_an_empty_pulse_works() {
 #[tokio::test]
 async fn a_wrong_passphrase_is_validation() {
     let (source, _) = source().await;
-    let file = source.core.export(secret(PASSPHRASE)).await.unwrap();
+    let file = source.core.export(secret(PASSPHRASE)).await.unwrap().bytes;
     let target = FakeCore::empty_with_archives(source.archives.clone());
 
     let error = target
@@ -286,6 +332,7 @@ async fn an_export_over_the_import_limit_is_refused() {
             world.store.clone(),
             world.blobs.clone(),
             source.archives.clone(),
+            world.keys.clone(),
             source.workers.clone(),
             world.clock.clone(),
             world.events.clone(),

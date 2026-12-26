@@ -6,21 +6,25 @@
 //! revoked, or hangs on a weak algorithm. Pulse decides that in one place,
 //! `policy`, from a closed list of what it accepts.
 //!
-//! The crate does no I/O. Every function is CPU work on untrusted input:
-//! call it on a blocking thread, where a panic of the parser is caught.
+//! [`PgpEngine`] is what the rest of Pulse uses. The functions under it are
+//! CPU work on untrusted input: call them on a blocking thread, where a panic
+//! of the parser is caught, as it does. The crate does no I/O.
 
 mod decrypt;
 mod encrypt;
 mod error;
 mod packets;
 mod policy;
+mod port;
 mod public_key;
 mod secret_key;
 
 pub use decrypt::{Decrypted, SignatureCheck, decrypt};
 pub use encrypt::encrypt;
 pub use error::{KeyProblem, OpenPgpError};
-pub use public_key::{Fingerprint, MAX_KEY_BYTES, PublicKey};
+pub use port::PgpEngine;
+pub use public_key::{MAX_KEY_BYTES, PublicKey};
+pub use pulse_core::model::Fingerprint;
 pub use secret_key::SecretKey;
 
 /// The largest message, encrypted or decrypted: what Pulse downloads at most.

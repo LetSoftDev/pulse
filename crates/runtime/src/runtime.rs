@@ -9,9 +9,10 @@ use pulse_core::facade::Pulse;
 use pulse_core::ports::{
     BlobStore, Clock, MailSessions, MimeCodec, Notifier, SecretStore, Store, WorkerControl,
 };
-use pulse_core::services::{CredentialService, collect_orphan_blobs};
+use pulse_core::services::{CredentialService, KeyService, MailReader, collect_orphan_blobs};
 use pulse_core::{CorePorts, PulseCore};
 use pulse_mime::MailCodec;
+use pulse_openpgp::PgpEngine;
 use pulse_search::FtsSearch;
 use pulse_storage::PassphraseArchiveCodec;
 use pulse_sync::{Supervisor, SyncContext, SyncSettings};
@@ -250,11 +251,12 @@ async fn compose(
         authenticator,
         clock.clone(),
     ));
+    let (keys, reader) = mail_reader(&store, &secrets, &codec, &clock);
     let supervisor = Supervisor::start(Arc::new(SyncContext {
         store: store.clone(),
         blobs: blobs.clone(),
         transport: transport.clone(),
-        codec: codec.clone(),
+        reader: reader.clone(),
         credentials: credentials.clone(),
         clock: clock.clone(),
         events: events.clone(),
@@ -274,6 +276,8 @@ async fn compose(
         codec,
         archive: Arc::new(PassphraseArchiveCodec::default()),
         credentials,
+        keys,
+        reader,
         workers,
         sessions,
         clock,
@@ -288,6 +292,31 @@ async fn compose(
         notifier,
     };
     Ok((running, core))
+}
+
+/// The keys of encrypted mail, and what reads mail with them. The workers
+/// and the facade share both.
+fn mail_reader(
+    store: &Arc<dyn Store>,
+    secrets: &Arc<dyn SecretStore>,
+    codec: &Arc<dyn MimeCodec>,
+    clock: &Arc<dyn Clock>,
+) -> (Arc<KeyService>, Arc<MailReader>) {
+    let openpgp = Arc::new(PgpEngine);
+    let keys = Arc::new(KeyService::new(
+        store.clone(),
+        secrets.clone(),
+        openpgp.clone(),
+        clock.clone(),
+    ));
+    let reader = MailReader::new(
+        store.clone(),
+        codec.clone(),
+        openpgp,
+        keys.clone(),
+        clock.clone(),
+    );
+    (keys, Arc::new(reader))
 }
 
 /// Starts every stored account's sync; one that cannot start is logged

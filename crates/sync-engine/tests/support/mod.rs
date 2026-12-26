@@ -11,11 +11,11 @@ use std::time::Duration;
 use pulse_core::events::EventBus;
 use pulse_core::model::{Account, Message, ProviderKind, Settings};
 use pulse_core::ports::{AccountRepo, Clock, ConversationRepo, SettingsRepo, Store, WorkerControl};
-use pulse_core::services::{CredentialService, SendRequest, SendService};
+use pulse_core::services::{CredentialService, KeyService, SendRequest, SendService};
 use pulse_core::testing::fixtures::{OWNER, account, mailbox};
 use pulse_core::testing::{
     FakeAuthenticator, FakeMimeCodec, InMemoryBlobStore, InMemoryMailServer, InMemorySecretStore,
-    InMemoryStore, RecordingNotifier,
+    InMemoryStore, RecordingNotifier, mail_reader,
 };
 use pulse_core::{ConversationId, Secret, Timestamp};
 use pulse_sync::{Supervisor, SyncContext, SyncSettings};
@@ -54,6 +54,7 @@ pub struct Harness {
     pub clock: Arc<TokioClock>,
     pub events: EventBus,
     pub secrets: Arc<InMemorySecretStore>,
+    pub keys: Arc<KeyService>,
     pub notices: Arc<RecordingNotifier>,
     pub ctx: Arc<SyncContext>,
     pub account: Account,
@@ -116,13 +117,14 @@ impl Harness {
             .save_password(&account, &Secret::from("owner-pw".to_owned()))
             .await
             .unwrap();
+        let (keys, reader) = mail_reader(store.clone(), secrets.clone(), clock.clone());
         let events = EventBus::default();
         let notices = Arc::new(RecordingNotifier::new());
         let ctx = Arc::new(SyncContext {
             store: store.clone(),
             blobs: blobs.clone(),
             transport: Arc::new(server.clone()),
-            codec: Arc::new(FakeMimeCodec),
+            reader,
             credentials,
             clock: clock.clone(),
             events: events.clone(),
@@ -136,6 +138,7 @@ impl Harness {
             clock,
             events,
             secrets,
+            keys,
             notices,
             ctx,
             account,
@@ -190,6 +193,7 @@ impl Harness {
             attachments: Vec::new(),
             reply_to: None,
             forward_of: None,
+            reveals_encrypted: false,
             draft_revision: None,
             send_at: None,
         }

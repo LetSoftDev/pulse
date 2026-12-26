@@ -3,6 +3,7 @@
 
 mod account;
 mod chat_list;
+mod export_file;
 mod files;
 mod import_report;
 mod message;
@@ -14,6 +15,7 @@ mod unsubscribe_offer;
 
 pub use account::AccountView;
 pub use chat_list::{ChatListItem, ChatListQuery, PREVIEW_CHARS, preview_of};
+pub use export_file::ExportFile;
 pub use files::{FileItem, FileKind, FileQuery};
 pub use import_report::ImportReport;
 pub use message::MessageView;

@@ -274,7 +274,7 @@ fn an_original_without_text_still_quotes() {
         Composition::Reply {
             in_reply_to: Some("x@pulse.example".into()),
             references: vec!["x@pulse.example".into()],
-            original,
+            original: Some(original),
         },
     );
     let (_, parsed) = round_trip(&reply);

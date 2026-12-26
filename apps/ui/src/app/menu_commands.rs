@@ -48,6 +48,7 @@ pub(super) fn asks_something(state: AppState) -> bool {
     state.wipe.peek().is_open()
         || state.delete_question.peek().is_some()
         || state.removal_question.peek().is_some()
+        || state.enabling.peek().is_some()
         || state.reminding.peek().is_some()
         || state.sending_later.peek().is_some()
         || state.unsubscribing.peek().is_some()

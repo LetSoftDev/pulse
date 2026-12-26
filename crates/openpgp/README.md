@@ -2,7 +2,8 @@
 
 Encrypted and signed mail in the OpenPGP format (technical specification §08).
 rPGP (`pgp`) does the cryptography and reads the format; this crate decides
-what is good enough to be used. No part of the app uses it yet.
+what is good enough to be used. `PgpEngine` (`src/port.rs`) implements the
+`OpenPgp` port of `pulse-core` and runs the work on blocking threads.
 
 - **Own key** (`SecretKey`): Ed25519 to sign, Curve25519 to encrypt, no expiry
   date. To and from `Secret` for the keychain.
@@ -18,7 +19,7 @@ what is good enough to be used. No part of the app uses it yet.
   and hashes, expiry, revocation, which subkey is for what. An audit starts
   there.
 
-May depend on: `pulse-core`, `pgp`, `rand`, `zeroize`. Must not: use the
+May depend on: `pulse-core`, `pgp`, `rand`, `zeroize`, `tokio` (`rt`). Must not: use the
 network or the disk, log, read passwords from the user, or pass on an error of
 `pgp` (its text may hold names and addresses).
 

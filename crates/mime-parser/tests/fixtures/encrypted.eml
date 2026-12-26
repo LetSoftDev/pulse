@@ -1,0 +1,30 @@
+From: Anna <anna@pulse.example>
+To: me@pulse.example
+Date: Thu, 17 Dec 2026 10:00:00 +0100
+Subject: ...
+Message-ID: <sealed-1@pulse.example>
+In-Reply-To: <before@pulse.example>
+Autocrypt: addr=anna@pulse.example; prefer-encrypt=mutual;
+ keydata=S0VZ
+MIME-Version: 1.0
+Content-Type: multipart/encrypted; protocol="application/pgp-encrypted";
+ boundary="outer"
+
+This is an OpenPGP/MIME encrypted message (RFC 4880 and 3156)
+--outer
+Content-Type: application/pgp-encrypted
+Content-Description: PGP/MIME version identification
+
+Version: 1
+
+--outer
+Content-Type: application/octet-stream; name="encrypted.asc"
+Content-Description: OpenPGP encrypted message
+Content-Disposition: inline; filename="encrypted.asc"
+
+-----BEGIN PGP MESSAGE-----
+
+c3ludGhldGlj
+-----END PGP MESSAGE-----
+
+--outer--

@@ -13,6 +13,7 @@ mod drafts;
 mod files;
 mod image_senders;
 mod ingest;
+mod keys;
 mod messages;
 mod outbox;
 mod outbox_rows;

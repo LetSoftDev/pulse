@@ -75,7 +75,7 @@ data folder of its own.
 | `crates/email-engine` | IMAP, SMTP and finding mail servers. |
 | `crates/mime-parser` | Reading and writing messages; making HTML safe. |
 | `crates/authentication` | The keychain and OAuth sign-in. |
-| `crates/openpgp` | Encrypted and signed mail (OpenPGP); not used by the app yet. |
+| `crates/openpgp` | Encrypted and signed mail (OpenPGP); experimental. |
 | `crates/notifications` | macOS notifications. |
 | `crates/sync-engine` | Background sync and the outbox. |
 | `crates/runtime` | Wires the parts together and runs them. |

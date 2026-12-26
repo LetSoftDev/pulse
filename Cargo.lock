@@ -4869,6 +4869,7 @@ dependencies = [
  "pulse-core",
  "pulse-email",
  "pulse-mime",
+ "pulse-openpgp",
  "pulse-runtime",
  "pulse-storage",
  "pulse-sync",
@@ -4936,10 +4937,12 @@ dependencies = [
 name = "pulse-openpgp"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "pgp",
  "pulse-core",
  "rand 0.10.5",
  "thiserror 2.0.21",
+ "tokio",
  "zeroize",
 ]
 
@@ -4953,6 +4956,7 @@ dependencies = [
  "pulse-email",
  "pulse-mime",
  "pulse-notifications",
+ "pulse-openpgp",
  "pulse-search",
  "pulse-storage",
  "pulse-sync",

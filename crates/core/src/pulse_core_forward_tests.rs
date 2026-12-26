@@ -29,6 +29,7 @@ fn forward(original: MessageId, to: ConversationId) -> SendRequest {
         attachments: Vec::new(),
         reply_to: None,
         forward_of: Some(original),
+        reveals_encrypted: false,
         draft_revision: None,
         send_at: None,
     }
@@ -69,4 +70,47 @@ async fn a_forward_whose_files_cannot_be_downloaded_is_not_sent() {
     assert!(matches!(result, Err(CoreError::Network(_))), "{result:?}");
     let page = fake.core.conversation_page(boris, None, 10).await.unwrap();
     assert!(page.is_empty());
+}
+
+/// Passing an encrypted message on in the open is the user's decision, not
+/// a side effect of *Forward*.
+#[tokio::test]
+async fn an_encrypted_message_is_forwarded_only_on_consent() {
+    let (fake, _, boris) = fixture().await;
+    let world = &fake.world;
+    world.keys.enable(world.account.id).await.unwrap();
+    let content = "Subject: The plan\r\nAttachment: application/pdf 25 plan.pdf\r\n\r\nAt noon";
+    let raw = world.encrypted("e1@pulse.example", content, None).await;
+    let original = world.arrive(&raw).await;
+
+    let refused = fake.core.send_message(forward(original, boris)).await;
+
+    assert!(
+        matches!(refused, Err(CoreError::Validation(_))),
+        "{refused:?}"
+    );
+    let agreed = SendRequest {
+        reveals_encrypted: true,
+        ..forward(original, boris)
+    };
+    fake.core.send_message(agreed).await.unwrap();
+    let page = fake.core.conversation_page(boris, None, 10).await.unwrap();
+    assert_eq!(page[0].message.attachments.len(), 1, "its file, decrypted");
+}
+
+/// There is nothing to forward but an empty letter.
+#[tokio::test]
+async fn a_message_that_was_not_decrypted_is_not_forwarded() {
+    let (fake, _, boris) = fixture().await;
+    let raw = FakeMimeCodec::encrypted("e1@pulse.example", "anna@pulse.example", &[], "x");
+    let original = fake.world.arrive(&raw).await;
+    let request = SendRequest {
+        reveals_encrypted: true,
+        ..forward(original, boris)
+    };
+    let refused = fake.core.send_message(request).await;
+    assert!(
+        matches!(refused, Err(CoreError::Validation(_))),
+        "{refused:?}"
+    );
 }

@@ -20,6 +20,13 @@ The MIME codec of Pulse (spec §3, §5). The crate directory is
   safe file names (inline photos included; images the HTML shows through
   `cid:` are left to the HTML), and the list headers the kind rules read. A missing Message-ID
   stays `None`: the core derives the fallback id.
+- `encrypted_content`, `parse_content` — PGP/MIME (RFC 3156, ADR 0025): the
+  encrypted part of a message (`src/encrypted.rs`), and what a decrypted one
+  says, read by itself: never join it with the message around it. An encrypted
+  message
+  parsed as it is has no text and no files, and says that it is encrypted.
+  `parse` also reads the key of an `Autocrypt` header that names the sender
+  (`src/autocrypt.rs`).
 - `attachment_content` — the decoded bytes of one part, by part number.
 - `decode_part` — the decoded bytes of one part fetched on its own, from
   its Content-Transfer-Encoding (`decode_transfer`; an encoding other than

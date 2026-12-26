@@ -4,8 +4,8 @@
 
 use pulse_core::EmailAddress;
 use pulse_core::model::{
-    AuthMethod, Category, CategorySource, ConversationKey, Direction, FolderRole, MessageKind,
-    MessageStatus, OutboxState, ProviderKind, SecretRef, Security, UnreadableReason,
+    AuthMethod, Category, CategorySource, ConversationKey, Direction, Encryption, FolderRole,
+    MessageKind, MessageStatus, OutboxState, ProviderKind, SecretRef, Security, UnreadableReason,
 };
 
 use crate::{Database, StorageError};
@@ -20,7 +20,7 @@ pub(crate) const CONVERSATION: &str = "INSERT INTO conversations (id, account_id
 
 pub(crate) fn message(seq: i64, id: &str, header: &str, subject: &str, body: &str) -> String {
     format!(
-        "INSERT INTO messages VALUES ({seq},'{id}','a','c','{header}',NULL,'','in','direct','received',\
+        "INSERT INTO messages (seq, id, account_id, conversation_id, message_id_header, in_reply_to, references_list, direction, kind, status, from_address, from_name, date, subject, body_text, quoted_text, body_html, seen, html_omitted, partial) VALUES ({seq},'{id}','a','c','{header}',NULL,'','in','direct','received',\
          'b@pulse.example',NULL,1,'{subject}','{body}',NULL,NULL,0,0,0)"
     )
 }
@@ -323,6 +323,9 @@ async fn every_enum_variant_fits_its_check_list() {
     let statuses = all_variants!(
         MessageStatus: Received, Sending, Sent, Failed, Uncertain
     );
+    let encryptions = all_variants!(
+        Encryption: NoKey, NotLoaded, Damaged, Unsigned, Signed, UnknownSigner, BadSignature
+    );
     let roles = all_variants!(FolderRole: Inbox, Sent, All, Drafts, Archive, Trash, Junk);
     let unreadable_reasons =
         all_variants!(UnreadableReason: RefusedByServer, NotParseable, Unavailable);
@@ -363,13 +366,18 @@ async fn every_enum_variant_fits_its_check_list() {
             key_kinds[i % key_kinds.len()],
         ));
     }
-    let message_rows = directions.len().max(kinds.len()).max(statuses.len());
+    let message_rows = directions
+        .len()
+        .max(kinds.len())
+        .max(statuses.len())
+        .max(encryptions.len());
     for i in 0..message_rows {
         sql.push_str(&format!(
-            "INSERT INTO messages VALUES ({seq},'m{i}','a0','c0','<{i}@pulse.example>',NULL,'','{}','{}','{}','b@pulse.example',NULL,1,'s','b',NULL,NULL,0,0,0);",
+            "INSERT INTO messages VALUES ({seq},'m{i}','a0','c0','<{i}@pulse.example>',NULL,'','{}','{}','{}','b@pulse.example',NULL,1,'s','b',NULL,NULL,0,0,0,'{}',NULL);",
             directions[i % directions.len()],
             kinds[i % kinds.len()],
             statuses[i % statuses.len()],
+            encryptions[i % encryptions.len()],
             seq = i + 1,
         ));
     }

@@ -34,6 +34,11 @@ pub fn on_export(
                 ..ExportForm::default()
             };
         }
+        ExportInput::Open => {
+            if !form.peek().open {
+                on_export(env, form, ExportInput::Toggle, s);
+            }
+        }
         ExportInput::Passphrase(text) => form.write().passphrase = text,
         ExportInput::Again(text) => form.write().again = text,
         ExportInput::Submit => {
@@ -66,28 +71,31 @@ pub async fn export(env: AppEnv, mut form: Signal<ExportForm>, s: &'static Strin
     let mut current = form.write();
     current.busy = false;
     match outcome {
-        Ok(name) => {
+        Ok((name, key_missing)) => {
             current.open = false;
             current.saved = Some((s.saved_to)(&name));
+            current.error = key_missing.then(|| s.export_key_missing.to_owned());
         }
         Err(text) => current.error = Some(text),
     }
 }
 
-/// The export file, saved; the name it got, or what the form says.
+/// The export file, saved: the name it got and whether a key is missing in
+/// it. Otherwise what the form says.
 async fn save_export(
     env: &AppEnv,
     passphrase: Secret,
     s: &'static Strings,
-) -> Result<String, String> {
-    let bytes = env
+) -> Result<(String, bool), String> {
+    let file = env
         .pulse
         .export(passphrase)
         .await
         .map_err(|error| error_text(s, &error).headline.to_owned())?;
     let name = export_name(env.clock.now(), &env.time_zone);
-    (env.platform.save_download)(name, bytes)
-        .await
+    let saved = (env.platform.save_download)(name, file.bytes).await;
+    saved
+        .map(|name| (name, file.key_missing))
         .map_err(|_| s.error_save.to_owned())
 }
 

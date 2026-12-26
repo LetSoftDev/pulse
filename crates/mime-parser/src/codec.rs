@@ -2,8 +2,8 @@
 
 use async_trait::async_trait;
 use pulse_core::model::{
-    CleanHtml, EmbeddedImages, IncomingMessage, OutgoingMessage, PartialMessage, PhotoPreview,
-    RemoteImages, UnsubscribeHeaders,
+    CleanHtml, EmbeddedImages, IncomingMessage, MessageContent, OutgoingMessage, PartialMessage,
+    PhotoPreview, RemoteImages, UnsubscribeHeaders,
 };
 use pulse_core::ports::MimeCodec;
 use pulse_core::{CoreError, CoreResult, Timestamp};
@@ -12,7 +12,8 @@ use tokio::sync::Semaphore;
 
 use crate::{
     MimeError, attachment_content, build_message, clean_html, decode_transfer, embedded_images,
-    parse_message, parse_partial_message, photo_preview, unsubscribe_headers,
+    encrypted_content, parse_content, parse_message, parse_partial_message, photo_preview,
+    unsubscribe_headers,
 };
 
 /// One photo is drawn at a time: each may take [`MAX_PHOTO_PIXEL_BYTES`].
@@ -34,6 +35,14 @@ impl MimeCodec for MailCodec {
 
     async fn parse_partial(&self, partial: PartialMessage) -> CoreResult<IncomingMessage> {
         off_the_runtime(move || parse_partial_message(&partial)).await
+    }
+
+    async fn encrypted_content(&self, raw: Vec<u8>) -> CoreResult<Option<Vec<u8>>> {
+        off_the_runtime(move || encrypted_content(&raw)).await
+    }
+
+    async fn parse_content(&self, content: Vec<u8>) -> CoreResult<MessageContent> {
+        off_the_runtime(move || parse_content(&content)).await
     }
 
     async fn attachment_content(&self, raw: Vec<u8>, part_path: String) -> CoreResult<Vec<u8>> {

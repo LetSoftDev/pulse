@@ -40,6 +40,10 @@ pub struct Forward {
     pub quote: QuoteView,
     /// Its files; they are forwarded too.
     pub files: Vec<AttachmentId>,
+    /// Whether it was encrypted: it goes on in the clear.
+    pub encrypted: bool,
+    /// Whether the user agreed to that.
+    pub reveals: bool,
     /// Who to.
     pub to: String,
     /// What the user adds.
@@ -84,6 +88,8 @@ pub fn open(state: AppState, messages: &[MessageView], message: MessageId, s: &S
             .iter()
             .map(|file| file.id)
             .collect(),
+        encrypted: found.message.encryption.is_some(),
+        reveals: false,
         to: String::new(),
         text: String::new(),
     };
@@ -111,6 +117,7 @@ pub fn ForwardContainer(forward: Forward) -> Element {
     let s = use_strings();
     let mut to = use_signal(|| forward.to.clone());
     let mut text = use_signal(|| forward.text.clone());
+    let mut reveals = use_signal(|| forward.reveals);
     let people = use_people(env.pulse.clone(), to);
     let target = new_chat_target(&to());
     let forwards = state.forwards.read();
@@ -127,16 +134,19 @@ pub fn ForwardContainer(forward: Forward) -> Element {
             text: text(),
             quote: forward.quote.clone(),
             has_files: !forward.files.is_empty(),
+            reveals: forward.encrypted.then_some(reveals()),
             can_send,
             busy,
             notice: (state.notice)(),
             onto: move |typed| to.set(typed),
             ontext: move |typed| text.set(typed),
+            onreveal: move |agreed| reveals.set(agreed),
             onsend: move |()| {
                 if let Some(address) = target.clone() {
                     let filled = Forward {
                         to: address,
                         text: text.peek().trim().to_owned(),
+                        reveals: *reveals.peek(),
                         ..forward.clone()
                     };
                     send(env.pulse.clone(), state, filled, s);
@@ -200,6 +210,7 @@ async fn deliver(pulse: &dyn Pulse, forward: &Forward) -> CoreResult<Conversatio
             attachments: Vec::new(),
             reply_to: None,
             forward_of: Some(forward.message),
+            reveals_encrypted: forward.reveals,
             // A draft in that chat is not part of this: it stays.
             draft_revision: None,
             send_at: None,

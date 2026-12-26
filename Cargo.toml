@@ -19,6 +19,7 @@ pulse-crypto = { path = "crates/crypto" }
 pulse-email = { path = "crates/email-engine" }
 pulse-mime = { path = "crates/mime-parser" }
 pulse-notifications = { path = "crates/notifications" }
+pulse-openpgp = { path = "crates/openpgp" }
 pulse-runtime = { path = "crates/runtime" }
 pulse-search = { path = "crates/search" }
 pulse-storage = { path = "crates/storage" }

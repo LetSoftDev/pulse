@@ -22,8 +22,9 @@ use crate::{ConversationId, CoreError, CoreResult, Mailbox, Timestamp};
 /// the user's own.
 ///
 /// `Validation` if both `reply_to` and `forward_of` are set, they name a
-/// message the conversation (the account) does not hold, or the forwarded
-/// message has files `forwarded_files` lacks: they must not get lost.
+/// message the conversation (the account) does not hold, the forwarded
+/// message has files `forwarded_files` lacks (they must not get lost), or it
+/// was encrypted and the user has not agreed to pass it on in the open.
 pub(super) async fn outgoing(
     store: &dyn Store,
     blobs: &dyn BlobStore,
@@ -35,12 +36,9 @@ pub(super) async fn outgoing(
 ) -> CoreResult<OutgoingMessage> {
     let (composition, subject, latest) = composition(store, request, conversation).await?;
     let to = addressees(conversation, account, latest.as_ref(), &request.bcc)?;
-    if let Some(id) = request.forward_of
-        && store.message(id).await?.attachments.len() != forwarded_files.len()
-    {
-        return Err(CoreError::Validation(
-            "the forwarded message's files are missing".into(),
-        ));
+    if let Some(id) = request.forward_of {
+        let original = store.message(id).await?;
+        check_forward(&original, request, forwarded_files.len())?;
     }
     let mut attachments = Vec::with_capacity(request.attachments.len() + forwarded_files.len());
     for attachment in &request.attachments {
@@ -63,6 +61,16 @@ pub(super) async fn outgoing(
         composition,
         attachments,
     })
+}
+
+fn check_forward(original: &Message, request: &SendRequest, files: usize) -> CoreResult<()> {
+    let refused = match original.encryption {
+        Some(encryption) if !encryption.is_read() => "the forwarded message was not decrypted",
+        Some(_) if !request.reveals_encrypted => "the forwarded message was encrypted",
+        _ if original.attachments.len() != files => "the forwarded message's files are missing",
+        _ => return Ok(()),
+    };
+    Err(CoreError::Validation(refused.into()))
 }
 
 /// Whom a message in `conversation` goes to when it answers `latest`.
@@ -111,7 +119,7 @@ async fn composition(
                     "the reply is in another conversation".into(),
                 ));
             }
-            let subject = Some(reply_subject(original.subject.as_deref()));
+            let subject = subject_after(&original, &request.body_text);
             Ok((Composition::reply_to(&original), subject, Some(original)))
         }
         (None, Some(id)) => {
@@ -130,7 +138,7 @@ async fn composition(
             match (&conversation.key, &latest) {
                 (ConversationKey::Thread { .. }, Some(newest)) => Ok((
                     Composition::reply_to(newest),
-                    Some(reply_subject(newest.subject.as_deref())),
+                    subject_after(newest, &request.body_text),
                     latest,
                 )),
                 (ConversationKey::Direct { .. }, Some(newest)) => Ok((
@@ -152,11 +160,20 @@ async fn composition(
 /// several wait to be sent.
 const LOOK_BACK: u32 = 10;
 
+/// The subject of a reply to `original`. The one of an encrypted message was
+/// hidden too, so it does not get into mail that is not encrypted.
+fn subject_after(original: &Message, text: &str) -> Option<String> {
+    match original.encryption {
+        Some(_) => opening_subject(text),
+        None => Some(reply_subject(original.subject.as_deref())),
+    }
+}
+
 /// The subject of a message that carries on a chat without answering one
 /// message. A chat that never had one gets it from the text.
 fn continued_subject(newest: &Message, text: &str) -> Option<String> {
     match newest.subject.as_deref().map(str::trim) {
-        Some(subject) if !subject.is_empty() => Some(reply_subject(Some(subject))),
+        Some(subject) if !subject.is_empty() => subject_after(newest, text),
         _ => opening_subject(text),
     }
 }

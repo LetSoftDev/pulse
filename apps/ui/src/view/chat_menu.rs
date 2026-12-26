@@ -154,6 +154,7 @@ mod tests {
             preview: None,
             last_direction: None,
             last_status: None,
+            last_encryption: None,
             archived,
             pinned: false,
             muted: false,

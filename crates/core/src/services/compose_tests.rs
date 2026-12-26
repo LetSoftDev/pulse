@@ -51,14 +51,17 @@ impl Fixture {
     }
 
     async fn compose(&self, conversation: ConversationId, text: &str) -> OutgoingMessage {
-        let chat = self.store.conversation(conversation).await.unwrap();
+        self.compose_request(&request(conversation, text)).await
+    }
+
+    async fn compose_request(&self, request: &SendRequest) -> OutgoingMessage {
+        let chat = self.store.conversation(request.conversation).await.unwrap();
         let blobs = InMemoryBlobStore::new();
         let now = Timestamp::from_millis(9_000);
-        let request = request(conversation, text);
         outgoing(
             &self.store,
             &blobs,
-            &request,
+            request,
             &chat,
             &self.account,
             now,
@@ -77,6 +80,7 @@ fn request(conversation: ConversationId, text: &str) -> SendRequest {
         attachments: Vec::new(),
         reply_to: None,
         forward_of: None,
+        reveals_encrypted: false,
         draft_revision: None,
         send_at: None,
     }
@@ -156,6 +160,7 @@ async fn a_message_that_waits_is_not_quoted_in_a_thread() {
     else {
         panic!("{:?}", message.composition);
     };
+    let original = original.as_ref().unwrap();
     assert!(!original.body_text.contains("surprise"));
     assert_eq!(in_reply_to.as_deref(), Some("t1@pulse.example"));
     assert_eq!(message.subject.as_deref(), Some("Re: Plan"));
@@ -169,4 +174,29 @@ async fn a_message_that_waits_does_not_name_the_chat() {
     let message = f.compose(job.conversation_id, "Are you free today?").await;
     assert_eq!(message.subject.as_deref(), Some("Are you free today?"));
     assert_eq!(message.composition, Composition::New);
+}
+
+/// The subject of an encrypted message was hidden; mail that follows it in
+/// the open must not name it.
+#[tokio::test]
+async fn an_encrypted_subject_is_not_repeated() {
+    for (to, n) in [(&[OWNER][..], 1), (&[OWNER, BEN][..], 2)] {
+        let f = fixture().await;
+        let mut mail = incoming(&format!("e{n}@pulse.example"), ANNA, to, 1_000);
+        mail.subject = Some("The secret plan".into());
+        mail.encryption = Some(crate::model::Encryption::Signed);
+        let stored = f.store.ingest(&batch(&f.account, vec![mail], None)).await;
+        let stored = stored.unwrap();
+        let chat = stored.conversations[0];
+
+        let next = f.compose(chat, "See you").await;
+
+        assert_eq!(next.subject.as_deref(), Some("See you"));
+        let reply = SendRequest {
+            reply_to: Some(stored.inserted[0]),
+            ..request(chat, "Agreed")
+        };
+        let reply = f.compose_request(&reply).await;
+        assert_eq!(reply.subject.as_deref(), Some("Agreed"));
+    }
 }

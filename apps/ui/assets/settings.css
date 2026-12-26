@@ -99,6 +99,16 @@
   text-wrap: pretty;
 }
 
+/* The number of a key: people read it to each other. */
+.fingerprint {
+  margin: var(--gap-xs) 0;
+  font: var(--text-hint);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 .setting-text .address {
   overflow: hidden;
   text-overflow: ellipsis;

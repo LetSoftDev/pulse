@@ -12,6 +12,7 @@ use crate::testing::fixtures::mailbox;
 use crate::testing::{
     FakeAuthenticator, FakeMimeCodec, FixedClock, InMemoryBlobStore, InMemoryMailServer,
     InMemorySecretStore, InMemoryStore, RecordingNotifier, RecordingWorkers, WorkerCall,
+    mail_reader,
 };
 use crate::{CoreError, Timestamp};
 
@@ -53,6 +54,7 @@ pub(super) fn fixture() -> Fixture {
         blobs: blobs.clone(),
         transport: Arc::new(server.clone()),
         credentials,
+        keys: mail_reader(store.clone(), secrets.clone(), clock.clone()).0,
         workers: workers.clone(),
         clock,
         events: events.clone(),
@@ -484,6 +486,7 @@ async fn queue_send(f: &Fixture, account: AccountId) -> crate::OutboxJobId {
         attachments: Vec::new(),
         reply_to: None,
         forward_of: None,
+        reveals_encrypted: false,
         draft_revision: None,
         send_at: None,
     })

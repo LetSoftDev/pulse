@@ -76,6 +76,8 @@ impl FakeCore {
             codec: Arc::new(FakeMimeCodec),
             archive: archives.clone(),
             credentials: world.credentials.clone(),
+            keys: world.keys.clone(),
+            reader: world.reader.clone(),
             workers: workers.clone(),
             sessions: world.sessions.clone(),
             clock: world.clock.clone(),

@@ -191,6 +191,7 @@ pub(super) fn request(chat: crate::ConversationId) -> SendRequest {
         attachments: Vec::new(),
         reply_to: None,
         forward_of: None,
+        reveals_encrypted: false,
         draft_revision: None,
         send_at: None,
     }

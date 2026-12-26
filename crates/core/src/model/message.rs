@@ -2,7 +2,9 @@
 
 use std::fmt;
 
-use crate::model::{Attachment, FiledMessage};
+use crate::model::{
+    Attachment, AttachmentMeta, ContentDigest, Encryption, FiledMessage, IncomingMessage,
+};
 use crate::redact::FolderName;
 use crate::{AccountId, ConversationId, Mailbox, MessageId, Timestamp};
 
@@ -106,10 +108,83 @@ pub struct Message {
     pub html_omitted: bool,
     /// See [`IncomingMessage::partial`](crate::model::IncomingMessage).
     pub partial: bool,
+    /// How far reading it got if it was encrypted; `None` if it was not.
+    pub encryption: Option<Encryption>,
+    /// What was decrypted, if it was: its files are fetched later, and must
+    /// come from the same content its signature was checked on.
+    pub content_digest: Option<ContentDigest>,
     /// Read by the user.
     pub seen: bool,
     /// Attachments.
     pub attachments: Vec<Attachment>,
+}
+
+/// What a message says, apart from its envelope: what an encrypted one gets
+/// when it can be read at last
+/// ([`MessageRepo::set_message_content`](crate::ports::MessageRepo::set_message_content)).
+///
+/// `Debug` shows only how it was read.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct MessageContent {
+    /// Subject.
+    pub subject: Option<String>,
+    /// See [`Message::body_text`].
+    pub body_text: String,
+    /// See [`Message::quoted_text`].
+    pub quoted_text: Option<String>,
+    /// See [`Message::body_html`].
+    pub body_html: Option<String>,
+    /// See [`Message::html_omitted`].
+    pub html_omitted: bool,
+    /// See [`Message::encryption`].
+    pub encryption: Option<Encryption>,
+    /// See [`Message::content_digest`].
+    pub digest: Option<ContentDigest>,
+    /// Its files.
+    pub attachments: Vec<AttachmentMeta>,
+}
+
+impl From<IncomingMessage> for MessageContent {
+    fn from(message: IncomingMessage) -> Self {
+        Self {
+            subject: message.subject,
+            body_text: message.body_text,
+            quoted_text: message.quoted_text,
+            body_html: message.body_html.filter(|_| !message.html_omitted),
+            html_omitted: message.html_omitted,
+            encryption: message.encryption,
+            digest: message.content_digest,
+            attachments: message.attachments,
+        }
+    }
+}
+
+impl IncomingMessage {
+    /// This envelope with what was encrypted in it. Nothing but the subject
+    /// outlasts it from outside, and only if there is none inside: mail
+    /// programs that do not hide it leave it there.
+    #[must_use]
+    pub fn with_content(self, content: MessageContent) -> Self {
+        Self {
+            subject: content.subject.or(self.subject),
+            body_text: content.body_text,
+            quoted_text: content.quoted_text,
+            body_html: content.body_html,
+            html_omitted: content.html_omitted,
+            encryption: content.encryption,
+            content_digest: content.digest,
+            attachments: content.attachments,
+            ..self
+        }
+    }
+}
+
+impl fmt::Debug for MessageContent {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("MessageContent")
+            .field("encryption", &self.encryption)
+            .finish_non_exhaustive()
+    }
 }
 
 impl fmt::Debug for MessageLocation {
@@ -130,6 +205,7 @@ impl fmt::Debug for Message {
             .field("direction", &self.direction)
             .field("kind", &self.kind)
             .field("status", &self.status)
+            .field("encryption", &self.encryption)
             .field("date", &self.date)
             .finish_non_exhaustive()
     }
@@ -179,6 +255,8 @@ impl Message {
                 .filter(|_| !incoming.html_omitted),
             html_omitted: incoming.html_omitted,
             partial: incoming.partial,
+            encryption: incoming.encryption,
+            content_digest: incoming.content_digest,
             seen: incoming.seen || outgoing,
             attachments: incoming
                 .attachments
@@ -215,6 +293,8 @@ mod tests {
             body_html: None,
             html_omitted: false,
             partial: false,
+            encryption: None,
+            content_digest: None,
             headers: HeaderFacts::default(),
             seen,
             attachments: Vec::new(),

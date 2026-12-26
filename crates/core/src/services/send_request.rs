@@ -27,6 +27,9 @@ pub struct SendRequest {
     /// The message forwarded, with its files; any message of the same
     /// account. It is content enough: the user need not type anything.
     pub forward_of: Option<MessageId>,
+    /// The user agreed that the forwarded message, which reached them
+    /// encrypted, goes on for everyone on the way to read.
+    pub reveals_encrypted: bool,
     /// The `updated_at` of the draft the composer showed when the user
     /// pressed Send; `None` if it showed none. That draft is deleted with
     /// the enqueue ([`QueuedSend::clears_draft`](crate::ports::QueuedSend));
@@ -54,6 +57,7 @@ impl fmt::Debug for SendRequest {
             .field("attachments", &self.attachments.len())
             .field("reply_to", &self.reply_to)
             .field("forward_of", &self.forward_of)
+            .field("reveals_encrypted", &self.reveals_encrypted)
             .field("draft_revision", &self.draft_revision)
             .field("send_at", &self.send_at)
             .finish_non_exhaustive()
@@ -79,6 +83,7 @@ mod tests {
             }],
             reply_to: None,
             forward_of: None,
+            reveals_encrypted: false,
             draft_revision: None,
             send_at: None,
         };

@@ -39,6 +39,7 @@ async fn waiting(fake: &FakeCore) -> (ConversationId, OutboxJobId) {
         attachments: vec![file],
         reply_to: None,
         forward_of: None,
+        reveals_encrypted: false,
         draft_revision: None,
         send_at: None,
     };

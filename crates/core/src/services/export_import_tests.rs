@@ -99,3 +99,32 @@ async fn empty_drafts_are_not_counted() {
         1
     );
 }
+
+/// An import that fails half way leaves no key behind in the keychain.
+#[tokio::test]
+async fn a_refused_import_takes_its_keys_back() {
+    let target = FakeCore::empty();
+    let mut first = archived_account(account());
+    first.encryption_key = Some(Secret::from("secret of key 1 anna".to_owned()));
+    let mut second = archived_account(account());
+    second.address = addr("second@pulse.example");
+    second.encryption_key = Some(Secret::from("not a key".to_owned()));
+    let archive = Archive {
+        settings: Settings::default(),
+        accounts: vec![first, second],
+        contacts: Vec::new(),
+        conversations: Vec::new(),
+        drafts: Vec::new(),
+    };
+    let passphrase = || Secret::from(PASSPHRASE.to_owned());
+    let file = target.archives.seal(archive, passphrase()).await.unwrap();
+
+    let refused = target.core.import(file, passphrase()).await;
+
+    assert!(
+        matches!(refused, Err(CoreError::Validation(_))),
+        "{refused:?}"
+    );
+    assert!(target.world.secrets.is_empty());
+    assert!(target.world.store.accounts().await.unwrap().is_empty());
+}

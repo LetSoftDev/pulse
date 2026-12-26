@@ -1,4 +1,7 @@
-//! The JSON inside an export file, version 1 (ADR 0013, U25).
+//! The JSON inside an export file, versions 1 and 2 (ADR 0013, U25). They
+//! differ in one thing: version 2 holds the key of an encrypted account, so
+//! that a Pulse that knows nothing of keys refuses the file instead of losing
+//! one without a word.
 //!
 //! These DTOs are the file format, kept apart from the domain types so a
 //! change to `pulse-core` never changes what old files mean. Enums are
@@ -15,13 +18,14 @@ use pulse_core::model::{
     NotificationSettings, ProviderKind, Reminder, Security, Settings, SignInKind, Theme,
 };
 use pulse_core::ports::ExportFileError;
-use pulse_core::{EmailAddress, Mailbox, Timestamp};
+use pulse_core::{EmailAddress, Mailbox, Secret, Timestamp};
 use serde::{Deserialize, Serialize};
 
 /// The `format` field of every export file.
 pub(super) const FORMAT: &str = "pulse-export";
-/// The version this build writes and the newest it reads.
-pub(super) const VERSION: u64 = 1;
+/// The versions this build reads. It writes the first, or the second if
+/// there is a key to keep.
+pub(super) const VERSIONS: std::ops::RangeInclusive<u64> = 1..=2;
 
 /// The fields every version keeps, read first to tell a file this build
 /// cannot read from a damaged one.
@@ -31,7 +35,7 @@ pub(super) struct Header {
     pub(super) version: u64,
 }
 
-/// A whole version 1 file.
+/// A whole file.
 #[derive(Serialize, Deserialize)]
 pub(super) struct ExportFileV1 {
     format: String,
@@ -75,6 +79,13 @@ struct AccountV1 {
     login: Option<String>,
     sign_in: String,
     history_days: Option<u32>,
+    /// The secret half of the encryption key.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        with = "base64_secret"
+    )]
+    encryption_key: Option<Secret>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -171,9 +182,16 @@ impl ExportFileV1 {
     /// The file for `archive`; moves its text and bytes, copies nothing.
     pub(super) fn from_archive(archive: Archive) -> Self {
         let (conversations, marked) = conversations_to_file(archive.conversations);
+        let mut accounts = archive.accounts.iter();
+        let has_key = accounts.any(|account| account.encryption_key.is_some());
+        let version = if has_key {
+            VERSIONS.end()
+        } else {
+            VERSIONS.start()
+        };
         Self {
             format: FORMAT.to_owned(),
-            version: VERSION,
+            version: *version,
             settings: SettingsV1::from(archive.settings),
             accounts: archive.accounts.into_iter().map(AccountV1::from).collect(),
             contacts: archive
@@ -310,6 +328,7 @@ impl From<ArchivedAccount> for AccountV1 {
             login: account.login,
             sign_in: account.sign_in.as_str().to_owned(),
             history_days: account.history_days,
+            encryption_key: account.encryption_key,
         }
     }
 }
@@ -327,6 +346,7 @@ impl TryFrom<AccountV1> for ArchivedAccount {
             login: account.login,
             sign_in: parsed(SignInKind::parse(&account.sign_in))?,
             history_days: account.history_days,
+            encryption_key: account.encryption_key,
         })
     }
 }
@@ -456,6 +476,35 @@ mod base64_bytes {
         let text = String::deserialize(deserializer)?;
         STANDARD
             .decode(text)
+            .map_err(|_| serde::de::Error::custom("bad base64"))
+    }
+}
+
+/// A secret as one base64 string. The text read from a file is wiped, as
+/// the decrypted file around it is.
+mod base64_secret {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::STANDARD;
+    use pulse_core::Secret;
+    use serde::{Deserialize, Deserializer, Serializer};
+    use zeroize::Zeroizing;
+
+    pub(super) fn serialize<S: Serializer>(
+        secret: &Option<Secret>,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        match secret {
+            Some(secret) => super::base64_bytes::serialize(secret.expose(), serializer),
+            None => serializer.serialize_none(),
+        }
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Option<Secret>, D::Error> {
+        let text = Option::<String>::deserialize(deserializer)?.map(Zeroizing::new);
+        text.map(|text| STANDARD.decode(text.as_bytes()).map(Secret::new))
+            .transpose()
             .map_err(|_| serde::de::Error::custom("bad base64"))
     }
 }

@@ -63,6 +63,7 @@ fn archive() -> Archive {
             login: Some("apetrova".into()),
             sign_in: SignInKind::OAuth,
             history_days: Some(30),
+            encryption_key: Some(Secret::new(b"\x00the key\xff".to_vec())),
         }],
         contacts: vec![
             ArchivedContact {
@@ -204,12 +205,38 @@ async fn another_file_is_not_an_export() {
 async fn a_newer_version_is_refused() {
     let newer = seal_with_passphrase(
         PASSPHRASE,
-        br#"{"format":"pulse-export","version":2,"anything":"new"}"#,
+        br#"{"format":"pulse-export","version":3,"anything":"new"}"#,
         FAST,
     )
     .unwrap();
     let error = codec().open(newer, secret(PASSPHRASE)).await.unwrap_err();
     assert_eq!(error, validation(ExportFileError::Newer));
+}
+
+/// An older Pulse reads version 1 only: it takes the file of an account
+/// without a key, and refuses one whose key it would lose.
+#[tokio::test]
+async fn only_a_file_with_a_key_is_of_the_second_version() {
+    let version = |json: Vec<u8>| {
+        let json: serde_json::Value = serde_json::from_slice(&json).unwrap();
+        (json["version"].as_u64(), json["accounts"][0].clone())
+    };
+    let (with_key, account) = version(sealed_json(archive()).await);
+    assert_eq!(with_key, Some(2));
+    assert_eq!(account["encryption_key"], "AHRoZSBrZXn/");
+
+    let mut without = archive();
+    without.accounts[0].encryption_key = None;
+    let (without_key, account) = version(sealed_json(without.clone()).await);
+
+    assert_eq!(without_key, Some(1));
+    assert!(account.get("encryption_key").is_none());
+    let sealed = codec()
+        .seal(without.clone(), secret(PASSPHRASE))
+        .await
+        .unwrap();
+    let opened = codec().open(sealed, secret(PASSPHRASE)).await.unwrap();
+    assert!(opened == without);
 }
 
 #[tokio::test]

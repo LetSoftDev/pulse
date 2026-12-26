@@ -4,7 +4,9 @@ use super::{
     RESTORED_AT, anna, changed_settings, choice, choices, every_conversation, import_of, plan,
     restored_draft,
 };
-use crate::model::{Category, CategorySource, ConversationKey, Settings};
+use crate::model::{
+    Category, CategorySource, ConversationKey, Fingerprint, OwnKey, PublicKey, Settings,
+};
 use crate::ports::{RestoreRows, Store};
 use crate::testing::fixtures::{account, account_at};
 use crate::views::ChatListQuery;
@@ -171,4 +173,29 @@ pub async fn restore_creates_conversations_only_for_drafts(store: &dyn Store) {
             (plan(), Category::Chat)
         ]
     );
+}
+
+/// The keys come with the accounts; a key of no account is refused.
+pub async fn restore_brings_the_keys(store: &dyn Store) {
+    let owner = account();
+    let key = |account_id| OwnKey {
+        account_id,
+        public: PublicKey {
+            bytes: b"key".to_vec(),
+            fingerprint: Fingerprint::new("AB"),
+        },
+        created_at: RESTORED_AT,
+    };
+    let mut import = import_of(&owner);
+    import.keys = vec![key(crate::AccountId::new())];
+    let refused = store.restore(&import, RESTORED_AT).await;
+    assert!(
+        matches!(refused, Err(CoreError::Validation(_))),
+        "{refused:?}"
+    );
+
+    import.keys = vec![key(owner.id)];
+    store.restore(&import, RESTORED_AT).await.unwrap();
+
+    assert_eq!(store.own_key(owner.id).await.unwrap(), Some(key(owner.id)));
 }

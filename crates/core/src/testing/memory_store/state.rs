@@ -5,7 +5,8 @@ use std::collections::HashMap;
 
 use crate::model::{
     Account, Attachment, Contact, Conversation, ConversationKey, Draft, Folder, FolderCursor,
-    ImageSender, Message, MessageLocation, OutboxJob, PendingChoice, Settings, UnreadableMessage,
+    ImageSender, Message, MessageLocation, OutboxJob, OwnKey, PeerKey, PendingChoice, Settings,
+    UnreadableMessage,
 };
 use crate::ports::Typed;
 use crate::{
@@ -38,6 +39,10 @@ pub(super) struct State {
     /// Senders whose remote images load (the SQLite store's
     /// `image_senders`).
     pub(super) image_senders: Vec<ImageSender>,
+    /// The user's keys (the SQLite store's `own_keys`).
+    pub(super) own_keys: Vec<OwnKey>,
+    /// Other people's keys (the SQLite store's `peer_keys`).
+    pub(super) peer_keys: Vec<PeerKey>,
     /// `InMemoryStore::fail_image_senders`.
     pub(super) image_senders_fail: bool,
     /// `InMemoryStore::fail_job_saves`.

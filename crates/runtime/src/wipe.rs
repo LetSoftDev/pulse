@@ -2,6 +2,7 @@
 //! how failures are reported. [`PulseRuntime::wipe`](crate::PulseRuntime::wipe)
 //! runs the steps in order.
 
+use pulse_core::AccountId;
 use pulse_core::model::SecretRef;
 use pulse_core::ports::{SecretStore, Store};
 use pulse_storage::StorageError;
@@ -20,8 +21,8 @@ pub enum WipeScope {
 /// Why a wipe did not delete everything.
 #[derive(Debug, thiserror::Error)]
 pub enum WipeError {
-    /// This many keychain entries (sign-ins, or the master key) could not
-    /// be deleted; the data files were deleted anyway. The user can remove
+    /// This many keychain entries (sign-ins, encryption keys, or the master
+    /// key) could not be deleted; the data files were deleted anyway. The user can remove
     /// the "Pulse" entries in Keychain Access.
     #[error("{0} keychain entries could not be deleted")]
     Secrets(u32),
@@ -73,18 +74,23 @@ pub(crate) async fn delete_secrets(
 }
 
 /// The keychain entries of every account, including those whose removal
-/// was begun and not finished.
+/// was begun and not finished: its sign-in, and its encryption key if it
+/// has one.
 async fn account_secrets(store: &dyn Store) -> pulse_core::CoreResult<Vec<SecretRef>> {
-    let mut names: Vec<SecretRef> = store
-        .accounts()
-        .await?
-        .into_iter()
-        .map(|account| account.auth.secret().clone())
-        .collect();
-    for account in store.accounts_being_deleted().await? {
-        let name = SecretRef::for_account(account);
-        if !names.contains(&name) {
-            names.push(name);
+    let mut sign_ins: Vec<(AccountId, SecretRef)> = Vec::new();
+    for account in store.accounts().await? {
+        sign_ins.push((account.id, account.auth.secret().clone()));
+    }
+    for id in store.accounts_being_deleted().await? {
+        if !sign_ins.iter().any(|(known, _)| *known == id) {
+            sign_ins.push((id, SecretRef::for_account(id)));
+        }
+    }
+    let mut names = Vec::new();
+    for (id, sign_in) in sign_ins {
+        names.push(sign_in);
+        if store.own_key(id).await?.is_some() {
+            names.push(SecretRef::for_encryption(id));
         }
     }
     Ok(names)

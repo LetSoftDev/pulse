@@ -36,7 +36,6 @@ fn screen(files: &[FileItem], more: bool) -> Element {
     let s = use_strings();
     rsx! {
         DesktopLayout {
-            pane_open: true,
             list: list(false, Tab::Files),
             pane: rsx! {
                 FilesPane {

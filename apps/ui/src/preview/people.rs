@@ -34,7 +34,6 @@ fn new_chat_screen(accounts: Vec<String>) -> Element {
     let text = "lena@studio.example";
     rsx! {
         DesktopLayout {
-            pane_open: true,
             list: list(false, Tab::Chats),
             pane: rsx! {
                 NewChatPane {
@@ -68,7 +67,6 @@ pub(super) fn forward_ready() -> Element {
 fn forward_screen(to: &'static str, text: &'static str) -> Element {
     rsx! {
         DesktopLayout {
-            pane_open: true,
             list: list(true, Tab::Chats),
             pane: rsx! {
                 ForwardPane {
@@ -112,7 +110,6 @@ fn people_screen(chosen: bool) -> Element {
         .map(|anna| person_card(anna, &letters_with_anna(), NOW, &zone(), s));
     rsx! {
         DesktopLayout {
-            pane_open: true,
             list: list(false, Tab::People),
             pane: rsx! {
                 PeoplePane {

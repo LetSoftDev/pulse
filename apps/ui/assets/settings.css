@@ -261,13 +261,3 @@
 .switch input:disabled {
   opacity: 0.5;
 }
-
-@media (max-width: 860px) {
-  .settings {
-    padding: var(--gap-xl) var(--gap-m) var(--gap-section);
-  }
-
-  .setting-row .segmented {
-    flex-basis: 100%;
-  }
-}

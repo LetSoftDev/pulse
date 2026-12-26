@@ -189,14 +189,14 @@ fn list_of(selected: bool, tab: Tab, archive: bool) -> Element {
 
 pub(super) fn chats() -> Element {
     rsx! {
-        DesktopLayout { pane_open: false, list: list(false, Tab::Chats), pane: rsx! { EmptyPane {} } }
+        DesktopLayout { list: list(false, Tab::Chats), pane: rsx! { EmptyPane {} } }
     }
 }
 
 /// The archive of the Chats category.
 fn chats_archive() -> Element {
     rsx! {
-        DesktopLayout { pane_open: false, list: list_of(false, Tab::Chats, true), pane: rsx! { EmptyPane {} } }
+        DesktopLayout { list: list_of(false, Tab::Chats, true), pane: rsx! { EmptyPane {} } }
     }
 }
 
@@ -309,7 +309,6 @@ fn settings_screen(removing: bool, export: ExportForm) -> Element {
     }
     rsx! {
         DesktopLayout {
-            pane_open: true,
             list: list(false, Tab::Settings),
             pane: rsx! {
                 SettingsPane {

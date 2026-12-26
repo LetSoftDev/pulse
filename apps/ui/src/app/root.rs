@@ -174,7 +174,6 @@ fn Main() -> Element {
             let current = pane();
             rsx! {
                 DesktopLayout {
-                    pane_open: current != Pane::Empty,
                     list: rsx! { ChatsContainer { accounts: accounts.clone() } },
                     pane: match current {
                         Pane::Empty => rsx! { EmptyPane {} },

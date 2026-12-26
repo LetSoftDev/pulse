@@ -71,7 +71,6 @@ pub(super) fn add_account_no_browser() -> Element {
 pub(super) fn add_account_second() -> Element {
     rsx! {
         DesktopLayout {
-            pane_open: true,
             list: list(false, Tab::Settings),
             pane: add_account_servers(),
         }
@@ -141,7 +140,6 @@ fn edit_account_with(in_browser: bool) -> Element {
     let view = account("work@company.example", AccountActivity::Idle);
     rsx! {
         DesktopLayout {
-            pane_open: true,
             list: list(false, Tab::Settings),
             pane: rsx! {
                 EditAccountPane {

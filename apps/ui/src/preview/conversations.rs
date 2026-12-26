@@ -158,7 +158,6 @@ fn conversation_screen(shown: Shown) -> Element {
     }
     rsx! {
         DesktopLayout {
-            pane_open: true,
             list: list(true, Tab::Chats),
             pane: rsx! {
                 ConversationPane {
@@ -291,7 +290,6 @@ fn original_of(view: OriginalView, pictures: Pictures, remembered: RemoteImages)
     let screen = original_screen(&Ok(view), remembered, Some(&choice), pictures, s);
     rsx! {
         DesktopLayout {
-            pane_open: true,
             list: list(true, Tab::Chats),
             pane: rsx! {
                 OriginalPane {

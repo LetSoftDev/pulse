@@ -20,7 +20,7 @@ use pulse_ui::app::{App, AppEnv, DraftKeeper, Launch, MenuCommands, PastedFiles,
 use pulse_ui::context::WindowFocus;
 use pulse_ui::i18n::Language;
 use pulse_ui::screens::StartProblem;
-use pulse_ui::style::stylesheet;
+use pulse_ui::style::{MIN_WINDOW_WIDTH, stylesheet};
 
 use crate::local_data::{delete_webkit_data, webkit_id, wipe_scope};
 use crate::menu::use_menu_commands;
@@ -258,7 +258,7 @@ fn config(closing: Closing) -> Config {
     let window = WindowBuilder::new()
         .with_title("Pulse")
         .with_inner_size(LogicalSize::new(1200.0, 800.0))
-        .with_min_inner_size(LogicalSize::new(860.0, 600.0));
+        .with_min_inner_size(LogicalSize::new(f64::from(MIN_WINDOW_WIDTH), 600.0));
     Config::new()
         .with_window(window)
         .with_custom_head(head())

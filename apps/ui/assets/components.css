@@ -1644,7 +1644,9 @@ a.btn-primary {
   display: none;
 }
 
-@media (max-width: 560px) {
+/* The server's name gets a row of its own. */
+
+@media (max-width: 1080px) {
   .server-row {
     grid-template-columns: 92px minmax(0, 1fr);
   }
@@ -2267,22 +2269,4 @@ a.btn-primary {
   background: var(--danger);
   box-shadow: none;
   color: var(--on-danger);
-}
-
-/* Narrow windows show one column (as the reference's 860 px rule). */
-
-@media (max-width: 860px) {
-  .layout[data-pane-open="true"] .list {
-    display: none;
-  }
-
-  .layout[data-pane-open="false"] .list {
-    width: auto;
-    flex: 1;
-    margin-right: var(--margin-panel);
-  }
-
-  .layout[data-pane-open="false"] > :not(.list) {
-    display: none;
-  }
 }

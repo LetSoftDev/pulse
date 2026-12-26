@@ -55,7 +55,6 @@ fn screen(rows: Vec<ChatRowView>, filters: &SearchFilters, s: &Strings) -> Eleme
     let view = search_filters_view(filters, &senders, s);
     rsx! {
         DesktopLayout {
-            pane_open: false,
             list: rsx! {
                 ChatListPanel {
                     rows,

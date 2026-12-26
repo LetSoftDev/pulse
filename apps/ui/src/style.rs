@@ -54,9 +54,30 @@ pub const fn theme_attr(theme: Theme) -> &'static str {
     }
 }
 
+/// The narrowest window, in points. The chat list and the pane both fit
+/// into it, so no style needs to hide one of them.
+pub const MIN_WINDOW_WIDTH: u32 = 860;
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn styles_for_narrow_windows_are_for_windows_that_exist() {
+        let widths: Vec<u32> = stylesheet()
+            .split("@media (max-width: ")
+            .skip(1)
+            .map(|rule| {
+                let (width, _) = rule.split_once("px").expect("a width in px");
+                width.parse().expect("a whole number")
+            })
+            .collect();
+        assert!(!widths.is_empty(), "no styles for narrow windows");
+        // At the limit itself a rule would work for one width only.
+        for width in widths {
+            assert!(width > MIN_WINDOW_WIDTH, "{width} px");
+        }
+    }
 
     #[test]
     fn the_stylesheet_embeds_inter() {

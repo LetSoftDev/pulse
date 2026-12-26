@@ -631,14 +631,64 @@ strings! {
         remove_finishes_later,
         /// Section: appearance.
         appearance,
-        /// Setting: theme.
-        theme,
+        /// Setting: light, dark or as the system is.
+        theme_mode,
         /// Theme: system.
         theme_system,
         /// Theme: light.
         theme_light,
         /// Theme: dark.
         theme_dark,
+        /// Setting: the colours while the app is light.
+        light_theme,
+        /// Under it.
+        light_theme_about,
+        /// Setting: the colours while the app is dark.
+        dark_theme,
+        /// Under it.
+        dark_theme_about,
+        /// Light theme.
+        theme_classic,
+        /// Light theme, black and white.
+        theme_mono,
+        /// Light theme, light blue.
+        theme_sky,
+        /// Dark theme.
+        theme_graphite,
+        /// Dark theme, dark blue.
+        theme_midnight,
+        /// Dark theme, white on black.
+        theme_ink,
+        /// Setting: the accent colour.
+        accent,
+        /// Under it.
+        accent_about,
+        /// Accent colour.
+        accent_blue,
+        /// Accent colour.
+        accent_violet,
+        /// Accent colour.
+        accent_rose,
+        /// Accent colour.
+        accent_coral,
+        /// Accent colour.
+        accent_amber,
+        /// Accent colour.
+        accent_teal,
+        /// Accent colour.
+        accent_plum,
+        /// Accent colour.
+        accent_graphite,
+        /// Spoken name of the sample conversation.
+        theme_preview,
+        /// In the sample conversation: a message of the user.
+        preview_greeting,
+        /// In the sample conversation: the quote of it.
+        preview_question,
+        /// In the sample conversation: the answer.
+        preview_answer,
+        /// In the sample conversation: a new message.
+        preview_plan,
         /// Setting: language.
         language,
         /// Language: system.

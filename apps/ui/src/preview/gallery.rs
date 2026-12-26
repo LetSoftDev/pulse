@@ -324,7 +324,7 @@ fn settings_screen(removing: bool, export: ExportForm) -> Element {
                     accounts: accounts.iter().map(|a| account_row(a, s)).collect::<Vec<_>>(),
                     removals,
                     encryption: accounts.iter().map(encryption_row).collect::<Vec<_>>(),
-                    settings: Settings::default(),
+                    settings: use_context::<Settings>(),
                     image_senders: image_sender_rows(&senders, &accounts),
                     onforget: |_| {},
                     notice: None,

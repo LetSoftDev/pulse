@@ -7,7 +7,7 @@ use std::time::Duration;
 use dioxus::prelude::*;
 use pulse_core::ConversationId;
 use pulse_core::facade::Pulse;
-use pulse_core::model::{LanguageSetting, Theme};
+use pulse_core::model::{Accent, DarkTheme, LanguageSetting, LightTheme, Theme};
 use pulse_core::testing::{FakeCore, WorkerCall};
 
 use super::composer::{Change, Owner};
@@ -16,6 +16,7 @@ use super::harness::{Harness, Saved};
 use super::{AppState, chats, composer, files, settings};
 use crate::i18n::EN;
 use crate::screens::StartProblem;
+use crate::view::settings::SettingChange;
 
 fn pulse(fake: &FakeCore) -> Arc<dyn Pulse> {
     fake.core.clone()
@@ -226,6 +227,26 @@ async fn the_theme_setting_is_saved_and_applied() {
         fake.core.settings().await.map(|s| s.theme).ok(),
         Some(Theme::Dark)
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_chosen_colours_are_applied_at_once() {
+    let fake = FakeCore::new().await;
+    let mut app = Harness::running(&fake, true);
+    let default = r#"data-light="classic" data-dark="graphite" data-accent="blue""#;
+    app.until("the default colours", |html| html.contains(default))
+        .await;
+    let core = pulse(&fake);
+    app.act(|state| {
+        spawn(settings::change(core, state, |settings| {
+            SettingChange::LightTheme(LightTheme::Sky).apply(settings);
+            SettingChange::DarkTheme(DarkTheme::Ink).apply(settings);
+            SettingChange::Accent(Accent::Plum).apply(settings);
+        }))
+    });
+    let chosen = r#"data-light="sky" data-dark="ink" data-accent="plum""#;
+    app.until("the chosen colours", |html| html.contains(chosen))
+        .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

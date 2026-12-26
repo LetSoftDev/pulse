@@ -13,9 +13,10 @@
 //! `Debug` (`docs/ENGINEERING.md` §2).
 
 use pulse_core::model::{
-    Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft, ArchivedFile,
-    Category, ConversationKey, Endpoint, LanguageSetting, NotificationContent,
-    NotificationSettings, ProviderKind, Reminder, Security, Settings, SignInKind, Theme,
+    Accent, Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft,
+    ArchivedFile, Category, ConversationKey, DarkTheme, Endpoint, LanguageSetting, LightTheme,
+    NotificationContent, NotificationSettings, ProviderKind, Reminder, Security, Settings,
+    SignInKind, Theme,
 };
 use pulse_core::ports::ExportFileError;
 use pulse_core::{EmailAddress, Mailbox, Secret, Timestamp};
@@ -62,6 +63,14 @@ struct SettingsV1 {
     #[serde(default = "undo_send_default")]
     undo_send: bool,
     theme: String,
+    /// Missing in files of a Pulse that did not have these three: their
+    /// defaults.
+    #[serde(default)]
+    light_theme: Option<String>,
+    #[serde(default)]
+    dark_theme: Option<String>,
+    #[serde(default)]
+    accent: Option<String>,
     language: String,
 }
 
@@ -293,6 +302,9 @@ impl From<Settings> for SettingsV1 {
             attachment_cache_bytes: settings.attachment_cache_bytes,
             undo_send: settings.undo_send,
             theme: settings.theme.as_str().to_owned(),
+            light_theme: Some(settings.light_theme.as_str().to_owned()),
+            dark_theme: Some(settings.dark_theme.as_str().to_owned()),
+            accent: Some(settings.accent.as_str().to_owned()),
             language: settings.language.as_str().to_owned(),
         }
     }
@@ -302,6 +314,7 @@ impl TryFrom<SettingsV1> for Settings {
     type Error = ExportFileError;
 
     fn try_from(settings: SettingsV1) -> Result<Self, Self::Error> {
+        let default = Self::default();
         Ok(Self {
             notifications: NotificationSettings {
                 content: parsed(NotificationContent::parse(&settings.notification_content))?,
@@ -312,6 +325,9 @@ impl TryFrom<SettingsV1> for Settings {
             attachment_cache_bytes: settings.attachment_cache_bytes,
             undo_send: settings.undo_send,
             theme: parsed(Theme::parse(&settings.theme))?,
+            light_theme: later(settings.light_theme, LightTheme::parse, default.light_theme)?,
+            dark_theme: later(settings.dark_theme, DarkTheme::parse, default.dark_theme)?,
+            accent: later(settings.accent, Accent::parse, default.accent)?,
             language: parsed(LanguageSetting::parse(&settings.language))?,
         })
     }
@@ -456,6 +472,15 @@ fn address(text: &str) -> Result<EmailAddress, ExportFileError> {
 
 fn parsed<T>(value: Option<T>) -> Result<T, ExportFileError> {
     value.ok_or(ExportFileError::Damaged)
+}
+
+/// A value the first files did not have: `default` for them.
+fn later<T>(
+    value: Option<String>,
+    parse: fn(&str) -> Option<T>,
+    default: T,
+) -> Result<T, ExportFileError> {
+    value.map_or(Ok(default), |value| parsed(parse(&value)))
 }
 
 /// Bytes as one base64 string. Writing streams the encoding into the

@@ -1,6 +1,9 @@
 //! Settings cases of the [`Store`] contract.
 
-use crate::model::{LanguageSetting, NotificationContent, NotificationSettings, Settings, Theme};
+use crate::model::{
+    Accent, DarkTheme, LanguageSetting, LightTheme, NotificationContent, NotificationSettings,
+    Settings, Theme,
+};
 use crate::ports::Store;
 
 /// Defaults until saved; every field round-trips; a second save replaces
@@ -17,6 +20,9 @@ pub async fn settings_default_then_roundtrip(store: &dyn Store) {
         attachment_cache_bytes: 300 * 1024 * 1024,
         undo_send: false,
         theme: Theme::Dark,
+        light_theme: LightTheme::Mono,
+        dark_theme: DarkTheme::Midnight,
+        accent: Accent::Teal,
         language: LanguageSetting::Russian,
     };
     store.save_settings(&changed).await.unwrap();
@@ -31,6 +37,9 @@ pub async fn settings_default_then_roundtrip(store: &dyn Store) {
         attachment_cache_bytes: u64::MAX,
         undo_send: true,
         theme: Theme::Light,
+        light_theme: LightTheme::Sky,
+        dark_theme: DarkTheme::Ink,
+        accent: Accent::Amber,
         language: LanguageSetting::English,
     };
     store.save_settings(&again).await.unwrap();

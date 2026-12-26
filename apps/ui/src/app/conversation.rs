@@ -84,7 +84,7 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
         // Gone, or its account is being removed: say so; the list still
         // works.
         Some(Err(error)) => return unavailable(error_text(s, error).headline),
-        None => return rsx! { section { class: "conversation" } },
+        None => return rsx! { section { class: "conversation canvas" } },
     };
     let (now, tz) = (env.clock.now(), &env.time_zone);
     let thread = item.peer.is_none();
@@ -176,7 +176,7 @@ fn reply_quote(
 /// The pane when the conversation cannot be shown: `text` says why.
 fn unavailable(text: &str) -> Element {
     rsx! {
-        section { class: "conversation",
+        section { class: "conversation canvas",
             p { class: "notice", role: "status", {text} }
         }
     }

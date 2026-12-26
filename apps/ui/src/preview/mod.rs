@@ -18,4 +18,4 @@ mod search;
 mod send_later;
 mod threads;
 
-pub use dom::dom;
+pub use dom::{dom, dom_in_colours};

@@ -277,7 +277,7 @@ a.btn-primary {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   font: var(--text-meta-strong);
 }
 
@@ -664,7 +664,7 @@ a.btn-primary {
 
 .bubble.in {
   background: var(--surface);
-  box-shadow: var(--shadow-raised);
+  box-shadow: var(--shadow-canvas);
   color: var(--ink);
 }
 
@@ -933,6 +933,13 @@ a.btn-primary {
 .quote.on-accent {
   background: var(--quote-on-accent);
   box-shadow: var(--shadow-quote-on-accent);
+}
+
+/* The accent cannot be seen on itself. */
+.bubble.out .file-card,
+.bubble.out .photo-grid,
+.bubble.out .quoted-text {
+  --focus-ring: 3px solid var(--on-accent);
 }
 
 .quote-author {
@@ -1578,7 +1585,7 @@ a.btn-primary {
 
 .connect-card.waiting {
   gap: var(--gap-l);
-  box-shadow: var(--shadow-raised), 0 0 0 2px var(--accent);
+  box-shadow: var(--shadow-raised), 0 0 0 2px var(--accent-text);
 }
 
 .waiting-text {
@@ -1603,7 +1610,7 @@ a.btn-primary {
   height: var(--spinner);
   flex: none;
   border: 3px solid var(--line);
-  border-top-color: var(--accent);
+  border-top-color: var(--accent-text);
   border-radius: var(--radius-round);
   animation: spin 0.9s linear infinite;
 }
@@ -1721,6 +1728,15 @@ a.btn-primary {
   height: 100%;
   display: flex;
   overflow: hidden;
+}
+
+/* The theme's background goes on around the list. */
+.layout:has(> .canvas) {
+  background: var(--canvas);
+}
+
+.canvas {
+  background: var(--bg);
 }
 
 .list {
@@ -1842,7 +1858,7 @@ a.btn-primary {
 .archive-toggle {
   flex: none;
   align-self: center;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .tabs {
@@ -1907,9 +1923,9 @@ a.btn-primary {
   z-index: 2;
   display: grid;
   place-items: center;
-  border: 2px dashed var(--accent);
+  border: 2px dashed var(--accent-text);
   border-radius: var(--radius-panel);
-  background: var(--drop-veil);
+  background: var(--canvas-veil);
 }
 
 .drop-hint p {
@@ -1969,7 +1985,7 @@ a.btn-primary {
 
 .show-earlier {
   align-self: center;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* The search inside a chat (U42). */
@@ -2040,12 +2056,12 @@ a.btn-primary {
 
 /* The message the composer answers. */
 .message[data-replying="true"] .bubble {
-  box-shadow: 0 0 0 2px var(--accent), var(--shadow-raised);
+  box-shadow: 0 0 0 2px var(--accent-text), var(--shadow-canvas);
 }
 
 /* On the user's own, accent bubbles the ring needs a gap to be seen. */
 .message[data-replying="true"] .bubble.out {
-  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent-text);
 }
 
 /* A chosen search hit. */
@@ -2151,7 +2167,7 @@ a.btn-primary {
 .address-field .field-input {
   height: var(--address-field);
   padding: 0 20px;
-  border-color: var(--accent);
+  border-color: var(--accent-text);
   border-radius: calc(var(--address-field) / 2);
   background: var(--surface);
   box-shadow: var(--shadow-raised);

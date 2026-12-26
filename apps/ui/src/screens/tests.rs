@@ -298,8 +298,32 @@ fn settings_shows_accounts_and_choices() {
     assert!(html.contains("Русский"), "{html}");
     assert_eq!(
         html.matches(r#"aria-checked="true""#).count(),
-        3,
-        "category, theme and language"
+        6,
+        "category, mode, both themes, accent and language"
+    );
+}
+
+#[test]
+fn settings_offers_every_theme_and_accent() {
+    let html = gallery("settings");
+    for name in [
+        EN.theme_mode,
+        EN.theme_classic,
+        EN.theme_mono,
+        EN.theme_sky,
+        EN.theme_graphite,
+        EN.theme_midnight,
+        EN.theme_ink,
+    ] {
+        assert!(html.contains(name), "{name}");
+    }
+    // A swatch shows no words, so its button has a name.
+    for name in [EN.accent_blue, EN.accent_amber, EN.accent_graphite] {
+        assert!(html.contains(&format!(r#"aria-label="{name}""#)), "{name}");
+    }
+    assert!(
+        html.contains(EN.preview_greeting),
+        "the sample conversation"
     );
 }
 

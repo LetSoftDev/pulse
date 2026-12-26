@@ -73,7 +73,10 @@ pub use remote::{
     FlagChange, FolderStatus, IdleBaseline, IdleOutcome, MessageFlags, PartialMessage, RemotePart,
     UidSearch,
 };
-pub use settings::{LanguageSetting, NotificationContent, NotificationSettings, Settings, Theme};
+pub use settings::{
+    Accent, DarkTheme, LanguageSetting, LightTheme, NotificationContent, NotificationSettings,
+    Settings, Theme,
+};
 pub use sync_state::FolderCursor;
 pub use unreadable::{
     UNAVAILABLE_RETRY_FIRST, UNAVAILABLE_RETRY_MAX, UNREADABLE_RETRY_GAPS, UnreadableMessage,

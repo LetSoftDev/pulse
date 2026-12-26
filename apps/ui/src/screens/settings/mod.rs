@@ -1,8 +1,9 @@
 //! Settings (plan U19, U26–U29, U35–U37): accounts, encryption, notifications,
-//! storage, remote images, theme and language, the user's data, and
+//! storage, remote images, colours, language, the user's data, and
 //! deleting it all.
 
 mod accounts;
+mod appearance;
 mod data;
 mod encryption;
 mod general;
@@ -21,10 +22,11 @@ use crate::view::removal::Removal;
 use crate::view::settings::SettingChange;
 
 use accounts::AccountsGroup;
+use appearance::{AppearanceGroup, LanguageGroup};
 pub use data::ExportInput;
 use data::{DangerGroup, DataGroup};
 use encryption::EncryptionGroup;
-use general::{AppearanceGroup, MessagesGroup, NotificationsGroup, StorageGroup};
+use general::{MessagesGroup, NotificationsGroup, StorageGroup};
 use images::ImageSendersGroup;
 
 /// The settings pane. `removals` are accounts being removed (they have
@@ -70,7 +72,8 @@ pub fn SettingsPane(
                 NotificationsGroup { notifications: settings.notifications, onchange }
                 StorageGroup { cache_bytes: settings.attachment_cache_bytes, onchange }
                 ImageSendersGroup { senders: image_senders, onforget }
-                AppearanceGroup { theme: settings.theme, language: settings.language, onchange }
+                AppearanceGroup { settings, onchange }
+                LanguageGroup { language: settings.language, onchange }
                 DataGroup { export, onexport }
                 DangerGroup { busy: exporting, onwipe }
             }

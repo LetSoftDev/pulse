@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 use pulse_core::CoreResult;
-use pulse_core::model::{LanguageSetting, Settings, Theme};
+use pulse_core::model::{LanguageSetting, Settings};
 
 use super::add_account::AddAccountContainer;
 use super::chat_actions::DeleteQuestionDialog;
@@ -28,10 +28,10 @@ use super::unread::use_unread;
 use super::unsubscribe::UnsubscribeContainer;
 use super::welcome::WelcomeContainer;
 use super::wipe::WipeDialog;
+use crate::components::AppRoot;
 use crate::context::use_strings;
 use crate::i18n::{Language, error_text};
 use crate::screens::{DesktopLayout, EmptyPane, StartErrorScreen};
-use crate::style::theme_attr;
 
 /// The whole app. It reads the [`Launch`] from the root context (the
 /// client puts it there with `VirtualDom::with_root_context`).
@@ -59,7 +59,7 @@ fn Failed() -> Element {
     let language = Language::resolve(LanguageSetting::System, system_locale.as_deref());
     use_context_provider(|| Signal::new(language));
     rsx! {
-        div { class: "app", "data-theme": theme_attr(Theme::System), lang: language.tag(),
+        AppRoot { settings: Settings::default(), language,
             StartErrorScreen { problem, onquit: move |()| quit() }
         }
     }
@@ -82,16 +82,17 @@ fn Running() -> Element {
         async move { pulse.settings().await }
     });
     let language = use_language(&env, settings);
-    let theme = settings
+    let colours = settings
         .read()
         .as_ref()
         .and_then(|loaded| loaded.as_ref().ok())
-        .map_or(Theme::System, |settings| settings.theme);
+        .copied()
+        .unwrap_or_default();
     // While the wipe's dialog is open nothing else can be reached, by
     // pointer or keyboard, so no facade command starts during a wipe.
     let inert = (state.wipe)().is_open();
     rsx! {
-        div { class: "app", "data-theme": theme_attr(theme), lang: language().tag(),
+        AppRoot { settings: colours, language: language(),
             div { class: "app-content", "inert": if inert { "true" },
                 Main {}
                 RowMenuContainer {}

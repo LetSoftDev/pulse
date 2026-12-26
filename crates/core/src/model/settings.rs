@@ -4,8 +4,8 @@ use crate::model::Category;
 use crate::{CoreError, CoreResult};
 
 string_enum! {
-    /// How the app looks. `System` follows the macOS appearance, also
-    /// when it changes while Pulse runs.
+    /// Whether the app is light or dark. `System` follows the macOS
+    /// appearance, also when it changes while Pulse runs.
     pub enum Theme {
         /// Light or dark, as the system is.
         System => "system",
@@ -13,6 +13,52 @@ string_enum! {
         Light => "light",
         /// Always dark.
         Dark => "dark",
+    }
+}
+
+string_enum! {
+    /// The colours of a conversation while the app is light.
+    pub enum LightTheme {
+        /// White messages on light grey.
+        Classic => "classic",
+        /// Black and white, whatever the accent.
+        Mono => "mono",
+        /// White messages on light blue.
+        Sky => "sky",
+    }
+}
+
+string_enum! {
+    /// The colours of a conversation while the app is dark.
+    pub enum DarkTheme {
+        /// Grey messages on black.
+        Graphite => "graphite",
+        /// Dark blue.
+        Midnight => "midnight",
+        /// White on black, whatever the accent.
+        Ink => "ink",
+    }
+}
+
+string_enum! {
+    /// The colour of the user's own messages, buttons and highlights.
+    pub enum Accent {
+        /// Blue.
+        Blue => "blue",
+        /// Violet.
+        Violet => "violet",
+        /// Rose.
+        Rose => "rose",
+        /// Coral.
+        Coral => "coral",
+        /// Amber.
+        Amber => "amber",
+        /// Teal.
+        Teal => "teal",
+        /// Plum.
+        Plum => "plum",
+        /// Graphite.
+        Graphite => "graphite",
     }
 }
 
@@ -96,8 +142,14 @@ pub struct Settings {
     /// be taken back
     /// ([`SendService::UNDO_WINDOW`](crate::services::SendService::UNDO_WINDOW)).
     pub undo_send: bool,
-    /// How the app looks.
+    /// Whether the app is light or dark.
     pub theme: Theme,
+    /// The conversation's colours while the app is light.
+    pub light_theme: LightTheme,
+    /// The conversation's colours while the app is dark.
+    pub dark_theme: DarkTheme,
+    /// The accent colour.
+    pub accent: Accent,
     /// The language of the app.
     pub language: LanguageSetting,
 }
@@ -128,6 +180,9 @@ impl Default for Settings {
             attachment_cache_bytes: Self::DEFAULT_ATTACHMENT_CACHE_BYTES,
             undo_send: true,
             theme: Theme::System,
+            light_theme: LightTheme::Classic,
+            dark_theme: DarkTheme::Graphite,
+            accent: Accent::Blue,
             language: LanguageSetting::System,
         }
     }
@@ -145,6 +200,14 @@ mod tests {
     }
 
     #[test]
+    fn a_new_install_has_the_colours_pulse_always_had() {
+        let settings = Settings::default();
+        assert_eq!(settings.light_theme, LightTheme::Classic);
+        assert_eq!(settings.dark_theme, DarkTheme::Graphite);
+        assert_eq!(settings.accent, Accent::Blue);
+    }
+
+    #[test]
     fn string_forms_roundtrip() {
         for theme in [Theme::System, Theme::Light, Theme::Dark] {
             assert_eq!(Theme::parse(theme.as_str()), Some(theme));
@@ -156,6 +219,13 @@ mod tests {
         ] {
             assert_eq!(LanguageSetting::parse(language.as_str()), Some(language));
         }
+        for theme in [LightTheme::Classic, LightTheme::Mono, LightTheme::Sky] {
+            assert_eq!(LightTheme::parse(theme.as_str()), Some(theme));
+        }
+        for theme in [DarkTheme::Graphite, DarkTheme::Midnight, DarkTheme::Ink] {
+            assert_eq!(DarkTheme::parse(theme.as_str()), Some(theme));
+        }
+        assert_eq!(Accent::parse(Accent::Plum.as_str()), Some(Accent::Plum));
         assert_eq!(Theme::parse("sepia"), None);
     }
 

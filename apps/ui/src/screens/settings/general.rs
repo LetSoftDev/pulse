@@ -1,12 +1,12 @@
-//! The *Messages*, *Notifications*, *Storage* and *Appearance* groups.
+//! The *Messages*, *Notifications* and *Storage* groups.
 
 use dioxus::prelude::*;
-use pulse_core::model::{Category, LanguageSetting, NotificationSettings, Theme};
+use pulse_core::model::{Category, NotificationSettings};
 
-use crate::components::{PillSelect, Segmented, SettingRow, SettingsGroup, Switch};
+use crate::components::{PillSelect, SettingRow, SettingsGroup, Switch};
 use crate::context::use_strings;
 use crate::view::settings::{
-    CACHE_CHOICES, CONTENTS, LANGUAGES, SettingChange, THEMES, cache_choice, cache_label, index_of,
+    CACHE_CHOICES, CONTENTS, SettingChange, cache_choice, cache_label, index_of,
 };
 
 /// What notifications show, and for which categories (plan U36).
@@ -85,42 +85,6 @@ pub(super) fn StorageGroup(cache_bytes: u64, onchange: EventHandler<SettingChang
                         options: CACHE_CHOICES.iter().map(|bytes| cache_label(*bytes, s)).collect::<Vec<_>>(),
                         selected: cache_choice(cache_bytes),
                         onselect: move |index: usize| onchange.call(SettingChange::CacheBytes(CACHE_CHOICES[index])),
-                    }
-                }
-            }
-        }
-    }
-}
-
-/// Theme and language.
-#[component]
-pub(super) fn AppearanceGroup(
-    theme: Theme,
-    language: LanguageSetting,
-    onchange: EventHandler<SettingChange>,
-) -> Element {
-    let s = use_strings();
-    rsx! {
-        SettingsGroup { id: "settings-appearance", title: s.appearance,
-            div { class: "settings-card",
-                SettingRow { title: s.theme,
-                    Segmented {
-                        label: s.theme,
-                        options: vec![s.theme_system.to_owned(), s.theme_light.to_owned(), s.theme_dark.to_owned()],
-                        selected: index_of(&THEMES, &theme),
-                        onselect: move |index: usize| onchange.call(SettingChange::Theme(THEMES[index])),
-                    }
-                }
-                SettingRow { title: s.language,
-                    Segmented {
-                        label: s.language,
-                        options: vec![
-                            s.language_system.to_owned(),
-                            s.language_english.to_owned(),
-                            s.language_russian.to_owned(),
-                        ],
-                        selected: index_of(&LANGUAGES, &language),
-                        onselect: move |index: usize| onchange.call(SettingChange::Language(LANGUAGES[index])),
                     }
                 }
             }

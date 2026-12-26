@@ -1,9 +1,8 @@
-//! The stylesheet and the theme attribute.
+//! The stylesheet and the window's smallest size.
 
 use std::sync::LazyLock;
 
 use base64::Engine as _;
-use pulse_core::model::Theme;
 
 /// Inter 4.1, the roman variable font (all weights; no italic is used).
 /// OFL 1.1, see `assets/fonts/OFL.txt`.
@@ -19,6 +18,8 @@ const TOKENS_AND_COMPONENTS: &str = concat!(
     include_str!("../assets/welcome.css"),
     "\n",
     include_str!("../assets/settings.css"),
+    "\n",
+    include_str!("../assets/appearance.css"),
     "\n",
     include_str!("../assets/people.css"),
 );
@@ -43,24 +44,16 @@ pub fn stylesheet() -> &'static str {
     &STYLESHEET
 }
 
-/// The value of the root element's `data-theme` attribute for `theme`
-/// (`tokens.css` defines the three).
-#[must_use]
-pub const fn theme_attr(theme: Theme) -> &'static str {
-    match theme {
-        Theme::System => "system",
-        Theme::Light => "light",
-        Theme::Dark => "dark",
-    }
-}
-
 /// The narrowest window, in points. The chat list and the pane both fit
 /// into it, so no style needs to hide one of them.
 pub const MIN_WINDOW_WIDTH: u32 = 860;
 
 #[cfg(test)]
 mod tests {
+    use pulse_core::model::Theme;
+
     use super::*;
+    use crate::view::settings::{ACCENTS, DARK_THEMES, LIGHT_THEMES};
 
     #[test]
     fn styles_for_narrow_windows_are_for_windows_that_exist() {
@@ -109,17 +102,17 @@ mod tests {
         assert!(tokens < focus, "tokens first");
     }
 
+    /// `AppRoot` puts these values on the root element. One without a rule
+    /// would show the colours of another.
     #[test]
-    fn theme_attribute_values() {
-        assert_eq!(theme_attr(Theme::System), "system");
-        assert_eq!(theme_attr(Theme::Light), "light");
-        assert_eq!(theme_attr(Theme::Dark), "dark");
-        for theme in [Theme::System, Theme::Light, Theme::Dark] {
-            let selector = format!("[data-theme=\"{}\"]", theme_attr(theme));
-            assert!(
-                theme == Theme::Light || stylesheet().contains(&selector),
-                "{selector}"
-            );
+    fn every_choice_of_colours_has_a_rule() {
+        let values = [Theme::System, Theme::Dark].map(|theme| ("theme", theme.as_str()));
+        let light = LIGHT_THEMES.map(|theme| ("light", theme.as_str()));
+        let dark = DARK_THEMES.map(|theme| ("dark", theme.as_str()));
+        let accents = ACCENTS.map(|accent| ("accent", accent.as_str()));
+        for (name, value) in [&values[..], &light, &dark, &accents].concat() {
+            let selector = format!("[data-{name}=\"{value}\"] {{");
+            assert!(stylesheet().contains(&selector), "{selector}");
         }
     }
 }

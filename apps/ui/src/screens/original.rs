@@ -29,7 +29,7 @@ pub fn OriginalPane(
 ) -> Element {
     let s = use_strings();
     rsx! {
-        section { class: "conversation original", "aria-label": s.original_title,
+        section { class: "conversation canvas original", "aria-label": s.original_title,
             header { class: "conversation-header",
                 IconButton { icon: IconName::Back, label: s.back, onclick: onback }
                 h2 { class: "conversation-title", {s.original_title} }

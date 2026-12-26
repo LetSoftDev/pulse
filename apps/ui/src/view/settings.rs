@@ -1,15 +1,35 @@
 //! The choices Settings offers (plan U36, U37) and how a choice changes
 //! the stored [`Settings`].
 
-use pulse_core::model::{Category, LanguageSetting, NotificationContent, Settings, Theme};
+use pulse_core::model::{
+    Accent, Category, DarkTheme, LanguageSetting, LightTheme, NotificationContent, Settings, Theme,
+};
 
 use crate::i18n::Strings;
 
 const MIB: u64 = 1024 * 1024;
 const GIB: u64 = 1024 * MIB;
 
-/// The themes, in the order the switch shows them.
+/// Light or dark, in the order the switch shows them.
 pub const THEMES: [Theme; 3] = [Theme::System, Theme::Light, Theme::Dark];
+
+/// The light themes, in the order of their tiles.
+pub const LIGHT_THEMES: [LightTheme; 3] = [LightTheme::Classic, LightTheme::Mono, LightTheme::Sky];
+
+/// The dark themes, in the order of their tiles.
+pub const DARK_THEMES: [DarkTheme; 3] = [DarkTheme::Graphite, DarkTheme::Midnight, DarkTheme::Ink];
+
+/// The accents, in the order of their swatches.
+pub const ACCENTS: [Accent; 8] = [
+    Accent::Blue,
+    Accent::Violet,
+    Accent::Rose,
+    Accent::Coral,
+    Accent::Amber,
+    Accent::Teal,
+    Accent::Plum,
+    Accent::Graphite,
+];
 
 /// The languages, in the order the switch shows them.
 pub const LANGUAGES: [LanguageSetting; 3] = [
@@ -40,8 +60,14 @@ pub enum SettingChange {
     CacheBytes(u64),
     /// Whether a sent message can be taken back for a moment.
     UndoSend(bool),
-    /// The theme.
+    /// Light or dark.
     Theme(Theme),
+    /// The theme while the app is light.
+    LightTheme(LightTheme),
+    /// The theme while the app is dark.
+    DarkTheme(DarkTheme),
+    /// The accent colour.
+    Accent(Accent),
     /// The language.
     Language(LanguageSetting),
 }
@@ -58,6 +84,9 @@ impl SettingChange {
             Self::CacheBytes(bytes) => settings.attachment_cache_bytes = bytes,
             Self::UndoSend(on) => settings.undo_send = on,
             Self::Theme(theme) => settings.theme = theme,
+            Self::LightTheme(theme) => settings.light_theme = theme,
+            Self::DarkTheme(theme) => settings.dark_theme = theme,
+            Self::Accent(accent) => settings.accent = accent,
             Self::Language(language) => settings.language = language,
         }
     }
@@ -81,6 +110,41 @@ pub fn cache_label(bytes: u64, s: &Strings) -> String {
         format!("{} {}", bytes / GIB, s.unit_gb)
     } else {
         format!("{} {}", bytes / MIB, s.unit_mb)
+    }
+}
+
+/// The name of a light theme.
+#[must_use]
+pub const fn light_theme_name(theme: LightTheme, s: &Strings) -> &'static str {
+    match theme {
+        LightTheme::Classic => s.theme_classic,
+        LightTheme::Mono => s.theme_mono,
+        LightTheme::Sky => s.theme_sky,
+    }
+}
+
+/// The name of a dark theme.
+#[must_use]
+pub const fn dark_theme_name(theme: DarkTheme, s: &Strings) -> &'static str {
+    match theme {
+        DarkTheme::Graphite => s.theme_graphite,
+        DarkTheme::Midnight => s.theme_midnight,
+        DarkTheme::Ink => s.theme_ink,
+    }
+}
+
+/// The name of an accent.
+#[must_use]
+pub const fn accent_name(accent: Accent, s: &Strings) -> &'static str {
+    match accent {
+        Accent::Blue => s.accent_blue,
+        Accent::Violet => s.accent_violet,
+        Accent::Rose => s.accent_rose,
+        Accent::Coral => s.accent_coral,
+        Accent::Amber => s.accent_amber,
+        Accent::Teal => s.accent_teal,
+        Accent::Plum => s.accent_plum,
+        Accent::Graphite => s.accent_graphite,
     }
 }
 
@@ -126,11 +190,17 @@ mod tests {
         SettingChange::Content(NotificationContent::Nothing).apply(&mut settings);
         SettingChange::CacheBytes(GIB).apply(&mut settings);
         SettingChange::UndoSend(false).apply(&mut settings);
+        SettingChange::LightTheme(LightTheme::Sky).apply(&mut settings);
+        SettingChange::DarkTheme(DarkTheme::Ink).apply(&mut settings);
+        SettingChange::Accent(Accent::Coral).apply(&mut settings);
         let notifications = settings.notifications;
         assert!(notifications.chats && notifications.other_mail && !notifications.newsletters);
         assert_eq!(notifications.content, NotificationContent::Nothing);
         assert_eq!(settings.attachment_cache_bytes, GIB);
         assert!(!settings.undo_send);
+        assert_eq!(settings.light_theme, LightTheme::Sky);
+        assert_eq!(settings.dark_theme, DarkTheme::Ink);
+        assert_eq!(settings.accent, Accent::Coral);
         assert_eq!(settings.theme, Theme::System, "the rest is kept");
     }
 }

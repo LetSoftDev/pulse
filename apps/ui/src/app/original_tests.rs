@@ -58,13 +58,19 @@ async fn show_original_loads_the_cleaned_html() {
     assert!(!html.contains(EN.load_remote_images), "{html}");
     // The conversation stays mounted underneath (its composer keeps
     // what was typed), hidden.
-    assert!(html.contains(r#"class="conversation" hidden"#), "{html}");
+    assert!(
+        html.contains(r#"class="conversation canvas" hidden"#),
+        "{html}"
+    );
 
     app.act(original::close);
     let html = app
         .until("the conversation", |html| !html.contains("<iframe"))
         .await;
-    assert!(!html.contains(r#"class="conversation" hidden"#), "{html}");
+    assert!(
+        !html.contains(r#"class="conversation canvas" hidden"#),
+        "{html}"
+    );
     assert!(html.contains("Budget attached"), "{html}");
 }
 

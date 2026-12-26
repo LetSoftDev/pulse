@@ -1,9 +1,10 @@
 #![allow(clippy::unwrap_used)]
 
 use pulse_core::model::{
-    Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft, ArchivedFile,
-    Category, ConversationKey, Endpoint, LanguageSetting, NotificationContent,
-    NotificationSettings, ProviderKind, Reminder, Security, Settings, SignInKind, Theme,
+    Accent, Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft,
+    ArchivedFile, Category, ConversationKey, DarkTheme, Endpoint, LanguageSetting, LightTheme,
+    NotificationContent, NotificationSettings, ProviderKind, Reminder, Security, Settings,
+    SignInKind, Theme,
 };
 use pulse_core::ports::{ArchiveCodec, ExportFileError};
 use pulse_core::testing::fixtures::{addr, mailbox};
@@ -52,6 +53,9 @@ fn archive() -> Archive {
             attachment_cache_bytes: 5 * 1024 * 1024 * 1024,
             undo_send: false,
             theme: Theme::Dark,
+            light_theme: LightTheme::Sky,
+            dark_theme: DarkTheme::Midnight,
+            accent: Accent::Teal,
             language: LanguageSetting::Russian,
         },
         accounts: vec![ArchivedAccount {
@@ -321,12 +325,15 @@ async fn a_mark_without_a_category_does_not_break_an_older_pulse() {
     assert_eq!(file["marked"].as_array().unwrap().len(), 1);
 }
 
-/// Files written before undo send, pins, mutes and reminders open with the defaults.
+/// Files written before undo send, pins, mutes, reminders and colours open with the defaults.
 #[tokio::test]
 async fn a_file_without_the_later_fields_opens() {
     let mut json = String::from_utf8(sealed_json(archive()).await).unwrap();
     for later in [
         r#""undo_send":false,"#,
+        r#""light_theme":"sky","#,
+        r#""dark_theme":"midnight","#,
+        r#""accent":"teal","#,
         r#","pinned":true"#,
         r#","muted":true"#,
         r#","reminder":{"at":7000,"set_at":2000}"#,
@@ -339,6 +346,9 @@ async fn a_file_without_the_later_fields_opens() {
     let file = seal_with_passphrase(PASSPHRASE, json.as_bytes(), FAST).unwrap();
     let opened = codec().open(file, secret(PASSPHRASE)).await.unwrap();
     assert!(opened.settings.undo_send);
+    assert_eq!(opened.settings.light_theme, LightTheme::Classic);
+    assert_eq!(opened.settings.dark_theme, DarkTheme::Graphite);
+    assert_eq!(opened.settings.accent, Accent::Blue);
     let [conversation] = &opened.conversations[..] else {
         panic!("one conversation");
     };

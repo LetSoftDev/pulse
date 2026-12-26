@@ -3,7 +3,9 @@
 
 use async_trait::async_trait;
 use pulse_core::CoreResult;
-use pulse_core::model::{LanguageSetting, NotificationContent, Settings, Theme};
+use pulse_core::model::{
+    Accent, DarkTheme, LanguageSetting, LightTheme, NotificationContent, Settings, Theme,
+};
 use pulse_core::ports::SettingsRepo;
 use rusqlite::{Connection, params};
 
@@ -18,6 +20,9 @@ const NEWSLETTERS: &str = "notifications.newsletters";
 const CACHE_BYTES: &str = "attachments.cache_bytes";
 const UNDO_SEND: &str = "sending.undo";
 const THEME: &str = "appearance.theme";
+const LIGHT_THEME: &str = "appearance.light_theme";
+const DARK_THEME: &str = "appearance.dark_theme";
+const ACCENT: &str = "appearance.accent";
 const LANGUAGE: &str = "appearance.language";
 
 #[async_trait]
@@ -73,6 +78,13 @@ pub(super) fn load_settings(conn: &Connection) -> Result<Settings, StorageError>
             CACHE_BYTES => settings.attachment_cache_bytes = parse(&value, CACHE_BYTES)?,
             UNDO_SEND => settings.undo_send = flag(&value, UNDO_SEND)?,
             THEME => settings.theme = enum_value(&value, Theme::parse, THEME)?,
+            LIGHT_THEME => {
+                settings.light_theme = enum_value(&value, LightTheme::parse, LIGHT_THEME)?;
+            }
+            DARK_THEME => {
+                settings.dark_theme = enum_value(&value, DarkTheme::parse, DARK_THEME)?;
+            }
+            ACCENT => settings.accent = enum_value(&value, Accent::parse, ACCENT)?,
             LANGUAGE => settings.language = enum_value(&value, LanguageSetting::parse, LANGUAGE)?,
             _ => {}
         }
@@ -80,7 +92,7 @@ pub(super) fn load_settings(conn: &Connection) -> Result<Settings, StorageError>
     Ok(settings)
 }
 
-fn rows(settings: &Settings) -> [(&'static str, String); 8] {
+fn rows(settings: &Settings) -> [(&'static str, String); 11] {
     let n = &settings.notifications;
     let flag = |on: bool| if on { "1" } else { "0" }.to_owned();
     [
@@ -91,6 +103,9 @@ fn rows(settings: &Settings) -> [(&'static str, String); 8] {
         (CACHE_BYTES, settings.attachment_cache_bytes.to_string()),
         (UNDO_SEND, flag(settings.undo_send)),
         (THEME, settings.theme.as_str().to_owned()),
+        (LIGHT_THEME, settings.light_theme.as_str().to_owned()),
+        (DARK_THEME, settings.dark_theme.as_str().to_owned()),
+        (ACCENT, settings.accent.as_str().to_owned()),
         (LANGUAGE, settings.language.as_str().to_owned()),
     ]
 }

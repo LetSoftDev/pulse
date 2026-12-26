@@ -1,6 +1,7 @@
 //! Small presentational components (docs/ENGINEERING.md §8): plain props
 //! in, events out; they never call the facade.
 
+mod app_root;
 pub mod avatar;
 pub mod banner;
 pub mod bubble;
@@ -20,12 +21,14 @@ pub mod menu;
 mod nothing_found;
 pub mod person_row;
 mod photo_grid;
+mod radio_group;
 pub mod search_filters;
 pub mod segmented;
 pub mod select;
 pub mod setting_row;
 pub mod switch;
 
+pub use app_root::AppRoot;
 pub use avatar::{Avatar, AvatarSize};
 pub use banner::{Banner, BannerTone};
 pub use bubble::{Bubble, Quote};
@@ -43,6 +46,7 @@ pub use logo::Logo;
 pub use menu::{ContextMenu, Menu, MenuItem, MenuPoint};
 pub use nothing_found::NothingFound;
 pub use person_row::{NoPeople, PeopleList, PersonRow};
+pub use radio_group::{RadioGroup, RadioOption};
 pub use search_filters::SearchFilterBar;
 pub use segmented::Segmented;
 pub use select::{PillSelect, Select};

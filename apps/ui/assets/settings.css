@@ -194,7 +194,7 @@
   border: 0;
   border-radius: var(--radius-nav-item);
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   font: var(--text-button-row);
   text-align: left;
 }
@@ -256,7 +256,7 @@
   width: 26px;
   height: 26px;
   border-radius: var(--radius-round);
-  background: var(--on-accent);
+  background: var(--knob);
   box-shadow: var(--shadow-knob);
 }
 
@@ -265,6 +265,7 @@
 }
 
 .switch input:checked::before {
+  background: var(--on-accent);
   left: 23px;
 }
 

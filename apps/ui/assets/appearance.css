@@ -1,0 +1,148 @@
+/* Appearance: a sample conversation and the pickers of its colours. */
+
+.theme-preview {
+  min-height: var(--theme-preview);
+  margin: var(--gap-s) var(--gap-s) 0;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  border-radius: var(--radius-nav-item);
+}
+
+.setting-picker {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.setting-picker .setting-text {
+  flex: none;
+}
+
+/* The preview has an edge of its own: no line under it. */
+.theme-preview + .setting-row::before {
+  content: none;
+}
+
+.theme-tiles {
+  display: flex;
+  gap: 10px;
+}
+
+.theme-tiles button {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--gap-s);
+  padding: 6px;
+  border: 0;
+  border-radius: var(--radius-bubble);
+  background: transparent;
+  color: var(--ink);
+  font: var(--text-control);
+}
+
+.theme-tiles button[aria-checked="true"] {
+  box-shadow: 0 0 0 2px var(--accent-text);
+  color: var(--accent-text);
+  font: var(--text-label);
+}
+
+.theme-tiles button:focus-visible {
+  outline-offset: 4px;
+}
+
+.theme-tile {
+  width: 100%;
+  height: var(--theme-tile);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--gap-s);
+  padding: 0 var(--gap-m);
+  border-radius: var(--radius-field);
+  box-shadow: var(--shadow-outline);
+}
+
+.theme-tile span {
+  height: 18px;
+  border-radius: 9px;
+}
+
+.theme-tile .theirs {
+  align-self: flex-start;
+  width: 56px;
+}
+
+.theme-tile .own {
+  align-self: flex-end;
+  width: 48px;
+}
+
+/* A tile shows its own theme, whichever mode the app is in. */
+.theme-tile[data-light] {
+  background: var(--light-canvas);
+}
+
+.theme-tile[data-light] .theirs {
+  background: var(--light-canvas-surface);
+}
+
+.theme-tile[data-light] .own {
+  background: var(--light-accent);
+}
+
+.theme-tile[data-dark] {
+  background: var(--dark-canvas);
+}
+
+.theme-tile[data-dark] .theirs {
+  background: var(--dark-canvas-surface);
+}
+
+.theme-tile[data-dark] .own {
+  background: var(--dark-accent);
+}
+
+.accent-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.accent-swatches button {
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: transparent;
+}
+
+.accent-swatches button[aria-checked="true"] {
+  box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent-text);
+}
+
+/* Outside the ring of the selected one, which has the same colour. */
+.accent-swatches button:focus-visible {
+  outline-offset: 7px;
+}
+
+.accent-swatch {
+  width: var(--control);
+  height: var(--control);
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-round);
+  background: var(--pick);
+}
+
+.accent-swatch::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  border-radius: var(--radius-round);
+  background: var(--pick-tint);
+}

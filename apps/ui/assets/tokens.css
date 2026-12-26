@@ -8,6 +8,13 @@
  * dark values appear twice, for "dark" and for "system" in dark mode; a
  * test checks the two blocks are identical. :root:has(...) themes the
  * page behind the app (WebKit on macOS 12.3 and later).
+ *
+ * Colours the user picks (ADR 0026): data-light, data-dark and data-accent
+ * sit on the same element and set --light-*, --dark-* and --pick-* below;
+ * the light or the dark ones become the tokens components use. A theme
+ * colours what has the class "canvas" (a conversation), the accent the
+ * whole app. --accent fills, --accent-text writes and draws thin lines;
+ * tests/theme_contrast.rs checks every combination.
  */
 
 :root,
@@ -19,8 +26,6 @@
   --line: #DFE2E8;
   --ink: #0B0B0C;
   --muted: #606168;
-  --accent: #1F45F5;
-  --on-accent: #FFFFFF;
   --success: #34D67F;
   --danger: #C4162E;
   --on-ink: #FFFFFF;
@@ -30,18 +35,28 @@
   --logo-b: #1F45F5;
   --logo-dot: #34D67F;
   --shadow-raised: 0 1px 2px rgba(11, 11, 12, 0.06), 0 6px 18px rgba(11, 11, 12, 0.07);
-  --shadow-accent: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(31, 69, 245, 0.25), 0 6px 16px rgba(31, 69, 245, 0.24);
   --shadow-inset: inset 0 1px 2px rgba(11, 11, 12, 0.09);
   --shadow-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.22);
   --shadow-tile: 0 1px 3px rgba(11, 11, 12, 0.14);
+  --shadow-outline: inset 0 0 0 1px rgba(127, 127, 127, 0.18);
   --shadow-knob: 0 1px 3px rgba(11, 11, 12, 0.25);
   --shadow-logo: drop-shadow(0 10px 18px rgba(11, 11, 12, 0.16));
-  --quote-on-accent: rgba(5, 12, 60, 0.28);
   --shadow-quote-on-accent: inset 0 1px 2px rgba(0, 0, 0, 0.22);
-  --track-on-accent: rgba(255, 255, 255, 0.28);
   --on-danger: #FFFFFF;
   --scrim: rgba(11, 11, 12, 0.32);
-  --drop-veil: rgba(244, 245, 247, 0.92);
+  --knob: #FFFFFF;
+  --accent: var(--light-accent);
+  --on-accent: var(--light-on-accent);
+  --accent-text: var(--light-accent-text);
+  --shadow-accent: var(--light-shadow-accent);
+  --quote-on-accent: var(--light-quote-on-accent);
+  --track-on-accent: var(--light-track-on-accent);
+  --canvas: var(--light-canvas);
+  --canvas-surface: var(--light-canvas-surface);
+  --canvas-surface-2: var(--light-canvas-surface-2);
+  --canvas-muted: var(--light-canvas-muted);
+  --canvas-veil: var(--light-canvas-veil);
+  --shadow-canvas: var(--light-shadow-canvas);
   /* The paper behind a shown original (U30): light in both themes,
      since mail brings its own colours for a light page. */
   --paper: #FFFFFF;
@@ -141,6 +156,8 @@
   --people-max: 1040px;
   --person-card: 340px;
   --segmented: 320px;
+  --theme-preview: 260px;
+  --theme-tile: 74px;
   --form-max: 440px;
   --connect-max: 480px;
   --connect-form-max: 520px;
@@ -165,7 +182,7 @@
   --pad-timeline: 8px 20px 18px;
   --pad-field: 0 16px;
   --margin-panel: 14px;
-  --focus-ring: 3px solid var(--accent);
+  --focus-ring: 3px solid var(--accent-text);
 }
 
 :root:has([data-theme="dark"]),
@@ -178,8 +195,6 @@
   --line: #3A3C42;
   --ink: #FFFFFF;
   --muted: #A6A7AE;
-  --accent: #3D63FF;
-  --on-accent: #FFFFFF;
   --success: #34D67F;
   --danger: #FF8F9C;
   --on-ink: #0B0B0C;
@@ -189,12 +204,22 @@
   --logo-b: #3D63FF;
   --logo-dot: #34D67F;
   --shadow-raised: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 6px 18px rgba(0, 0, 0, 0.45);
-  --shadow-accent: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 18px rgba(0, 0, 0, 0.45);
   --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.55);
   --shadow-logo: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
   --on-danger: #0B0B0C;
   --scrim: rgba(0, 0, 0, 0.6);
-  --drop-veil: rgba(11, 11, 12, 0.88);
+  --accent: var(--dark-accent);
+  --on-accent: var(--dark-on-accent);
+  --accent-text: var(--dark-accent-text);
+  --shadow-accent: var(--dark-shadow-accent);
+  --quote-on-accent: var(--dark-quote-on-accent);
+  --track-on-accent: var(--dark-track-on-accent);
+  --canvas: var(--dark-canvas);
+  --canvas-surface: var(--dark-canvas-surface);
+  --canvas-surface-2: var(--dark-canvas-surface-2);
+  --canvas-muted: var(--dark-canvas-muted);
+  --canvas-veil: var(--dark-canvas-veil);
+  --shadow-canvas: var(--dark-shadow-canvas);
   /* dark:end */
 }
 
@@ -209,8 +234,6 @@
     --line: #3A3C42;
     --ink: #FFFFFF;
     --muted: #A6A7AE;
-    --accent: #3D63FF;
-    --on-accent: #FFFFFF;
     --success: #34D67F;
     --danger: #FF8F9C;
     --on-ink: #0B0B0C;
@@ -220,12 +243,227 @@
     --logo-b: #3D63FF;
     --logo-dot: #34D67F;
     --shadow-raised: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 6px 18px rgba(0, 0, 0, 0.45);
-    --shadow-accent: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 18px rgba(0, 0, 0, 0.45);
     --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.55);
     --shadow-logo: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.45));
     --on-danger: #0B0B0C;
     --scrim: rgba(0, 0, 0, 0.6);
-    --drop-veil: rgba(11, 11, 12, 0.88);
+    --accent: var(--dark-accent);
+    --on-accent: var(--dark-on-accent);
+    --accent-text: var(--dark-accent-text);
+    --shadow-accent: var(--dark-shadow-accent);
+    --quote-on-accent: var(--dark-quote-on-accent);
+    --track-on-accent: var(--dark-track-on-accent);
+    --canvas: var(--dark-canvas);
+    --canvas-surface: var(--dark-canvas-surface);
+    --canvas-surface-2: var(--dark-canvas-surface-2);
+    --canvas-muted: var(--dark-canvas-muted);
+    --canvas-veil: var(--dark-canvas-veil);
+    --shadow-canvas: var(--dark-shadow-canvas);
     /* dark:end */
   }
+}
+
+/* What each accent looks like. Blue and Graphite are lighter in the dark. */
+
+:root,
+[data-accent="blue"] {
+  --pick: #1F45F5;
+  --pick-dark: #3D63FF;
+  --on-pick: #FFFFFF;
+  --pick-text: #1F45F5;
+  --pick-text-dark: #7C95FF;
+  --pick-tint: #E6ECFE;
+  --pick-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 1px 2px rgba(31, 69, 245, 0.25), 0 6px 16px rgba(31, 69, 245, 0.24);
+  --pick-quote: rgba(5, 12, 60, 0.28);
+  --pick-track: rgba(255, 255, 255, 0.28);
+}
+
+[data-accent="violet"] {
+  --pick: #6A3DE0;
+  --pick-dark: #6A3DE0;
+  --on-pick: #FFFFFF;
+  --pick-text: #6A3DE0;
+  --pick-text-dark: #A48AF0;
+  --pick-tint: #EEE8FD;
+  --pick-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --pick-quote: rgba(0, 0, 0, 0.24);
+  --pick-track: rgba(255, 255, 255, 0.28);
+}
+
+[data-accent="rose"] {
+  --pick: #CF2460;
+  --pick-dark: #CF2460;
+  --on-pick: #FFFFFF;
+  --pick-text: #C2205A;
+  --pick-text-dark: #F07BA2;
+  --pick-tint: #FCE7EE;
+  --pick-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --pick-quote: rgba(0, 0, 0, 0.24);
+  --pick-track: rgba(255, 255, 255, 0.28);
+}
+
+[data-accent="coral"] {
+  --pick: #C2421A;
+  --pick-dark: #C2421A;
+  --on-pick: #FFFFFF;
+  --pick-text: #B43C17;
+  --pick-text-dark: #F08660;
+  --pick-tint: #FCEBE4;
+  --pick-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --pick-quote: rgba(0, 0, 0, 0.24);
+  --pick-track: rgba(255, 255, 255, 0.28);
+}
+
+[data-accent="amber"] {
+  --pick: #F2B233;
+  --pick-dark: #F2B233;
+  --on-pick: #0B0B0C;
+  --pick-text: #845A06;
+  --pick-text-dark: #F2B233;
+  --pick-tint: #FDF3DC;
+  --pick-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --pick-quote: rgba(11, 11, 12, 0.1);
+  --pick-track: rgba(11, 11, 12, 0.22);
+}
+
+[data-accent="teal"] {
+  --pick: #0E7C74;
+  --pick-dark: #0E7C74;
+  --on-pick: #FFFFFF;
+  --pick-text: #0C6F68;
+  --pick-text-dark: #45BDB2;
+  --pick-tint: #E1F3F1;
+  --pick-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --pick-quote: rgba(0, 0, 0, 0.24);
+  --pick-track: rgba(255, 255, 255, 0.28);
+}
+
+[data-accent="plum"] {
+  --pick: #8E2C8A;
+  --pick-dark: #8E2C8A;
+  --on-pick: #FFFFFF;
+  --pick-text: #8E2C8A;
+  --pick-text-dark: #D67AD1;
+  --pick-tint: #F5E6F4;
+  --pick-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --pick-quote: rgba(0, 0, 0, 0.24);
+  --pick-track: rgba(255, 255, 255, 0.28);
+}
+
+[data-accent="graphite"] {
+  --pick: #3A3D45;
+  --pick-dark: #6B6F7C;
+  --on-pick: #FFFFFF;
+  --pick-text: #3A3D45;
+  --pick-text-dark: #A3A7B3;
+  --pick-tint: #ECEDEF;
+  --pick-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --pick-quote: rgba(0, 0, 0, 0.24);
+  --pick-track: rgba(255, 255, 255, 0.28);
+}
+
+/* The light themes. Mono has its own black instead of the accent. */
+
+:root,
+[data-light="classic"] {
+  --light-accent: var(--pick);
+  --light-on-accent: var(--on-pick);
+  --light-accent-text: var(--pick-text);
+  --light-shadow-accent: var(--pick-shadow);
+  --light-quote-on-accent: var(--pick-quote);
+  --light-track-on-accent: var(--pick-track);
+  --light-canvas: #F4F5F7;
+  --light-canvas-surface: #FFFFFF;
+  --light-canvas-surface-2: #EEF0F3;
+  --light-canvas-muted: #606168;
+  --light-canvas-veil: rgba(244, 245, 247, 0.92);
+  --light-shadow-canvas: 0 1px 2px rgba(11, 11, 12, 0.06), 0 6px 18px rgba(11, 11, 12, 0.07);
+}
+
+[data-light="mono"] {
+  --light-accent: #0B0B0C;
+  --light-on-accent: #FFFFFF;
+  --light-accent-text: #0B0B0C;
+  --light-shadow-accent: 0 0 transparent;
+  --light-quote-on-accent: rgba(255, 255, 255, 0.16);
+  --light-track-on-accent: rgba(255, 255, 255, 0.28);
+  --light-canvas: #FFFFFF;
+  --light-canvas-surface: #F0F0F2;
+  --light-canvas-surface-2: #E2E2E4;
+  --light-canvas-muted: #606168;
+  --light-canvas-veil: rgba(255, 255, 255, 0.92);
+  --light-shadow-canvas: 0 0 transparent;
+}
+
+[data-light="sky"] {
+  --light-accent: var(--pick);
+  --light-on-accent: var(--on-pick);
+  --light-accent-text: var(--pick-text);
+  --light-shadow-accent: var(--pick-shadow);
+  --light-quote-on-accent: var(--pick-quote);
+  --light-track-on-accent: var(--pick-track);
+  --light-canvas: #E6ECFE;
+  --light-canvas-surface: #FFFFFF;
+  --light-canvas-surface-2: #EEF2FE;
+  --light-canvas-muted: #4E5670;
+  --light-canvas-veil: rgba(230, 236, 254, 0.92);
+  --light-shadow-canvas: 0 1px 2px rgba(20, 40, 120, 0.08), 0 6px 18px rgba(20, 40, 120, 0.1);
+}
+
+/* The dark themes. Ink has its own white instead of the accent. */
+
+:root,
+[data-dark="graphite"] {
+  --dark-accent: var(--pick-dark);
+  --dark-on-accent: var(--on-pick);
+  --dark-accent-text: var(--pick-text-dark);
+  --dark-shadow-accent: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 18px rgba(0, 0, 0, 0.45);
+  --dark-quote-on-accent: var(--pick-quote);
+  --dark-track-on-accent: var(--pick-track);
+  --dark-canvas: #0B0B0C;
+  --dark-canvas-surface: #1E1F22;
+  --dark-canvas-surface-2: #131416;
+  --dark-canvas-muted: #A6A7AE;
+  --dark-canvas-veil: rgba(11, 11, 12, 0.88);
+  --dark-shadow-canvas: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+[data-dark="midnight"] {
+  --dark-accent: var(--pick-dark);
+  --dark-on-accent: var(--on-pick);
+  --dark-accent-text: var(--pick-text-dark);
+  --dark-shadow-accent: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 18px rgba(0, 0, 0, 0.45);
+  --dark-quote-on-accent: var(--pick-quote);
+  --dark-track-on-accent: var(--pick-track);
+  --dark-canvas: #0C1220;
+  --dark-canvas-surface: #18213A;
+  --dark-canvas-surface-2: #111729;
+  --dark-canvas-muted: #A2ADC9;
+  --dark-canvas-veil: rgba(12, 18, 32, 0.88);
+  --dark-shadow-canvas: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+[data-dark="ink"] {
+  --dark-accent: #FFFFFF;
+  --dark-on-accent: #0B0B0C;
+  --dark-accent-text: #FFFFFF;
+  --dark-shadow-accent: 0 0 transparent;
+  --dark-quote-on-accent: rgba(11, 11, 12, 0.08);
+  --dark-track-on-accent: rgba(11, 11, 12, 0.22);
+  --dark-canvas: #000000;
+  --dark-canvas-surface: #1A1A1C;
+  --dark-canvas-surface-2: #2C2C2E;
+  --dark-canvas-muted: #A6A7AE;
+  --dark-canvas-veil: rgba(0, 0, 0, 0.88);
+  --dark-shadow-canvas: 0 0 transparent;
+}
+
+/* A conversation takes the colours of the chosen theme, with everything
+   in it. */
+.canvas {
+  --bg: var(--canvas);
+  --surface: var(--canvas-surface);
+  --surface-2: var(--canvas-surface-2);
+  --muted: var(--canvas-muted);
+  --tile: var(--canvas-surface);
 }

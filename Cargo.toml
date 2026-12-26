@@ -40,7 +40,7 @@ async-trait = "0.1.92"
 # The bundled Inter font as a data: URL in pulse-ui's stylesheet, draft
 # files inside export files (pulse-storage), and a message's own pictures
 # in "Show original" (pulse-mime).
-base64 = "0.22"
+base64 = "0.23"
 # Objective-C blocks for the UserNotifications callbacks (macOS only).
 block2 = { version = "0.6", default-features = false, features = ["std"] }
 chacha20poly1305 = { version = "0.11", features = ["zeroize"] }

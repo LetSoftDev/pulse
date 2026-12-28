@@ -14,3 +14,8 @@ updates:
     groups:
       compatible:
         update-types: [minor, patch]
+    # Moved by hand, together with Dioxus. Security updates still come.
+    ignore:
+      # Must be the version dioxus-desktop uses (Cargo.toml says why).
+      - dependency-name: wry
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]

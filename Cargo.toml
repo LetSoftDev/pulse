@@ -61,6 +61,8 @@ dioxus-desktop = { version = "=0.7.10", default-features = false, features = ["t
 wry = { version = "0.53.5", default-features = false, features = ["devtools"] }
 # `eval` for the client's paste script; already part of dioxus-desktop.
 dioxus-document = "=0.7.10"
+# pulse-ui's tests only: events that a test can make (typing into a field).
+dioxus-html = { version = "=0.7.10", default-features = false, features = ["serialize"] }
 # Renders components to HTML for pulse-ui's tests and `cargo xtask preview`.
 dioxus-ssr = "=0.7.10"
 # Work for the main thread from other threads, pulse-client on macOS only

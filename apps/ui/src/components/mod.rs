@@ -27,6 +27,7 @@ pub mod segmented;
 pub mod select;
 pub mod setting_row;
 pub mod switch;
+pub(crate) mod typed;
 
 pub use app_root::AppRoot;
 pub use avatar::{Avatar, AvatarSize};

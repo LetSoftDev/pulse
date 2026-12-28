@@ -5,6 +5,7 @@ use std::rc::Rc;
 use dioxus::prelude::*;
 
 use super::icon::{Icon, IconName};
+use super::typed::{TypedInput, TypedTextArea};
 use crate::context::use_strings;
 
 /// What an input holds.
@@ -85,13 +86,12 @@ pub fn TextField(
                     span { class: "field-optional", {s.optional} }
                 }
             }
-            input {
+            TypedInput {
                 id: "{id}",
                 class: "field-input",
                 r#type: kind.input_type(),
                 inputmode: if kind == FieldKind::Number { "numeric" },
                 autocomplete: kind.autocomplete(),
-                spellcheck: "false",
                 value: "{value}",
                 placeholder,
                 disabled,
@@ -102,7 +102,7 @@ pub fn TextField(
                         let _ = event.data().set_focus(true).await;
                     }
                 },
-                oninput: move |event| oninput.call(event.value()),
+                oninput: move |text| oninput.call(text),
             }
             if let Some(error) = error {
                 span { id: "{error_id}", class: "field-error", role: if announce { "alert" },
@@ -130,14 +130,14 @@ pub fn TextArea(
     rsx! {
         div { class: "field",
             label { class: "field-label", r#for: "{id}", {label} }
-            textarea {
+            TypedTextArea {
                 id: "{id}",
                 class: "field-input field-area",
                 rows: "3",
                 value: "{value}",
                 disabled,
                 onmounted: move |event| onmounted.call(event),
-                oninput: move |event| oninput.call(event.value()),
+                oninput: move |text| oninput.call(text),
             }
         }
     }
@@ -165,19 +165,18 @@ pub fn SearchField(
     rsx! {
         div { class: "search",
             Icon { name: IconName::Search, size: 20 }
-            input {
+            TypedInput {
                 r#type: "search",
                 "aria-label": "{label}",
                 placeholder: "{label}",
                 value: "{value}",
-                spellcheck: "false",
                 onmounted: move |event: MountedEvent| {
                     field.set(Some(event.data()));
                     if autofocus {
                         take_focus(Some(event.data()));
                     }
                 },
-                oninput: move |event| oninput.call(event.value()),
+                oninput: move |text| oninput.call(text),
             }
         }
     }

@@ -5,6 +5,7 @@ use pulse_core::model::{Accent, OwnMessages, Rgb, Settings, Theme};
 
 use super::appearance::PreviewMessage;
 use super::colour_sliders::{Brightness, Plane};
+use crate::components::typed::TypedInput;
 use crate::components::{
     Icon, IconButton, IconName, RadioGroup, RadioOption, Segmented, TextButton,
 };
@@ -191,11 +192,10 @@ fn CodeRow(picker: Signal<OwnPicker>) -> Element {
                     },
                 }
             }
-            input {
+            TypedInput {
                 class: "field-input",
                 r#type: "text",
                 autocomplete: "off",
-                spellcheck: "false",
                 "aria-label": s.colour_code,
                 "aria-invalid": if wrong { "true" },
                 "aria-describedby": if wrong { "colour-code-error" },
@@ -203,8 +203,8 @@ fn CodeRow(picker: Signal<OwnPicker>) -> Element {
                 onmounted: move |event: MountedEvent| async move {
                     let _ = event.data().set_focus(true).await;
                 },
-                oninput: move |event| {
-                    picker.write().change(|colour| colour.type_code(event.value()));
+                oninput: move |text: String| {
+                    picker.write().change(|colour| colour.type_code(text));
                 },
             }
             // One button for both, so that it keeps the focus.

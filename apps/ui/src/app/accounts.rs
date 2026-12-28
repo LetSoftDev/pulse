@@ -6,6 +6,7 @@ use pulse_core::{AccountId, Secret};
 
 use super::env::AppEnv;
 use super::state::AppState;
+use crate::components::typed::TypedInput;
 use crate::components::{Banner, BannerTone, TextButton};
 use crate::context::use_strings;
 use crate::i18n::error_text;
@@ -80,14 +81,14 @@ fn PasswordAgain(account: AccountId) -> Element {
                 });
             },
             label { class: "visually-hidden", r#for: "{input_id}", {s.new_password} }
-            input {
+            TypedInput {
                 id: "{input_id}",
                 class: "field-input",
                 r#type: "password",
                 autocomplete: "current-password",
                 placeholder: s.new_password,
-                value: "{password}",
-                oninput: move |event| password.set(event.value()),
+                value: password(),
+                oninput: move |text| password.set(text),
             }
             button { r#type: "submit", class: "btn-text", {s.save} }
         }

@@ -8,6 +8,7 @@ use pulse_core::EmailAddress;
 use super::buttons::SoftButton;
 use super::file_card::{FileAction, FileCard};
 use super::icon::{Icon, IconName};
+use super::typed::TypedTextArea;
 use crate::context::use_strings;
 use crate::view::keys::{ComposerKey, composer_action};
 use crate::view::lock::LockView;
@@ -218,7 +219,7 @@ fn MessageText(
     };
     let rows = text.lines().count().clamp(1, 6).to_string();
     rsx! {
-        textarea {
+        TypedTextArea {
             "aria-label": s.message_placeholder,
             placeholder,
             rows: "{rows}",
@@ -226,8 +227,8 @@ fn MessageText(
             // is what was shown.
             readonly: busy,
             value: "{text}",
-            oninput: move |event| oninput.call(event.value()),
-            onkeydown: move |event| {
+            oninput: move |text| oninput.call(text),
+            onkeydown: move |event: KeyboardEvent| {
                 let key = event.key().to_string();
                 match composer_action(&key, event.modifiers().shift(), event.is_composing()) {
                     ComposerKey::Send => {

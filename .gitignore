@@ -6,12 +6,20 @@
 /.idea
 /.vscode
 
-# Markdown stays local, except READMEs
+# Working notes stay local; what contributors need is listed here
 *.md
 !README.md
-
-# Docs stay local
-/docs/
+!/CHANGELOG.md
+!/CONTRIBUTING.md
+!/SECURITY.md
+!/.github/**/*.md
+/docs/*
+!/docs/adr/
+!/docs/adr/*.md
+!/docs/ENGINEERING.md
+!/docs/architecture.md
+!/docs/encryption-threats.md
+!/docs/threat-model.md
 
 # Claude Code local settings
 .claude/

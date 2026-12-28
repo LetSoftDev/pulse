@@ -126,6 +126,9 @@ fn test_integration() -> Result<(), String> {
             "real_keychain",
             "--skip",
             "bench_",
+            // GreenMail drops connections when a mailbox is used by two
+            // tests at once (its own race, seen in 2 of 72 runs).
+            "--test-threads=1",
         ],
         &env,
     )

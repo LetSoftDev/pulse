@@ -56,7 +56,7 @@ pub fn delete_logs(dir: &Path) -> io::Result<()> {
 
 /// The identifier `cargo xtask bundle` gives Pulse.app (its
 /// `BUNDLE_ID`): WebKit keeps the bundle's data under it.
-pub const BUNDLE_ID: &str = "com.letsoft.pulse";
+pub const BUNDLE_ID: &str = "dev.letsoft.pulse";
 
 /// The name WebKit keeps this run's data under, from the running
 /// executable `exe`: [`BUNDLE_ID`] inside an app bundle

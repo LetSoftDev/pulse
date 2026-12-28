@@ -81,14 +81,14 @@ fn webkit_folders_are_those_of_this_run_only() {
     };
     let library = home.join("Library");
     assert_eq!(
-        listed("com.letsoft.pulse"),
+        listed("dev.letsoft.pulse"),
         [
             (
-                library.join("Caches/com.letsoft.pulse/WebKit"),
-                Some(library.join("Caches/com.letsoft.pulse"))
+                library.join("Caches/dev.letsoft.pulse/WebKit"),
+                Some(library.join("Caches/dev.letsoft.pulse"))
             ),
-            (library.join("WebKit/com.letsoft.pulse"), None),
-            (library.join("HTTPStorages/com.letsoft.pulse"), None),
+            (library.join("WebKit/dev.letsoft.pulse"), None),
+            (library.join("HTTPStorages/dev.letsoft.pulse"), None),
         ]
     );
     assert_eq!(listed("pulse")[1], (library.join("WebKit/pulse"), None));
@@ -102,15 +102,15 @@ fn webkit_folders_are_those_of_this_run_only() {
 fn webkit_data_is_deleted_without_following_links() {
     let home = tempfile::tempdir().unwrap();
     let library = home.path().join("Library");
-    let cache = library.join("Caches/com.letsoft.pulse/WebKit/NetworkCache");
+    let cache = library.join("Caches/dev.letsoft.pulse/WebKit/NetworkCache");
     fs::create_dir_all(&cache).unwrap();
     fs::write(cache.join("blob"), "image").unwrap();
-    let data = library.join("WebKit/com.letsoft.pulse/WebsiteData/Default");
+    let data = library.join("WebKit/dev.letsoft.pulse/WebsiteData/Default");
     fs::create_dir_all(&data).unwrap();
     let storages = library.join("HTTPStorages");
-    fs::create_dir_all(storages.join("com.letsoft.pulse")).unwrap();
-    fs::write(storages.join("com.letsoft.pulse/httpstorages.sqlite"), "db").unwrap();
-    fs::write(storages.join("com.letsoft.pulse.binarycookies"), "c").unwrap();
+    fs::create_dir_all(storages.join("dev.letsoft.pulse")).unwrap();
+    fs::write(storages.join("dev.letsoft.pulse/httpstorages.sqlite"), "db").unwrap();
+    fs::write(storages.join("dev.letsoft.pulse.binarycookies"), "c").unwrap();
     // `cargo run`'s folders belong to another way of running Pulse.
     let run_cache = library.join("Caches/pulse/WebKit");
     fs::create_dir_all(&run_cache).unwrap();
@@ -123,12 +123,12 @@ fn webkit_data_is_deleted_without_following_links() {
     let other = library.join("WebKit/com.example.other/WebsiteData");
     fs::create_dir_all(&other).unwrap();
 
-    delete_webkit_data(home.path(), "com.letsoft.pulse").unwrap();
+    delete_webkit_data(home.path(), "dev.letsoft.pulse").unwrap();
 
-    assert!(!library.join("Caches/com.letsoft.pulse").exists());
-    assert!(!library.join("WebKit/com.letsoft.pulse").exists());
-    assert!(!storages.join("com.letsoft.pulse").exists());
-    assert!(!storages.join("com.letsoft.pulse.binarycookies").exists());
+    assert!(!library.join("Caches/dev.letsoft.pulse").exists());
+    assert!(!library.join("WebKit/dev.letsoft.pulse").exists());
+    assert!(!storages.join("dev.letsoft.pulse").exists());
+    assert!(!storages.join("dev.letsoft.pulse.binarycookies").exists());
     assert!(run_cache.exists(), "not this run's");
     assert!(other.exists());
     assert!(library.join("WebKit").exists());

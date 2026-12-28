@@ -11,8 +11,9 @@ use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
-/// The bundle identifier: a placeholder until Letsoft confirms its own.
-const BUNDLE_ID: &str = "com.letsoft.pulse";
+/// The bundle identifier, for good: macOS ties notification permission,
+/// keychain access and WebKit's data to it.
+const BUNDLE_ID: &str = "dev.letsoft.pulse";
 
 /// The client's binary name (`[[bin]] name` in `apps/client/Cargo.toml`).
 const EXECUTABLE: &str = "pulse";
@@ -256,7 +257,7 @@ mod tests {
             ("CFBundleName", "Pulse"),
             ("CFBundleExecutable", "pulse"),
             ("CFBundleIconFile", "pulse.icns"),
-            ("CFBundleIdentifier", "com.letsoft.pulse"),
+            ("CFBundleIdentifier", "dev.letsoft.pulse"),
             ("CFBundleInfoDictionaryVersion", "6.0"),
             ("CFBundlePackageType", "APPL"),
             ("CFBundleShortVersionString", "1.2.3"),

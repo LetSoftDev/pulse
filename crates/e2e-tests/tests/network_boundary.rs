@@ -161,7 +161,7 @@ fn only_listed_files_name_a_server() {
 #[test]
 fn no_code_names_a_letsoft_server() {
     for (file, code) in shipped_code() {
-        let rest = code.to_lowercase().replace("com.letsoft.pulse", "");
+        let rest = code.to_lowercase().replace("dev.letsoft.pulse", "");
         assert!(!rest.contains("letsoft"), "{file}");
     }
 }

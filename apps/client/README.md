@@ -42,7 +42,7 @@ closes.
   and cookies (`~/Library/Caches/<id>/WebKit`, `~/Library/WebKit/<id>`,
   `~/Library/HTTPStorages/<id>` and `<id>.binarycookies` there, no link
   followed; `src/local_data.rs`) are deleted last, when the window is
-  gone. `<id>` is this run's: `com.letsoft.pulse` inside Pulse.app,
+  gone. `<id>` is this run's: `dev.letsoft.pulse` inside Pulse.app,
   the executable's name (`pulse`) otherwise.
 
 - **May depend on:** `pulse-ui`, `pulse-runtime`, `pulse-core` (types
@@ -87,7 +87,7 @@ open target/bundle/Pulse.app
 `cargo xtask bundle` builds this crate, without this Mac's folder names in
 the binary, and writes
 `target/bundle/Pulse.app` (`Contents/Info.plist`, `Contents/MacOS/pulse`,
-the icon in `Contents/Resources`; identifier `com.letsoft.pulse`, version
+the icon in `Contents/Resources`; identifier `dev.letsoft.pulse`, version
 from Cargo, macOS 12.3 or later). It never starts the app; `open` does.
 Real notifications work only from the bundle; macOS asks for permission
 to show them the first time the app starts. Clicking one opens its

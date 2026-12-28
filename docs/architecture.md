@@ -73,7 +73,7 @@ dev-dependency.
 | `pulse-runtime` | The composition root: `PulseRuntime::start`/`shutdown`/`wipe`, `Adapters` (the real ones from `Adapters::system`), `SystemClock`, the tokio runtime (8 MiB worker stacks, 16 blocking threads), `init_logging`, `install_panic_hook`. |
 | `pulse-e2e` (`crates/e2e-tests`) | Tests only: sync and send end to end against GreenMail with the real adapters, by hand and through `PulseRuntime` and the facade. |
 | `pulse-ui` (`apps/ui`) | The desktop UI without a renderer (ADR 0012): design tokens (`assets/tokens.css`), typed English and Russian strings, view logic as plain functions (dates, chat rows, the timeline, the add-account form, the composer), components, screens, and the containers in `src/app/` that call the facade. Tested headless with `dioxus-ssr` over `FakeCore`. |
-| `pulse-client` (`apps/client`) | The macOS binary `pulse`: finds the folders, starts `PulseRuntime` (or picks the start-error screen), opens the `dioxus-desktop` window on Pulse's tokio runtime with a navigation policy for originals, saves files into Downloads and opens attachments in other apps (both quarantine-tagged), runs the wipe, saves the pending draft and stops the runtime when the window closes. |
+| `pulse-client` (`apps/client`) | The macOS binary `pulse`: finds the folders, starts `PulseRuntime` (or picks the start-error screen), opens the `dioxus-desktop` window on Pulse's tokio runtime with a navigation policy for originals, saves files into Downloads and opens attachments in other apps (both quarantine-tagged), runs the wipe, starts at login and stays in the menu bar while the window is closed (ADR 0030), and saves the pending draft and stops the runtime when Pulse quits. |
 | `xtask` | `cargo xtask ci`, `cargo xtask test-integration`, `cargo xtask preview` (every screen as static HTML in `target/preview/`, both languages and themes), `cargo xtask bundle` (an ad-hoc signed `target/bundle/Pulse.app`). Its tests also check `Cargo.lock` (the `html5ever` of `pulse-mime` is `ammonia`'s). |
 
 Each crate's `README.md` says what it may depend on and what it must not do.
@@ -208,18 +208,18 @@ then `PulseRuntime::start` on the main thread. On success the main thread
 enters the runtime's handle and `dioxus-desktop` runs the window on it,
 so the UI's facade calls run on Pulse's runtime; on a `StartError` the
 window shows the screen for its `StartErrorKind` with a *Quit* button.
-When the window closes, the event loop's `LoopDestroyed` runs
+When Pulse quits, the event loop's `LoopDestroyed` runs
 `Closing::close`: from a new thread (so the outbox gets its grace
 period) it saves the composer's pending draft (at most 2 s) and calls
 `shutdown`; then it empties the opened-files folder and drops the log
 guard; `tao` then exits the process. WebKit's folders are deleted just
 before the log guard goes (and at start, for a run that crashed). After a
-wipe there is no runtime left to stop: closing waits for a wipe still
+wipe there is no runtime left to stop: quitting waits for a wipe still
 running (see *Deleting all local data* below).
 
 The UI never reads the system clock or the file system: the client passes
 `SystemClock`, the local time zone, the system language, a `Platform`
-(`save_download`, `open_file`, `wipe`, `quit`, `notice_texts`) and the
+(`save_download`, `open_file`, `wipe`, `quit`, …) and the
 `DraftKeeper` in `AppEnv`. Core events are only hints: each
 bumps a generation signal that reloads the affected view
 (`view::refresh::refresh_for`).
@@ -294,17 +294,25 @@ removed too) and, with `WipeScope::WithMasterKey` (unless
 `PULSE_DATA_DIR` is set), the master key, counting failures; shut the
 runtime down; `pulse_storage::delete_data_dir` (only Pulse's own files,
 never recursive, no symlink followed). Then the client empties the
-opened-files folder, drops the log guard and deletes only
-`pulse.YYYY-MM-DD.log` files. The window closes (after telling how many
+opened-files folder, removes the launch agent, drops the log guard and deletes only
+`pulse.YYYY-MM-DD.log` files. Pulse quits (after telling how many
 keychain entries were left, if any); WebKit's folders are deleted last,
 on `LoopDestroyed`, when the WebView is gone.
 
 **Localized notices.** `pulse_notifications::SharedNoticeTexts` (an
 `Arc<RwLock<NoticeTexts>>`) is created by the client in English, handed
-to `Adapters::system` and kept. The UI's root calls
-`Platform::notice_texts(strings)` whenever the resolved language
-changes; the client copies the four notice texts into the shared table,
-and the notifier reads the current one for each notice.
+to `Adapters::system` and kept. The client's `SystemSide` copies the words
+of the app's language into the shared table when Pulse starts and whenever
+the language changes, and the notifier reads the current ones for each
+notice.
+
+**Without the window** (ADR 0030). Closing the window hides it; Pulse runs on
+in the menu bar until it quits. The UI stands still while nobody sees its
+page, so the client itself reads the unread messages, the language and the
+login switch through the facade (`background::watch`, after
+`ConversationsChanged`, `SettingsChanged` and `Resynced`) and shows them on
+the main queue: the menu bar icon, the Dock number, the menus, the launch
+agent. macOS starts Pulse at login with `--at-login`: without its window.
 
 **Notification clicks** (ADR 0015). macOS tells the `NoticeDelegate` in
 `pulse-notifications`, which reads the conversation id from the notice's
@@ -312,8 +320,8 @@ identifier and calls the `OnNoticeClick` the client gave to
 `Adapters::system`. That sends it into a `watch` channel, which keeps the
 last click until someone reads it (a click can start Pulse). Two tasks
 read it: `use_notice_clicks` in the UI opens the conversation, unless it
-is gone or the wipe dialog is open, and the client's window leaves the
-Dock if it was minimized (also for the "N new messages" notice, which
+is gone or the wipe dialog is open, and the client shows its window if it
+was closed or minimized (also for the "N new messages" notice, which
 names no conversation).
 
 **Search inside a conversation.** `SearchQuery::in_conversation(id)`
@@ -379,12 +387,14 @@ Outside the data directory the client uses, per OS user:
 
 - `~/Library/Caches/pulse-open-files/`: attachments opened in other apps,
   as plaintext files (0700 folders, 0600 files, quarantine-tagged),
-  emptied at start and when the window closes (ADR 0014).
+  emptied at start and when Pulse quits (ADR 0014, 0030).
 - WebKit's own folders, `~/Library/Caches/<id>/WebKit` and
   `~/Library/WebKit/<id>` (`<id>` = `dev.letsoft.pulse` in the bundle,
   `pulse` under `cargo run`): WebKit's default data store, which caches
-  remote images the user chose to load. Deleted at start and when the
-  window closes.
+  remote images the user chose to load. Deleted at start and when
+  Pulse quits.
+- `~/Library/LaunchAgents/dev.letsoft.pulse.plist`, which starts Pulse at
+  login while the switch in Settings is on. It names the app and nothing else.
 - Export files the user makes, in `~/Downloads`.
 
 ## Where to change things

@@ -53,7 +53,7 @@ pub fn cancel(state: AppState) {
 }
 
 /// *Delete everything*: the client deletes, in a task of the caller's
-/// scope; then the window closes, or first says what was left.
+/// scope; then Pulse quits, or first says what was left.
 pub fn confirm(platform: &Platform, state: AppState) {
     let mut step = state.wipe;
     if *step.peek() != WipeStep::Asking {
@@ -62,14 +62,8 @@ pub fn confirm(platform: &Platform, state: AppState) {
     step.set(WipeStep::Running);
     let wiping = (platform.wipe)();
     let quit = platform.quit.clone();
-    let show_unread = platform.show_unread.clone();
     spawn(async move {
-        let wiped = wiping.await;
-        // The last words may stay on screen a while; the mail is gone.
-        if wiped.is_ok() {
-            show_unread(0);
-        }
-        match wiped {
+        match wiping.await {
             Ok(outcome) if outcome.files_left => step.set(WipeStep::Failed(outcome.keychain_left)),
             Ok(outcome) if outcome.keychain_left == 0 => quit(),
             Ok(outcome) => step.set(WipeStep::KeychainLeft(outcome.keychain_left)),

@@ -1,10 +1,10 @@
 //! Deleting all local data from the window (plan U34, I12): the runtime
-//! and the log guard sit in one slot shared by closing the window and a
+//! and the log guard sit in one slot shared by quitting and a
 //! wipe. The wipe borrows the runtime and puts it back (the window's
-//! tasks keep running on it); closing shuts it down.
+//! tasks keep running on it); quitting shuts it down.
 
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
@@ -13,12 +13,14 @@ use pulse_runtime::{LogGuard, PulseRuntime, WipeError, WipeScope};
 use pulse_ui::app::{Wipe, WipeOutcome};
 
 use crate::local_data::delete_logs;
+use crate::login_item::LoginItem;
 use crate::open_files::OpenFiles;
+use crate::system_side::forget_mail;
 
-/// What closing the window and a wipe end.
+/// What quitting and a wipe end.
 #[derive(Default)]
 pub struct Live {
-    /// Pulse, until the window closes; out of the slot while a wipe
+    /// Pulse, until it quits; out of the slot while a wipe
     /// runs.
     pub runtime: Option<PulseRuntime>,
     /// The log, flushed when dropped.
@@ -30,7 +32,19 @@ pub struct Live {
     pub wiped: bool,
 }
 
-/// The slot, shared by the window's close handler and the wipe.
+/// What a wipe deletes besides the data folder; `None` where there is
+/// nothing.
+#[derive(Clone)]
+pub struct Extras {
+    /// The files opened in other apps.
+    pub open_files: Option<Arc<OpenFiles>>,
+    /// Pulse no longer starts at login: a fresh start sets that up again.
+    pub login_item: Option<LoginItem>,
+    /// The folder of the logs.
+    pub log_dir: Option<PathBuf>,
+}
+
+/// The slot, shared by quitting and the wipe.
 pub type SharedLive = Arc<Mutex<Live>>;
 
 /// The slot, also after a panic elsewhere (its fields stay whole).
@@ -40,21 +54,16 @@ pub fn lock(live: &Mutex<Live>) -> MutexGuard<'_, Live> {
 
 /// [`Platform::wipe`](pulse_ui::app::Platform::wipe): runs [`run`] on a
 /// plain thread and hands its outcome to the UI's future.
-pub fn wipe(
-    live: SharedLive,
-    open_files: Option<Arc<OpenFiles>>,
-    log_dir: Option<PathBuf>,
-    scope: WipeScope,
-) -> Wipe {
+pub fn wipe(live: SharedLive, extras: Extras, scope: WipeScope) -> Wipe {
     Arc::new(move || {
         let (sender, receiver) = tokio::sync::oneshot::channel();
-        let (shared, open_files, log_dir) = (live.clone(), open_files.clone(), log_dir.clone());
+        let (shared, extras) = (live.clone(), extras.clone());
         // A plain thread, never `spawn_blocking`: inside the runtime
         // `PulseRuntime::wipe` could not wait for the workers.
         let started = std::thread::Builder::new()
             .name("pulse-wipe".into())
             .spawn(move || {
-                let outcome = run(&shared, open_files.as_deref(), log_dir.as_deref(), scope);
+                let outcome = run(&shared, &extras, scope);
                 let _ = sender.send(outcome);
             });
         let started = started.map(|handle| lock(&live).wiping = Some(handle));
@@ -69,15 +78,11 @@ pub fn wipe(
 }
 
 /// Stops Pulse and deletes its keychain entries and data folder
-/// (`PulseRuntime::wipe`), then the opened files, then — once the log
-/// guard is dropped, so nothing is written after — the log files.
+/// (`PulseRuntime::wipe`), then the opened files and the launch agent,
+/// then — once the log guard is dropped, so nothing is written after — the
+/// log files.
 /// WebKit's folders are deleted when the window is gone.
-fn run(
-    live: &Mutex<Live>,
-    open_files: Option<&OpenFiles>,
-    log_dir: Option<&Path>,
-    scope: WipeScope,
-) -> io::Result<WipeOutcome> {
+fn run(live: &Mutex<Live>, extras: &Extras, scope: WipeScope) -> io::Result<WipeOutcome> {
     let Some(mut runtime) = lock(live).runtime.take() else {
         return Err(io::Error::other("Pulse is not running"));
     };
@@ -88,14 +93,20 @@ fn run(
         live.wiped = !matches!(wiped, Err(WipeError::InsideAsyncRuntime));
     }
     let outcome = outcome_of(wiped)?;
-    if let Some(files) = open_files
+    forget_mail();
+    if let Some(files) = &extras.open_files
         && let Err(error) = files.clean()
     {
         tracing::warn!(kind = ?error.kind(), "opened files could not be removed");
     }
+    if let Some(item) = &extras.login_item
+        && let Err(error) = item.set(false)
+    {
+        tracing::warn!(kind = ?error.kind(), "the launch agent could not be removed");
+    }
     let log_guard = lock(live).log_guard.take();
     drop(log_guard);
-    if let Some(dir) = log_dir {
+    if let Some(dir) = &extras.log_dir {
         // The log is closed: a failure can only be ignored.
         let _ = delete_logs(dir);
     }

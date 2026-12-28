@@ -74,7 +74,9 @@ async fn source() -> (FakeCore, ConversationId) {
 async fn imported(source: &FakeCore) -> (FakeCore, ImportReport) {
     let file = source.core.export(secret(PASSPHRASE)).await.unwrap().bytes;
     let target = FakeCore::empty_with_archives(source.archives.clone());
+    let mut events = target.core.subscribe();
     let report = target.core.import(file, secret(PASSPHRASE)).await.unwrap();
+    assert_eq!(events.try_recv(), Some(CoreEvent::SettingsChanged));
     (target, report)
 }
 

@@ -135,7 +135,7 @@ impl PulseRuntime {
     ///
     /// The tokio runtime keeps running: the window's tasks run on it
     /// ([`handle`](Self::handle)) and it stays open to say what was left.
-    /// [`shutdown`](Self::shutdown) stops it when the window closes.
+    /// [`shutdown`](Self::shutdown) stops it when Pulse quits.
     /// Facade calls fail afterwards: the app should quit. A second wipe
     /// only deletes the files again.
     ///

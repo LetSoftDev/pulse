@@ -127,6 +127,7 @@ impl ExportService {
             // The store skipped the empty ones.
             drafts: count(rows.drafts.iter().filter(|draft| !draft.is_empty()).count()),
         };
+        self.events.publish(CoreEvent::SettingsChanged);
         for account in &rows.accounts {
             // No secret is stored: the worker shows *needs sign-in*. One
             // that does not start now (Pulse shutting down) starts with

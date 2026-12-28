@@ -35,6 +35,7 @@ the way they are.
 - [0027. Sending encrypted mail](0027-sending-encrypted-mail.md)
 - [0028. Whose key it is, and what happens when it changes](0028-trusting-keys.md)
 - [0029. A signature counts only where it was made for](0029-signatures-that-fit.md)
+- [0030. Pulse in the menu bar and at login](0030-menu-bar-and-login.md)
 
 ## When to write one
 

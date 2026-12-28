@@ -61,6 +61,8 @@ pub enum CoreEvent {
         /// Messages it had when the deletion began.
         total: u32,
     },
+    /// The settings were stored, by the user or from an export file.
+    SettingsChanged,
     /// Some events were missed (the subscriber fell behind); refetch
     /// everything on screen.
     Resynced,

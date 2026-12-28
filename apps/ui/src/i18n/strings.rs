@@ -851,6 +851,12 @@ strings! {
         notify_nothing,
         /// Section: how messages are sent.
         messages,
+        /// Section: how Pulse behaves on this Mac.
+        general,
+        /// Setting: Pulse starts when the user logs in.
+        open_at_login,
+        /// Under it: what is seen of Pulse then.
+        open_at_login_about,
         /// Setting: sent messages can be taken back for a moment.
         undo_send,
         /// Under it: how long, and what happens.
@@ -1013,6 +1019,10 @@ strings! {
         menu_hide_others,
         /// Menu item: show every app again.
         menu_show_all,
+        /// Menu item of the menu bar icon: show the window.
+        menu_open,
+        /// The menu bar icon: nothing is unread in the chats.
+        no_new_messages,
         /// Menu item: quit.
         menu_quit,
         /// Menu item: close the window.

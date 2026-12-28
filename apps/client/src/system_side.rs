@@ -1,0 +1,110 @@
+//! Keeps what macOS shows of Pulse up to date: the menu bar, the Dock icon,
+//! the words of notifications, the launch agent, and the window when a
+//! notification is clicked. All of it goes on while the window is closed.
+
+use std::cell::Cell;
+use std::sync::Arc;
+
+use dioxus::prelude::*;
+use pulse_core::facade::Pulse;
+use pulse_runtime::{NoticeTexts, SharedNoticeTexts};
+use pulse_ui::app::NoticeClicks;
+use pulse_ui::i18n::Strings;
+
+use crate::background::{Status, watch};
+use crate::login_item::LoginItem;
+use crate::main_window::{self, on_main};
+use crate::{menu, tray};
+
+thread_local! {
+    /// On the main thread: a wipe has deleted the mail.
+    static WIPED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// What it needs from the start of Pulse.
+#[derive(Clone)]
+pub struct SystemSide {
+    /// The core, read only.
+    pub pulse: Arc<dyn Pulse>,
+    /// The system's language, for the `System` setting.
+    pub locale: Option<String>,
+    /// The words of the next notification.
+    pub notice_texts: SharedNoticeTexts,
+    /// Clicks on notifications.
+    pub notice_clicks: NoticeClicks,
+    /// The launch agent, if this Pulse may have one.
+    pub login_item: Option<LoginItem>,
+}
+
+/// Shows the menu bar icon in the language of `s` and starts the tasks, once
+/// the window is there (`dioxus-desktop` loads the page even if it is hidden).
+/// `None` when Pulse could not start: then its window is
+/// all there is.
+pub fn use_system_side(side: Option<SystemSide>, s: &Strings) {
+    use_hook(|| {
+        let Some(side) = side else { return };
+        // Until the core has been read.
+        tray::show(s, 0);
+        let mut clicks = side.notice_clicks.clone();
+        // Tokio's tasks: the UI's own wait for its page.
+        tokio::spawn(async move {
+            while clicks.changed().await.is_ok() {
+                on_main(main_window::show);
+            }
+        });
+        tokio::spawn(async move {
+            let (pulse, locale) = (side.pulse.clone(), side.locale.clone());
+            watch(pulse, locale, move |now, before| side.apply(now, before)).await;
+        });
+    });
+}
+
+impl SystemSide {
+    fn apply(&self, now: Status, before: Option<Status>) {
+        let s = now.language.strings();
+        let new_language = before.is_none_or(|before| before.language != now.language);
+        if new_language {
+            self.notice_texts.set(notice_texts(s));
+        }
+        if before.is_none_or(|before| before.open_at_login != now.open_at_login)
+            && let Some(item) = &self.login_item
+            && let Err(error) = item.set(now.open_at_login)
+        {
+            tracing::warn!(kind = ?error.kind(), "the launch agent could not be changed");
+        }
+        on_main(move || {
+            // Read before the wipe, shown after it.
+            if WIPED.get() {
+                return;
+            }
+            if new_language {
+                menu::show(s);
+            }
+            tray::show(s, now.unread);
+            main_window::show_unread(now.unread);
+        });
+    }
+}
+
+/// Takes away what tells of mail that a wipe has deleted. The window alone is
+/// left, to say how it went: closing it quits.
+pub fn forget_mail() {
+    on_main(|| {
+        WIPED.set(true);
+        tray::hide();
+        main_window::show_unread(0);
+        main_window::stop_hiding();
+    });
+}
+
+fn notice_texts(s: &Strings) -> NoticeTexts {
+    NoticeTexts {
+        new_message: s.notice_new_message.to_owned(),
+        new_messages: s.notice_new_messages,
+        reminder: s.reminder.to_owned(),
+        no_reply: s.no_reply.to_owned(),
+        reminders: s.notice_reminders,
+        not_sent: s.notice_not_sent.to_owned(),
+        maybe_not_sent: s.notice_maybe_not_sent.to_owned(),
+    }
+}

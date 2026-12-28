@@ -82,11 +82,6 @@ pub struct Harness {
     pub env: Option<AppEnv>,
     /// What the platform was asked to wipe and quit.
     pub wipes: Wipes,
-    /// The numbers the platform was asked to show on the icon.
-    pub badges: Arc<Mutex<Vec<u32>>>,
-    /// The notice titles the platform was given, one per language change
-    /// (each table's `notice_new_message`).
-    pub notice_texts: Arc<Mutex<Vec<&'static str>>>,
     /// The system's side of notification clicks.
     notice_clicks: watch::Sender<Option<ConversationId>>,
 }
@@ -110,10 +105,6 @@ impl Harness {
         let copied_sink = copied.clone();
         let wipes = Wipes::default();
         let (wipe, quit) = wipes.platform();
-        let notice_texts = Arc::new(Mutex::new(Vec::new()));
-        let notice_sink = notice_texts.clone();
-        let badges = Arc::new(Mutex::new(Vec::new()));
-        let badge_sink = badges.clone();
         let (notice_clicks, clicks) = watch::channel(None);
         if clicked.is_some() {
             notice_clicks.send_replace(clicked);
@@ -146,21 +137,9 @@ impl Harness {
                 }),
                 wipe,
                 quit,
-                system_texts: Arc::new(move |strings| {
-                    notice_sink
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .push(strings.notice_new_message);
-                }),
                 notice_clicks: clicks,
                 pasted_files: broadcast::Sender::new(1),
                 menu_commands: broadcast::Sender::new(1),
-                show_unread: Arc::new(move |count| {
-                    badge_sink
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner)
-                        .push(count);
-                }),
             },
             drafts: DraftKeeper::default(),
         };
@@ -169,8 +148,6 @@ impl Harness {
         harness.opened = opened;
         harness.copied = copied;
         harness.wipes = wipes;
-        harness.notice_texts = notice_texts;
-        harness.badges = badges;
         harness.notice_clicks = notice_clicks;
         harness
     }
@@ -192,8 +169,6 @@ impl Harness {
             focus,
             env: None,
             wipes: Wipes::default(),
-            notice_texts: Arc::default(),
-            badges: Arc::default(),
             notice_clicks: watch::Sender::new(None),
         }
     }
@@ -202,14 +177,6 @@ impl Harness {
     /// (`None`) of several.
     pub fn click_notice(&self, id: impl Into<Option<ConversationId>>) {
         self.notice_clicks.send_replace(id.into());
-    }
-
-    /// The notice titles the platform was given so far.
-    pub fn notice_titles(&self) -> Vec<&'static str> {
-        self.notice_texts
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .clone()
     }
 
     /// What the running app was given.

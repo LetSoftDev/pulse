@@ -8,7 +8,7 @@ use pulse_core::testing::FakeCore;
 use super::harness::Harness;
 use super::settings;
 use super::state::{AppState, Pane};
-use crate::i18n::{EN, RU};
+use crate::i18n::EN;
 use crate::view::settings::{CACHE_CHOICES, SettingChange};
 
 /// The app over `fake` with Settings open.
@@ -63,7 +63,7 @@ async fn notification_level_and_category_switches_are_saved() {
                     .contains("checked")
             })
             .count()
-            == 3
+            == 4
     })
     .await;
 }
@@ -88,27 +88,10 @@ async fn a_lower_cache_limit_is_saved() {
     .await;
 }
 
-/// Lets the app work until the last notice title given to the platform
-/// is `title`.
-async fn until_notice_title(app: &mut Harness, title: &'static str) {
-    let given = app.notice_texts.clone();
-    app.until_core("the notice words", || {
-        let last = given
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .last()
-            .copied();
-        async move { last == Some(title) }
-    })
-    .await;
-}
-
 #[tokio::test(flavor = "multi_thread")]
-async fn the_platform_gets_the_notice_texts_of_the_language() {
+async fn the_language_changes_at_once() {
     let fake = FakeCore::new().await;
     let mut app = settings_open(&fake).await;
-    // The system language (English) at start.
-    until_notice_title(&mut app, EN.notice_new_message).await;
     let core = fake.core.clone();
     app.act(|state| {
         settings::save(
@@ -117,14 +100,24 @@ async fn the_platform_gets_the_notice_texts_of_the_language() {
             SettingChange::Language(LanguageSetting::Russian),
         );
     });
-    until_notice_title(&mut app, RU.notice_new_message).await;
     app.until("the Russian app", |html| html.contains(r#"lang="ru""#))
         .await;
-    assert_eq!(
-        app.notice_titles(),
-        [EN.notice_new_message, RU.notice_new_message],
-        "once per language"
-    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn opening_at_login_can_be_turned_off() {
+    let fake = FakeCore::new().await;
+    let mut app = settings_open(&fake).await;
+    app.until("the switch", |html| html.contains(EN.open_at_login))
+        .await;
+    let core = fake.core.clone();
+    app.act(|state| settings::save(core, state, SettingChange::OpenAtLogin(false)));
+    let core = fake.core.clone();
+    app.until_core("it is stored", || {
+        let core = core.clone();
+        async move { core.settings().await.is_ok_and(|now| !now.open_at_login) }
+    })
+    .await;
 }
 
 /// Settings list the senders whose remote images load; *Remove* forgets

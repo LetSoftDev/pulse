@@ -167,6 +167,8 @@ pub struct Settings {
     pub own_messages: OwnMessages,
     /// The language of the app.
     pub language: LanguageSetting,
+    /// Whether Pulse starts, without its window, when the user logs in.
+    pub open_at_login: bool,
 }
 
 impl Settings {
@@ -204,6 +206,7 @@ impl Default for Settings {
             own_accent: Self::DEFAULT_OWN_ACCENT,
             own_messages: OwnMessages::Accent,
             language: LanguageSetting::System,
+            open_at_login: true,
         }
     }
 }

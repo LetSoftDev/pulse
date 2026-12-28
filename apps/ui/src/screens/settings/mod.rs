@@ -1,5 +1,5 @@
-//! Settings (plan U19, U26–U29, U35–U37): accounts, encryption, notifications,
-//! storage, remote images, colours, language, the user's data, and
+//! Settings (plan U19, U26–U29, U35–U37): accounts, encryption, starting at
+//! login, notifications, storage, remote images, colours, language, the user's data, and
 //! deleting it all.
 
 mod accounts;
@@ -28,7 +28,7 @@ use appearance::{AppearanceGroup, LanguageGroup};
 pub use data::ExportInput;
 use data::{DangerGroup, DataGroup};
 use encryption::EncryptionGroup;
-use general::{MessagesGroup, NotificationsGroup, StorageGroup};
+use general::{GeneralGroup, MessagesGroup, NotificationsGroup, StorageGroup};
 use images::ImageSendersGroup;
 pub use own_accent::OwnAccentDialog;
 
@@ -71,6 +71,7 @@ pub fn SettingsPane(
                     onkey,
                     oncopy: move |()| onexport.call(ExportInput::Open),
                 }
+                GeneralGroup { open_at_login: settings.open_at_login, onchange }
                 MessagesGroup { undo_send: settings.undo_send, onchange }
                 NotificationsGroup { notifications: settings.notifications, onchange }
                 StorageGroup { cache_bytes: settings.attachment_cache_bytes, onchange }

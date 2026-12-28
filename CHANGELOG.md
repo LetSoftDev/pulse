@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Pulse stays in the menu bar when its window is closed: a dot on the icon says
+  that there are new messages, its menu how many. *Quit Pulse* there or ⌘Q ends
+  it.
+- Pulse starts when you log in, without its window. *Open at login* in Settings
+  turns that off.
 - Colours in Settings, *Appearance*: three light themes (Classic, Mono, Sky),
   three dark ones (Graphite, Midnight, Ink) and twelve accents, with a preview.
   Both colour the whole app, the logo in it included.

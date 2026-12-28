@@ -158,6 +158,20 @@ async fn received_mail_has_no_job() {
 }
 
 #[tokio::test]
+async fn stored_settings_are_announced() {
+    let f = fixture().await;
+    let mut events = f.core.subscribe();
+    let bad = Settings {
+        attachment_cache_bytes: 1,
+        ..Settings::default()
+    };
+    assert!(f.core.update_settings(bad).await.is_err());
+    assert_eq!(events.try_recv(), None);
+    f.core.update_settings(Settings::default()).await.unwrap();
+    assert_eq!(events.try_recv(), Some(CoreEvent::SettingsChanged));
+}
+
+#[tokio::test]
 async fn settings_are_validated_before_they_are_saved() {
     let f = fixture().await;
     let mut settings = Settings {

@@ -4,8 +4,8 @@ Pulse for macOS (ADR 0012): the binary `pulse`. It starts `pulse-runtime`
 and opens the Dioxus desktop window (WKWebView) with `pulse-ui` in it.
 It holds no screens and no rules of its own: it finds the folders, starts
 the runtime (or picks the start-error screen), saves files into Downloads,
-opens attachments in other apps and stops the runtime when the window
-closes.
+opens attachments in other apps, stays in the menu bar while the window is
+closed, and stops the runtime when Pulse quits.
 
 - **Navigation:** the WebView loads nothing but Pulse's page and the
   sandboxed frame of a shown original (`about:srcdoc`, `about:blank`;
@@ -16,7 +16,7 @@ closes.
   written, each into its own random folder under
   `~/Library/Caches/pulse-open-files` (0700, the file 0600;
   `src/open_files.rs`), and handed to `/usr/bin/open`. That folder is
-  emptied when Pulse starts and when the window closes. Every file Pulse
+  emptied when Pulse starts and when it quits. Every file Pulse
   writes, there or in Downloads, is tagged `com.apple.quarantine`
   through `/usr/bin/xattr` (`src/quarantine.rs`), so Gatekeeper and
   Office treat it as downloaded; opening fails if tagging fails.
@@ -30,14 +30,27 @@ closes.
   system's language and again whenever the app's language changes; its own
   commands (*New Chat* ⌘N, *Search* ⌘F, *Search All Chats* ⇧⌘F) go to the
   UI, which decides what they do. The Dock icon shows the number of
-  unread messages the UI gives it. Neither can be tested headless: after
+  unread messages. Neither can be tested headless: after
   changing them, try the keys and a language change in a window.
+- **Without the window (ADR 0030):** closing it only hides it
+  (`src/main_window.rs`). `src/background.rs` watches the core and
+  `src/system_side.rs` keeps the menu bar icon (`src/tray.rs`), the Dock, the
+  words of notifications and the launch agent (`src/login_item.rs`) up to
+  date. None of this may wait for the UI, which stands still while nobody sees
+  its page. After a change, try in Pulse.app: close the window (also in full
+  screen) and have a message come in; open it from the icon, the Dock and a
+  notification; *Quit* from the icon; log out and in with the switch on and
+  off. To see a start at login without logging out:
+  `open -g target/bundle/Pulse.app --args --at-login`. The launch agent names
+  the Pulse.app that ran last: after trying one from `target/`, start the
+  installed one again. `cargo run` and `PULSE_DATA_DIR` never touch it, so the
+  switch does nothing there.
 - **Deleting all data (U34):** *Delete all data on this Mac…* runs
   `PulseRuntime::wipe` on a plain thread (`src/wipe.rs`; the runtime and
   the log guard sit in one slot shared by the close handler and the
   wipe). The runtime keeps running after the wipe, since the window's
-  tasks run on it, and closing the window shuts it down. The master key goes too unless `PULSE_DATA_DIR` is set.
-  Then the opened files, then, once the log is closed, the
+  tasks run on it, and quitting shuts it down. The master key goes too unless `PULSE_DATA_DIR` is set.
+  Then the opened files and the launch agent, then, once the log is closed, the
   `pulse.YYYY-MM-DD.log` files (only those); WebKit's own folders
   and cookies (`~/Library/Caches/<id>/WebKit`, `~/Library/WebKit/<id>`,
   `~/Library/HTTPStorages/<id>` and `<id>.binarycookies` there, no link
@@ -52,8 +65,9 @@ closes.
 - **Assets:** the window's stylesheet, with the bundled Inter font
   (OFL 1.1), comes from `pulse_ui::style::stylesheet()`; see
   `apps/ui/README.md`. The app icon is `assets/icon/pulse.icns`, drawn
-  from `pulse.svg` and, below 48 px, `pulse-small.svg` (`cargo xtask
-  icon`).
+  from `pulse.svg` and, below 48 px, `pulse-small.svg`; the menu bar icons
+  `tray.png` and `tray-unread.png` come from the SVG files of the same names
+  (`cargo xtask icon`).
 - **Other platforms:** the binary prints that the desktop app is
   macOS-only for now; the workspace still builds and tests there.
 

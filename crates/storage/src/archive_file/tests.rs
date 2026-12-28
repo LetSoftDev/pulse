@@ -59,6 +59,7 @@ fn archive() -> Archive {
             own_accent: Rgb::new(0x24, 0x81, 0xCC),
             own_messages: OwnMessages::Plain(Rgb::new(0x3D, 0xF8, 0xF1)),
             language: LanguageSetting::Russian,
+            open_at_login: false,
         },
         accounts: vec![ArchivedAccount {
             address: addr("anna@corp.example"),
@@ -341,6 +342,7 @@ async fn a_file_without_the_later_fields_opens() {
         r#""accent":"own","#,
         r##""own_accent":"#2481CC","##,
         r##""own_messages":"#3DF8F1","##,
+        r#","open_at_login":false"#,
         r#","pinned":true"#,
         r#","muted":true"#,
         r#","reminder":{"at":7000,"set_at":2000}"#,
@@ -359,6 +361,7 @@ async fn a_file_without_the_later_fields_opens() {
     assert_eq!(opened.settings.accent, Accent::Blue);
     assert_eq!(opened.settings.own_accent, Settings::DEFAULT_OWN_ACCENT);
     assert_eq!(opened.settings.own_messages, OwnMessages::Accent);
+    assert!(opened.settings.open_at_login);
     let [conversation] = &opened.conversations[..] else {
         panic!("one conversation");
     };

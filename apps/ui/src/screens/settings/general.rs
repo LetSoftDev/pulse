@@ -1,4 +1,4 @@
-//! The *Messages*, *Notifications* and *Storage* groups.
+//! The *General*, *Messages*, *Notifications* and *Storage* groups.
 
 use dioxus::prelude::*;
 use pulse_core::model::{Category, NotificationSettings};
@@ -48,6 +48,24 @@ pub(super) fn NotificationsGroup(
                         checked: notifications.notifies(category),
                         onchange: move |on: bool| onchange.call(SettingChange::Notify(category, on)),
                     }
+                }
+            }
+        }
+    }
+}
+
+/// How Pulse behaves on this Mac.
+#[component]
+pub(super) fn GeneralGroup(open_at_login: bool, onchange: EventHandler<SettingChange>) -> Element {
+    let s = use_strings();
+    rsx! {
+        SettingsGroup { id: "settings-general", title: s.general,
+            div { class: "settings-card",
+                Switch {
+                    label: s.open_at_login,
+                    note: s.open_at_login_about,
+                    checked: open_at_login,
+                    onchange: move |on: bool| onchange.call(SettingChange::OpenAtLogin(on)),
                 }
             }
         }

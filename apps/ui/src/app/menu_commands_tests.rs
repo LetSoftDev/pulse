@@ -1,6 +1,5 @@
-//! The menu bar's commands and the number on the icon, over `FakeCore`.
+//! The menu bar's commands and the unread messages, over `FakeCore`.
 
-use std::sync::PoisonError;
 use std::time::Duration;
 
 use dioxus::prelude::*;
@@ -87,7 +86,7 @@ async fn without_an_account_there_is_nobody_to_run_a_command() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn the_icon_shows_the_unread_messages_of_the_chats() {
+async fn the_unread_messages_of_the_chats_are_counted() {
     let fake = FakeCore::new().await;
     let ((anna, _), boris) = two_chats(&fake).await;
     let core = fake.core.clone();
@@ -100,10 +99,4 @@ async fn the_icon_shows_the_unread_messages_of_the_chats() {
     core.mark_read(boris).await.unwrap();
     app.until_state("none left", |state| *state.unread.peek() == 0)
         .await;
-    let shown = app
-        .badges
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clone();
-    assert_eq!(shown, [2, 1, 0]);
 }

@@ -199,7 +199,7 @@ fn a_late_keychain_write_leaves_nothing() {
 
 /// The window stays open after a wipe (it says what was left) and its
 /// tasks run on Pulse's runtime: their timers must keep working until
-/// the window closes and shuts the runtime down.
+/// Pulse quits and shuts the runtime down.
 #[test]
 fn the_runtime_runs_timers_after_a_wipe() {
     let world = World::new();

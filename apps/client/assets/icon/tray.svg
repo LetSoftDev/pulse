@@ -1,0 +1,5 @@
+<!-- The menu bar icon: macOS colours it, so it is black. Without the dot there is no new mail. After a change: cargo xtask icon -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100">
+  <path d="M26 6a20 20 0 0 0 0 40h20V26a20 20 0 0 0-20-20z"/>
+  <path d="M74 94a20 20 0 0 0 0-40H54v20a20 20 0 0 0 20 20z"/>
+</svg>

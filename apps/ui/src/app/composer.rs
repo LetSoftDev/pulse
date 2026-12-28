@@ -8,7 +8,7 @@
 //! (which cancels this scope's tasks) never cuts one off half-way.
 //!
 //! Every accepted edit is also kept in the [`DraftKeeper`] until it is
-//! saved, so the client can save it when the window closes.
+//! saved, so the client can save it when Pulse quits.
 //!
 //! [`DraftKeeper`]: super::drafts::DraftKeeper
 
@@ -266,7 +266,7 @@ fn use_save_on_leave(env: AppEnv, owner: Owner, state: AppState) {
 }
 
 /// Keeps the composer's draft as the unsaved one after an accepted edit,
-/// so the window closing before the autosave still saves it.
+/// so quitting before the autosave still saves it.
 pub fn remember_pending(env: &AppEnv, (conversation, account): Owner, state: AppState) {
     let composer = state.composer.peek();
     if composer.may_save(conversation) {

@@ -1,4 +1,4 @@
-//! The unsaved draft the client saves when the window closes (plan
+//! The unsaved draft the client saves when Pulse quits (plan
 //! U45), over `FakeCore`.
 
 use dioxus::prelude::*;
@@ -44,7 +44,7 @@ async fn a_pending_draft_is_flushed() {
     let mut app = Harness::running(&fake, true);
     open_with_composer(&mut app, anna.0).await;
     type_text(&app, anna, "Typed, then closed");
-    // At once, as the window closing within the autosave pause does.
+    // At once, as quitting within the autosave pause does.
     let flushed = app.env().drafts.flush(&*fake.core).await;
     assert!(flushed.is_ok(), "{flushed:?}");
     assert_eq!(

@@ -48,6 +48,8 @@ pub fn refresh_for(event: CoreEvent, open: Option<ConversationId>) -> Refresh {
         },
         // Shown as it comes (`view::uploads`).
         CoreEvent::OutboxProgress { .. } => Refresh::default(),
+        // For the client: the UI reads them again when it changes them.
+        CoreEvent::SettingsChanged => Refresh::default(),
         CoreEvent::Resynced => Refresh::ALL,
     }
 }
@@ -93,6 +95,7 @@ mod tests {
                 },
                 (no, no, no),
             ),
+            (CoreEvent::SettingsChanged, (no, no, no)),
             (CoreEvent::Resynced, (yes, yes, yes)),
         ];
         for (event, (chats, conversation, accounts)) in cases {

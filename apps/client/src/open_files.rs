@@ -1,7 +1,7 @@
 //! Files handed to another app (plan U33, U48): each is written into its
 //! own random folder under a private root (0700, the file 0600), tagged
 //! as downloaded, then opened. The root is emptied when Pulse starts and
-//! when its window closes.
+//! when Pulse quits.
 
 use std::fs::{self, DirBuilder, OpenOptions, Permissions};
 use std::io::{self, Write as _};

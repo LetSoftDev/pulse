@@ -496,6 +496,7 @@ impl Pulse for PulseCore {
     async fn update_settings(&self, settings: Settings) -> CoreResult<()> {
         settings.validate()?;
         self.store.save_settings(&settings).await?;
+        self.events.publish(CoreEvent::SettingsChanged);
         // A lower limit applies at once, not at the next download.
         self.attachments.fit_cache().await
     }

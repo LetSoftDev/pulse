@@ -43,7 +43,7 @@ pub mod wipe;
 pub use drafts::DraftKeeper;
 pub use env::{
     AppEnv, CopyText, Launch, MenuCommand, MenuCommands, NoticeClicks, OpenFile, Paste, PastedFile,
-    PastedFiles, Platform, Quit, SaveDownload, SetSystemTexts, ShowUnread, Wipe, WipeOutcome,
+    PastedFiles, Platform, Quit, SaveDownload, Wipe, WipeOutcome,
 };
 pub use root::App;
 pub use state::{AppState, Pane};

@@ -1,5 +1,5 @@
-//! `cargo xtask icon`: draws `apps/client/assets/icon/pulse.icns` from the
-//! two SVG files next to it, with `sips` and `iconutil`, which ship with
+//! `cargo xtask icon`: draws `apps/client/assets/icon/pulse.icns` and the menu
+//! bar's `tray*.png` from the SVG files next to them, with `sips` and `iconutil`, which ship with
 //! macOS. The result is committed, so only a change of the icon needs a
 //! Mac; `bundle` just copies it.
 
@@ -8,6 +8,11 @@ use std::path::Path;
 /// Below this many pixels the mark has a wider gap and a larger dot
 /// (design Duo-3).
 const SMALL_BELOW: u32 = 48;
+
+/// The menu bar icons, without and with new mail, and their height in
+/// pixels: macOS shows them 18 points high.
+const TRAY: [&str; 2] = ["tray", "tray-unread"];
+const TRAY_PIXELS: u32 = 36;
 
 /// The images `iconutil` expects in an `.iconset` folder: their names and
 /// their widths in pixels.
@@ -32,7 +37,8 @@ fn drawing(pixels: u32) -> &'static str {
     }
 }
 
-/// Draws every size and packs them into `pulse.icns`.
+/// Draws every size and packs them into `pulse.icns`, then the menu bar
+/// icons.
 pub fn run() -> Result<(), String> {
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
     let folder = workspace.join("apps/client/assets/icon");
@@ -40,15 +46,23 @@ pub fn run() -> Result<(), String> {
     std::fs::create_dir_all(&iconset)
         .map_err(|error| format!("cannot create {}: {error}", iconset.display()))?;
     for (name, pixels) in images() {
-        let size = pixels.to_string();
-        let svg = folder.join(drawing(pixels));
-        let png = iconset.join(name);
-        let args = ["-s", "format", "png", "-z", &size, &size, utf8(&svg)?];
-        crate::run("sips", &[&args[..], &["--out", utf8(&png)?]].concat())?;
+        draw(&folder.join(drawing(pixels)), pixels, &iconset.join(name))?;
     }
     let icns = folder.join("pulse.icns");
     let args = ["-c", "icns", "-o", utf8(&icns)?, utf8(&iconset)?];
-    crate::run("iconutil", &args)
+    crate::run("iconutil", &args)?;
+    for name in TRAY {
+        let svg = folder.join(format!("{name}.svg"));
+        draw(&svg, TRAY_PIXELS, &folder.join(format!("{name}.png")))?;
+    }
+    Ok(())
+}
+
+/// Draws `svg` as a square of `pixels` into `png`.
+fn draw(svg: &Path, pixels: u32, png: &Path) -> Result<(), String> {
+    let size = pixels.to_string();
+    let args = ["-s", "format", "png", "-z", &size, &size, utf8(svg)?];
+    crate::run("sips", &[&args[..], &["--out", utf8(png)?]].concat())
 }
 
 fn utf8(path: &Path) -> Result<&str, String> {

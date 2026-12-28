@@ -3,9 +3,15 @@
 //! exits: the WebView is linked only on macOS for now.
 
 #[cfg(any(target_os = "macos", test))]
+mod background;
+#[cfg(any(target_os = "macos", test))]
 mod files;
 #[cfg(any(target_os = "macos", test))]
 mod local_data;
+#[cfg(any(target_os = "macos", test))]
+mod login_item;
+#[cfg(target_os = "macos")]
+mod main_window;
 #[cfg(target_os = "macos")]
 mod menu;
 #[cfg(any(target_os = "macos", test))]
@@ -22,6 +28,10 @@ mod platform;
 mod quarantine;
 #[cfg(any(target_os = "macos", test))]
 mod start;
+#[cfg(target_os = "macos")]
+mod system_side;
+#[cfg(target_os = "macos")]
+mod tray;
 #[cfg(target_os = "macos")]
 mod window;
 #[cfg(target_os = "macos")]

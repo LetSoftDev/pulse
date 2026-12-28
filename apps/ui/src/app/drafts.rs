@@ -1,5 +1,5 @@
 //! The composer's unsaved draft, kept where the client can reach it, so
-//! the window closing within the autosave pause loses nothing (plan U45).
+//! quitting within the autosave pause loses nothing (plan U45).
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -11,8 +11,8 @@ use pulse_core::{ConversationId, CoreResult};
 type Pending = Option<(u64, Draft)>;
 
 /// The composer's unsaved draft and the lock every draft save and send
-/// takes, shared with the client so it can save the draft when the
-/// window closes.
+/// takes, shared with the client so it can save the draft when
+/// Pulse quits.
 #[derive(Clone, Default)]
 pub struct DraftKeeper {
     /// Held while a draft is saved or sent, so a save never lands between

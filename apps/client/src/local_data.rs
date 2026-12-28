@@ -58,22 +58,26 @@ pub fn delete_logs(dir: &Path) -> io::Result<()> {
 /// `BUNDLE_ID`): WebKit keeps the bundle's data under it.
 pub const BUNDLE_ID: &str = "dev.letsoft.pulse";
 
-/// The name WebKit keeps this run's data under, from the running
-/// executable `exe`: [`BUNDLE_ID`] inside an app bundle
-/// (`*.app/Contents/MacOS/`), else the executable's name (`pulse` for
-/// `cargo run`). `None` for a name that is no plain folder name; then
-/// WebKit's folders are left.
+/// The app bundle the running executable `exe` is in
+/// (`*.app/Contents/MacOS/`); `None` under `cargo run`.
 #[must_use]
-pub fn webkit_id(exe: &Path) -> Option<String> {
+pub fn app_bundle(exe: &Path) -> Option<&Path> {
     let macos = exe.parent()?;
     let contents = macos.parent()?;
-    let in_bundle = macos.file_name()? == "MacOS"
+    let app = contents.parent()?;
+    let is_bundle = macos.file_name()? == "MacOS"
         && contents.file_name()? == "Contents"
-        && contents
-            .parent()
-            .and_then(Path::extension)
-            .is_some_and(|extension| extension == "app");
-    if in_bundle {
+        && app.extension()? == "app";
+    is_bundle.then_some(app)
+}
+
+/// The name WebKit keeps this run's data under, from the running
+/// executable `exe`: [`BUNDLE_ID`] inside an app bundle, else the
+/// executable's name (`pulse` for `cargo run`). `None` for a name that is no
+/// plain folder name; then WebKit's folders are left.
+#[must_use]
+pub fn webkit_id(exe: &Path) -> Option<String> {
+    if app_bundle(exe).is_some() {
         return Some(BUNDLE_ID.to_owned());
     }
     let stem = exe.file_stem()?.to_str()?;

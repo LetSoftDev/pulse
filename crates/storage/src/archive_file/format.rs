@@ -76,10 +76,16 @@ struct SettingsV1 {
     #[serde(default)]
     own_messages: Option<String>,
     language: String,
+    #[serde(default = "open_at_login_default")]
+    open_at_login: bool,
 }
 
 fn undo_send_default() -> bool {
     Settings::default().undo_send
+}
+
+fn open_at_login_default() -> bool {
+    Settings::default().open_at_login
 }
 
 #[derive(Serialize, Deserialize)]
@@ -325,6 +331,7 @@ impl From<Settings> for SettingsV1 {
             own_accent: Some(settings.own_accent.to_string()),
             own_messages: Some(settings.own_messages.to_string()),
             language: settings.language.as_str().to_owned(),
+            open_at_login: settings.open_at_login,
         }
     }
 }
@@ -354,6 +361,7 @@ impl TryFrom<SettingsV1> for Settings {
                 default.own_messages,
             )?,
             language: parsed(LanguageSetting::parse(&settings.language))?,
+            open_at_login: settings.open_at_login,
         })
     }
 }

@@ -1,8 +1,5 @@
 //! The app root: the start error, onboarding, or the two-column layout.
 
-use std::cell::Cell;
-use std::rc::Rc;
-
 use dioxus::prelude::*;
 use pulse_core::CoreResult;
 use pulse_core::model::{LanguageSetting, Settings};
@@ -112,8 +109,7 @@ fn Running() -> Element {
 
 /// The app's language, provided to every component: the system's until
 /// the stored setting is read, then the setting's (after every change in
-/// Settings too, which bumps the settings generation). The system gets the
-/// words of each new language (plan U44).
+/// Settings too, which bumps the settings generation).
 fn use_language(env: &AppEnv, settings: Resource<CoreResult<Settings>>) -> Signal<Language> {
     let locale = env.system_locale.clone();
     let mut language = use_context_provider(|| {
@@ -123,10 +119,6 @@ fn use_language(env: &AppEnv, settings: Resource<CoreResult<Settings>>) -> Signa
         ))
     });
     let locale = env.system_locale.clone();
-    let system_texts = env.platform.system_texts.clone();
-    // What the system was last given; not a signal: the effect must not
-    // rerun when it changes.
-    let given = use_hook(|| Rc::new(Cell::new(None::<Language>)));
     use_effect(move || {
         let setting = settings
             .read()
@@ -136,10 +128,6 @@ fn use_language(env: &AppEnv, settings: Resource<CoreResult<Settings>>) -> Signa
         let resolved = Language::resolve(setting, locale.as_deref());
         if *language.peek() != resolved {
             language.set(resolved);
-        }
-        if given.get() != Some(resolved) {
-            given.set(Some(resolved));
-            system_texts(resolved.strings());
         }
     });
     language

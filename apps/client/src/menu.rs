@@ -11,7 +11,12 @@ use dioxus_desktop::use_muda_event_handler;
 use pulse_ui::app::{MenuCommand, MenuCommands};
 use pulse_ui::i18n::Strings;
 
-/// The commands of our own, by the ids macOS reports them with.
+/// The id macOS reports *Quit Pulse* with, here and in the menu of the menu
+/// bar icon. Not macOS's own item: that one ends Pulse with the page still
+/// there, and WebKit could write to its folders after they were deleted.
+pub const QUIT: &str = "quit-pulse";
+
+/// The commands for the UI, by the ids macOS reports them with.
 const COMMANDS: [(&str, MenuCommand); 3] = [
     ("new-chat", MenuCommand::NewChat),
     ("search", MenuCommand::Search),
@@ -67,7 +72,7 @@ fn menu_bar(s: &Strings) -> Result<Menu> {
             &System::hide_others(Some(s.menu_hide_others)),
             &System::show_all(Some(s.menu_show_all)),
             &System::separator(),
-            &System::quit(Some(s.menu_quit)),
+            &item(QUIT, s.menu_quit, Modifiers::SUPER, Code::KeyQ),
         ],
     )?;
     let file = Submenu::with_items(
@@ -121,6 +126,7 @@ mod tests {
         assert_eq!(command_of("new-chat"), Some(MenuCommand::NewChat));
         assert_eq!(command_of("search"), Some(MenuCommand::Search));
         assert_eq!(command_of("search-all"), Some(MenuCommand::SearchAll));
+        assert_eq!(command_of(QUIT), None);
         assert_eq!(command_of("1003"), None);
     }
 }

@@ -78,6 +78,8 @@ pub enum SettingChange {
     OwnAccent(Rgb, OwnMessages),
     /// The language.
     Language(LanguageSetting),
+    /// Whether Pulse starts when the user logs in.
+    OpenAtLogin(bool),
 }
 
 impl SettingChange {
@@ -101,6 +103,7 @@ impl SettingChange {
                 settings.own_messages = messages;
             }
             Self::Language(language) => settings.language = language,
+            Self::OpenAtLogin(on) => settings.open_at_login = on,
         }
     }
 }

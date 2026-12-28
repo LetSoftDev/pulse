@@ -146,7 +146,7 @@ Option 3.
     Files saved to Downloads are tagged too; there a failed tag keeps
     the file and logs only the error kind.
   - The folder is emptied once Pulse holds its data lock at start, and
-    when the window closes. The bundle does not set
+    when Pulse quits (until 2026-12-28 when the window closed, ADR 0030). The bundle does not set
     `LSFileQuarantineEnabled` (it would tag Pulse's database and logs).
 
 ## Remembered senders (added 2026-12-22)
@@ -210,8 +210,8 @@ message (a migration, and disk space for every signature logo).
   cached in plaintext under `~/Library/Caches/<id>/WebKit` and
   `~/Library/WebKit/<id>` (`<id>` is `dev.letsoft.pulse` in the bundle,
   `pulse` under `cargo run`). Pulse removes those folders at every
-  start, before the WebView exists, and at every close, after it is gone;
-  while the window is open they stay. Recorded in the threat model.
+  start, before the WebView exists, and when it quits, after it is gone;
+  while Pulse runs they stay (ADR 0030). Recorded in the threat model.
 - **Embedded pictures are decoded without a click.** A hostile picture
   reaches WebKit's PNG, JPEG, GIF and WebP decoders as soon as the user
   opens the original, where a remote one waits for *Load remote images*.

@@ -88,7 +88,7 @@ log = { version = "0.4", features = ["max_level_info", "release_max_level_info"]
 mail-builder = { version = "2.0.2", default-features = false }
 # `full_encoding`: legacy charsets (KOI8-R, Windows-1251, Shift_JIS, ...)
 # through `encoding_rs`.
-mail-parser = { version = "1.0.6", features = ["full_encoding"] }
+mail-parser = { version = "1.1.2", features = ["full_encoding"] }
 # SMTP connection, TLS and AUTH; Pulse writes DATA itself (ADR 0007).
 mail-send = { version = "0.7", default-features = false, features = ["aws_lc_rs", "tls12"] }
 # Safe bindings to macOS frameworks; pulse-notifications only (ADR 0010).

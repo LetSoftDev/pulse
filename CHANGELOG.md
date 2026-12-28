@@ -259,6 +259,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- Text after a `<` that starts no tag, as in `I <3 you`, no longer disappears from
+  messages written in HTML.
 - The *+* next to the text opens a dialog in which files can be chosen, several at
   once; all of them were grey before.
 - In the narrowest window the chat list and its tabs no longer disappear, and

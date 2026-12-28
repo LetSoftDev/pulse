@@ -55,6 +55,13 @@ mod tests {
         assert!(!text.contains("alert"));
     }
 
+    /// `mail-parser` before 1.1 dropped the text after such a `<`.
+    #[test]
+    fn a_less_than_sign_in_the_text_hides_nothing() {
+        assert_eq!(html_to_text("<p>I <3 you, Anna</p>"), "I <3 you, Anna");
+        assert_eq!(html_to_text("<p>if 1 < 2 then</p>"), "if 1 < 2 then");
+    }
+
     /// What made `html2text` write hundreds of megabytes: deep lists and
     /// quotes, and wide tables. The text is never longer than the HTML.
     #[test]

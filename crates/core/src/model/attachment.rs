@@ -13,7 +13,8 @@ pub struct AttachmentMeta {
     pub file_name: String,
     /// MIME type, e.g. `application/pdf`.
     pub mime_type: String,
-    /// Size in bytes as announced by the server.
+    /// Size of the file in bytes; of a message stored without its content,
+    /// right to a few bytes.
     pub size: u64,
 }
 

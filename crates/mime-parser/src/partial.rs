@@ -20,7 +20,7 @@ use crate::parser::parse;
 const ENCODINGS: [&str; 5] = ["7bit", "8bit", "binary", "base64", "quoted-printable"];
 
 /// Parses `partial` into a message with `partial = true`. The attachments
-/// carry the server's part numbers and sizes. An encrypted message has none:
+/// carry the server's part numbers, and sizes that follow from the server's. An encrypted message has none:
 /// its parts are the envelope, not files.
 pub fn parse_partial_message(partial: &PartialMessage) -> Result<IncomingMessage, MimeError> {
     let (synthetic, listed) = synthesize(partial);
@@ -33,7 +33,7 @@ pub fn parse_partial_message(partial: &PartialMessage) -> Result<IncomingMessage
             let part = listed.get(index.checked_sub(1)?)?;
             Some(AttachmentMeta {
                 part_path: part.path.clone(),
-                size: u64::from(part.size),
+                size: file_size(part),
                 ..meta
             })
         })
@@ -45,6 +45,18 @@ pub fn parse_partial_message(partial: &PartialMessage) -> Result<IncomingMessage
         message.attachments.clear();
     }
     Ok(message)
+}
+
+/// How large the file in `part` is. In base64 a line of 76 characters and its
+/// line break, 78 bytes, hold 57 bytes of the file: right to a few bytes, as
+/// the end of the file is not known before it is fetched.
+fn file_size(part: &RemotePart) -> u64 {
+    let sent = u64::from(part.size);
+    if part.encoding == "base64" {
+        sent * 57 / 78
+    } else {
+        sent
+    }
 }
 
 /// The synthetic message, and the server parts in the order the synthetic
@@ -232,6 +244,28 @@ Content-Type: multipart/mixed;\r\n boundary=\"outer\"\r\n\r\n";
         assert_eq!(photo.part_path, "2");
         assert_eq!(photo.size, 40_000_000);
         assert_eq!(photo.file_name, "Отчёт.jpg");
+    }
+
+    /// The server counts the bytes of a part as it is sent; the user sees
+    /// how large the file is.
+    #[test]
+    fn a_base64_part_is_announced_with_the_size_of_its_file() {
+        let sizes = |encoding: &str, size: u32| {
+            let mut file = part("2", "application/pdf", size);
+            file.disposition = Some("attachment".into());
+            file.encoding = encoding.into();
+            let partial = PartialMessage {
+                header: HEADER.to_vec(),
+                parts: vec![file],
+                text: None,
+                fallback_date: Timestamp::from_millis(0),
+            };
+            parse_partial_message(&partial).unwrap().attachments[0].size
+        };
+        // 15 MiB in lines of 76 characters.
+        assert!(sizes("base64", 21_523_404).abs_diff(15 * 1024 * 1024) < 60);
+        assert_eq!(sizes("base64", u32::MAX), 3_138_629_946);
+        assert_eq!(sizes("7bit", 21_523_404), 21_523_404);
     }
 
     #[test]

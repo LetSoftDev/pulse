@@ -91,7 +91,7 @@ Each crate's `README.md` says what it may depend on and what it must not do.
 | `events.rs` | `EventBus` and `CoreEvent`: refetch hints for the UI. |
 | `testing/` | Fixtures, fakes and contract suites (feature `testing`). |
 
-## How a message flows (milestone 2 fills in the network side)
+## How a message flows
 
 1. The sync engine fetches new UIDs of a folder and reads them with
    `MailReader` (which decrypts mail encrypted for the user, ADR 0025, then
@@ -347,7 +347,7 @@ quick changes both land.
 **The bundle.** `cargo xtask bundle [--debug] [--no-sign]` builds
 `pulse-client` and writes `target/bundle/Pulse.app` (`Info.plist` from
 `xtask::bundle::info_plist`, identifier `dev.letsoft.pulse`,
-the `pulse` binary, an empty `Resources`), then signs it ad
+the `pulse` binary, the icon in `Resources`), then signs it ad
 hoc with `codesign -s -`. macOS shows notifications only to a bundled
 app (ADR 0010, ADR 0012). It never starts the app.
 
@@ -445,5 +445,5 @@ Outside the data directory the client uses, per OS user:
   sends and drafts marker text through the facade and checks that no file
   of Pulse (database, WAL, blobs, logs) holds it, running or closed.
 - Everything runs offline with `cargo test --workspace`. Docker-based
-  mail-server tests (milestone 2) will be `#[ignore]`d and run with
+  mail-server tests are `#[ignore]`d and run with
   `cargo xtask test-integration`.

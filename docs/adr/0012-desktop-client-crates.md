@@ -75,15 +75,15 @@ Option 2.
   process can connect to the port but receives nothing without the key,
   and loopback traffic is not readable by other unprivileged processes.
   It never leaves the machine. Recorded in the threat model. **Accepted
-  by the user (2026-12-18).**
+  by the project owner (2026-12-18).**
 - `dioxus-desktop` logs a whole IPC event body (input values) at
   `error` when it fails to parse one; `init_logging` turns the Dioxus,
   `wry` and `tao` targets off (ENGINEERING §2).
 - `cargo deny` ignores two unmaintained advisories with no
   vulnerability: `proc-macro-error` (via `glib`/`gtk`, the Linux backend
   of `wry`/`tao`/`muda`, which Pulse does not build) and `paste` (via
-  `image` → `ravif` → `rav1e`). Both ignores confirmed by the user
-  (2026-12-18).
+  `image` → `ravif` → `rav1e`). Both ignores confirmed by the project
+  owner (2026-12-18).
 - The macOS `.app` bundle (needed for notifications and signing) is M3.2:
   it needs a bundling tool or a hand-written bundle step. Done in M3.2
   as a hand-written step; see the update below.
@@ -100,14 +100,14 @@ Option 2.
   `:has()`), `NSHighResolutionCapable`. It is signed **ad hoc** with the
   `codesign -s -` that ships with macOS (skipped with `--no-sign` or
   when `codesign` is missing), so it runs only on the Mac that built it;
-  Developer ID signing and notarization are later (the user's decision,
-  2026-12-18). No new tool is needed. The task never starts the app.
+  Developer ID signing and notarization are later (the project owner's
+  decision, 2026-12-18). No new tool is needed. The task never starts the app.
   `LSFileQuarantineEnabled` is not set: it would tag Pulse's database and
   logs too; the client tags the files it hands to other apps itself
   (ADR 0014). An ad-hoc signature changes with every build, so the first
   keychain access from a new build may ask to *Allow* Pulse once.
 - **Notification clicks are not routed** (superseded by ADR 0015 on
-  2026-12-19: the user agreed, a click opens its conversation). Clicking a notice brings
+  2026-12-19: a click opens its conversation). Clicking a notice brings
   Pulse to the front (the macOS default) but does not open its
   conversation. Routing it needs a `UNUserNotificationCenterDelegate`,
   an Objective-C class defined with `objc2::define_class!` (`unsafe impl`

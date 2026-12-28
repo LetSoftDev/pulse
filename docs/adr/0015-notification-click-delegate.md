@@ -1,6 +1,6 @@
 # 0015. One `unsafe` file: the notification click delegate
 
-- Status: Accepted (the exception was approved by the user, 2026-12-19)
+- Status: Accepted (the exception was approved by the project owner, 2026-12-19)
 - Date: 2026-12-19
 
 ## Context

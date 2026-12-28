@@ -23,7 +23,9 @@ your device and with your mail provider — Pulse has no server that sees them.
 - Export and import of your settings, contacts and drafts, and deleting
   everything.
 
-End-to-end encryption, other platforms and the mobile apps come later.
+End-to-end encryption (OpenPGP) is experimental: it is off until you turn it on
+in Settings, and nobody independent has audited it yet. Other platforms and the
+mobile apps come later.
 
 ## The data boundary
 

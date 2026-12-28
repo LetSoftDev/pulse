@@ -31,7 +31,7 @@ the way they are.
 - [0023. Search filters and the Files tab](0023-search-filters-and-files.md)
 - [0024. OpenPGP with rPGP](0024-openpgp.md)
 - [0025. Reading encrypted mail](0025-reading-encrypted-mail.md)
-- [0026. Themes colour a conversation, the accent the whole app](0026-colour-themes.md)
+- [0026. Themes and accents colour the whole app](0026-colour-themes.md)
 - [0027. Sending encrypted mail](0027-sending-encrypted-mail.md)
 - [0028. Whose key it is, and what happens when it changes](0028-trusting-keys.md)
 - [0029. A signature counts only where it was made for](0029-signatures-that-fit.md)

@@ -245,6 +245,8 @@ async fn a_signature_must_fit_the_message_that_is_shown() {
         ("<r1@", "<r2@", Encryption::BadSignature),
     ] {
         let f = ServerFixture::new().await;
+        // Later than all of these dates: none is in the future.
+        f.clock.set(crate::Timestamp::from_millis(100_000_000));
         f.keys.enable(f.account.id).await.unwrap();
         let mut anna = f.knows_key("anna@pulse.example", false).await;
         anna.bytes.extend_from_slice(b" at 1000");

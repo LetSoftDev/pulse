@@ -22,6 +22,29 @@ async fn read(f: &ServerFixture, raw: Vec<u8>) -> IncomingMessage {
     f.reader.read(&f.account, raw, AT).await.unwrap()
 }
 
+/// Such a message would lead the chat list until its date comes. The clock of
+/// the fixture says 10 000, and the server received the mail at 1 ([`AT`]).
+#[tokio::test]
+async fn mail_from_the_future_has_the_date_it_was_received_at() {
+    let f = ServerFixture::new().await;
+    for (date, shown) in [(9_999, 9_999), (10_000, 10_000), (10_001, 1)] {
+        let header = format!("From: {ANNA}\r\nTo: {OWNER}\r\nDate: {date}\r\n\r\n");
+        let shown = Timestamp::from_millis(shown);
+
+        let whole = read(&f, format!("{header}Hi").into_bytes()).await;
+        assert_eq!(whole.date, shown, "{date}");
+
+        let partial = PartialMessage {
+            header: header.into_bytes(),
+            parts: Vec::new(),
+            text: None,
+            fallback_date: AT,
+        };
+        let partial = f.reader.read_partial(partial).await.unwrap();
+        assert_eq!(partial.date, shown, "{date}, from its header");
+    }
+}
+
 /// The hidden subject, the text and the files are read as of any mail.
 #[tokio::test]
 async fn an_encrypted_message_is_read_like_any_other() {

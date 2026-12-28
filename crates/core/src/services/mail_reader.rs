@@ -55,8 +55,9 @@ impl MailReader {
 
     /// Parses a raw message of `account`; see
     /// [`MimeCodec::parse`](crate::ports::MimeCodec::parse) for the arguments
-    /// and errors. While encryption is switched off, no key and no encrypted
-    /// message is looked into.
+    /// and errors. `fallback_date` also replaces a date in the future. While
+    /// encryption is switched off, no key and no encrypted message is looked
+    /// into.
     ///
     /// A message that cannot be decrypted is no error: it is stored with its
     /// envelope and says why ([`IncomingMessage::encryption`]).
@@ -80,7 +81,9 @@ impl MailReader {
         message: &Message,
     ) -> CoreResult<IncomingMessage> {
         let (shown, now) = (ShownHeader::from(message), self.clock.now());
-        let outside = self.outside(account, raw.clone(), message.date).await?;
+        let outside = self
+            .outside(account, raw.clone(), message.date, now)
+            .await?;
         self.inside(account, raw, outside, &shown, now).await
     }
 
@@ -93,7 +96,9 @@ impl MailReader {
         fallback_date: Timestamp,
         now: Timestamp,
     ) -> CoreResult<IncomingMessage> {
-        let outside = self.outside(account, raw.clone(), fallback_date).await?;
+        let outside = self
+            .outside(account, raw.clone(), fallback_date, now)
+            .await?;
         let shown = ShownHeader::from(&outside);
         self.inside(account, raw, outside, &shown, now).await
     }
@@ -104,8 +109,10 @@ impl MailReader {
         account: &Account,
         raw: Vec<u8>,
         fallback_date: Timestamp,
+        now: Timestamp,
     ) -> CoreResult<IncomingMessage> {
         let outside = self.codec.parse(raw, fallback_date).await?;
+        let outside = dated_by(now, outside, fallback_date);
         if let Some(key) = &outside.headers.autocrypt
             && self.store.own_key(account.id).await?.is_some()
         {
@@ -162,8 +169,11 @@ impl MailReader {
 
     /// Parses a message that was fetched without its body; see
     /// [`MimeCodec::parse_partial`](crate::ports::MimeCodec::parse_partial).
+    /// Its date is treated as in [`Self::read`].
     pub async fn read_partial(&self, partial: PartialMessage) -> CoreResult<IncomingMessage> {
-        self.codec.parse_partial(partial).await
+        let (received, now) = (partial.fallback_date, self.clock.now());
+        let message = self.codec.parse_partial(partial).await?;
+        Ok(dated_by(now, message, received))
     }
 
     /// What the files and pictures of the stored `message` are taken from:
@@ -228,6 +238,19 @@ impl MailReader {
             Err(CoreError::Protocol(_)) => Ok(Opened::NotRead(Encryption::Damaged)),
             Err(error) => Err(error),
         }
+    }
+}
+
+/// `message` with the date it was `received` at if its own is later than
+/// `now`. The sender writes that date, by a wrong clock or to stay on top of
+/// the chat list until it comes.
+fn dated_by(now: Timestamp, message: IncomingMessage, received: Timestamp) -> IncomingMessage {
+    if message.date <= now {
+        return message;
+    }
+    IncomingMessage {
+        date: received,
+        ..message
     }
 }
 

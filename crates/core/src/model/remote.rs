@@ -179,7 +179,8 @@ pub struct PartialMessage {
     /// The text part the sync engine fetched with `fetch_part`: its path
     /// in `parts` and its raw, still transfer-encoded body.
     pub text: Option<(String, Vec<u8>)>,
-    /// The server's arrival time, used when the `Date` header is missing.
+    /// The server's arrival time, used when the `Date` header is missing or
+    /// in the future.
     pub fallback_date: Timestamp,
 }
 

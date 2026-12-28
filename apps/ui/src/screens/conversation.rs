@@ -61,7 +61,7 @@ pub fn ConversationPane(
     let mut dropping = use_signal(|| dropping);
     rsx! {
         section {
-            class: "conversation canvas",
+            class: "conversation",
             hidden,
             "aria-label": "{title}",
             ondragover: move |event| {
@@ -249,7 +249,7 @@ fn states_of(
 pub fn EmptyPane() -> Element {
     let s = use_strings();
     rsx! {
-        section { class: "conversation canvas empty-pane",
+        section { class: "conversation empty-pane",
             div { class: "faint-logo", Logo { size: 96 } }
             p { class: "muted", {s.choose_chat} }
         }

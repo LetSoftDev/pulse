@@ -9,6 +9,7 @@
   justify-content: center;
   gap: 10px;
   border-radius: var(--radius-nav-item);
+  background: var(--bg);
 }
 
 .setting-picker {
@@ -84,11 +85,11 @@
 
 /* A tile shows its own theme, whichever mode the app is in. */
 .theme-tile[data-light] {
-  background: var(--light-canvas);
+  background: var(--light-bg);
 }
 
 .theme-tile[data-light] .theirs {
-  background: var(--light-canvas-surface);
+  background: var(--light-surface);
 }
 
 .theme-tile[data-light] .own {
@@ -96,11 +97,11 @@
 }
 
 .theme-tile[data-dark] {
-  background: var(--dark-canvas);
+  background: var(--dark-bg);
 }
 
 .theme-tile[data-dark] .theirs {
-  background: var(--dark-canvas-surface);
+  background: var(--dark-surface);
 }
 
 .theme-tile[data-dark] .own {

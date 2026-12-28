@@ -671,7 +671,7 @@ a.btn-primary {
 
 .bubble.in {
   background: var(--surface);
-  box-shadow: var(--shadow-canvas);
+  box-shadow: var(--shadow-bubble);
   color: var(--ink);
 }
 
@@ -1171,7 +1171,7 @@ a.btn-primary {
   align-items: center;
   justify-content: center;
   border-radius: var(--radius-tile);
-  background: var(--tile);
+  background: var(--surface);
   box-shadow: var(--shadow-tile);
   color: var(--ink);
   font: var(--text-tile);
@@ -1741,15 +1741,6 @@ a.btn-primary {
   overflow: hidden;
 }
 
-/* The theme's background goes on around the list. */
-.layout:has(> .canvas) {
-  background: var(--canvas);
-}
-
-.canvas {
-  background: var(--bg);
-}
-
 .list {
   width: var(--list-width);
   flex: none;
@@ -1936,7 +1927,7 @@ a.btn-primary {
   place-items: center;
   border: 2px dashed var(--accent-text);
   border-radius: var(--radius-panel);
-  background: var(--canvas-veil);
+  background: var(--veil);
 }
 
 .drop-hint p {
@@ -2067,7 +2058,7 @@ a.btn-primary {
 
 /* The message the composer answers. */
 .message[data-replying="true"] .bubble {
-  box-shadow: 0 0 0 2px var(--accent-text), var(--shadow-canvas);
+  box-shadow: 0 0 0 2px var(--accent-text), var(--shadow-bubble);
 }
 
 /* On the user's own, accent bubbles the ring needs a gap to be seen. */

@@ -10,8 +10,7 @@ use pulse_ui::view::settings::{ACCENTS, DARK_THEMES, LIGHT_THEMES};
 
 const READABLE: f64 = 4.5;
 
-/// Every text colour and every surface; in a conversation they are the
-/// theme's.
+/// Every text colour and every surface.
 const TEXTS: [&str; 4] = ["ink", "muted", "accent-text", "danger"];
 const SURFACES: [&str; 3] = ["bg", "surface", "surface-2"];
 
@@ -100,17 +99,14 @@ fn contrast(one: [f64; 3], other: [f64; 3]) -> f64 {
     (one.max(other) + 0.05) / (one.min(other) + 0.05)
 }
 
-/// Every look: its name, the tokens outside a conversation and in it.
-fn looks() -> Vec<(String, Tokens, Tokens)> {
+/// Every look: its name and its tokens.
+fn looks() -> Vec<(String, Tokens)> {
     let light = LIGHT_THEMES.map(|theme| (false, theme.as_str()));
     let dark = DARK_THEMES.map(|theme| (true, theme.as_str()));
     let mut looks = Vec::new();
     for (dark, theme) in light.into_iter().chain(dark) {
         for accent in ACCENTS.map(|accent| accent.as_str()) {
-            let window = tokens(dark, theme, accent);
-            let mut conversation = window.clone();
-            apply(&css(), ".canvas", &mut conversation);
-            looks.push((format!("{theme}, {accent}"), window, conversation));
+            looks.push((format!("{theme}, {accent}"), tokens(dark, theme, accent)));
         }
     }
     looks
@@ -119,17 +115,15 @@ fn looks() -> Vec<(String, Tokens, Tokens)> {
 #[test]
 fn text_is_readable_in_every_theme_with_every_accent() {
     let mut faint = Vec::new();
-    for (look, window, conversation) in looks() {
-        for (place, tokens) in [("window", window), ("conversation", conversation)] {
-            let pairs = TEXTS
-                .iter()
-                .flat_map(|text| SURFACES.map(|surface| (*text, surface)))
-                .chain([("on-accent", "accent"), ("on-danger", "danger")]);
-            for (text, back) in pairs {
-                let found = contrast(color(&tokens, text), color(&tokens, back));
-                if found < READABLE {
-                    faint.push(format!("{look}, {place}: {text} on {back} {found:.2}"));
-                }
+    for (look, tokens) in looks() {
+        let pairs = TEXTS
+            .iter()
+            .flat_map(|text| SURFACES.map(|surface| (*text, surface)))
+            .chain([("on-accent", "accent"), ("on-danger", "danger")]);
+        for (text, back) in pairs {
+            let found = contrast(color(&tokens, text), color(&tokens, back));
+            if found < READABLE {
+                faint.push(format!("{look}: {text} on {back} {found:.2}"));
             }
         }
     }
@@ -139,9 +133,9 @@ fn text_is_readable_in_every_theme_with_every_accent() {
 #[test]
 fn what_the_accent_fills_stands_out() {
     let mut lost = Vec::new();
-    for (look, window, _) in looks() {
+    for (look, tokens) in looks() {
         for (around, floor) in DISTINCT {
-            let found = contrast(color(&window, "accent"), color(&window, around));
+            let found = contrast(color(&tokens, "accent"), color(&tokens, around));
             // Amber is as light as a light card: its text and shape tell.
             if found < floor && !look.ends_with("amber") {
                 lost.push(format!("{look}: accent on {around} {found:.2}"));
@@ -152,17 +146,20 @@ fn what_the_accent_fills_stands_out() {
 }
 
 #[test]
-fn a_conversation_takes_the_colours_of_the_theme() {
-    for (look, window, conversation) in looks() {
-        for (inside, theme) in [
-            ("bg", "canvas"),
-            ("surface", "canvas-surface"),
-            ("surface-2", "canvas-surface-2"),
-            ("muted", "canvas-muted"),
-        ] {
-            let (found, chosen) = (color(&conversation, inside), color(&window, theme));
-            assert_eq!(found, chosen, "{look}: {inside}");
-        }
+fn a_theme_colours_the_whole_window() {
+    for name in ["bg", "surface", "surface-2", "line"] {
+        let light = LIGHT_THEMES.map(|theme| color(&tokens(false, theme.as_str(), "blue"), name));
+        let dark = DARK_THEMES.map(|theme| color(&tokens(true, theme.as_str(), "blue"), name));
+        assert_ne!(light[0], light[1], "{name}: Classic and Mono");
+        assert_ne!(dark[0], dark[1], "{name}: Graphite and Midnight");
+        assert_ne!(dark[1], dark[2], "{name}: Midnight and Ink");
+    }
+}
+
+#[test]
+fn the_logo_takes_the_accent() {
+    for (look, tokens) in looks() {
+        assert_eq!(color(&tokens, "logo-b"), color(&tokens, "accent"), "{look}");
     }
 }
 

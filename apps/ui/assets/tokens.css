@@ -11,28 +11,21 @@
  *
  * Colours the user picks (ADR 0026): data-light, data-dark and data-accent
  * sit on the same element and set --light-*, --dark-* and --pick-* below;
- * the light or the dark ones become the tokens components use. A theme
- * colours what has the class "canvas" (a conversation), the accent the
- * whole app. --accent fills, --accent-text writes and draws thin lines;
+ * the light or the dark ones become the tokens components use. --accent
+ * fills, --accent-text writes and draws thin lines;
  * tests/theme_contrast.rs checks every combination.
  */
 
 :root,
 [data-theme] {
   color-scheme: light;
-  --bg: #F4F5F7;
-  --surface: #FFFFFF;
-  --surface-2: #EEF0F3;
-  --line: #DFE2E8;
   --ink: #0B0B0C;
-  --muted: #606168;
   --success: #34D67F;
   --danger: #C4162E;
   --on-ink: #FFFFFF;
   --on-success: #0B0B0C;
-  --tile: #FFFFFF;
   --logo-a: #0B0B0C;
-  --logo-b: #1F45F5;
+  --logo-b: var(--accent);
   --logo-dot: #34D67F;
   --shadow-raised: 0 1px 2px rgba(11, 11, 12, 0.06), 0 6px 18px rgba(11, 11, 12, 0.07);
   --shadow-inset: inset 0 1px 2px rgba(11, 11, 12, 0.09);
@@ -51,12 +44,13 @@
   --shadow-accent: var(--light-shadow-accent);
   --quote-on-accent: var(--light-quote-on-accent);
   --track-on-accent: var(--light-track-on-accent);
-  --canvas: var(--light-canvas);
-  --canvas-surface: var(--light-canvas-surface);
-  --canvas-surface-2: var(--light-canvas-surface-2);
-  --canvas-muted: var(--light-canvas-muted);
-  --canvas-veil: var(--light-canvas-veil);
-  --shadow-canvas: var(--light-shadow-canvas);
+  --bg: var(--light-bg);
+  --surface: var(--light-surface);
+  --surface-2: var(--light-surface-2);
+  --line: var(--light-line);
+  --muted: var(--light-muted);
+  --veil: var(--light-veil);
+  --shadow-bubble: var(--light-shadow-bubble);
   /* The paper behind a shown original (U30): light in both themes,
      since mail brings its own colours for a light page. */
   --paper: #FFFFFF;
@@ -189,19 +183,12 @@
 [data-theme="dark"] {
   /* dark:begin */
   color-scheme: dark;
-  --bg: #0B0B0C;
-  --surface: #1E1F22;
-  --surface-2: #131416;
-  --line: #3A3C42;
   --ink: #FFFFFF;
-  --muted: #A6A7AE;
   --success: #34D67F;
   --danger: #FF8F9C;
   --on-ink: #0B0B0C;
   --on-success: #0B0B0C;
-  --tile: #1E1F22;
   --logo-a: #FFFFFF;
-  --logo-b: #3D63FF;
   --logo-dot: #34D67F;
   --shadow-raised: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 6px 18px rgba(0, 0, 0, 0.45);
   --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.55);
@@ -214,12 +201,13 @@
   --shadow-accent: var(--dark-shadow-accent);
   --quote-on-accent: var(--dark-quote-on-accent);
   --track-on-accent: var(--dark-track-on-accent);
-  --canvas: var(--dark-canvas);
-  --canvas-surface: var(--dark-canvas-surface);
-  --canvas-surface-2: var(--dark-canvas-surface-2);
-  --canvas-muted: var(--dark-canvas-muted);
-  --canvas-veil: var(--dark-canvas-veil);
-  --shadow-canvas: var(--dark-shadow-canvas);
+  --bg: var(--dark-bg);
+  --surface: var(--dark-surface);
+  --surface-2: var(--dark-surface-2);
+  --line: var(--dark-line);
+  --muted: var(--dark-muted);
+  --veil: var(--dark-veil);
+  --shadow-bubble: var(--dark-shadow-bubble);
   /* dark:end */
 }
 
@@ -228,19 +216,12 @@
   [data-theme="system"] {
     /* dark:begin */
     color-scheme: dark;
-    --bg: #0B0B0C;
-    --surface: #1E1F22;
-    --surface-2: #131416;
-    --line: #3A3C42;
     --ink: #FFFFFF;
-    --muted: #A6A7AE;
     --success: #34D67F;
     --danger: #FF8F9C;
     --on-ink: #0B0B0C;
     --on-success: #0B0B0C;
-    --tile: #1E1F22;
     --logo-a: #FFFFFF;
-    --logo-b: #3D63FF;
     --logo-dot: #34D67F;
     --shadow-raised: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 6px 18px rgba(0, 0, 0, 0.45);
     --shadow-inset: inset 0 1px 3px rgba(0, 0, 0, 0.55);
@@ -253,12 +234,13 @@
     --shadow-accent: var(--dark-shadow-accent);
     --quote-on-accent: var(--dark-quote-on-accent);
     --track-on-accent: var(--dark-track-on-accent);
-    --canvas: var(--dark-canvas);
-    --canvas-surface: var(--dark-canvas-surface);
-    --canvas-surface-2: var(--dark-canvas-surface-2);
-    --canvas-muted: var(--dark-canvas-muted);
-    --canvas-veil: var(--dark-canvas-veil);
-    --shadow-canvas: var(--dark-shadow-canvas);
+    --bg: var(--dark-bg);
+    --surface: var(--dark-surface);
+    --surface-2: var(--dark-surface-2);
+    --line: var(--dark-line);
+    --muted: var(--dark-muted);
+    --veil: var(--dark-veil);
+    --shadow-bubble: var(--dark-shadow-bubble);
     /* dark:end */
   }
 }
@@ -372,14 +354,16 @@
   --light-shadow-accent: var(--pick-shadow);
   --light-quote-on-accent: var(--pick-quote);
   --light-track-on-accent: var(--pick-track);
-  --light-canvas: #F4F5F7;
-  --light-canvas-surface: #FFFFFF;
-  --light-canvas-surface-2: #EEF0F3;
-  --light-canvas-muted: #606168;
-  --light-canvas-veil: rgba(244, 245, 247, 0.92);
-  --light-shadow-canvas: 0 1px 2px rgba(11, 11, 12, 0.06), 0 6px 18px rgba(11, 11, 12, 0.07);
+  --light-bg: #F4F5F7;
+  --light-surface: #FFFFFF;
+  --light-surface-2: #EEF0F3;
+  --light-line: #DFE2E8;
+  --light-muted: #606168;
+  --light-veil: rgba(244, 245, 247, 0.92);
+  --light-shadow-bubble: 0 1px 2px rgba(11, 11, 12, 0.06), 0 6px 18px rgba(11, 11, 12, 0.07);
 }
 
+:root:has(.app[data-light="mono"]),
 [data-light="mono"] {
   --light-accent: #0B0B0C;
   --light-on-accent: #FFFFFF;
@@ -387,14 +371,16 @@
   --light-shadow-accent: 0 0 transparent;
   --light-quote-on-accent: rgba(255, 255, 255, 0.16);
   --light-track-on-accent: rgba(255, 255, 255, 0.28);
-  --light-canvas: #FFFFFF;
-  --light-canvas-surface: #F0F0F2;
-  --light-canvas-surface-2: #E2E2E4;
-  --light-canvas-muted: #606168;
-  --light-canvas-veil: rgba(255, 255, 255, 0.92);
-  --light-shadow-canvas: 0 0 transparent;
+  --light-bg: #FFFFFF;
+  --light-surface: #F0F0F2;
+  --light-surface-2: #E2E2E4;
+  --light-line: #D2D2D6;
+  --light-muted: #606168;
+  --light-veil: rgba(255, 255, 255, 0.92);
+  --light-shadow-bubble: 0 0 transparent;
 }
 
+:root:has(.app[data-light="sky"]),
 [data-light="sky"] {
   --light-accent: var(--pick);
   --light-on-accent: var(--on-pick);
@@ -402,12 +388,13 @@
   --light-shadow-accent: var(--pick-shadow);
   --light-quote-on-accent: var(--pick-quote);
   --light-track-on-accent: var(--pick-track);
-  --light-canvas: #E6ECFE;
-  --light-canvas-surface: #FFFFFF;
-  --light-canvas-surface-2: #EEF2FE;
-  --light-canvas-muted: #4E5670;
-  --light-canvas-veil: rgba(230, 236, 254, 0.92);
-  --light-shadow-canvas: 0 1px 2px rgba(20, 40, 120, 0.08), 0 6px 18px rgba(20, 40, 120, 0.1);
+  --light-bg: #E6ECFE;
+  --light-surface: #FFFFFF;
+  --light-surface-2: #EEF2FE;
+  --light-line: #CFD9F5;
+  --light-muted: #4E5670;
+  --light-veil: rgba(230, 236, 254, 0.92);
+  --light-shadow-bubble: 0 1px 2px rgba(20, 40, 120, 0.08), 0 6px 18px rgba(20, 40, 120, 0.1);
 }
 
 /* The dark themes. Ink has its own white instead of the accent. */
@@ -420,14 +407,16 @@
   --dark-shadow-accent: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 18px rgba(0, 0, 0, 0.45);
   --dark-quote-on-accent: var(--pick-quote);
   --dark-track-on-accent: var(--pick-track);
-  --dark-canvas: #0B0B0C;
-  --dark-canvas-surface: #1E1F22;
-  --dark-canvas-surface-2: #131416;
-  --dark-canvas-muted: #A6A7AE;
-  --dark-canvas-veil: rgba(11, 11, 12, 0.88);
-  --dark-shadow-canvas: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 6px 18px rgba(0, 0, 0, 0.45);
+  --dark-bg: #0B0B0C;
+  --dark-surface: #1E1F22;
+  --dark-surface-2: #131416;
+  --dark-line: #3A3C42;
+  --dark-muted: #A6A7AE;
+  --dark-veil: rgba(11, 11, 12, 0.88);
+  --dark-shadow-bubble: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 6px 18px rgba(0, 0, 0, 0.45);
 }
 
+:root:has(.app[data-dark="midnight"]),
 [data-dark="midnight"] {
   --dark-accent: var(--pick-dark);
   --dark-on-accent: var(--on-pick);
@@ -435,14 +424,16 @@
   --dark-shadow-accent: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 6px 18px rgba(0, 0, 0, 0.45);
   --dark-quote-on-accent: var(--pick-quote);
   --dark-track-on-accent: var(--pick-track);
-  --dark-canvas: #0C1220;
-  --dark-canvas-surface: #18213A;
-  --dark-canvas-surface-2: #111729;
-  --dark-canvas-muted: #A2ADC9;
-  --dark-canvas-veil: rgba(12, 18, 32, 0.88);
-  --dark-shadow-canvas: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --dark-bg: #0C1220;
+  --dark-surface: #172037;
+  --dark-surface-2: #111729;
+  --dark-line: #33405F;
+  --dark-muted: #A2ADC9;
+  --dark-veil: rgba(12, 18, 32, 0.88);
+  --dark-shadow-bubble: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
+:root:has(.app[data-dark="ink"]),
 [data-dark="ink"] {
   --dark-accent: #FFFFFF;
   --dark-on-accent: #0B0B0C;
@@ -450,20 +441,11 @@
   --dark-shadow-accent: 0 0 transparent;
   --dark-quote-on-accent: rgba(11, 11, 12, 0.08);
   --dark-track-on-accent: rgba(11, 11, 12, 0.22);
-  --dark-canvas: #000000;
-  --dark-canvas-surface: #1A1A1C;
-  --dark-canvas-surface-2: #2C2C2E;
-  --dark-canvas-muted: #A6A7AE;
-  --dark-canvas-veil: rgba(0, 0, 0, 0.88);
-  --dark-shadow-canvas: 0 0 transparent;
-}
-
-/* A conversation takes the colours of the chosen theme, with everything
-   in it. */
-.canvas {
-  --bg: var(--canvas);
-  --surface: var(--canvas-surface);
-  --surface-2: var(--canvas-surface-2);
-  --muted: var(--canvas-muted);
-  --tile: var(--canvas-surface);
+  --dark-bg: #000000;
+  --dark-surface: #1A1A1C;
+  --dark-surface-2: #2C2C2E;
+  --dark-line: #3A3A3E;
+  --dark-muted: #A6A7AE;
+  --dark-veil: rgba(0, 0, 0, 0.88);
+  --dark-shadow-bubble: 0 0 transparent;
 }

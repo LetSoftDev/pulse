@@ -14,7 +14,15 @@ use pulse_ui::preview::{dom, dom_in_colours, gallery::SCREENS};
 use pulse_ui::style::stylesheet;
 
 /// The screens shown in other colours.
-const COLOURED: [&str; 3] = ["conversation-files", "conversation-forwarded", "settings"];
+const COLOURED: [&str; 7] = [
+    "chats-menu",
+    "conversation-files",
+    "conversation-forwarded",
+    "forward",
+    "people-card",
+    "settings",
+    "welcome",
+];
 
 /// Every theme once, with accents that are hard to read on or with.
 const COLOURS: [(LightTheme, DarkTheme, Accent); 4] = [

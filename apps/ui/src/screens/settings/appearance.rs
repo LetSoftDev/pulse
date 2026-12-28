@@ -153,7 +153,7 @@ fn ThemePreview() -> Element {
         text: s.preview_question.to_owned(),
     };
     rsx! {
-        div { class: "theme-preview canvas", role: "img", "aria-label": s.theme_preview,
+        div { class: "theme-preview", role: "img", "aria-label": s.theme_preview,
             PreviewMessage { side: "out", text: s.preview_greeting, time: "09:18" }
             PreviewMessage { side: "in", text: s.preview_answer, time: "09:20",
                 Quote { quote: question, on_accent: false }

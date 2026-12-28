@@ -112,15 +112,17 @@ pub struct Mailbox {
 }
 
 impl Mailbox {
-    /// Creates a mailbox; blank names become `None`, and so does a name that
-    /// holds another address (`"bank@pulse.example" <x@other.example>`): it
-    /// would pass for the sender. Characters that are not shown are dropped:
+    /// Creates a mailbox; blank names become `None`, and so does one that is
+    /// only the address again. So does a name that holds another address
+    /// (`"bank@pulse.example" <x@other.example>`): it would pass for the
+    /// sender. Characters that are not shown are dropped:
     /// they can turn the text around.
     #[must_use]
     pub fn new(address: EmailAddress, name: Option<String>) -> Self {
         let name = name
             .map(|name| without_hidden(&name).trim().to_owned())
-            .filter(|name| !name.is_empty() && !names_another(name, &address));
+            .filter(|name| !name.is_empty() && !repeats(name, &address))
+            .filter(|name| !names_another(name, &address));
         Self { address, name }
     }
 
@@ -142,6 +144,11 @@ pub fn without_hidden(text: &str) -> String {
 fn is_hidden(c: char) -> bool {
     c.is_control()
         || matches!(c, '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+}
+
+/// Whether `name` is `address` and nothing else.
+fn repeats(name: &str, address: &EmailAddress) -> bool {
+    EmailAddress::parse(name.trim_matches(['\'', '"'])).is_ok_and(|named| named == *address)
 }
 
 /// Whether a word of `name` is an address other than `address`.
@@ -260,6 +267,25 @@ mod tests {
         }
         let turned = Mailbox::new(address, Some("An\u{202E}na\u{0007}".into()));
         assert_eq!(turned.display_name(), "Anna");
+    }
+
+    /// Many mail programs write the address where they know no name. Taken for
+    /// one, it would replace the name another message brought.
+    #[test]
+    fn an_address_is_no_name() {
+        let address = EmailAddress::parse("anna@pulse.example").unwrap();
+        for name in [
+            "anna@pulse.example",
+            "Anna@Pulse.Example",
+            "'anna@pulse.example'",
+            "<anna@pulse.example>",
+        ] {
+            assert_eq!(
+                Mailbox::new(address.clone(), Some(name.into())).name,
+                None,
+                "{name}"
+            );
+        }
     }
 
     #[test]

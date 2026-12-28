@@ -262,6 +262,8 @@ All notable changes to this project are documented here. The format follows
 
 - Fast typing, a password manager or dictation no longer lose letters in the text
   fields while Pulse is busy.
+- A person keeps their name when a mail program, Pulse included, writes their
+  address in its place.
 - A message deleted moments after it arrived is moved to Trash on the server too;
   sometimes it only disappeared from Pulse. Its files and its source open at the
   first try.

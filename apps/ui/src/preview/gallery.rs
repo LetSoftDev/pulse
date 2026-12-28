@@ -3,7 +3,9 @@
 
 use dioxus::prelude::*;
 use pulse_core::AccountId;
-use pulse_core::model::{AccountActivity, Category, Fingerprint, ImageSender, Rgb, Settings};
+use pulse_core::model::{
+    AccountActivity, Category, Fingerprint, ImageSender, OwnMessages, Rgb, Settings,
+};
 
 use super::accounts::{
     add_account, add_account_check, add_account_form, add_account_no_browser, add_account_oauth,
@@ -117,6 +119,7 @@ pub const SCREENS: &[Screen] = &[
     ),
     ("settings", settings),
     ("settings-own-accent", settings_own_accent),
+    ("settings-own-messages", settings_own_messages),
     ("settings-account", edit_account),
     ("settings-account-browser", edit_account_browser),
     ("settings-remove", settings_remove),
@@ -303,6 +306,19 @@ fn settings_own_accent() -> Element {
     rsx! {
         {self::settings()}
         OwnAccentDialog { settings, onapply: |_| {}, oncancel: |()| {} }
+    }
+}
+
+/// The same picker at a gradient for messages.
+fn settings_own_messages() -> Element {
+    let settings = Settings {
+        own_accent: Rgb::new(0x24, 0x81, 0xCC),
+        own_messages: OwnMessages::Gradient(Rgb::new(0x3D, 0xF8, 0xF1), Rgb::new(0xC0, 0x60, 0xF0)),
+        ..use_context::<Settings>()
+    };
+    rsx! {
+        {self::settings()}
+        OwnAccentDialog { settings, messages: true, onapply: |_| {}, oncancel: |()| {} }
     }
 }
 

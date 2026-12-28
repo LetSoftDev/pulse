@@ -29,12 +29,22 @@ theme. The owner of the project prefers a window of one colour.
   draws rings. Amber cannot be read on white, nor Plum on black. The boards write
   with the fill colour; the rule wins.
 - **The user can make an accent of any colour.** `Accent::Own` is one more
-  accent; its colour is a setting next to it (`own_accent`) and stays when
-  another accent is chosen. `view/shades.rs` computes from it what the rules of
-  the other accents say: the fill and the text, for light and for dark, each the
-  nearest shade that can be read, and dark text on a pale colour. `AppRoot`
-  gives them as an inline `style`; everything else is a rule in `tokens.css`.
-  The picker shows the result in both modes before it is applied.
+  accent; its colours are settings next to it (`own_accent`, `own_messages`) and
+  stay when another accent is chosen. `AppRoot` gives the shades that
+  `view/shades.rs` computes as an inline `style`; everything else is a rule in
+  `tokens.css`. The picker shows the result in both modes before it is applied.
+- **The user's messages may have another colour or a gradient of two.** Only
+  with the own accent. `.bubble.out` alone knows: it gives the `--accent` tokens
+  the values of the `--message` ones for everything in it. Each message has the
+  whole gradient; one across the window would show most messages in one colour.
+- **A bright colour stays, its text turns dark.** A colour is changed only where
+  it could not be read or seen: a middle one is darkened a little for white
+  text, the brightest (pure yellow, almost white) are darkened in the light, an
+  almost black one is lifted in the dark, and so are both ends of a gradient
+  that is too dark somewhere for its dark text.
+- **The knob of a switch is white**, on a pale accent too: it is no text, and
+  its place says whether the switch is on. Only on an almost white accent it is
+  dark.
 - **The logo in the app takes the accent**, so in Mono and Ink it has one colour
   and the green dot. The icon in the Dock stays blue.
 - **Light or dark follows macOS** or the user's choice. There is no timetable of
@@ -57,7 +67,7 @@ theme. The owner of the project prefers a window of one colour.
 
 A new accent is one rule in `tokens.css`, a variant of `Accent`, its place in
 `ACCENTS` and a name in two languages; the test takes it from there. It also
-measures 4096 own colours in every theme; `view/shades.rs` knows how bright the
-hardest surfaces are, so a theme with harder ones fails the test until that is
-updated. The two blocks for dark must still be kept the same; a test compares
-them.
+measures 4096 own colours and 4096 gradients in every theme; `view/shades.rs`
+knows how bright the hardest surfaces are, so a theme with harder ones fails the
+test until that is updated. The two blocks for dark must still be kept the same;
+a test compares them.

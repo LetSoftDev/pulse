@@ -137,7 +137,8 @@ button {
   cursor: pointer;
 }
 
-button:disabled {
+button:disabled,
+button[aria-disabled="true"] {
   cursor: default;
 }
 
@@ -676,9 +677,14 @@ a.btn-primary {
 }
 
 .bubble.out {
-  background: var(--accent);
+  /* For what is in it: quotes, files, a forwarded message. */
+  --accent: var(--message-from);
+  --on-accent: var(--on-message);
+  --quote-on-accent: var(--quote-on-message);
+  --track-on-accent: var(--track-on-message);
+  background: linear-gradient(to bottom right, var(--message-from), var(--message-to));
   box-shadow: var(--shadow-accent);
-  color: var(--on-accent);
+  color: var(--on-message);
 }
 
 .bubble-text {

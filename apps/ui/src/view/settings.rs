@@ -2,8 +2,8 @@
 //! the stored [`Settings`].
 
 use pulse_core::model::{
-    Accent, Category, DarkTheme, LanguageSetting, LightTheme, NotificationContent, Rgb, Settings,
-    Theme,
+    Accent, Category, DarkTheme, LanguageSetting, LightTheme, NotificationContent, OwnMessages,
+    Rgb, Settings, Theme,
 };
 
 use crate::i18n::Strings;
@@ -74,8 +74,8 @@ pub enum SettingChange {
     DarkTheme(DarkTheme),
     /// The accent colour.
     Accent(Accent),
-    /// The user's own colour, as the accent.
-    OwnAccent(Rgb),
+    /// The user's own colours: of the accent and of their messages.
+    OwnAccent(Rgb, OwnMessages),
     /// The language.
     Language(LanguageSetting),
 }
@@ -95,9 +95,10 @@ impl SettingChange {
             Self::LightTheme(theme) => settings.light_theme = theme,
             Self::DarkTheme(theme) => settings.dark_theme = theme,
             Self::Accent(accent) => settings.accent = accent,
-            Self::OwnAccent(colour) => {
+            Self::OwnAccent(colour, messages) => {
                 settings.accent = Accent::Own;
                 settings.own_accent = colour;
+                settings.own_messages = messages;
             }
             Self::Language(language) => settings.language = language,
         }
@@ -225,15 +226,18 @@ mod tests {
     fn the_own_colour_is_kept_for_later() {
         let mut settings = Settings::default();
         let colour = Rgb::new(1, 2, 3);
-        SettingChange::OwnAccent(colour).apply(&mut settings);
+        let messages = OwnMessages::Plain(Rgb::new(4, 5, 6));
+        SettingChange::OwnAccent(colour, messages).apply(&mut settings);
         assert_eq!(
             (settings.accent, settings.own_accent),
             (Accent::Own, colour)
         );
+        assert_eq!(settings.own_messages, messages);
         SettingChange::Accent(Accent::Teal).apply(&mut settings);
         assert_eq!(
             (settings.accent, settings.own_accent),
             (Accent::Teal, colour)
         );
+        assert_eq!(settings.own_messages, messages);
     }
 }

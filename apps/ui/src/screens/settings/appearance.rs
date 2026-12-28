@@ -2,7 +2,7 @@
 //! chosen colours, and what chooses them (design boards `TH-Settings`).
 
 use dioxus::prelude::*;
-use pulse_core::model::{Accent, LanguageSetting, Rgb, Settings};
+use pulse_core::model::{Accent, LanguageSetting, OwnMessages, Rgb, Settings};
 
 use super::own_accent::{OwnAccentButton, OwnAccentDialog};
 use crate::components::{
@@ -76,9 +76,9 @@ pub(super) fn AppearanceGroup(
             if picking() {
                 OwnAccentDialog {
                     settings,
-                    onapply: move |colour: Rgb| {
+                    onapply: move |(accent, messages): (Rgb, OwnMessages)| {
                         picking.set(false);
-                        onchange.call(SettingChange::OwnAccent(colour));
+                        onchange.call(SettingChange::OwnAccent(accent, messages));
                     },
                     oncancel: move |()| picking.set(false),
                 }

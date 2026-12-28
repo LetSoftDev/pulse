@@ -84,3 +84,22 @@ fn the_picker_shows_the_colour_in_the_light_and_in_the_dark() {
         );
     }
 }
+
+#[test]
+fn a_gradient_has_two_colours_to_choose_from() {
+    let html = gallery("settings-own-messages");
+    let dialog = html.split(r#"role="dialog""#).nth(1).unwrap_or_default();
+    for name in [EN.first_colour, EN.second_colour, EN.remove_colour] {
+        assert!(
+            dialog.contains(&format!(r#"aria-label="{name}""#)),
+            "{name}"
+        );
+    }
+    assert!(dialog.contains(EN.reset_colour));
+    assert!(dialog.contains(r#"data-messages="dark-text""#));
+    // The accent has one colour, and none can be added to it.
+    let accent = gallery("settings-own-accent");
+    for name in [EN.first_colour, EN.add_colour, EN.reset_colour] {
+        assert!(!accent.contains(name), "{name}");
+    }
+}

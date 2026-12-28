@@ -1,6 +1,6 @@
 //! The user's settings (spec §2.3 `settings` / `update_settings`).
 
-use crate::model::{Category, Rgb};
+use crate::model::{Category, OwnMessages, Rgb};
 use crate::{CoreError, CoreResult};
 
 string_enum! {
@@ -163,6 +163,8 @@ pub struct Settings {
     /// The colour of [`Accent::Own`]. Kept while another accent is chosen,
     /// so the user can come back to it.
     pub own_accent: Rgb,
+    /// The user's own messages with [`Accent::Own`]. Kept like its colour.
+    pub own_messages: OwnMessages,
     /// The language of the app.
     pub language: LanguageSetting,
 }
@@ -200,6 +202,7 @@ impl Default for Settings {
             dark_theme: DarkTheme::Graphite,
             accent: Accent::Blue,
             own_accent: Self::DEFAULT_OWN_ACCENT,
+            own_messages: OwnMessages::Accent,
             language: LanguageSetting::System,
         }
     }

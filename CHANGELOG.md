@@ -12,8 +12,10 @@ All notable changes to this project are documented here. The format follows
   three dark ones (Graphite, Midnight, Ink) and twelve accents, with a preview.
   Both colour the whole app, the logo in it included.
 - An accent of your own: the first circle under *Accent colour* opens a picker
-  with a plane of hues, the brightness and the code of the colour. Pulse takes a
-  slightly darker or lighter shade where text would be hard to read.
+  with a plane of hues, the brightness and the code of the colour. Your messages
+  can have a colour of their own there, or a gradient of two. Text turns dark on
+  bright colours, and Pulse changes a shade a little where it would be hard to
+  read.
 - End-to-end encryption, experimental and off until you turn it on in Settings:
   Pulse makes a key for the account and reads mail encrypted for it (OpenPGP),
   with its files. A message says that it was encrypted and whose key signed it;

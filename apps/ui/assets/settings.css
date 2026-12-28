@@ -272,7 +272,7 @@
 }
 
 .switch input:checked::before {
-  background: var(--on-accent);
+  background: var(--knob-on-accent);
   left: 23px;
 }
 

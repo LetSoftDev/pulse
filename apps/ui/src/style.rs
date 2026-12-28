@@ -114,7 +114,8 @@ mod tests {
             })
             .collect();
         // The menu's place comes from `components/menu.rs`.
-        // And the picked colour from `screens/settings/own_accent.rs`.
+        // And the picked colour from `own_accent.rs` and `colour_sliders.rs` in
+        // `screens/settings`.
         let given = [
             "--menu-x",
             "--menu-y",
@@ -139,7 +140,8 @@ mod tests {
         let dark = DARK_THEMES.map(|theme| ("dark", theme.as_str()));
         let accents = ACCENTS.map(|accent| ("accent", accent.as_str()));
         let own = [("accent", "own"), ("accent", "own-pale")];
-        for (name, value) in [&values[..], &light, &dark, &accents, &own].concat() {
+        let messages = [("messages", "white-text"), ("messages", "dark-text")];
+        for (name, value) in [&values[..], &light, &dark, &accents, &own, &messages].concat() {
             let selector = format!("[data-{name}=\"{value}\"] {{");
             assert!(stylesheet().contains(&selector), "{selector}");
         }

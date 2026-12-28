@@ -797,9 +797,21 @@ strings! {
         accent_own,
         /// In the picker: the colour may be shown in another shade.
         accent_own_about,
+        /// In the picker: the accent, next to *Messages*.
+        own_accent_part,
+        /// Button: messages get the colour of the accent again.
+        reset_colour,
+        /// Button: a second colour makes a gradient.
+        add_colour,
+        /// Button: takes one of two colours away.
+        remove_colour,
+        /// One of two colours.
+        first_colour,
+        /// One of two colours.
+        second_colour,
         /// Label: the `#RRGGBB` of a colour.
         colour_code,
-        /// Under it.
+        /// What is wrong with it.
         colour_code_hint,
         /// Spoken name of the slider of hues.
         colour_hue,

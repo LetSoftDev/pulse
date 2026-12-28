@@ -4,6 +4,7 @@
 
 mod accounts;
 mod appearance;
+mod colour_sliders;
 mod data;
 mod encryption;
 mod general;

@@ -8,7 +8,7 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use pulse_core::model::{Accent, DarkTheme, LightTheme, Rgb, Settings, Theme};
+use pulse_core::model::{Accent, DarkTheme, LightTheme, OwnMessages, Rgb, Settings, Theme};
 use pulse_ui::i18n::Language;
 use pulse_ui::preview::{dom, dom_in_colours, gallery::SCREENS};
 use pulse_ui::style::stylesheet;
@@ -37,6 +37,8 @@ const COLOURS: [(LightTheme, DarkTheme, Accent); 6] = [
 
 /// A colour somebody may pick.
 const OWN: Rgb = Rgb::new(0x24, 0x81, 0xCC);
+const OWN_MESSAGES: OwnMessages =
+    OwnMessages::Gradient(Rgb::new(0x3D, 0xF8, 0xF1), Rgb::new(0xC0, 0x60, 0xF0));
 
 fn main() -> std::io::Result<()> {
     let out = std::env::args_os()
@@ -86,6 +88,7 @@ fn write_coloured(out: &Path, index: &mut String) -> std::io::Result<()> {
                     dark_theme,
                     accent,
                     own_accent: OWN,
+                    own_messages: OWN_MESSAGES,
                     ..Settings::default()
                 };
                 let colours = match theme {

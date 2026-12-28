@@ -13,7 +13,9 @@
  * Colours the user picks (ADR 0026): data-light, data-dark and data-accent
  * sit on the same element and set --light-*, --dark-* and --pick-* below;
  * the light or the dark ones become the tokens components use. --accent
- * fills, --accent-text writes and draws thin lines;
+ * fills, --accent-text writes and draws thin lines; --message-from and
+ * --message-to fill the user's own messages (data-messages, if not with the
+ * accent);
  * tests/theme_contrast.rs checks every combination.
  */
 
@@ -39,12 +41,19 @@
   --on-danger: #FFFFFF;
   --scrim: rgba(11, 11, 12, 0.32);
   --knob: #FFFFFF;
+  --knob-dark: #0B0B0C;
   --accent: var(--light-accent);
   --on-accent: var(--light-on-accent);
   --accent-text: var(--light-accent-text);
   --shadow-accent: var(--light-shadow-accent);
   --quote-on-accent: var(--light-quote-on-accent);
   --track-on-accent: var(--light-track-on-accent);
+  --message-from: var(--light-message-from);
+  --message-to: var(--light-message-to);
+  --on-message: var(--light-on-message);
+  --quote-on-message: var(--light-quote-on-message);
+  --track-on-message: var(--light-track-on-message);
+  --knob-on-accent: var(--light-knob-on-accent);
   --bg: var(--light-bg);
   --surface: var(--light-surface);
   --surface-2: var(--light-surface-2);
@@ -208,6 +217,12 @@
   --shadow-accent: var(--dark-shadow-accent);
   --quote-on-accent: var(--dark-quote-on-accent);
   --track-on-accent: var(--dark-track-on-accent);
+  --message-from: var(--dark-message-from);
+  --message-to: var(--dark-message-to);
+  --on-message: var(--dark-on-message);
+  --quote-on-message: var(--dark-quote-on-message);
+  --track-on-message: var(--dark-track-on-message);
+  --knob-on-accent: var(--dark-knob-on-accent);
   --bg: var(--dark-bg);
   --surface: var(--dark-surface);
   --surface-2: var(--dark-surface-2);
@@ -241,6 +256,12 @@
     --shadow-accent: var(--dark-shadow-accent);
     --quote-on-accent: var(--dark-quote-on-accent);
     --track-on-accent: var(--dark-track-on-accent);
+    --message-from: var(--dark-message-from);
+    --message-to: var(--dark-message-to);
+    --on-message: var(--dark-on-message);
+    --quote-on-message: var(--dark-quote-on-message);
+    --track-on-message: var(--dark-track-on-message);
+    --knob-on-accent: var(--dark-knob-on-accent);
     --bg: var(--dark-bg);
     --surface: var(--dark-surface);
     --surface-2: var(--dark-surface-2);
@@ -399,8 +420,9 @@
   --pick-track: rgba(255, 255, 255, 0.28);
 }
 
-/* The user's own colour: AppRoot gives --pick, --pick-dark, --pick-text and
-   --pick-text-dark (view/shades.rs). A pale one has dark text on it. */
+/* The user's own colours: AppRoot gives the shades (view/shades.rs). On a pale
+   one the text is dark, and quotes are lighter: a darker quote would be too
+   dark for the text on the darkest of these. */
 
 [data-accent="own"] {
   --on-pick: #FFFFFF;
@@ -412,11 +434,48 @@
 [data-accent="own-pale"] {
   --on-pick: #0B0B0C;
   --pick-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  --pick-quote: rgba(11, 11, 12, 0.1);
+  --pick-quote: rgba(255, 255, 255, 0.3);
   --pick-track: rgba(11, 11, 12, 0.22);
 }
 
+/* The user's messages: a gradient from the accent to the accent, unless they
+   have own colours. */
+
+:root,
+[data-accent] {
+  --pick-message-from: var(--pick);
+  --pick-message-to: var(--pick);
+  --pick-message-from-dark: var(--pick-dark);
+  --pick-message-to-dark: var(--pick-dark);
+  --on-pick-message: var(--on-pick);
+  --pick-message-quote: var(--pick-quote);
+  --pick-message-track: var(--pick-track);
+  --pick-knob-dark: var(--knob);
+}
+
+[data-messages="white-text"] {
+  --on-pick-message: #FFFFFF;
+  --pick-message-quote: rgba(0, 0, 0, 0.24);
+  --pick-message-track: rgba(255, 255, 255, 0.28);
+}
+
+[data-messages="dark-text"] {
+  --on-pick-message: #0B0B0C;
+  --pick-message-quote: rgba(255, 255, 255, 0.3);
+  --pick-message-track: rgba(11, 11, 12, 0.22);
+}
+
 /* The light themes. Mono has its own black instead of the accent. */
+
+:root,
+[data-light] {
+  --light-message-from: var(--pick-message-from);
+  --light-message-to: var(--pick-message-to);
+  --light-on-message: var(--on-pick-message);
+  --light-quote-on-message: var(--pick-message-quote);
+  --light-track-on-message: var(--pick-message-track);
+  --light-knob-on-accent: var(--knob);
+}
 
 :root,
 [data-light="classic"] {
@@ -443,6 +502,11 @@
   --light-shadow-accent: 0 0 transparent;
   --light-quote-on-accent: rgba(255, 255, 255, 0.16);
   --light-track-on-accent: rgba(255, 255, 255, 0.28);
+  --light-message-from: var(--light-accent);
+  --light-message-to: var(--light-accent);
+  --light-on-message: var(--light-on-accent);
+  --light-quote-on-message: var(--light-quote-on-accent);
+  --light-track-on-message: var(--light-track-on-accent);
   --light-bg: #FFFFFF;
   --light-surface: #F0F0F2;
   --light-surface-2: #E2E2E4;
@@ -470,6 +534,16 @@
 }
 
 /* The dark themes. Ink has its own white instead of the accent. */
+
+:root,
+[data-dark] {
+  --dark-message-from: var(--pick-message-from-dark);
+  --dark-message-to: var(--pick-message-to-dark);
+  --dark-on-message: var(--on-pick-message);
+  --dark-quote-on-message: var(--pick-message-quote);
+  --dark-track-on-message: var(--pick-message-track);
+  --dark-knob-on-accent: var(--pick-knob-dark);
+}
 
 :root,
 [data-dark="graphite"] {
@@ -513,6 +587,12 @@
   --dark-shadow-accent: 0 0 transparent;
   --dark-quote-on-accent: rgba(11, 11, 12, 0.08);
   --dark-track-on-accent: rgba(11, 11, 12, 0.22);
+  --dark-message-from: var(--dark-accent);
+  --dark-message-to: var(--dark-accent);
+  --dark-on-message: var(--dark-on-accent);
+  --dark-quote-on-message: var(--dark-quote-on-accent);
+  --dark-track-on-message: var(--dark-track-on-accent);
+  --dark-knob-on-accent: var(--knob-dark);
   --dark-bg: #000000;
   --dark-surface: #1A1A1C;
   --dark-surface-2: #2C2C2E;

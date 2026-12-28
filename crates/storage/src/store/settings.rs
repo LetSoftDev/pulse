@@ -4,7 +4,8 @@
 use async_trait::async_trait;
 use pulse_core::CoreResult;
 use pulse_core::model::{
-    Accent, DarkTheme, LanguageSetting, LightTheme, NotificationContent, Rgb, Settings, Theme,
+    Accent, DarkTheme, LanguageSetting, LightTheme, NotificationContent, OwnMessages, Rgb,
+    Settings, Theme,
 };
 use pulse_core::ports::SettingsRepo;
 use rusqlite::{Connection, params};
@@ -24,6 +25,7 @@ const LIGHT_THEME: &str = "appearance.light_theme";
 const DARK_THEME: &str = "appearance.dark_theme";
 const ACCENT: &str = "appearance.accent";
 const OWN_ACCENT: &str = "appearance.own_accent";
+const OWN_MESSAGES: &str = "appearance.own_messages";
 const LANGUAGE: &str = "appearance.language";
 
 #[async_trait]
@@ -87,6 +89,9 @@ pub(super) fn load_settings(conn: &Connection) -> Result<Settings, StorageError>
             }
             ACCENT => settings.accent = enum_value(&value, Accent::parse, ACCENT)?,
             OWN_ACCENT => settings.own_accent = enum_value(&value, Rgb::parse, OWN_ACCENT)?,
+            OWN_MESSAGES => {
+                settings.own_messages = enum_value(&value, OwnMessages::parse, OWN_MESSAGES)?;
+            }
             LANGUAGE => settings.language = enum_value(&value, LanguageSetting::parse, LANGUAGE)?,
             _ => {}
         }
@@ -94,7 +99,7 @@ pub(super) fn load_settings(conn: &Connection) -> Result<Settings, StorageError>
     Ok(settings)
 }
 
-fn rows(settings: &Settings) -> [(&'static str, String); 12] {
+fn rows(settings: &Settings) -> [(&'static str, String); 13] {
     let n = &settings.notifications;
     let flag = |on: bool| if on { "1" } else { "0" }.to_owned();
     [
@@ -109,6 +114,7 @@ fn rows(settings: &Settings) -> [(&'static str, String); 12] {
         (DARK_THEME, settings.dark_theme.as_str().to_owned()),
         (ACCENT, settings.accent.as_str().to_owned()),
         (OWN_ACCENT, settings.own_accent.to_string()),
+        (OWN_MESSAGES, settings.own_messages.to_string()),
         (LANGUAGE, settings.language.as_str().to_owned()),
     ]
 }

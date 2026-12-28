@@ -1,8 +1,8 @@
 //! Settings cases of the [`Store`] contract.
 
 use crate::model::{
-    Accent, DarkTheme, LanguageSetting, LightTheme, NotificationContent, NotificationSettings, Rgb,
-    Settings, Theme,
+    Accent, DarkTheme, LanguageSetting, LightTheme, NotificationContent, NotificationSettings,
+    OwnMessages, Rgb, Settings, Theme,
 };
 use crate::ports::Store;
 
@@ -24,6 +24,7 @@ pub async fn settings_default_then_roundtrip(store: &dyn Store) {
         dark_theme: DarkTheme::Midnight,
         accent: Accent::Own,
         own_accent: Rgb::new(0x24, 0x81, 0xCC),
+        own_messages: OwnMessages::Gradient(Rgb::new(1, 2, 3), Rgb::new(4, 5, 6)),
         language: LanguageSetting::Russian,
     };
     store.save_settings(&changed).await.unwrap();
@@ -42,6 +43,7 @@ pub async fn settings_default_then_roundtrip(store: &dyn Store) {
         dark_theme: DarkTheme::Ink,
         accent: Accent::Amber,
         own_accent: Rgb::new(0, 0, 0x0A),
+        own_messages: OwnMessages::Plain(Rgb::new(7, 8, 9)),
         language: LanguageSetting::English,
     };
     store.save_settings(&again).await.unwrap();

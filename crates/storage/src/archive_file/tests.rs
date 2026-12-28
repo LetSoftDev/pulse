@@ -3,8 +3,8 @@
 use pulse_core::model::{
     Accent, Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft,
     ArchivedFile, Category, ConversationKey, DarkTheme, Endpoint, LanguageSetting, LightTheme,
-    Lock, NotificationContent, NotificationSettings, ProviderKind, Reminder, Rgb, Security,
-    Settings, SignInKind, Theme,
+    Lock, NotificationContent, NotificationSettings, OwnMessages, ProviderKind, Reminder, Rgb,
+    Security, Settings, SignInKind, Theme,
 };
 use pulse_core::ports::{ArchiveCodec, ExportFileError};
 use pulse_core::testing::fixtures::{addr, mailbox};
@@ -57,6 +57,7 @@ fn archive() -> Archive {
             dark_theme: DarkTheme::Midnight,
             accent: Accent::Own,
             own_accent: Rgb::new(0x24, 0x81, 0xCC),
+            own_messages: OwnMessages::Plain(Rgb::new(0x3D, 0xF8, 0xF1)),
             language: LanguageSetting::Russian,
         },
         accounts: vec![ArchivedAccount {
@@ -339,6 +340,7 @@ async fn a_file_without_the_later_fields_opens() {
         r#""dark_theme":"midnight","#,
         r#""accent":"own","#,
         r##""own_accent":"#2481CC","##,
+        r##""own_messages":"#3DF8F1","##,
         r#","pinned":true"#,
         r#","muted":true"#,
         r#","reminder":{"at":7000,"set_at":2000}"#,
@@ -356,6 +358,7 @@ async fn a_file_without_the_later_fields_opens() {
     assert_eq!(opened.settings.dark_theme, DarkTheme::Graphite);
     assert_eq!(opened.settings.accent, Accent::Blue);
     assert_eq!(opened.settings.own_accent, Settings::DEFAULT_OWN_ACCENT);
+    assert_eq!(opened.settings.own_messages, OwnMessages::Accent);
     let [conversation] = &opened.conversations[..] else {
         panic!("one conversation");
     };

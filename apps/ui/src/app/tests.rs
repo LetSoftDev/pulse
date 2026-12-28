@@ -7,7 +7,7 @@ use std::time::Duration;
 use dioxus::prelude::*;
 use pulse_core::ConversationId;
 use pulse_core::facade::Pulse;
-use pulse_core::model::{Accent, DarkTheme, LanguageSetting, LightTheme, Rgb, Theme};
+use pulse_core::model::{Accent, DarkTheme, LanguageSetting, LightTheme, OwnMessages, Rgb, Theme};
 use pulse_core::testing::{FakeCore, WorkerCall};
 
 use super::composer::{Change, Owner};
@@ -251,10 +251,10 @@ async fn the_chosen_colours_are_applied_at_once() {
     let (core, own) = (pulse(&fake), Rgb::new(1, 2, 3));
     app.act(|state| {
         spawn(settings::change(core, state, move |settings| {
-            SettingChange::OwnAccent(own).apply(settings);
+            SettingChange::OwnAccent(own, OwnMessages::Plain(own)).apply(settings);
         }))
     });
-    let chosen = format!(r#"data-accent="own" style="--pick: {own};"#);
+    let chosen = format!(r#"data-accent="own" data-messages="white-text" style="--pick: {own};"#);
     app.until("the own colour", |html| html.contains(&chosen))
         .await;
 }

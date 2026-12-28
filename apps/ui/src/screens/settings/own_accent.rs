@@ -1,22 +1,23 @@
-//! The user's own accent: the circle that opens the picker, and the picker.
+//! The user's own colours: the circle that opens the picker, and the picker.
 
-use dioxus::html::input_data::MouseButton;
 use dioxus::prelude::*;
-use pulse_core::model::{Accent, Rgb, Settings, Theme};
+use pulse_core::model::{Accent, OwnMessages, Rgb, Settings, Theme};
 
 use super::appearance::PreviewMessage;
-use crate::components::{FieldKind, TextField};
+use super::colour_sliders::{Brightness, Plane};
+use crate::components::{
+    Icon, IconButton, IconName, RadioGroup, RadioOption, Segmented, TextButton,
+};
 use crate::context::use_strings;
-use crate::view::colour_picker::ColourPicker;
-use crate::view::hsv::{Hsv, PLANE};
-use crate::view::shades::accent_look;
+use crate::view::own_picker::{Edited, OwnPicker};
+use crate::view::shades::AccentLook;
 
 /// Before the accents: every hue around the own colour. `chosen` while that is
 /// the accent.
 #[component]
 pub(super) fn OwnAccentButton(own: Rgb, chosen: bool, onclick: EventHandler<()>) -> Element {
     let s = use_strings();
-    let (accent, style) = accent_look(Accent::Own, own);
+    let look = AccentLook::of(&own_settings(Settings::default(), own, OwnMessages::Accent));
     rsx! {
         button {
             r#type: "button",
@@ -26,21 +27,44 @@ pub(super) fn OwnAccentButton(own: Rgb, chosen: bool, onclick: EventHandler<()>)
             "aria-haspopup": "dialog",
             "aria-current": if chosen { "true" },
             onclick: move |_| onclick.call(()),
-            span { class: "accent-swatch own", "data-accent": accent, style }
+            span {
+                class: "accent-swatch own",
+                "data-accent": look.accent,
+                style: look.style,
+            }
         }
     }
 }
 
-/// The picker: a sample in the light and in the dark, the code of the colour,
-/// a plane of hues, the brightness. Nothing is saved before *Apply*.
-/// Escape cancels.
+/// `settings` with these colours as the accent.
+fn own_settings(settings: Settings, own_accent: Rgb, own_messages: OwnMessages) -> Settings {
+    Settings {
+        accent: Accent::Own,
+        own_accent,
+        own_messages,
+        ..settings
+    }
+}
+
+/// The picker: for the accent or for the messages, a sample in the light and
+/// in the dark, the code of the colour, a plane of hues, the brightness.
+/// Nothing is saved before *Apply*. Escape cancels.
 #[component]
 pub fn OwnAccentDialog(
     settings: Settings,
-    onapply: EventHandler<Rgb>,
+    onapply: EventHandler<(Rgb, OwnMessages)>,
     oncancel: EventHandler<()>,
+    /// Opened at the messages: for the preview.
+    #[props(default)]
+    messages: bool,
 ) -> Element {
-    let mut picker = use_signal(|| ColourPicker::new(settings.own_accent));
+    let mut picker = use_signal(|| {
+        let mut picker = OwnPicker::new(&settings);
+        if messages {
+            picker.edit(Edited::First);
+        }
+        picker
+    });
     rsx! {
         div {
             class: "dialog-backdrop",
@@ -55,12 +79,12 @@ pub fn OwnAccentDialog(
             },
             // Here, not on the plane: a drag goes on outside of it.
             onpointermove: move |event| {
-                if picker.peek().is_dragging() {
-                    let at = event.client_coordinates();
-                    picker.write().drag((at.x, at.y), !event.held_buttons().is_empty());
+                if picker.peek().colour().is_dragging() {
+                    let (at, held) = (event.client_coordinates(), !event.held_buttons().is_empty());
+                    picker.write().change(|colour| colour.drag((at.x, at.y), held));
                 }
             },
-            onpointerup: move |_| picker.write().let_go(),
+            onpointerup: move |_| picker.write().change(|colour| colour.let_go()),
             PickerForm { settings, picker, onapply, oncancel }
         }
     }
@@ -69,14 +93,16 @@ pub fn OwnAccentDialog(
 #[component]
 fn PickerForm(
     settings: Settings,
-    picker: Signal<ColourPicker>,
-    onapply: EventHandler<Rgb>,
+    picker: Signal<OwnPicker>,
+    onapply: EventHandler<(Rgb, OwnMessages)>,
     oncancel: EventHandler<()>,
 ) -> Element {
     let s = use_strings();
     let shown = picker();
-    let (colour, picked) = (shown.colour(), shown.picked());
-    let onpick = move |colour: Hsv| picker.write().pick(colour);
+    let colour = shown.colour().colour();
+    let ready = shown.colour().picked().is_some();
+    let picked = (shown.accent(), shown.messages());
+    let onpick = move |to| picker.write().change(|colour| colour.pick(to));
     rsx! {
         form {
             class: "dialog",
@@ -85,53 +111,140 @@ fn PickerForm(
             "aria-labelledby": "dialog-title",
             onsubmit: move |event| {
                 event.prevent_default();
-                if let Some(colour) = picked {
-                    onapply.call(colour);
+                if ready {
+                    onapply.call(picked);
                 }
             },
             h2 { id: "dialog-title", class: "dialog-title", {s.accent_own} }
-            Samples { settings, own: colour.colour() }
-            TextField {
-                id: "own-accent-code",
-                label: s.colour_code,
-                value: shown.code(),
-                kind: FieldKind::Text,
-                hint: s.colour_code_hint,
-                error: picked.is_none().then(|| s.colour_code_hint.to_owned()),
-                autofocus: true,
-                oninput: move |code| picker.write().type_code(code),
+            Segmented {
+                label: s.accent_own,
+                options: vec![s.own_accent_part.to_owned(), s.messages.to_owned()],
+                selected: usize::from(shown.edited() != Edited::Accent),
+                onselect: move |index: usize| {
+                    let edited = if index == 0 { Edited::Accent } else { Edited::First };
+                    picker.write().edit(edited);
+                },
             }
+            Samples { settings: own_settings(settings, picked.0, picked.1) }
+            CodeRow { picker }
             Plane {
                 colour,
                 onpick,
-                ongrab: move |(window, plane)| picker.write().grab(window, plane),
+                ongrab: move |(window, plane)| {
+                    picker.write().change(|colour| colour.grab(window, plane));
+                },
             }
             Brightness { colour, onpick }
             p { class: "own-accent-about", {s.accent_own_about} }
             div { class: "dialog-actions",
-                button {
-                    r#type: "button",
-                    class: "btn-text",
-                    onclick: move |_| oncancel.call(()),
-                    {s.cancel}
+                if shown.edited() != Edited::Accent {
+                    ResetMessages { picker }
                 }
-                button {
-                    r#type: "submit",
-                    class: "btn-primary",
-                    disabled: picked.is_none(),
-                    {s.apply}
-                }
+                TextButton { label: s.cancel, onclick: move |()| oncancel.call(()) }
+                button { r#type: "submit", class: "btn-primary", disabled: !ready, {s.apply} }
             }
         }
     }
 }
 
-/// Two messages in the user's light theme and two in the dark one, with the
-/// colour as the accent.
+/// Gives the messages the colour of the accent again. It stays when there is
+/// nothing to reset, not even `disabled`: either would take the focus away,
+/// and Escape would not be heard.
 #[component]
-fn Samples(settings: Settings, own: Rgb) -> Element {
+fn ResetMessages(picker: Signal<OwnPicker>) -> Element {
     let s = use_strings();
-    let (accent, style) = accent_look(Accent::Own, own);
+    let follows = picker.read().messages() == OwnMessages::Accent;
+    rsx! {
+        button {
+            r#type: "button",
+            class: "btn-text reset-colour",
+            "aria-disabled": if follows { "true" },
+            onclick: move |_| picker.write().reset_messages(),
+            {s.reset_colour}
+        }
+    }
+}
+
+/// The code of the shown colour; for messages also which of two colours it is,
+/// and the button that adds the second one or takes one away.
+#[component]
+fn CodeRow(picker: Signal<OwnPicker>) -> Element {
+    let s = use_strings();
+    let shown = picker();
+    let wrong = shown.colour().picked().is_none();
+    let for_messages = shown.edited() != Edited::Accent;
+    let gradient = match shown.messages() {
+        OwnMessages::Gradient(first, second) if for_messages => Some([first, second]),
+        _ => None,
+    };
+    rsx! {
+        div { class: "colour-code",
+            if let Some([first, second]) = gradient {
+                RadioGroup {
+                    class: "colour-dots",
+                    label: s.messages,
+                    options: vec![dot(first, s.first_colour), dot(second, s.second_colour)],
+                    selected: usize::from(shown.edited() == Edited::Second),
+                    onselect: move |index: usize| {
+                        let edited = if index == 0 { Edited::First } else { Edited::Second };
+                        picker.write().edit(edited);
+                    },
+                }
+            }
+            input {
+                class: "field-input",
+                r#type: "text",
+                autocomplete: "off",
+                spellcheck: "false",
+                "aria-label": s.colour_code,
+                "aria-invalid": if wrong { "true" },
+                "aria-describedby": if wrong { "colour-code-error" },
+                value: shown.colour().code(),
+                onmounted: move |event: MountedEvent| async move {
+                    let _ = event.data().set_focus(true).await;
+                },
+                oninput: move |event| {
+                    picker.write().change(|colour| colour.type_code(event.value()));
+                },
+            }
+            // One button for both, so that it keeps the focus.
+            if for_messages {
+                IconButton {
+                    icon: if gradient.is_some() { IconName::Close } else { IconName::Plus },
+                    label: if gradient.is_some() { s.remove_colour } else { s.add_colour },
+                    onclick: move |()| {
+                        let mut picker = picker.write();
+                        if gradient.is_some() {
+                            picker.remove_shown();
+                        } else {
+                            picker.add_second();
+                        }
+                    },
+                }
+            }
+        }
+        if wrong {
+            span { id: "colour-code-error", class: "field-error",
+                Icon { name: IconName::Alert, size: 20 }
+                span { {s.colour_code_hint} }
+            }
+        }
+    }
+}
+
+/// One colour of a gradient.
+fn dot(colour: Rgb, name: &'static str) -> RadioOption {
+    RadioOption {
+        face: rsx! { span { class: "colour-dot", style: "--picked: {colour}" } },
+        name: Some(name),
+    }
+}
+
+/// Two messages in the user's light theme and two in the dark one.
+#[component]
+fn Samples(settings: Settings) -> Element {
+    let s = use_strings();
+    let look = AccentLook::of(&settings);
     rsx! {
         div { class: "own-accent-samples", role: "img", "aria-label": s.theme_preview,
             for theme in [Theme::Light, Theme::Dark] {
@@ -140,101 +253,13 @@ fn Samples(settings: Settings, own: Rgb) -> Element {
                     "data-theme": theme.as_str(),
                     "data-light": settings.light_theme.as_str(),
                     "data-dark": settings.dark_theme.as_str(),
-                    "data-accent": accent,
-                    style: style.clone(),
+                    "data-accent": look.accent,
+                    "data-messages": look.messages,
+                    style: look.style.clone(),
                     PreviewMessage { side: "in", text: s.preview_question, time: "09:18" }
                     PreviewMessage { side: "out", text: s.preview_answer, time: "09:20" }
                 }
             }
         }
     }
-}
-
-/// A place in CSS pixels.
-type Point = (f64, f64);
-
-/// Hue and saturation. `ongrab` says where the pointer went down, in the
-/// window and in the plane. The keyboard has a slider for each, unseen.
-#[component]
-fn Plane(colour: Hsv, onpick: EventHandler<Hsv>, ongrab: EventHandler<(Point, Point)>) -> Element {
-    let s = use_strings();
-    let (width, height) = PLANE;
-    let (x, y) = colour.place();
-    rsx! {
-        div {
-            class: "colour-plane",
-            style: "width: {width}px; height: {height}px",
-            // The focus stays in the code, where Enter applies.
-            onmousedown: move |event| event.prevent_default(),
-            onpointerdown: move |event| {
-                if event.trigger_button() == Some(MouseButton::Primary) {
-                    let (window, plane) = (event.client_coordinates(), event.element_coordinates());
-                    ongrab.call(((window.x, window.y), (plane.x, plane.y)));
-                }
-            },
-            input {
-                r#type: "range",
-                class: "visually-hidden",
-                "aria-label": s.colour_hue,
-                min: "0",
-                max: "359",
-                value: "{colour.hue.floor()}",
-                oninput: move |event| {
-                    if let Ok(hue) = event.value().parse() {
-                        onpick.call(Hsv { hue, ..colour });
-                    }
-                },
-            }
-            input {
-                r#type: "range",
-                class: "visually-hidden",
-                "aria-label": s.colour_saturation,
-                min: "0",
-                max: "100",
-                value: percent(colour.saturation),
-                oninput: move |event| {
-                    if let Some(saturation) = part(&event.value()) {
-                        onpick.call(Hsv { saturation, ..colour });
-                    }
-                },
-            }
-            span {
-                class: "colour-thumb",
-                style: "left: {x}px; top: {y}px; --picked: {colour.colour()}",
-            }
-        }
-    }
-}
-
-/// From black to the colour at its brightest.
-#[component]
-fn Brightness(colour: Hsv, onpick: EventHandler<Hsv>) -> Element {
-    let s = use_strings();
-    rsx! {
-        input {
-            r#type: "range",
-            class: "colour-brightness",
-            style: "--picked: {colour.colour()}; --brightest: {colour.brightest()}",
-            "aria-label": s.colour_brightness,
-            min: "0",
-            max: "100",
-            value: percent(colour.brightness),
-            oninput: move |event| {
-                if let Some(brightness) = part(&event.value()) {
-                    onpick.call(Hsv { brightness, ..colour });
-                }
-            },
-        }
-    }
-}
-
-/// A part of one as a slider has it.
-fn percent(part: f64) -> String {
-    (part * 100.0).round().to_string()
-}
-
-/// And back.
-fn part(value: &str) -> Option<f64> {
-    let percent: f64 = value.parse().ok()?;
-    Some(percent / 100.0)
 }

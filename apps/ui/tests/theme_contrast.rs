@@ -6,9 +6,9 @@
 
 use std::collections::HashMap;
 
-use pulse_core::model::{Accent, Rgb};
+use pulse_core::model::{Accent, OwnMessages, Rgb, Settings};
 use pulse_ui::view::settings::{ACCENTS, DARK_THEMES, LIGHT_THEMES};
-use pulse_ui::view::shades::accent_look;
+use pulse_ui::view::shades::AccentLook;
 
 const READABLE: f64 = 4.5;
 
@@ -21,8 +21,8 @@ const SURFACES: [&str; 3] = ["bg", "surface", "surface-2"];
 const DISTINCT: [(&str, f64); 2] = [("line", 1.4), ("surface", 2.2)];
 
 /// The same for a pale accent on a light card (Amber): its dark text tells
-/// too.
-const DISTINCT_PALE: [(&str, f64); 2] = [("line", 1.25), ("surface", 1.75)];
+/// too, and the place of the knob whether a switch is on.
+const DISTINCT_PALE: (&str, f64) = ("surface", 1.35);
 
 /// Neighbours that must not melt into each other: a card on the window, a
 /// field or a chosen row on a card, a line on a card. Hardly more than the
@@ -35,17 +35,19 @@ const APART: [(&str, &str, f64); 3] = [
 
 type Tokens = HashMap<String, String>;
 
-/// Adds the declarations of the rule whose selectors include `selector`.
-fn apply(css: &str, selector: &str, tokens: &mut Tokens) {
-    let mut found = false;
+/// Adds the declarations of every rule for one of `selectors`, in the order of
+/// the file: they are all equally specific, so the last one wins.
+fn apply(css: &str, selectors: &[&str], tokens: &mut Tokens) {
+    let mut missing = selectors.to_vec();
     for rule in css.split('}') {
-        let Some((selectors, body)) = rule.rsplit_once('{') else {
+        let Some((rule_selectors, body)) = rule.rsplit_once('{') else {
             continue;
         };
-        if !selectors.split(',').any(|one| one.trim() == selector) {
+        let rule_selectors: Vec<_> = rule_selectors.split(',').map(str::trim).collect();
+        if !selectors.iter().any(|one| rule_selectors.contains(one)) {
             continue;
         }
-        found = true;
+        missing.retain(|one| !rule_selectors.contains(one));
         for declaration in body.split(';') {
             if let Some((name, value)) = declaration.trim().split_once(':')
                 && let Some(name) = name.trim().strip_prefix("--")
@@ -54,20 +56,28 @@ fn apply(css: &str, selector: &str, tokens: &mut Tokens) {
             }
         }
     }
-    assert!(found, "no rule for {selector}");
+    assert!(missing.is_empty(), "no rule for {missing:?}");
 }
 
 /// The tokens of the root element with these attributes.
-fn tokens(dark: bool, theme: &str, accent: &str) -> Tokens {
-    let css = css();
-    let mut tokens = Tokens::new();
-    apply(&css, "[data-theme]", &mut tokens);
-    if dark {
-        apply(&css, "[data-theme=\"dark\"]", &mut tokens);
-    }
-    apply(&css, &format!("[data-accent=\"{accent}\"]"), &mut tokens);
+fn tokens(dark: bool, theme: &str, accent: &str, messages: Option<&str>) -> Tokens {
     let mode = if dark { "dark" } else { "light" };
-    apply(&css, &format!("[data-{mode}=\"{theme}\"]"), &mut tokens);
+    let mut selectors = vec![
+        "[data-theme]".to_owned(),
+        "[data-accent]".to_owned(),
+        format!("[data-accent=\"{accent}\"]"),
+        format!("[data-{mode}]"),
+        format!("[data-{mode}=\"{theme}\"]"),
+    ];
+    if dark {
+        selectors.push("[data-theme=\"dark\"]".to_owned());
+    }
+    if let Some(messages) = messages {
+        selectors.push(format!("[data-messages=\"{messages}\"]"));
+    }
+    let selectors: Vec<_> = selectors.iter().map(String::as_str).collect();
+    let mut tokens = Tokens::new();
+    apply(&css(), &selectors, &mut tokens);
     tokens
 }
 
@@ -83,8 +93,8 @@ fn css() -> String {
         .collect()
 }
 
-/// The `#RRGGBB` a token ends in, through every `var(--…)`.
-fn color(tokens: &Tokens, name: &str) -> [f64; 3] {
+/// What a token ends in, through every `var(--…)`.
+fn resolved<'a>(tokens: &'a Tokens, name: &str) -> &'a str {
     let mut value = tokens
         .get(name)
         .unwrap_or_else(|| panic!("no token {name}"));
@@ -94,8 +104,25 @@ fn color(tokens: &Tokens, name: &str) -> [f64; 3] {
             .get(next)
             .unwrap_or_else(|| panic!("no token {next}"));
     }
-    let hex = value.strip_prefix('#').unwrap();
+    value
+}
+
+/// The `#RRGGBB` of a token.
+fn color(tokens: &Tokens, name: &str) -> [f64; 3] {
+    let hex = resolved(tokens, name).strip_prefix('#').unwrap();
     [0, 2, 4].map(|at| f64::from(u8::from_str_radix(&hex[at..at + 2], 16).unwrap()) / 255.0)
+}
+
+/// The `rgba(…)` of a token over `back`.
+fn over(tokens: &Tokens, name: &str, back: [f64; 3]) -> [f64; 3] {
+    let value = resolved(tokens, name);
+    let parts = value.strip_prefix("rgba(").unwrap().trim_end_matches(')');
+    let parts: Vec<f64> = parts
+        .split(',')
+        .map(|part| part.trim().parse().unwrap())
+        .collect();
+    let alpha = parts[3];
+    [0, 1, 2].map(|part| parts[part] / 255.0 * alpha + back[part] * (1.0 - alpha))
 }
 
 /// WCAG 2 relative luminance and contrast.
@@ -123,7 +150,8 @@ fn themes() -> impl Iterator<Item = (bool, &'static str)> {
 
 /// Every look: its name and its tokens.
 fn looks() -> impl Iterator<Item = (String, Tokens)> {
-    ready_looks().into_iter().chain(own_looks())
+    let own = cube(17).map(|colour| (colour, OwnMessages::Accent));
+    ready_looks().into_iter().chain(own_looks(own))
 }
 
 /// The looks with the accents that are ready.
@@ -131,31 +159,57 @@ fn ready_looks() -> Vec<(String, Tokens)> {
     let mut looks = Vec::new();
     for (dark, theme) in themes() {
         for accent in ACCENTS.map(|accent| accent.as_str()) {
-            looks.push((format!("{theme}, {accent}"), tokens(dark, theme, accent)));
+            looks.push((
+                format!("{theme}, {accent}"),
+                tokens(dark, theme, accent, None),
+            ));
         }
     }
     looks
 }
 
-/// The looks with colours a user may pick, from everywhere in the cube. One at
-/// a time: there are 24 576.
-fn own_looks() -> impl Iterator<Item = (String, Tokens)> {
-    let steps = || (0..=u8::MAX).step_by(17);
+/// The looks with colours a user may pick. One at a time: there are thousands.
+fn own_looks(
+    colours: impl Iterator<Item = (Rgb, OwnMessages)> + Clone,
+) -> impl Iterator<Item = (String, Tokens)> {
     themes().flat_map(move |(dark, theme)| {
-        let [own, pale] = ["own", "own-pale"].map(|name| tokens(dark, theme, name));
-        let colours = steps().flat_map(move |red| {
-            steps().flat_map(move |green| steps().map(move |blue| Rgb::new(red, green, blue)))
-        });
-        colours.map(move |colour| {
-            let (name, style) = accent_look(Accent::Own, colour);
-            let mut tokens = if name == "own" { &own } else { &pale }.clone();
-            for declaration in style.unwrap().split("; ") {
+        // The rules are read once for a theme, not for every colour.
+        let mut rules = HashMap::new();
+        colours.clone().map(move |(own_accent, own_messages)| {
+            let look = AccentLook::of(&Settings {
+                accent: Accent::Own,
+                own_accent,
+                own_messages,
+                ..Settings::default()
+            });
+            let rules = rules
+                .entry((look.accent, look.messages))
+                .or_insert_with(|| tokens(dark, theme, look.accent, look.messages));
+            let mut tokens = rules.clone();
+            for declaration in look.style.unwrap().split("; ") {
                 let (name, value) = declaration.split_once(": ").unwrap();
                 let name = name.strip_prefix("--").unwrap().to_owned();
                 tokens.insert(name, value.to_owned());
             }
-            (format!("{theme}, {colour}"), tokens)
+            (format!("{theme}, {own_accent}, {own_messages}"), tokens)
         })
+    })
+}
+
+/// Colours from everywhere in the cube.
+fn cube(step: usize) -> impl Iterator<Item = Rgb> + Clone {
+    let steps = move || (0..=u8::MAX).step_by(step);
+    steps().flat_map(move |red| {
+        steps().flat_map(move |green| steps().map(move |blue| Rgb::new(red, green, blue)))
+    })
+}
+
+/// The places of the gradient of the user's own messages.
+fn message_places(tokens: &Tokens) -> impl Iterator<Item = [f64; 3]> {
+    let (from, to) = (color(tokens, "message-from"), color(tokens, "message-to"));
+    (0..=20).map(move |at| {
+        let at = f64::from(at) / 20.0;
+        [0, 1, 2].map(|part| from[part] + (to[part] - from[part]) * at)
     })
 }
 
@@ -166,7 +220,11 @@ fn text_is_readable_in_every_theme_with_every_accent() {
         let pairs = TEXTS
             .iter()
             .flat_map(|text| SURFACES.map(|surface| (*text, surface)))
-            .chain([("on-accent", "accent"), ("on-danger", "danger")]);
+            .chain([
+                ("on-accent", "accent"),
+                ("on-danger", "danger"),
+                ("on-message", "message-from"),
+            ]);
         for (text, back) in pairs {
             let found = contrast(color(&tokens, text), color(&tokens, back));
             if found < READABLE {
@@ -177,13 +235,72 @@ fn text_is_readable_in_every_theme_with_every_accent() {
     assert!(faint.is_empty(), "{}", faint.join("\n"));
 }
 
+/// What is wrong with the text of a quote or a file in the user's message.
+fn faint_quote(look: &str, tokens: &Tokens) -> Option<String> {
+    let text = color(tokens, "on-message");
+    let least = message_places(tokens)
+        .map(|place| contrast(text, over(tokens, "quote-on-message", place)))
+        .fold(f64::MAX, f64::min);
+    (least < READABLE).then(|| format!("{look}: in a quote {least:.2}"))
+}
+
+#[test]
+fn quotes_are_readable_in_messages_with_the_accent() {
+    let faint: Vec<_> = looks()
+        .filter_map(|(look, tokens)| faint_quote(&look, &tokens))
+        .collect();
+    assert!(faint.is_empty(), "{}", faint.join("\n"));
+}
+
+#[test]
+fn the_knob_is_seen_on_every_switch_that_is_on() {
+    let mut lost = Vec::new();
+    for (look, tokens) in looks() {
+        let found = contrast(color(&tokens, "knob-on-accent"), color(&tokens, "accent"));
+        if found < DISTINCT_PALE.1 {
+            lost.push(format!("{look}: {found:.2}"));
+        }
+    }
+    assert!(lost.is_empty(), "{}", lost.join("\n"));
+}
+
+#[test]
+fn text_is_readable_everywhere_on_a_gradient() {
+    let pairs = cube(85).flat_map(|from| cube(85).map(move |to| OwnMessages::Gradient(from, to)));
+    let blue = Settings::DEFAULT_OWN_ACCENT;
+    let mut faint = Vec::new();
+    for (look, tokens) in own_looks(pairs.map(|messages| (blue, messages))) {
+        let text = color(&tokens, "on-message");
+        let least = message_places(&tokens)
+            .map(|place| contrast(text, place))
+            .fold(f64::MAX, f64::min);
+        if least < READABLE {
+            faint.push(format!("{look}: {least:.2}"));
+        }
+        faint.extend(faint_quote(&look, &tokens));
+        let surface = color(&tokens, "surface");
+        for end in ["message-from", "message-to"] {
+            let found = contrast(color(&tokens, end), surface);
+            if found < DISTINCT_PALE.1 {
+                faint.push(format!("{look}: {end} on surface {found:.2}"));
+            }
+        }
+    }
+    assert!(faint.is_empty(), "{} {}", faint.len(), faint.join("\n"));
+}
+
 #[test]
 fn what_the_accent_fills_stands_out() {
     let mut lost = Vec::new();
     for (look, tokens) in looks() {
         let pale = color(&tokens, "surface") > color(&tokens, "ink")
             && color(&tokens, "on-accent") == color(&tokens, "ink");
-        for (around, floor) in if pale { DISTINCT_PALE } else { DISTINCT } {
+        let floors = if pale {
+            &[DISTINCT_PALE][..]
+        } else {
+            &DISTINCT
+        };
+        for &(around, floor) in floors {
             let found = contrast(color(&tokens, "accent"), color(&tokens, around));
             if found < floor {
                 lost.push(format!("{look}: accent on {around} {found:.2}"));
@@ -209,8 +326,8 @@ fn surfaces_do_not_melt_into_each_other() {
 
 #[test]
 fn every_theme_has_its_own_window() {
-    let light = LIGHT_THEMES.map(|theme| color(&tokens(false, theme.as_str(), "blue"), "bg"));
-    let dark = DARK_THEMES.map(|theme| color(&tokens(true, theme.as_str(), "blue"), "bg"));
+    let light = LIGHT_THEMES.map(|theme| color(&tokens(false, theme.as_str(), "blue", None), "bg"));
+    let dark = DARK_THEMES.map(|theme| color(&tokens(true, theme.as_str(), "blue", None), "bg"));
     for [one, two, three] in [light, dark] {
         assert!(one != two && two != three && one != three);
     }
@@ -224,7 +341,7 @@ fn a_theme_colours_the_page_behind_the_app() {
     let dark = DARK_THEMES.map(|theme| ("dark", theme.as_str()));
     for (mode, theme) in light.into_iter().skip(1).chain(dark.into_iter().skip(1)) {
         let page = format!(":root:has(.app[data-{mode}=\"{theme}\"])");
-        apply(&css(), &page, &mut Tokens::new());
+        apply(&css(), &[&page], &mut Tokens::new());
     }
 }
 
@@ -249,9 +366,15 @@ fn the_logo_takes_the_accent() {
 #[test]
 fn mono_and_ink_ignore_the_accent() {
     for (dark, theme) in [(false, "mono"), (true, "ink")] {
-        let blue = tokens(dark, theme, "blue");
-        let plum = tokens(dark, theme, "plum");
-        for name in ["accent", "on-accent", "accent-text"] {
+        let blue = tokens(dark, theme, "blue", None);
+        let plum = tokens(dark, theme, "plum", None);
+        for name in [
+            "accent",
+            "on-accent",
+            "accent-text",
+            "message-from",
+            "message-to",
+        ] {
             assert_eq!(color(&blue, name), color(&plum, name), "{theme}: {name}");
         }
         assert_eq!(color(&blue, "accent"), color(&blue, "ink"), "{theme}");

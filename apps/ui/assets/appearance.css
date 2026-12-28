@@ -148,20 +148,22 @@
   background: var(--pick-tint);
 }
 
-/* The ready accents next to the circle that opens the picker. */
+/* The circle that opens the picker is the first of the row: it stands in a gap
+   the ready accents leave, so that their next row begins under it. */
 .setting-choices {
-  display: flex;
-  gap: var(--gap-l);
+  position: relative;
 }
 
-.setting-choices > [role="radiogroup"] {
-  flex: 1 1 0;
-  min-width: 0;
+.own-accent-button + .accent-swatches::before {
+  content: "";
+  width: var(--control);
+  height: var(--control);
 }
 
 .own-accent-button {
-  flex: none;
-  align-self: flex-start;
+  position: absolute;
+  top: 0;
+  left: 0;
   padding: 0;
   border: 0;
   border-radius: var(--radius-round);
@@ -207,6 +209,56 @@
   padding: var(--gap-m);
   background: var(--bg);
   color: var(--ink);
+}
+
+/* The code of a colour between the colours of a gradient and a button. */
+.colour-code {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-s);
+}
+
+.colour-code .field-input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.colour-dots {
+  flex: none;
+  display: flex;
+  gap: var(--gap-m);
+  padding: 5px;
+}
+
+.colour-dots button {
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: transparent;
+}
+
+.colour-dots button[aria-checked="true"] {
+  box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent-text);
+}
+
+.colour-dots button:focus-visible {
+  outline-offset: 7px;
+}
+
+.colour-dot {
+  display: block;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-round);
+  background: var(--picked);
+  box-shadow: var(--shadow-outline);
+}
+
+/* At the other end than *Cancel* and *Apply*. */
+.dialog-actions .reset-colour {
+  margin-right: auto;
+  padding: 0;
+  white-space: nowrap;
 }
 
 .colour-plane {

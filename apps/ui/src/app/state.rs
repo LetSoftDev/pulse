@@ -75,6 +75,8 @@ pub struct AppState {
     pub chat_search: Signal<Option<String>>,
     /// Bumped to move the keyboard focus to that search while it is open.
     pub chat_search_focus: Signal<u64>,
+    /// Bumped to move the keyboard focus to the composer.
+    pub composer_focus: Signal<u64>,
     /// The message the open chat scrolls to and highlights (a chosen
     /// search hit).
     pub highlight: Signal<Option<Highlight>>,
@@ -152,6 +154,7 @@ impl AppState {
             search_focus: Signal::new(0),
             chat_search: Signal::new(None),
             chat_search_focus: Signal::new(0),
+            composer_focus: Signal::new(0),
             highlight: Signal::new(None),
             original: Signal::new(None),
             chats: Signal::new(0),

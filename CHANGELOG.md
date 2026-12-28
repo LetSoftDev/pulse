@@ -261,7 +261,11 @@ All notable changes to this project are documented here. The format follows
 ### Fixed
 
 - Fast typing, a password manager or dictation no longer lose letters in the text
-  fields while Pulse is busy.
+  fields while Pulse is busy, nor after a password was refused.
+- The menu of a message near the bottom of the chat is no longer cut off by the
+  message field.
+- After *Reply* you can type at once: the cursor is in the message field.
+- Escape closes a menu that was opened with the mouse too.
 - A person keeps their name when a mail program, Pulse included, writes their
   address in its place.
 - The message about an unreachable mail server names the port too as a thing to

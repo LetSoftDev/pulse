@@ -87,6 +87,8 @@ mod remind_tests;
 #[cfg(test)]
 mod removal_tests;
 #[cfg(test)]
+mod reply_tests;
+#[cfg(test)]
 mod row_menu_tests;
 #[cfg(test)]
 mod search_tests;

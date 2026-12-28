@@ -155,13 +155,7 @@ pub fn SearchField(
     #[props(default)] focus: u64,
     oninput: EventHandler<String>,
 ) -> Element {
-    let mut field = use_signal(|| None::<Rc<MountedData>>);
-    let at_first = use_hook(|| focus);
-    use_effect(use_reactive!(|focus| {
-        if focus != at_first {
-            take_focus(field.peek().clone());
-        }
-    }));
+    let mut field = use_focus_on_change(focus);
     rsx! {
         div { class: "search",
             Icon { name: IconName::Search, size: 20 }
@@ -182,11 +176,54 @@ pub fn SearchField(
     }
 }
 
+/// Moves the keyboard focus to a field each time `focus` changes; the field
+/// is to be put into the signal by its `onmounted`.
+pub(super) fn use_focus_on_change(focus: u64) -> Signal<Option<Rc<MountedData>>> {
+    let field = use_signal(|| None::<Rc<MountedData>>);
+    let mut last = use_hook(|| CopyValue::new(focus));
+    use_effect(use_reactive!(|focus| {
+        if last.replace(focus) != focus {
+            take_focus(field.peek().clone());
+        }
+    }));
+    field
+}
+
 /// Moves the keyboard focus to `field`, once it is on the page.
 fn take_focus(field: Option<Rc<MountedData>>) {
     if let Some(field) = field {
         spawn(async move {
             let _ = field.set_focus(true).await;
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_events::{mount, settle};
+
+    #[test]
+    fn a_field_takes_the_focus_at_each_change_only() {
+        let mut dom = VirtualDom::new(|| {
+            let focus = use_context_provider(|| Signal::new(7_u64));
+            let mut field = use_focus_on_change(focus());
+            rsx! {
+                input { onmounted: move |event| field.set(Some(event.data())) }
+            }
+        });
+        dom.rebuild_in_place();
+        let taken = mount(&dom);
+        let mut focused = |bump: u64| {
+            dom.in_scope(ScopeId::APP, || {
+                *consume_context::<Signal<u64>>().write() += bump
+            });
+            settle(&mut dom);
+            taken.get()
+        };
+        assert_eq!(focused(0), 0, "not when it appears");
+        assert_eq!(focused(1), 1);
+        assert_eq!(focused(0), 1);
+        assert_eq!(focused(1), 2);
     }
 }

@@ -825,24 +825,16 @@ a.btn-primary {
   background: var(--surface);
   /* It may lie on a panel of the same colour. */
   box-shadow: var(--shadow-outline), var(--shadow-raised);
+  outline: none;
 }
 
-/* At the pointer, moved back into the window near its edges. */
+/* Where the click was, moved back into the window near its edges. */
 .context-menu {
   --menu-height: calc(var(--menu-items) * var(--menu-item) + 2 * var(--pad-menu));
   position: fixed;
   top: max(0px, min(var(--menu-y), calc(100vh - var(--menu-height) - var(--gap-s))));
   left: min(var(--menu-x), calc(100vw - var(--menu-max) - var(--gap-s)));
   max-width: var(--menu-max);
-  outline: none;
-}
-
-.message.in .menu {
-  left: 0;
-}
-
-.message.out .menu {
-  right: 0;
 }
 
 .menu button {

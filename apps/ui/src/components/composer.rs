@@ -6,6 +6,7 @@ use dioxus::prelude::*;
 use pulse_core::EmailAddress;
 
 use super::buttons::SoftButton;
+use super::fields::use_focus_on_change;
 use super::file_card::{FileAction, FileCard};
 use super::icon::{Icon, IconName};
 use super::typed::TypedTextArea;
@@ -34,7 +35,8 @@ pub struct ComposerFile {
 /// while an input method composes; Escape drops the reply. `answers_encrypted`
 /// warns that the answer goes out in the clear, unless the `lock` is closed;
 /// a lock that holds the message back says why, and nothing can be sent;
-/// `onkey` shows the key of the person it waits for.
+/// `onkey` shows the key of the person it waits for. Each change of `focus`
+/// moves the keyboard focus to the text.
 #[component]
 pub fn Composer(
     #[props(into)] text: String,
@@ -45,6 +47,7 @@ pub fn Composer(
     #[props(default)] lock: Option<LockView>,
     can_send: bool,
     #[props(default)] busy: bool,
+    #[props(default)] focus: u64,
     oninput: EventHandler<String>,
     onsend: EventHandler<()>,
     onsend_later: EventHandler<()>,
@@ -96,7 +99,7 @@ pub fn Composer(
                     }
                     Icon { name: IconName::Plus }
                 }
-                MessageText { text, encrypted: closed, can_send, busy, oninput, onsend, onclear_reply }
+                MessageText { text, encrypted: closed, can_send, busy, focus, oninput, onsend, onclear_reply }
                 if lock.is_some() {
                     LockButton { closed, busy, onclick: onlock }
                 }
@@ -207,11 +210,13 @@ fn MessageText(
     encrypted: bool,
     can_send: bool,
     busy: bool,
+    focus: u64,
     oninput: EventHandler<String>,
     onsend: EventHandler<()>,
     onclear_reply: EventHandler<()>,
 ) -> Element {
     let s = use_strings();
+    let mut field = use_focus_on_change(focus);
     let placeholder = if encrypted {
         s.encrypted_placeholder
     } else {
@@ -227,6 +232,7 @@ fn MessageText(
             // is what was shown.
             readonly: busy,
             value: "{text}",
+            onmounted: move |event: MountedEvent| field.set(Some(event.data())),
             oninput: move |text| oninput.call(text),
             onkeydown: move |event: KeyboardEvent| {
                 let key = event.key().to_string();

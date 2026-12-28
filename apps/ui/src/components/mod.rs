@@ -59,4 +59,6 @@ mod control_tests;
 #[cfg(test)]
 mod file_card_tests;
 #[cfg(test)]
+mod menu_tests;
+#[cfg(test)]
 mod tests;

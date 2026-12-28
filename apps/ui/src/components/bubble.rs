@@ -155,8 +155,10 @@ fn MessageActions(
     ondelete: EventHandler<()>,
 ) -> Element {
     let s = use_strings();
+    let shown = [can_reply, can_forward, can_show_original, true, can_reply];
+    let items = shown.into_iter().filter(|shown| *shown).count();
     rsx! {
-        Menu { label: s.message_actions, class: "message-actions",
+        Menu { label: s.message_actions, class: "message-actions", items,
             if can_reply {
                 MenuItem { onclick: onreply, {s.reply} }
             }

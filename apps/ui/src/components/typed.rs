@@ -1,18 +1,22 @@
 //! Inputs that lose no letter to fast typing.
 //!
-//! A drawn `value` reaches the page a moment after the event it answers.
-//! Were it drawn for every letter, one typed in that moment would be
-//! overwritten: a busy window loses letters at a brisk pace, and any window
-//! those of a password manager or of dictation. So these inputs are drawn
-//! again only when Pulse changes the text (a sent message empties the
-//! composer), not when the user does.
+//! A drawn `value` reaches the page a moment after the event it answers, over
+//! the letters typed in that moment: a busy window loses letters at a brisk
+//! pace, and any window those of a password manager or of dictation. Dioxus
+//! writes a `value` whenever it draws the input, also for another attribute,
+//! such as the mark of an error that the first letter takes away. So here it
+//! is written only when Pulse changes the text (a sent message empties the
+//! composer).
 
+use dioxus::core::needs_update;
 use dioxus::prelude::*;
 
 /// The text of an input, as the page last had it.
 #[derive(Clone, Copy, PartialEq)]
 struct Typed {
     text: CopyValue<String>,
+    /// What the page had when Pulse last changed the text.
+    before: CopyValue<String>,
     /// Counts the changes that did not come from the page: each is drawn.
     changes: u32,
 }
@@ -20,17 +24,43 @@ struct Typed {
 /// `value` against what was typed last; a difference is a change by Pulse.
 fn use_typed(value: &str) -> Typed {
     let mut text = use_hook(|| CopyValue::new(value.to_owned()));
+    let mut before = use_hook(|| CopyValue::new(value.to_owned()));
     let mut changes = use_hook(|| CopyValue::new(0));
     if *text.peek() != value {
-        text.set(value.to_owned());
+        before.set(text.replace(value.to_owned()));
         *changes.write() += 1;
     }
     let changes = *changes.peek();
-    Typed { text, changes }
+    Typed {
+        text,
+        before,
+        changes,
+    }
 }
 
-/// An `input` with a text, not checked for spelling. Its other attributes should not change while
-/// the user types: such a change draws the text too.
+/// The `value` of the input as an attribute that is written only when it
+/// differs from the one drawn before: the text as Pulse last changed it.
+///
+/// Changed back to that very text (emptied, typed into and emptied again), it
+/// would not differ. Then what was typed is drawn first, which the page has
+/// already, and the change right after it.
+fn use_value(typed: Typed) -> Vec<Attribute> {
+    let mut drawn = use_hook(|| CopyValue::new((typed.text.peek().clone(), typed.changes)));
+    let (mut value, mut change) = drawn.peek().clone();
+    if change != typed.changes {
+        let (text, before) = (typed.text.peek().clone(), typed.before.peek().clone());
+        if value == text && before != text {
+            value = before;
+            needs_update();
+        } else {
+            (value, change) = (text, typed.changes);
+        }
+        drawn.set((value.clone(), change));
+    }
+    vec![Attribute::new("value", value, None, false)]
+}
+
+/// An `input` with a text, not checked for spelling.
 #[component]
 pub(crate) fn TypedInput(
     value: String,
@@ -56,15 +86,16 @@ fn DrawnInput(
     attributes: Vec<Attribute>,
 ) -> Element {
     let mut text = typed.text;
+    let value = use_value(typed);
     rsx! {
         input {
             spellcheck: "false",
-            value: "{text.peek()}",
             onmounted: move |event| onmounted.call(event),
             oninput: move |event| {
                 text.set(event.value());
                 oninput.call(event.value());
             },
+            ..value,
             ..attributes,
         }
     }
@@ -98,15 +129,16 @@ fn DrawnTextArea(
     attributes: Vec<Attribute>,
 ) -> Element {
     let mut text = typed.text;
+    let value = use_value(typed);
     rsx! {
         textarea {
-            value: "{text.peek()}",
             onmounted: move |event| onmounted.call(event),
             onkeydown: move |event| onkeydown.call(event),
             oninput: move |event| {
                 text.set(event.value());
                 oninput.call(event.value());
             },
+            ..value,
             ..attributes,
         }
     }
@@ -114,17 +146,13 @@ fn DrawnTextArea(
 
 #[cfg(test)]
 mod tests {
-    use std::any::Any;
-    use std::rc::Rc;
-
     use dioxus::dioxus_core::{ElementId, Mutation, Mutations};
-    use dioxus_html::{
-        PlatformEventData, SerializedFormData, SerializedHtmlEventConverter, set_event_converter,
-    };
+    use dioxus_html::SerializedFormData;
 
     use super::*;
     use crate::components::{Composer, FieldKind, SearchField, TextArea, TextField};
     use crate::i18n::Language;
+    use crate::test_events;
 
     type Text = Signal<String>;
 
@@ -136,7 +164,7 @@ mod tests {
 
     impl Page {
         fn new(field: fn() -> Element) -> Self {
-            set_event_converter(Box::new(SerializedHtmlEventConverter));
+            test_events::install();
             let mut dom = VirtualDom::new_with_props(
                 |field: fn() -> Element| {
                     use_context_provider(|| Signal::new(Language::English));
@@ -161,6 +189,8 @@ mod tests {
         fn written(&mut self) -> Vec<String> {
             let mut changes = Mutations::default();
             self.dom.render_immediate(&mut changes);
+            // What the first drawing asked for (`use_value`).
+            self.dom.render_immediate(&mut changes);
             let texts = changes.edits.into_iter().filter_map(|edit| match edit {
                 Mutation::SetAttribute {
                     name: "value",
@@ -181,8 +211,7 @@ mod tests {
         /// The user's text in the input is now `text`.
         fn typed(&mut self, text: &str) {
             let form = SerializedFormData::new(text.to_owned(), Vec::new());
-            let data: Rc<dyn Any> = Rc::new(PlatformEventData::new(Box::new(form)));
-            let event = Event::new(data, true);
+            let event = test_events::event(form, true);
             self.dom.runtime().handle_event("input", event, self.input);
         }
 
@@ -197,11 +226,19 @@ mod tests {
         }
     }
 
-    const FIELDS: [fn() -> Element; 4] = [
+    const FIELDS: [fn() -> Element; 5] = [
         || {
             let mut text = consume_context::<Text>();
             rsx! {
                 TextField { id: "f", label: "Name", kind: FieldKind::Text, value: text(), oninput: move |typed| text.set(typed) }
+            }
+        },
+        // After a refused password: the first letter takes the mark away.
+        || {
+            let mut text = consume_context::<Text>();
+            let error = text().is_empty().then(|| "Wrong password".to_owned());
+            rsx! {
+                TextField { id: "f", label: "Password", kind: FieldKind::Password, value: text(), error, oninput: move |typed| text.set(typed) }
             }
         },
         || {
@@ -243,7 +280,7 @@ mod tests {
     fn what_the_user_types_is_not_written_back() {
         for field in FIELDS {
             let mut page = Page::new(field);
-            for typed in ["h", "he", "hey"] {
+            for typed in ["h", "he", "he\ny"] {
                 page.typed(typed);
                 assert_eq!(page.text().peek().as_str(), typed);
                 assert_eq!(page.written(), Vec::<String>::new());
@@ -258,7 +295,8 @@ mod tests {
             page.typed("hey");
             page.written();
             page.pulse_sets("");
-            assert_eq!(page.written(), [""], "emptied, as after sending");
+            // What the page has already, then the change.
+            assert_eq!(page.written(), ["hey", ""], "emptied, as after sending");
             page.typed("a");
             page.written();
             page.pulse_sets("a draft");

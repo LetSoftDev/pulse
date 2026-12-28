@@ -15,3 +15,6 @@ pub mod preview;
 pub mod screens;
 pub mod style;
 pub mod view;
+
+#[cfg(test)]
+mod test_events;

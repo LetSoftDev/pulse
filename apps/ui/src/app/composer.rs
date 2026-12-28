@@ -88,6 +88,7 @@ pub fn ComposerContainer(
             lock: shown_lock.and_then(|shown| shown.lock),
             can_send: ready && lock_known && shown.can_send(),
             busy: !ready || shown.sending,
+            focus: (state.composer_focus)(),
             oninput: move |text| edit(Change::Text(text)),
             onsend: move |()| {
                 spawn(send(env_send.clone(), conversation, None, state, s));
@@ -212,6 +213,18 @@ pub fn apply(state: AppState, conversation: ConversationId, change: Change) -> b
     }
     draft.edited();
     true
+}
+
+/// The draft answers `message`; the user can type the answer at once.
+pub(super) fn reply_to(
+    env: &AppEnv,
+    owner: Owner,
+    state: AppState,
+    message: pulse_core::MessageId,
+) {
+    edit_draft(env, owner, state, Change::Reply(message));
+    let mut focus = state.composer_focus;
+    focus += 1;
 }
 
 /// Loads the conversation's draft when it opens and after *Edit*. If it

@@ -13,7 +13,7 @@ use pulse_core::{ConversationId, CoreResult, MessageId, OutboxJobId, Timestamp};
 use super::attach::attach;
 use super::chat_actions::{DeleteTarget, ask_delete, chat_handler};
 use super::chat_search;
-use super::composer::{Change, ComposerContainer, Owner, edit_draft};
+use super::composer::{self, ComposerContainer, Owner};
 use super::encryption;
 use super::env::{AppEnv, SaveDownload};
 use super::files;
@@ -232,7 +232,7 @@ impl PaneHandlers {
                 spawn(load_older(env_more.pulse.clone(), id, pages));
             }),
             reply: EventHandler::new(move |message| {
-                edit_draft(&env_reply, owner, state, Change::Reply(message));
+                composer::reply_to(&env_reply, owner, state, message);
             }),
             forward: EventHandler::new(move |message| {
                 forward::open(state, &messages.peek(), message, s);

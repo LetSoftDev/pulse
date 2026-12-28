@@ -8,8 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
-- Pulse stays in the menu bar when its window is closed: a dot on the icon says
-  that there are new messages, its menu how many. *Quit Pulse* there or ⌘Q ends
+- Pulse stays in the menu bar when its window is closed: a softly blinking dot on
+  the icon says that there are new messages, its menu how many. The dot stands still
+  with *Reduce motion* in the system settings. *Quit Pulse* there or ⌘Q ends
   it.
 - Pulse starts when you log in, without its window. *Open at login* in Settings
   turns that off.

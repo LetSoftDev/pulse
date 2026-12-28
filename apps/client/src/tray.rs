@@ -1,14 +1,18 @@
-//! Pulse in the right half of the menu bar: a dot on the icon while there are
-//! new messages; the menu says how many, opens the window and quits.
+//! Pulse in the right half of the menu bar: a dot on the icon that blinks softly
+//! while there are new messages; the menu says how many, opens the window and quits.
 
 use std::cell::RefCell;
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 use dioxus_desktop::icon_from_memory;
 use dioxus_desktop::muda::{Menu, MenuItem, PredefinedMenuItem as System};
-use dioxus_desktop::trayicon::{TrayIcon, TrayIconBuilder};
+use dioxus_desktop::trayicon::{Icon, TrayIcon, TrayIconBuilder};
+use objc2::MainThreadMarker;
+use objc2::rc::Retained;
+use objc2_app_kit::{NSImage, NSStatusBarButton, NSWorkspace};
 use pulse_ui::i18n::Strings;
 
+use crate::blink::frames;
 use crate::menu::QUIT;
 
 /// The id macOS reports *Open Pulse* with.
@@ -23,6 +27,12 @@ thread_local! {
 
 struct Tray {
     icon: TrayIcon,
+    /// The icon while nothing is new.
+    nothing_new: Retained<NSImage>,
+    /// The icon with its dot, from full to faintest ([`frames`]). Made once:
+    /// `tray-icon` would make a PNG file of each frame every time.
+    new: Vec<Retained<NSImage>>,
+    has_new: bool,
     /// How many messages are new. Not a command.
     status: MenuItem,
     open: MenuItem,
@@ -43,6 +53,18 @@ pub fn show(s: &Strings, unread: u32) {
     });
 }
 
+/// Shows the dot as in this frame of [`frames`], if there is one. It stays full
+/// where the user asked macOS for less motion. Only on the main thread.
+pub fn show_dot(frame: usize) {
+    SHOWN.with_borrow(|shown| {
+        let Some(tray) = shown.as_ref().filter(|tray| tray.has_new) else {
+            return;
+        };
+        let still = NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion();
+        tray.show_image(tray.new.get(if still { 0 } else { frame }));
+    });
+}
+
 /// Takes the icon away. Only on the main thread.
 pub fn hide() {
     SHOWN.take();
@@ -60,8 +82,19 @@ impl Tray {
             &System::separator(),
             &quit,
         ])?;
-        let tray = Self {
-            icon: TrayIconBuilder::new().with_menu(Box::new(menu)).build()?,
+        let icon = TrayIconBuilder::new().with_menu(Box::new(menu)).build()?;
+        let new = frames(NOTHING_NEW, NEW)?;
+        let nothing_new =
+            icon_from_memory(NOTHING_NEW).map_err(|error| anyhow::anyhow!("{error}"))?;
+        let mut tray = Self {
+            new: new
+                .into_iter()
+                .map(|frame| image(&icon, frame))
+                .collect::<Result<_>>()?,
+            // The last one made is the one macOS shows.
+            nothing_new: image(&icon, nothing_new)?,
+            has_new: false,
+            icon,
             status,
             open,
             quit,
@@ -70,18 +103,43 @@ impl Tray {
         Ok(tray)
     }
 
-    fn update(&self, s: &Strings, unread: u32) -> Result<()> {
+    fn update(&mut self, s: &Strings, unread: u32) -> Result<()> {
         let status = status(s, unread);
         self.status.set_text(&status);
         self.open.set_text(s.menu_open);
         self.quit.set_text(s.menu_quit);
         self.icon.set_tooltip(Some(&status))?;
-        let icon = icon_from_memory(if unread > 0 { NEW } else { NOTHING_NEW })
-            .map_err(|error| anyhow::anyhow!("{error}"))?;
-        // A template: macOS gives it the colour of the menu bar.
-        self.icon.set_icon_with_as_template(Some(icon), true)?;
+        // One more message does not disturb the blinking.
+        if self.has_new != (unread > 0) {
+            self.has_new = unread > 0;
+            self.show_image(if self.has_new {
+                self.new.first()
+            } else {
+                Some(&self.nothing_new)
+            });
+        }
         Ok(())
     }
+
+    fn show_image(&self, image: Option<&Retained<NSImage>>) {
+        if let (Some(button), Some(image)) = (button(&self.icon), image) {
+            button.setImage(Some(image));
+        }
+    }
+}
+
+/// What macOS shows of `tray`.
+fn button(tray: &TrayIcon) -> Option<Retained<NSStatusBarButton>> {
+    tray.ns_status_item()?.button(MainThreadMarker::new()?)
+}
+
+/// `icon` as macOS wants it, which is what `tray` shows from now on.
+fn image(tray: &TrayIcon, icon: Icon) -> Result<Retained<NSImage>> {
+    // A template: macOS gives it the colour of the menu bar.
+    tray.set_icon_with_as_template(Some(icon), true)?;
+    button(tray)
+        .and_then(|button| button.image())
+        .context("the icon has no image")
 }
 
 fn status(s: &Strings, unread: u32) -> String {
@@ -94,7 +152,6 @@ fn status(s: &Strings, unread: u32) -> String {
 
 #[cfg(test)]
 mod tests {
-    use dioxus_desktop::trayicon::Icon;
     use pulse_ui::i18n::{EN, RU};
 
     use super::*;
@@ -107,9 +164,8 @@ mod tests {
     }
 
     #[test]
-    fn both_icons_can_be_read() {
-        for png in [NOTHING_NEW, NEW] {
-            assert!(icon_from_memory::<Icon>(png).is_ok());
-        }
+    fn the_icons_can_be_read() {
+        assert!(icon_from_memory::<Icon>(NOTHING_NEW).is_ok());
+        assert!(frames(NOTHING_NEW, NEW).is_ok());
     }
 }

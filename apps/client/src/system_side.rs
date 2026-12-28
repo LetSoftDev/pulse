@@ -12,6 +12,7 @@ use pulse_ui::app::NoticeClicks;
 use pulse_ui::i18n::Strings;
 
 use crate::background::{Status, watch};
+use crate::blink::blink;
 use crate::login_item::LoginItem;
 use crate::main_window::{self, on_main};
 use crate::{menu, tray};
@@ -52,9 +53,15 @@ pub fn use_system_side(side: Option<SystemSide>, s: &Strings) {
                 on_main(main_window::show);
             }
         });
+        let (new_mail, wait) = tokio::sync::watch::channel(false);
+        tokio::spawn(blink(wait, |frame| on_main(move || tray::show_dot(frame))));
         tokio::spawn(async move {
             let (pulse, locale) = (side.pulse.clone(), side.locale.clone());
-            watch(pulse, locale, move |now, before| side.apply(now, before)).await;
+            let changed = move |now: Status, before| {
+                new_mail.send_replace(now.unread > 0);
+                side.apply(now, before);
+            };
+            watch(pulse, locale, changed).await;
         });
     });
 }

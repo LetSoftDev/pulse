@@ -33,6 +33,12 @@ was watched, while work sent to the main queue ran at once.
   nothing is unread in *Chats*, with it otherwise. It counts what the Dock
   counts. Its menu gives the number, never a name or a text: a menu bar is seen in
   every shared screen.
+- **The dot blinks softly** while there are new messages: it fades and comes back
+  within 1.6 seconds, then rests for two (`blink.rs`). It never goes altogether, or a
+  glance could miss it, and stands still where the user asked macOS for less motion.
+  The images are made once. In a test program with a hidden window the steps came
+  evenly, at about 1.3% of one processor core with a rest of 1.4 seconds, against 2.5%
+  when each image was made anew. Without new messages no timer runs.
 - **At login** macOS reads a launch agent,
   `~/Library/LaunchAgents/dev.letsoft.pulse.plist`, that runs
   `/usr/bin/open -g Pulse.app --args --at-login`. Through `open` there is never a
@@ -57,6 +63,9 @@ was watched, while work sent to the main queue ran at once.
 - **Quitting with the window, as before:** the icon would be gone when it is needed.
 - **Keeping the page awake** instead of going around it: rests on private settings of
   WebKit.
+- **Core Animation for the dot,** which would cost less: a second image above the
+  icon, whose colour and clicks would have to match the menu bar's, and another
+  crate.
 
 ## Consequences
 

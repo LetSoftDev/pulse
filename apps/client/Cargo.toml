@@ -32,11 +32,12 @@ dioxus-document.workspace = true
 dispatch2.workspace = true
 objc2.workspace = true
 objc2-app-kit.workspace = true
+png.workspace = true
 wry.workspace = true
 
 [dev-dependencies]
 pulse-core = { workspace = true, features = ["testing"] }
-tokio = { workspace = true, features = ["macros"] }
+tokio = { workspace = true, features = ["macros", "test-util"] }
 
 [lints]
 workspace = true

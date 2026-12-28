@@ -4829,6 +4829,7 @@ dependencies = [
  "jiff",
  "objc2",
  "objc2-app-kit",
+ "png 0.17.16",
  "pulse-core",
  "pulse-runtime",
  "pulse-ui",

@@ -34,12 +34,13 @@ closed, and stops the runtime when Pulse quits.
   changing them, try the keys and a language change in a window.
 - **Without the window (ADR 0030):** closing it only hides it
   (`src/main_window.rs`). `src/background.rs` watches the core and
-  `src/system_side.rs` keeps the menu bar icon (`src/tray.rs`), the Dock, the
-  words of notifications and the launch agent (`src/login_item.rs`) up to
-  date. None of this may wait for the UI, which stands still while nobody sees
-  its page. After a change, try in Pulse.app: close the window (also in full
-  screen) and have a message come in; open it from the icon, the Dock and a
-  notification; *Quit* from the icon; log out and in with the switch on and
+  `src/system_side.rs` keeps the menu bar icon (`src/tray.rs`, its blinking dot
+  `src/blink.rs`), the Dock, the words of notifications and the launch agent
+  (`src/login_item.rs`) up to date. None of this may wait for the UI, which
+  stands still while nobody sees its page. After a change, try in Pulse.app: close the window (also in full
+  screen) and have a message come in: the dot blinks until it is read, and stands
+  still with *Reduce motion* in the system settings; open the window from the
+  icon, the Dock and a notification; *Quit* from the icon; log out and in with the switch on and
   off. To see a start at login without logging out:
   `open -g target/bundle/Pulse.app --args --at-login`. The launch agent names
   the Pulse.app that ran last: after trying one from `target/`, start the

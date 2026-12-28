@@ -20,6 +20,9 @@ pulse-email = { path = "crates/email-engine" }
 pulse-mime = { path = "crates/mime-parser" }
 pulse-notifications = { path = "crates/notifications" }
 pulse-openpgp = { path = "crates/openpgp" }
+# Reading the menu bar icon to fade its dot (ADR 0030), pulse-client on macOS
+# only; the version `tray-icon` uses.
+png = "0.17"
 pulse-runtime = { path = "crates/runtime" }
 pulse-search = { path = "crates/search" }
 pulse-storage = { path = "crates/storage" }
@@ -93,9 +96,10 @@ mail-parser = { version = "1.1.2", features = ["full_encoding"] }
 mail-send = { version = "0.7", default-features = false, features = ["aws_lc_rs", "tls12"] }
 # Safe bindings to macOS frameworks; pulse-notifications only (ADR 0010).
 objc2 = { version = "0.6", default-features = false, features = ["std"] }
-# Telling macOS not to reopen Pulse at login itself, pulse-client on macOS
-# only (ADR 0030); already part of dioxus-desktop.
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSResponder"] }
+# Telling macOS not to reopen Pulse at login itself, and the images of the menu
+# bar icon, pulse-client on macOS only (ADR 0030); already part of
+# dioxus-desktop.
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAccessibility", "NSApplication", "NSButton", "NSControl", "NSImage", "NSResponder", "NSStatusBarButton", "NSStatusItem", "NSView", "NSWorkspace"] }
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSBundle", "NSError", "NSString"] }
 objc2-user-notifications = { version = "0.3.2", default-features = false, features = ["std", "block2", "UNNotification", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 oauth2 = { version = "5", default-features = false, features = ["reqwest"] }

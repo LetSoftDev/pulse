@@ -102,6 +102,27 @@ mod tests {
         assert!(tokens < focus, "tokens first");
     }
 
+    /// A browser drops a declaration with a token nobody defines, silently.
+    #[test]
+    fn every_token_used_is_defined() {
+        // A token only the dark has would be missing in the light.
+        let css: String = stylesheet()
+            .split("/* dark:begin */")
+            .map(|part| {
+                part.split_once("/* dark:end */")
+                    .map_or(part, |(_, rest)| rest)
+            })
+            .collect();
+        // The menu's place comes from `components/menu.rs`.
+        let given = ["--menu-x", "--menu-y", "--menu-items"];
+        for rest in css.split("var(").skip(1) {
+            let (name, _) = rest.split_once([')', ',']).expect("var(…) ends");
+            // `…` stands for a name in the comments.
+            let defined = css.contains(&format!("  {name}: ")) || given.contains(&name);
+            assert!(defined || name.contains('…'), "{name}");
+        }
+    }
+
     /// `AppRoot` puts these values on the root element. One without a rule
     /// would show the colours of another.
     #[test]

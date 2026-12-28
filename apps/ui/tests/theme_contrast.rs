@@ -18,6 +18,15 @@ const SURFACES: [&str; 3] = ["bg", "surface", "surface-2"];
 /// track of a switch, an avatar without the accent, a card.
 const DISTINCT: [(&str, f64); 2] = [("line", 1.4), ("surface", 2.2)];
 
+/// Neighbours that must not melt into each other: a card on the window, a
+/// field or a chosen row on a card, a line on a card. Hardly more than the
+/// design has: these are edges, not text.
+const APART: [(&str, &str, f64); 3] = [
+    ("surface", "bg", 1.08),
+    ("surface-2", "surface", 1.09),
+    ("line", "surface", 1.25),
+];
+
 type Tokens = HashMap<String, String>;
 
 /// Adds the declarations of the rule whose selectors include `selector`.
@@ -146,13 +155,37 @@ fn what_the_accent_fills_stands_out() {
 }
 
 #[test]
-fn a_theme_colours_the_whole_window() {
-    for name in ["bg", "surface", "surface-2", "line"] {
-        let light = LIGHT_THEMES.map(|theme| color(&tokens(false, theme.as_str(), "blue"), name));
-        let dark = DARK_THEMES.map(|theme| color(&tokens(true, theme.as_str(), "blue"), name));
-        assert_ne!(light[0], light[1], "{name}: Classic and Mono");
-        assert_ne!(dark[0], dark[1], "{name}: Graphite and Midnight");
-        assert_ne!(dark[1], dark[2], "{name}: Midnight and Ink");
+fn surfaces_do_not_melt_into_each_other() {
+    let mut melted = Vec::new();
+    for (look, tokens) in looks() {
+        for (one, other, floor) in APART {
+            let found = contrast(color(&tokens, one), color(&tokens, other));
+            if found < floor {
+                melted.push(format!("{look}: {one} on {other} {found:.2}"));
+            }
+        }
+    }
+    assert!(melted.is_empty(), "{}", melted.join("\n"));
+}
+
+#[test]
+fn every_theme_has_its_own_window() {
+    let light = LIGHT_THEMES.map(|theme| color(&tokens(false, theme.as_str(), "blue"), "bg"));
+    let dark = DARK_THEMES.map(|theme| color(&tokens(true, theme.as_str(), "blue"), "bg"));
+    for [one, two, three] in [light, dark] {
+        assert!(one != two && two != three && one != three);
+    }
+}
+
+/// The page shows at the edges when the window is scrolled past its end.
+/// The first theme of each kind is on `:root` already.
+#[test]
+fn a_theme_colours_the_page_behind_the_app() {
+    let light = LIGHT_THEMES.map(|theme| ("light", theme.as_str()));
+    let dark = DARK_THEMES.map(|theme| ("dark", theme.as_str()));
+    for (mode, theme) in light.into_iter().skip(1).chain(dark.into_iter().skip(1)) {
+        let page = format!(":root:has(.app[data-{mode}=\"{theme}\"])");
+        apply(&css(), &page, &mut Tokens::new());
     }
 }
 

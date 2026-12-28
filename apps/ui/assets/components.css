@@ -817,7 +817,8 @@ a.btn-primary {
   padding: var(--pad-menu);
   border-radius: var(--radius-chip);
   background: var(--surface);
-  box-shadow: var(--shadow-raised);
+  /* It may lie on a panel of the same colour. */
+  box-shadow: var(--shadow-outline), var(--shadow-raised);
 }
 
 /* At the pointer, moved back into the window near its edges. */

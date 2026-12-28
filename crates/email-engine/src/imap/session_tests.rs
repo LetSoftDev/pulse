@@ -135,7 +135,9 @@ async fn fetch_respects_the_size_limit_and_the_requested_range() {
                 "* 2 FETCH (UID 6 BODY[HEADER] {16}\r\nSubject: big\r\n\r\n \
                  BODYSTRUCTURE (\"TEXT\" \"PLAIN\" NIL NIL NIL \"7BIT\" 4980 80))\r\n{tag} OK done\r\n",
             ),
-            // `20:*` past the newest UID: the server returns the newest.
+            // `20:*` past the newest UID: the folder is selected again, in
+            // case there is newer mail, and the server returns the newest.
+            SELECT_INBOX,
             (
                 "UID FETCH 20:* (UID FLAGS INTERNALDATE RFC822.SIZE)",
                 "* 2 FETCH (UID 6 FLAGS () INTERNALDATE \"17-Dec-2026 10:00:00 +0000\" RFC822.SIZE 5000)\r\n{tag} OK done\r\n",
@@ -301,6 +303,7 @@ async fn flags_parts_search_and_append() {
                 "UID STORE 5,6 +FLAGS.SILENT (\\Flagged)",
                 "{tag} OK done\r\n",
             ),
+            SELECT_INBOX,
             (
                 "UID SEARCH HEADER Message-ID \"<a@pulse.example>\"",
                 "* SEARCH 6 5\r\n{tag} OK done\r\n",
@@ -479,7 +482,7 @@ async fn a_seen_mark_the_folder_does_not_keep_is_refused() {
         vec![
             (
                 "SELECT \"INBOX\"",
-                "* 3 EXISTS\r\n* OK [PERMANENTFLAGS (\\Flagged \\*)] ok\r\n* OK [UIDVALIDITY 7] ok\r\n{tag} OK [READ-WRITE] done\r\n",
+                "* 3 EXISTS\r\n* OK [PERMANENTFLAGS (\\Flagged \\*)] ok\r\n* OK [UIDVALIDITY 7] ok\r\n* OK [UIDNEXT 12] ok\r\n{tag} OK [READ-WRITE] done\r\n",
             ),
             (
                 "UID STORE 5 +FLAGS.SILENT (\\Flagged)",

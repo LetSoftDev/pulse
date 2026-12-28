@@ -262,6 +262,9 @@ All notable changes to this project are documented here. The format follows
 
 - Fast typing, a password manager or dictation no longer lose letters in the text
   fields while Pulse is busy.
+- A message deleted moments after it arrived is moved to Trash on the server too;
+  sometimes it only disappeared from Pulse. Its files and its source open at the
+  first try.
 - A message dated in the future no longer stays on top of the chat list until that
   date: it has the time at which the server received it.
 - Text after a `<` that starts no tag, as in `I <3 you`, no longer disappears from

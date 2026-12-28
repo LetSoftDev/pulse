@@ -14,7 +14,8 @@ use tokio::sync::Notify;
 
 use super::Stream;
 use super::progress::until_idle;
-use super::session::{ImapSession, canonical, imap};
+use super::selected::canonical;
+use super::session::{ImapSession, imap};
 use crate::EmailError;
 
 impl<S: Stream + 'static> ImapSession<S> {

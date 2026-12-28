@@ -4,7 +4,8 @@ use async_imap::Session;
 use async_imap::types::Name;
 use futures_util::TryStreamExt;
 
-use super::session::{canonical, imap};
+use super::selected::canonical;
+use super::session::imap;
 use super::uids::quote;
 use super::{Stream, Watched};
 use crate::EmailError;

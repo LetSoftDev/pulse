@@ -12,6 +12,7 @@ mod idle;
 mod move_messages;
 mod progress;
 mod reply;
+mod selected;
 mod session;
 mod structure;
 mod uids;

@@ -873,6 +873,8 @@ strings! {
         notify_chats_about,
         /// Under the Other mail switch: what the category holds.
         notify_other_about,
+        /// Under the Newsletters switch: what the category holds.
+        notify_newsletters_about,
         /// Settings row: export.
         export_title,
         /// Under it: what the file holds.

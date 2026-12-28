@@ -315,6 +315,8 @@ fn settings_shows_notification_and_storage_choices() {
         EN.undo_send_about,
         EN.notify_sender_only,
         EN.notify_chats_about,
+        EN.notify_other_about,
+        EN.notify_newsletters_about,
         EN.category_newsletters,
         EN.storage,
         EN.cache_limit,

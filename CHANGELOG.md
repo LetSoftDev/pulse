@@ -264,6 +264,10 @@ All notable changes to this project are documented here. The format follows
   fields while Pulse is busy.
 - A person keeps their name when a mail program, Pulse included, writes their
   address in its place.
+- The message about an unreachable mail server names the port too as a thing to
+  check.
+- The notes under the notification switches say what the categories hold: receipts
+  and sign-in codes are in Newsletters, not in Other mail.
 - A message deleted moments after it arrived is moved to Trash on the server too;
   sometimes it only disappeared from Pulse. Its files and its source open at the
   first try.

@@ -17,13 +17,13 @@ pub(super) fn NotificationsGroup(
 ) -> Element {
     let s = use_strings();
     let switches = [
-        (Category::Chat, s.category_chats, Some(s.notify_chats_about)),
+        (Category::Chat, s.category_chats, s.notify_chats_about),
+        (Category::OtherMail, s.category_other, s.notify_other_about),
         (
-            Category::OtherMail,
-            s.category_other,
-            Some(s.notify_other_about),
+            Category::Newsletter,
+            s.category_newsletters,
+            s.notify_newsletters_about,
         ),
-        (Category::Newsletter, s.category_newsletters, None),
     ];
     rsx! {
         SettingsGroup { id: "settings-notifications", title: s.notifications,

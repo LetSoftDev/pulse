@@ -438,7 +438,8 @@ pub const EN: Strings = Strings {
     cache_note: "When this fills up, the oldest downloaded files are removed from this Mac. They stay in your mailbox and you can download them again.",
     notify_content_about: "What appears on screen when a message arrives",
     notify_chats_about: "Messages from people",
-    notify_other_about: "Receipts, sign-ins, services",
+    notify_other_about: "Messages to several people",
+    notify_newsletters_about: "Mailings, receipts, sign-in codes and other automatic mail",
     export_title: "Export",
     export_about: "Save your settings, contacts, drafts and encryption keys to a file",
     import_title: "Import a backup",
@@ -490,7 +491,7 @@ pub const EN: Strings = Strings {
     notice_not_sent: "Not sent",
     notice_maybe_not_sent: "May not have been sent",
 
-    error_network: "Can’t reach the mail server. Check your connection and the server name.",
+    error_network: "Can’t reach the mail server. Check your connection, the server name and the port.",
     error_auth: "The server refused to sign in. Check the password: Gmail and iCloud need an app password.",
     error_storage: "Pulse could not read or save its data on this Mac.",
     error_protocol: "The mail server answered in an unexpected way.",

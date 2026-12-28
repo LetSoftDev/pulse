@@ -249,6 +249,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The *+* next to the text opens a dialog in which files can be chosen, several at
+  once; all of them were grey before.
 - In the narrowest window the chat list and its tabs no longer disappear, and
   the mail server's name in the account settings is not cut off.
 - A message taken back before it was sent still answers the message you were

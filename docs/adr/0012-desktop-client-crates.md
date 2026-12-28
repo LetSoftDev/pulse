@@ -128,3 +128,7 @@ Option 2.
   `dioxus-desktop` 0.7 does not compile in release builds without it. The
   inspector stays off there. `cargo xtask ci` checks the release build, so
   this cannot go unnoticed again.
+- File dialogs (2026-12-28): `dioxus-desktop` 0.7.10 asks macOS for the extension
+  `*` when an input has no `accept`, so no file can be chosen, and gives several
+  files in reverse. `apps/ui/src/view/picked.rs` makes up for both; every input
+  for files needs an `accept`. To be looked at when Dioxus moves.

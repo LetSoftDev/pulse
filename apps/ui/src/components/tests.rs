@@ -322,6 +322,32 @@ fn composer_send_is_disabled_when_empty() {
 }
 
 #[test]
+fn several_files_of_any_type_can_be_attached() {
+    let html = render(|| {
+        rsx! {
+            Composer {
+                text: "",
+                files: Vec::new(),
+                reply: None,
+                can_send: false,
+                oninput: |_| {},
+                onsend: |()| {},
+                onsend_later: |()| {},
+                onattach: |_| {},
+                onremove_file: |_| {},
+                onclear_reply: |()| {},
+                onlock: |()| {},
+                onkey: |_| {},
+            }
+        }
+    });
+    let input = html.split("<input").nth(1).unwrap_or_default();
+    // Without `accept` macOS's dialog lets nothing be chosen.
+    assert!(input.contains(r#"accept=".public.data""#), "{input}");
+    assert!(input.contains("multiple"), "{input}");
+}
+
+#[test]
 fn the_reply_chip_can_be_removed() {
     let html = render(|| {
         rsx! {

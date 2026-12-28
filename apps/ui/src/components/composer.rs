@@ -12,6 +12,7 @@ use crate::context::use_strings;
 use crate::view::keys::{ComposerKey, composer_action};
 use crate::view::lock::LockView;
 use crate::view::photos::PhotoState;
+use crate::view::picked::{ANY_FILE, in_order};
 use crate::view::recipients::RecipientsView;
 use crate::view::timeline::QuoteView;
 
@@ -85,11 +86,12 @@ pub fn Composer(
                 label { class: "btn-icon attach", title: s.attach,
                     input {
                         r#type: "file",
+                        accept: ANY_FILE,
                         multiple: true,
                         class: "visually-hidden",
                         "aria-label": s.attach,
                         disabled: busy,
-                        onchange: move |event| onattach.call(event.files()),
+                        onchange: move |event| onattach.call(in_order(event.files())),
                     }
                     Icon { name: IconName::Plus }
                 }

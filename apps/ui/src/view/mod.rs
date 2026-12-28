@@ -24,6 +24,7 @@ pub mod original;
 pub mod pages;
 pub mod people;
 pub mod photos;
+pub mod picked;
 pub mod read_marks;
 pub mod recipients;
 pub mod refresh;

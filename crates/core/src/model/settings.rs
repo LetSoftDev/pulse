@@ -1,6 +1,6 @@
 //! The user's settings (spec §2.3 `settings` / `update_settings`).
 
-use crate::model::Category;
+use crate::model::{Category, Rgb};
 use crate::{CoreError, CoreResult};
 
 string_enum! {
@@ -57,8 +57,18 @@ string_enum! {
         Teal => "teal",
         /// Plum.
         Plum => "plum",
+        /// Azure.
+        Azure => "azure",
+        /// Green.
+        Green => "green",
+        /// Lime.
+        Lime => "lime",
+        /// Brown.
+        Brown => "brown",
         /// Graphite.
         Graphite => "graphite",
+        /// The user's own colour, [`Settings::own_accent`].
+        Own => "own",
     }
 }
 
@@ -150,6 +160,9 @@ pub struct Settings {
     pub dark_theme: DarkTheme,
     /// The accent colour.
     pub accent: Accent,
+    /// The colour of [`Accent::Own`]. Kept while another accent is chosen,
+    /// so the user can come back to it.
+    pub own_accent: Rgb,
     /// The language of the app.
     pub language: LanguageSetting,
 }
@@ -157,6 +170,9 @@ pub struct Settings {
 impl Settings {
     /// The default attachment cache: 2 GiB.
     pub const DEFAULT_ATTACHMENT_CACHE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+    /// The own colour before the user picks one: the blue of Pulse.
+    pub const DEFAULT_OWN_ACCENT: Rgb = Rgb::new(0x1F, 0x45, 0xF5);
 
     /// The smallest attachment cache allowed: 100 MiB. Smaller would
     /// evict an attachment the user just opened.
@@ -183,6 +199,7 @@ impl Default for Settings {
             light_theme: LightTheme::Classic,
             dark_theme: DarkTheme::Graphite,
             accent: Accent::Blue,
+            own_accent: Self::DEFAULT_OWN_ACCENT,
             language: LanguageSetting::System,
         }
     }
@@ -225,7 +242,9 @@ mod tests {
         for theme in [DarkTheme::Graphite, DarkTheme::Midnight, DarkTheme::Ink] {
             assert_eq!(DarkTheme::parse(theme.as_str()), Some(theme));
         }
-        assert_eq!(Accent::parse(Accent::Plum.as_str()), Some(Accent::Plum));
+        for accent in [Accent::Plum, Accent::Own] {
+            assert_eq!(Accent::parse(accent.as_str()), Some(accent));
+        }
         assert_eq!(Theme::parse("sepia"), None);
     }
 

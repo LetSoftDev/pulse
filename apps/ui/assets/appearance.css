@@ -147,3 +147,118 @@
   border-radius: var(--radius-round);
   background: var(--pick-tint);
 }
+
+/* The ready accents next to the circle that opens the picker. */
+.setting-choices {
+  display: flex;
+  gap: var(--gap-l);
+}
+
+.setting-choices > [role="radiogroup"] {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.own-accent-button {
+  flex: none;
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: transparent;
+}
+
+.own-accent-button[aria-current="true"] {
+  box-shadow: 0 0 0 3px var(--surface), 0 0 0 5px var(--accent-text);
+}
+
+.own-accent-button:focus-visible {
+  outline-offset: 7px;
+}
+
+.accent-swatch.own {
+  background: var(--hue-wheel);
+}
+
+.accent-swatch.own::before {
+  width: 26px;
+  height: 26px;
+  border: 3px solid var(--surface);
+  box-sizing: border-box;
+  background: var(--pick);
+}
+
+/* The picker of the user's own accent. */
+
+.own-accent-samples {
+  display: flex;
+  overflow: hidden;
+  flex: none;
+  border-radius: var(--radius-nav-item);
+  box-shadow: var(--shadow-outline);
+}
+
+.own-accent-samples > div {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-s);
+  padding: var(--gap-m);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.colour-plane {
+  position: relative;
+  flex: none;
+  border-radius: var(--radius-field);
+  background: var(--hue-fade), var(--hues);
+  cursor: crosshair;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.colour-thumb {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  margin: -13px 0 0 -13px;
+  border-radius: var(--radius-round);
+  background: var(--picked);
+  box-shadow: var(--thumb-ring);
+  pointer-events: none;
+}
+
+/* The sliders of the plane are unseen: their focus shows on the thumb. */
+.colour-plane:focus-within .colour-thumb {
+  outline: var(--focus-ring);
+  outline-offset: 4px;
+}
+
+.colour-brightness {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  width: 100%;
+  height: 26px;
+  margin: 0;
+  border-radius: 13px;
+  background: linear-gradient(to right, var(--no-light), var(--brightest));
+}
+
+.colour-brightness::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-round);
+  background: var(--picked);
+  box-shadow: var(--thumb-ring);
+}
+
+.own-accent-about {
+  margin: 0;
+  font: var(--text-hint);
+  color: var(--muted);
+}

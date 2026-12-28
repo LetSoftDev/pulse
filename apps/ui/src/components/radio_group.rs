@@ -17,13 +17,14 @@ pub struct RadioOption {
     pub name: Option<&'static str>,
 }
 
-/// The group: `class` is its look, `selected` the chosen index.
+/// The group: `class` is its look, `selected` the chosen index, if one of
+/// these is chosen.
 #[component]
 pub fn RadioGroup(
     class: &'static str,
     #[props(into)] label: String,
     options: Vec<RadioOption>,
-    selected: usize,
+    selected: Option<usize>,
     onselect: EventHandler<usize>,
 ) -> Element {
     let len = options.len();
@@ -31,6 +32,8 @@ pub fn RadioGroup(
     if mounted.peek().len() != len {
         mounted.write().resize(len, None);
     }
+    // Tab must reach the group even if nothing in it is chosen.
+    let tab_stop = selected.unwrap_or(0);
     rsx! {
         div { class, role: "radiogroup", "aria-label": "{label}",
             for (index, option) in options.into_iter().enumerate() {
@@ -38,10 +41,10 @@ pub fn RadioGroup(
                     key: "{index}",
                     r#type: "button",
                     role: "radio",
-                    "aria-checked": if index == selected { "true" } else { "false" },
+                    "aria-checked": if selected == Some(index) { "true" } else { "false" },
                     "aria-label": option.name,
                     title: option.name,
-                    tabindex: if index == selected { "0" } else { "-1" },
+                    tabindex: if index == tab_stop { "0" } else { "-1" },
                     onclick: move |_| onselect.call(index),
                     onkeydown: move |event| {
                         let Some(next) = radio_move(&event.key().to_string(), index, len) else {

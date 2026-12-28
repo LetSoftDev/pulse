@@ -2236,6 +2236,11 @@ a.btn-primary {
   background: var(--scrim);
 }
 
+/* It has the focus after a click beside the controls. */
+.dialog-backdrop:focus-visible {
+  outline: none;
+}
+
 .dialog {
   width: 100%;
   max-width: var(--form-max);

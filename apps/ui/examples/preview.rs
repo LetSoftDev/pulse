@@ -8,7 +8,7 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use pulse_core::model::{Accent, DarkTheme, LightTheme, Settings, Theme};
+use pulse_core::model::{Accent, DarkTheme, LightTheme, Rgb, Settings, Theme};
 use pulse_ui::i18n::Language;
 use pulse_ui::preview::{dom, dom_in_colours, gallery::SCREENS};
 use pulse_ui::style::stylesheet;
@@ -24,13 +24,19 @@ const COLOURED: [&str; 7] = [
     "welcome",
 ];
 
-/// Every theme once, with accents that are hard to read on or with.
-const COLOURS: [(LightTheme, DarkTheme, Accent); 4] = [
+/// Every theme once, with accents that are hard to read on or with, and
+/// [`OWN`].
+const COLOURS: [(LightTheme, DarkTheme, Accent); 6] = [
     (LightTheme::Mono, DarkTheme::Ink, Accent::Rose),
     (LightTheme::Sky, DarkTheme::Midnight, Accent::Teal),
     (LightTheme::Classic, DarkTheme::Graphite, Accent::Amber),
     (LightTheme::Classic, DarkTheme::Graphite, Accent::Graphite),
+    (LightTheme::Classic, DarkTheme::Midnight, Accent::Lime),
+    (LightTheme::Sky, DarkTheme::Graphite, Accent::Own),
 ];
+
+/// A colour somebody may pick.
+const OWN: Rgb = Rgb::new(0x24, 0x81, 0xCC);
 
 fn main() -> std::io::Result<()> {
     let out = std::env::args_os()
@@ -79,6 +85,7 @@ fn write_coloured(out: &Path, index: &mut String) -> std::io::Result<()> {
                     light_theme,
                     dark_theme,
                     accent,
+                    own_accent: OWN,
                     ..Settings::default()
                 };
                 let colours = match theme {

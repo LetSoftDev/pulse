@@ -784,7 +784,31 @@ strings! {
         /// Accent colour.
         accent_plum,
         /// Accent colour.
+        accent_azure,
+        /// Accent colour.
+        accent_green,
+        /// Accent colour.
+        accent_lime,
+        /// Accent colour.
+        accent_brown,
+        /// Accent colour.
         accent_graphite,
+        /// The accent the user makes; also the title of its picker.
+        accent_own,
+        /// In the picker: the colour may be shown in another shade.
+        accent_own_about,
+        /// Label: the `#RRGGBB` of a colour.
+        colour_code,
+        /// Under it.
+        colour_code_hint,
+        /// Spoken name of the slider of hues.
+        colour_hue,
+        /// Spoken name of the slider from grey to the full colour.
+        colour_saturation,
+        /// Spoken name of the slider from black to the bright colour.
+        colour_brightness,
+        /// Button: take the picked colour.
+        apply,
         /// Spoken name of the sample conversation.
         theme_preview,
         /// In the sample conversation: a message of the user.

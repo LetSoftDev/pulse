@@ -9,8 +9,11 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - Colours in Settings, *Appearance*: three light themes (Classic, Mono, Sky),
-  three dark ones (Graphite, Midnight, Ink) and eight accents, with a preview.
+  three dark ones (Graphite, Midnight, Ink) and twelve accents, with a preview.
   Both colour the whole app, the logo in it included.
+- An accent of your own: the first circle under *Accent colour* opens a picker
+  with a plane of hues, the brightness and the code of the colour. Pulse takes a
+  slightly darker or lighter shade where text would be hard to read.
 - End-to-end encryption, experimental and off until you turn it on in Settings:
   Pulse makes a key for the account and reads mail encrypted for it (OpenPGP),
   with its files. A message says that it was encrypted and whose key signed it;

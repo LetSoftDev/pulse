@@ -2,8 +2,9 @@
 //! chosen colours, and what chooses them (design boards `TH-Settings`).
 
 use dioxus::prelude::*;
-use pulse_core::model::{Accent, LanguageSetting, Settings};
+use pulse_core::model::{Accent, LanguageSetting, Rgb, Settings};
 
+use super::own_accent::{OwnAccentButton, OwnAccentDialog};
 use crate::components::{
     NewMarker, Quote, RadioGroup, RadioOption, Segmented, SettingRow, SettingsGroup,
 };
@@ -14,13 +15,14 @@ use crate::view::settings::{
 };
 use crate::view::timeline::QuoteView;
 
-/// Light or dark, the theme of each, and the accent.
+/// Light or dark, the theme of each, and the accent, ready or the user's own.
 #[component]
 pub(super) fn AppearanceGroup(
     settings: Settings,
     onchange: EventHandler<SettingChange>,
 ) -> Element {
     let s = use_strings();
+    let mut picking = use_signal(|| false);
     let light = LIGHT_THEMES
         .map(|theme| theme_tile(light_theme_name(theme, s), Some(theme.as_str()), None));
     let dark =
@@ -62,8 +64,23 @@ pub(super) fn AppearanceGroup(
                     about: s.accent_about,
                     class: "accent-swatches",
                     options: accents.to_vec(),
-                    selected: index_of(&ACCENTS, &settings.accent),
+                    selected: ACCENTS.iter().position(|accent| *accent == settings.accent),
                     onselect: move |index: usize| onchange.call(SettingChange::Accent(ACCENTS[index])),
+                    OwnAccentButton {
+                        own: settings.own_accent,
+                        chosen: settings.accent == Accent::Own,
+                        onclick: move |()| picking.set(true),
+                    }
+                }
+            }
+            if picking() {
+                OwnAccentDialog {
+                    settings,
+                    onapply: move |colour: Rgb| {
+                        picking.set(false);
+                        onchange.call(SettingChange::OwnAccent(colour));
+                    },
+                    oncancel: move |()| picking.set(false),
                 }
             }
         }
@@ -98,15 +115,16 @@ pub(super) fn LanguageGroup(
 }
 
 /// A setting chosen by its look: the choices stand under its text, as wide
-/// as the card. `class` is theirs.
+/// as the card. `class` is theirs; `children` come before them.
 #[component]
 fn Picker(
     title: &'static str,
     about: &'static str,
     class: &'static str,
     options: Vec<RadioOption>,
-    selected: usize,
+    selected: Option<usize>,
     onselect: EventHandler<usize>,
+    children: Element,
 ) -> Element {
     rsx! {
         div { class: "setting-row setting-picker",
@@ -114,7 +132,10 @@ fn Picker(
                 span { class: "setting-title", {title} }
                 span { class: "setting-about", {about} }
             }
-            RadioGroup { class, label: title, options, selected, onselect }
+            div { class: "setting-choices",
+                {children}
+                RadioGroup { class, label: title, options, selected, onselect }
+            }
         }
     }
 }
@@ -164,8 +185,9 @@ fn ThemePreview() -> Element {
     }
 }
 
+/// One message of a sample.
 #[component]
-fn PreviewMessage(
+pub(super) fn PreviewMessage(
     side: &'static str,
     text: &'static str,
     time: &'static str,

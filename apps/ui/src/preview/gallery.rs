@@ -3,7 +3,7 @@
 
 use dioxus::prelude::*;
 use pulse_core::AccountId;
-use pulse_core::model::{AccountActivity, Category, Fingerprint, ImageSender, Settings};
+use pulse_core::model::{AccountActivity, Category, Fingerprint, ImageSender, Rgb, Settings};
 
 use super::accounts::{
     add_account, add_account_check, add_account_form, add_account_no_browser, add_account_oauth,
@@ -40,8 +40,8 @@ use crate::components::{
 use crate::context::use_strings;
 use crate::i18n::error_text;
 use crate::screens::{
-    ChatListPanel, DesktopLayout, EmptyPane, SettingsPane, StartErrorScreen, StartProblem, Tab,
-    WelcomeScreen,
+    ChatListPanel, DesktopLayout, EmptyPane, OwnAccentDialog, SettingsPane, StartErrorScreen,
+    StartProblem, Tab, WelcomeScreen,
 };
 use crate::view::accounts::{account_banner, account_row};
 use crate::view::chat_menu::ChatAction;
@@ -116,6 +116,7 @@ pub const SCREENS: &[Screen] = &[
         conversation_original_remembered,
     ),
     ("settings", settings),
+    ("settings-own-accent", settings_own_accent),
     ("settings-account", edit_account),
     ("settings-account-browser", edit_account_browser),
     ("settings-remove", settings_remove),
@@ -290,6 +291,18 @@ fn settings_wipe_left() -> Element {
             close: s.quit,
             onclose: |()| {},
         }
+    }
+}
+
+/// The picker of the user's own accent.
+fn settings_own_accent() -> Element {
+    let settings = Settings {
+        own_accent: Rgb::new(0x24, 0x81, 0xCC),
+        ..use_context::<Settings>()
+    };
+    rsx! {
+        {self::settings()}
+        OwnAccentDialog { settings, onapply: |_| {}, oncancel: |()| {} }
     }
 }
 

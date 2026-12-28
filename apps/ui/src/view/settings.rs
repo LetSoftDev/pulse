@@ -2,7 +2,8 @@
 //! the stored [`Settings`].
 
 use pulse_core::model::{
-    Accent, Category, DarkTheme, LanguageSetting, LightTheme, NotificationContent, Settings, Theme,
+    Accent, Category, DarkTheme, LanguageSetting, LightTheme, NotificationContent, Rgb, Settings,
+    Theme,
 };
 
 use crate::i18n::Strings;
@@ -19,8 +20,9 @@ pub const LIGHT_THEMES: [LightTheme; 3] = [LightTheme::Classic, LightTheme::Mono
 /// The dark themes, in the order of their tiles.
 pub const DARK_THEMES: [DarkTheme; 3] = [DarkTheme::Graphite, DarkTheme::Midnight, DarkTheme::Ink];
 
-/// The accents, in the order of their swatches.
-pub const ACCENTS: [Accent; 8] = [
+/// The accents that are ready, in the order of their swatches. The user's own
+/// comes before them.
+pub const ACCENTS: [Accent; 12] = [
     Accent::Blue,
     Accent::Violet,
     Accent::Rose,
@@ -28,6 +30,10 @@ pub const ACCENTS: [Accent; 8] = [
     Accent::Amber,
     Accent::Teal,
     Accent::Plum,
+    Accent::Azure,
+    Accent::Green,
+    Accent::Lime,
+    Accent::Brown,
     Accent::Graphite,
 ];
 
@@ -68,6 +74,8 @@ pub enum SettingChange {
     DarkTheme(DarkTheme),
     /// The accent colour.
     Accent(Accent),
+    /// The user's own colour, as the accent.
+    OwnAccent(Rgb),
     /// The language.
     Language(LanguageSetting),
 }
@@ -87,6 +95,10 @@ impl SettingChange {
             Self::LightTheme(theme) => settings.light_theme = theme,
             Self::DarkTheme(theme) => settings.dark_theme = theme,
             Self::Accent(accent) => settings.accent = accent,
+            Self::OwnAccent(colour) => {
+                settings.accent = Accent::Own;
+                settings.own_accent = colour;
+            }
             Self::Language(language) => settings.language = language,
         }
     }
@@ -144,7 +156,12 @@ pub const fn accent_name(accent: Accent, s: &Strings) -> &'static str {
         Accent::Amber => s.accent_amber,
         Accent::Teal => s.accent_teal,
         Accent::Plum => s.accent_plum,
+        Accent::Azure => s.accent_azure,
+        Accent::Green => s.accent_green,
+        Accent::Lime => s.accent_lime,
+        Accent::Brown => s.accent_brown,
         Accent::Graphite => s.accent_graphite,
+        Accent::Own => s.accent_own,
     }
 }
 
@@ -202,5 +219,21 @@ mod tests {
         assert_eq!(settings.dark_theme, DarkTheme::Ink);
         assert_eq!(settings.accent, Accent::Coral);
         assert_eq!(settings.theme, Theme::System, "the rest is kept");
+    }
+
+    #[test]
+    fn the_own_colour_is_kept_for_later() {
+        let mut settings = Settings::default();
+        let colour = Rgb::new(1, 2, 3);
+        SettingChange::OwnAccent(colour).apply(&mut settings);
+        assert_eq!(
+            (settings.accent, settings.own_accent),
+            (Accent::Own, colour)
+        );
+        SettingChange::Accent(Accent::Teal).apply(&mut settings);
+        assert_eq!(
+            (settings.accent, settings.own_accent),
+            (Accent::Teal, colour)
+        );
     }
 }

@@ -32,11 +32,13 @@ pub use layout::DesktopLayout;
 pub use new_chat::NewChatPane;
 pub use original::OriginalPane;
 pub use people::PeoplePane;
-pub use settings::{ExportInput, SettingsPane};
+pub use settings::{ExportInput, OwnAccentDialog, SettingsPane};
 pub use start_error::{StartErrorScreen, StartProblem};
 pub use unsubscribe::UnsubscribeDialog;
 pub use welcome::WelcomeScreen;
 pub use when::WhenDialog;
 
+#[cfg(test)]
+mod appearance_tests;
 #[cfg(test)]
 mod tests;

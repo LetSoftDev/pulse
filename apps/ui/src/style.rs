@@ -114,7 +114,14 @@ mod tests {
             })
             .collect();
         // The menu's place comes from `components/menu.rs`.
-        let given = ["--menu-x", "--menu-y", "--menu-items"];
+        // And the picked colour from `screens/settings/own_accent.rs`.
+        let given = [
+            "--menu-x",
+            "--menu-y",
+            "--menu-items",
+            "--picked",
+            "--brightest",
+        ];
         for rest in css.split("var(").skip(1) {
             let (name, _) = rest.split_once([')', ',']).expect("var(…) ends");
             // `…` stands for a name in the comments.
@@ -131,7 +138,8 @@ mod tests {
         let light = LIGHT_THEMES.map(|theme| ("light", theme.as_str()));
         let dark = DARK_THEMES.map(|theme| ("dark", theme.as_str()));
         let accents = ACCENTS.map(|accent| ("accent", accent.as_str()));
-        for (name, value) in [&values[..], &light, &dark, &accents].concat() {
+        let own = [("accent", "own"), ("accent", "own-pale")];
+        for (name, value) in [&values[..], &light, &dark, &accents, &own].concat() {
             let selector = format!("[data-{name}=\"{value}\"] {{");
             assert!(stylesheet().contains(&selector), "{selector}");
         }

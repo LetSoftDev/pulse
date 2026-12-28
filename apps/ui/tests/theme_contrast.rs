@@ -1,12 +1,14 @@
 //! Text stays readable (4.5:1, docs/ENGINEERING.md §8) in every theme with
-//! every accent: `assets/tokens.css` is read, resolved the way a browser
-//! does it, and measured.
+//! every accent, the user's own included: `assets/tokens.css` is read,
+//! resolved the way a browser does it, and measured.
 
 #![allow(clippy::unwrap_used)]
 
 use std::collections::HashMap;
 
+use pulse_core::model::{Accent, Rgb};
 use pulse_ui::view::settings::{ACCENTS, DARK_THEMES, LIGHT_THEMES};
+use pulse_ui::view::shades::accent_look;
 
 const READABLE: f64 = 4.5;
 
@@ -17,6 +19,10 @@ const SURFACES: [&str; 3] = ["bg", "surface", "surface-2"];
 /// What is filled with the accent must stand out from what is around it: the
 /// track of a switch, an avatar without the accent, a card.
 const DISTINCT: [(&str, f64); 2] = [("line", 1.4), ("surface", 2.2)];
+
+/// The same for a pale accent on a light card (Amber): its dark text tells
+/// too.
+const DISTINCT_PALE: [(&str, f64); 2] = [("line", 1.25), ("surface", 1.75)];
 
 /// Neighbours that must not melt into each other: a card on the window, a
 /// field or a chosen row on a card, a line on a card. Hardly more than the
@@ -108,17 +114,49 @@ fn contrast(one: [f64; 3], other: [f64; 3]) -> f64 {
     (one.max(other) + 0.05) / (one.min(other) + 0.05)
 }
 
-/// Every look: its name and its tokens.
-fn looks() -> Vec<(String, Tokens)> {
+/// Every theme, and whether it is dark.
+fn themes() -> impl Iterator<Item = (bool, &'static str)> {
     let light = LIGHT_THEMES.map(|theme| (false, theme.as_str()));
     let dark = DARK_THEMES.map(|theme| (true, theme.as_str()));
+    light.into_iter().chain(dark)
+}
+
+/// Every look: its name and its tokens.
+fn looks() -> impl Iterator<Item = (String, Tokens)> {
+    ready_looks().into_iter().chain(own_looks())
+}
+
+/// The looks with the accents that are ready.
+fn ready_looks() -> Vec<(String, Tokens)> {
     let mut looks = Vec::new();
-    for (dark, theme) in light.into_iter().chain(dark) {
+    for (dark, theme) in themes() {
         for accent in ACCENTS.map(|accent| accent.as_str()) {
             looks.push((format!("{theme}, {accent}"), tokens(dark, theme, accent)));
         }
     }
     looks
+}
+
+/// The looks with colours a user may pick, from everywhere in the cube. One at
+/// a time: there are 24 576.
+fn own_looks() -> impl Iterator<Item = (String, Tokens)> {
+    let steps = || (0..=u8::MAX).step_by(17);
+    themes().flat_map(move |(dark, theme)| {
+        let [own, pale] = ["own", "own-pale"].map(|name| tokens(dark, theme, name));
+        let colours = steps().flat_map(move |red| {
+            steps().flat_map(move |green| steps().map(move |blue| Rgb::new(red, green, blue)))
+        });
+        colours.map(move |colour| {
+            let (name, style) = accent_look(Accent::Own, colour);
+            let mut tokens = if name == "own" { &own } else { &pale }.clone();
+            for declaration in style.unwrap().split("; ") {
+                let (name, value) = declaration.split_once(": ").unwrap();
+                let name = name.strip_prefix("--").unwrap().to_owned();
+                tokens.insert(name, value.to_owned());
+            }
+            (format!("{theme}, {colour}"), tokens)
+        })
+    })
 }
 
 #[test]
@@ -143,10 +181,11 @@ fn text_is_readable_in_every_theme_with_every_accent() {
 fn what_the_accent_fills_stands_out() {
     let mut lost = Vec::new();
     for (look, tokens) in looks() {
-        for (around, floor) in DISTINCT {
+        let pale = color(&tokens, "surface") > color(&tokens, "ink")
+            && color(&tokens, "on-accent") == color(&tokens, "ink");
+        for (around, floor) in if pale { DISTINCT_PALE } else { DISTINCT } {
             let found = contrast(color(&tokens, "accent"), color(&tokens, around));
-            // Amber is as light as a light card: its text and shape tell.
-            if found < floor && !look.ends_with("amber") {
+            if found < floor {
                 lost.push(format!("{look}: accent on {around} {found:.2}"));
             }
         }
@@ -157,7 +196,7 @@ fn what_the_accent_fills_stands_out() {
 #[test]
 fn surfaces_do_not_melt_into_each_other() {
     let mut melted = Vec::new();
-    for (look, tokens) in looks() {
+    for (look, tokens) in ready_looks() {
         for (one, other, floor) in APART {
             let found = contrast(color(&tokens, one), color(&tokens, other));
             if found < floor {
@@ -186,6 +225,17 @@ fn a_theme_colours_the_page_behind_the_app() {
     for (mode, theme) in light.into_iter().skip(1).chain(dark.into_iter().skip(1)) {
         let page = format!(":root:has(.app[data-{mode}=\"{theme}\"])");
         apply(&css(), &page, &mut Tokens::new());
+    }
+}
+
+/// The picker of an accent has a light and a dark sample in either app.
+#[test]
+fn a_sample_does_not_colour_the_page() {
+    let css = css();
+    let pages: Vec<_> = css.split(":root:has(").skip(1).collect();
+    assert!(!pages.is_empty());
+    for page in pages {
+        assert!(page.starts_with(".app["), "{}", &page[..40]);
     }
 }
 

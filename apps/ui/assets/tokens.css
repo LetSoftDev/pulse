@@ -3,11 +3,12 @@
  * font stack live here; components.css uses only var(--…), and
  * tests/no_raw_colors.rs keeps it that way.
  *
- * Themes: the app's root element carries data-theme="light|dark|system".
+ * Themes: the app's root element (.app) carries data-theme="light|dark|system".
  * "system" follows the macOS appearance live (prefers-color-scheme). The
  * dark values appear twice, for "dark" and for "system" in dark mode; a
  * test checks the two blocks are identical. :root:has(...) themes the
- * page behind the app (WebKit on macOS 12.3 and later).
+ * page behind the app (WebKit on macOS 12.3 and later). Samples in Settings
+ * carry the attributes too: :root must look at .app only.
  *
  * Colours the user picks (ADR 0026): data-light, data-dark and data-accent
  * sit on the same element and set --light-*, --dark-* and --pick-* below;
@@ -51,6 +52,12 @@
   --muted: var(--light-muted);
   --veil: var(--light-veil);
   --shadow-bubble: var(--light-shadow-bubble);
+  /* The colour picker: every hue, and what fades it to white. */
+  --hues: linear-gradient(to right, #FF0000, #FFFF00, #00FF00, #00FFFF, #0000FF, #FF00FF, #FF0000);
+  --hue-wheel: conic-gradient(#FF0000, #FFFF00, #00FF00, #00FFFF, #0000FF, #FF00FF, #FF0000);
+  --hue-fade: linear-gradient(to top, #FFFFFF, rgba(255, 255, 255, 0));
+  --no-light: #000000;
+  --thumb-ring: 0 0 0 3px #FFFFFF, 0 1px 5px 3px rgba(11, 11, 12, 0.35);
   /* The paper behind a shown original (U30): light in both themes,
      since mail brings its own colours for a light page. */
   --paper: #FFFFFF;
@@ -179,7 +186,7 @@
   --focus-ring: 3px solid var(--accent-text);
 }
 
-:root:has([data-theme="dark"]),
+:root:has(.app[data-theme="dark"]),
 [data-theme="dark"] {
   /* dark:begin */
   color-scheme: dark;
@@ -212,7 +219,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:has([data-theme="system"]),
+  :root:has(.app[data-theme="system"]),
   [data-theme="system"] {
     /* dark:begin */
     color-scheme: dark;
@@ -332,6 +339,54 @@
   --pick-track: rgba(255, 255, 255, 0.28);
 }
 
+[data-accent="azure"] {
+  --pick: #0B72B5;
+  --pick-dark: #0B72B5;
+  --on-pick: #FFFFFF;
+  --pick-text: #0A69A7;
+  --pick-text-dark: #5CB3EC;
+  --pick-tint: #E2F0FA;
+  --pick-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --pick-quote: rgba(0, 0, 0, 0.24);
+  --pick-track: rgba(255, 255, 255, 0.28);
+}
+
+[data-accent="green"] {
+  --pick: #2E7D32;
+  --pick-dark: #2E7D32;
+  --on-pick: #FFFFFF;
+  --pick-text: #2A732E;
+  --pick-text-dark: #6CC071;
+  --pick-tint: #E4F3E5;
+  --pick-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --pick-quote: rgba(0, 0, 0, 0.24);
+  --pick-track: rgba(255, 255, 255, 0.28);
+}
+
+[data-accent="lime"] {
+  --pick: #A6CE39;
+  --pick-dark: #A6CE39;
+  --on-pick: #0B0B0C;
+  --pick-text: #55700F;
+  --pick-text-dark: #A6CE39;
+  --pick-tint: #F2F8DF;
+  --pick-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --pick-quote: rgba(11, 11, 12, 0.1);
+  --pick-track: rgba(11, 11, 12, 0.22);
+}
+
+[data-accent="brown"] {
+  --pick: #8A5A3C;
+  --pick-dark: #8A5A3C;
+  --on-pick: #FFFFFF;
+  --pick-text: #825437;
+  --pick-text-dark: #CF9F81;
+  --pick-tint: #F4EBE5;
+  --pick-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --pick-quote: rgba(0, 0, 0, 0.24);
+  --pick-track: rgba(255, 255, 255, 0.28);
+}
+
 [data-accent="graphite"] {
   --pick: #3A3D45;
   --pick-dark: #6B6F7C;
@@ -342,6 +397,23 @@
   --pick-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
   --pick-quote: rgba(0, 0, 0, 0.24);
   --pick-track: rgba(255, 255, 255, 0.28);
+}
+
+/* The user's own colour: AppRoot gives --pick, --pick-dark, --pick-text and
+   --pick-text-dark (view/shades.rs). A pale one has dark text on it. */
+
+[data-accent="own"] {
+  --on-pick: #FFFFFF;
+  --pick-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --pick-quote: rgba(0, 0, 0, 0.24);
+  --pick-track: rgba(255, 255, 255, 0.28);
+}
+
+[data-accent="own-pale"] {
+  --on-pick: #0B0B0C;
+  --pick-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  --pick-quote: rgba(11, 11, 12, 0.1);
+  --pick-track: rgba(11, 11, 12, 0.22);
 }
 
 /* The light themes. Mono has its own black instead of the accent. */

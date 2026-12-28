@@ -32,6 +32,7 @@ mod protected;
 mod read_mark;
 mod reminder;
 mod remote;
+mod rgb;
 mod settings;
 mod sync_state;
 mod unreadable;
@@ -79,6 +80,7 @@ pub use remote::{
     FlagChange, FolderStatus, IdleBaseline, IdleOutcome, MessageFlags, PartialMessage, RemotePart,
     UidSearch,
 };
+pub use rgb::Rgb;
 pub use settings::{
     Accent, DarkTheme, LanguageSetting, LightTheme, NotificationContent, NotificationSettings,
     Settings, Theme,

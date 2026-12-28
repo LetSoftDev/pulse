@@ -8,6 +8,7 @@ mod data;
 mod encryption;
 mod general;
 mod images;
+mod own_accent;
 
 use dioxus::prelude::*;
 use pulse_core::AccountId;
@@ -28,6 +29,7 @@ use data::{DangerGroup, DataGroup};
 use encryption::EncryptionGroup;
 use general::{MessagesGroup, NotificationsGroup, StorageGroup};
 use images::ImageSendersGroup;
+pub use own_accent::OwnAccentDialog;
 
 /// The settings pane. `removals` are accounts being removed (they have
 /// left `accounts`); `encryption` are the keys, and `onkey` makes, replaces or

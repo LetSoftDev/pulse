@@ -15,8 +15,8 @@
 use pulse_core::model::{
     Accent, Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft,
     ArchivedFile, Category, ConversationKey, DarkTheme, Endpoint, LanguageSetting, LightTheme,
-    Lock, NotificationContent, NotificationSettings, ProviderKind, Reminder, Security, Settings,
-    SignInKind, Theme,
+    Lock, NotificationContent, NotificationSettings, ProviderKind, Reminder, Rgb, Security,
+    Settings, SignInKind, Theme,
 };
 use pulse_core::ports::ExportFileError;
 use pulse_core::{EmailAddress, Mailbox, Secret, Timestamp};
@@ -71,6 +71,8 @@ struct SettingsV1 {
     dark_theme: Option<String>,
     #[serde(default)]
     accent: Option<String>,
+    #[serde(default)]
+    own_accent: Option<String>,
     language: String,
 }
 
@@ -318,6 +320,7 @@ impl From<Settings> for SettingsV1 {
             light_theme: Some(settings.light_theme.as_str().to_owned()),
             dark_theme: Some(settings.dark_theme.as_str().to_owned()),
             accent: Some(settings.accent.as_str().to_owned()),
+            own_accent: Some(settings.own_accent.to_string()),
             language: settings.language.as_str().to_owned(),
         }
     }
@@ -341,6 +344,7 @@ impl TryFrom<SettingsV1> for Settings {
             light_theme: later(settings.light_theme, LightTheme::parse, default.light_theme)?,
             dark_theme: later(settings.dark_theme, DarkTheme::parse, default.dark_theme)?,
             accent: later(settings.accent, Accent::parse, default.accent)?,
+            own_accent: later(settings.own_accent, Rgb::parse, default.own_accent)?,
             language: parsed(LanguageSetting::parse(&settings.language))?,
         })
     }

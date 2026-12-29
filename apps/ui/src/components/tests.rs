@@ -2,7 +2,7 @@
 //! rely on (labels, states, roles).
 
 use dioxus::prelude::*;
-use pulse_core::model::Theme;
+use pulse_core::model::{MessageStatus, Theme};
 use pulse_core::{ConversationId, MessageId, OutboxJobId};
 
 use super::*;
@@ -61,6 +61,11 @@ pub(super) fn bubble(outgoing: bool) -> BubbleView {
         outgoing,
         text: "Quiet is all I need".into(),
         time_line: "14:31, sent".into(),
+        status: if outgoing {
+            MessageStatus::Sent
+        } else {
+            MessageStatus::Received
+        },
         cancel: None,
         quote: None,
         quoted_text: None,
@@ -244,6 +249,37 @@ fn a_send_that_has_not_begun_offers_undo() {
     });
     assert!(html.contains("14:31, sending"), "{html}");
     assert!(html.contains(">Undo</button>"), "{html}");
+}
+
+/// The icon stands next to the words; it does not replace them.
+#[test]
+fn the_status_has_a_clock_until_sent_then_a_check_mark() {
+    let html = render(|| {
+        let bubbles = [MessageStatus::Sending, MessageStatus::Sent].map(|status| {
+            let mut bubble = bubble(true);
+            bubble.status = status;
+            bubble
+        });
+        rsx! {
+            for bubble in bubbles.into_iter().chain([bubble(false)]) {
+                Bubble { bubble, onreply: |()| {}, onforward: |()| {}, onshow_original: |()| {}, onsave_original: |()| {}, ondelete: |()| {}, ondecrypt: |()| {}, onfile: |_| {}, onretry: |_| {}, onedit: |_| {}, onconfirm: |_| {} }
+            }
+        }
+    });
+    let lines: Vec<_> = html
+        .split(r#"class="send-status">"#)
+        .skip(1)
+        .filter_map(|rest| rest.split("</span>").next())
+        .collect();
+    let [sending, sent, received] = lines[..] else {
+        panic!("{html}");
+    };
+    for line in [sending, sent] {
+        assert!(line.starts_with("14:31, sent<svg"), "{line}");
+    }
+    assert!(sending.contains("<circle"), "a clock face: {sending}");
+    assert!(!sent.contains("<circle"), "a check mark: {sent}");
+    assert_eq!(received, "14:31, sent");
 }
 
 #[test]

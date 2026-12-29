@@ -239,11 +239,19 @@ fn sent_and_sending_time_lines() {
     let sent = message("t@x.example", at(0, 9, 5), true);
     let received = message("r@x.example", at(0, 10, 0), false);
     let items = build(&[sending, sent, received], None, at(0, 12, 0), &tz(), &EN);
-    let lines: Vec<_> = bubbles(&items)
+    let bubbles = bubbles(&items);
+    let lines: Vec<_> = bubbles
         .iter()
-        .map(|bubble| bubble.time_line.clone())
+        .map(|bubble| (bubble.time_line.as_str(), bubble.status))
         .collect();
-    assert_eq!(lines, ["08:00, sending", "09:05, sent", "10:00"]);
+    assert_eq!(
+        lines,
+        [
+            ("08:00, sending", MessageStatus::Sending),
+            ("09:05, sent", MessageStatus::Sent),
+            ("10:00", MessageStatus::Received),
+        ]
+    );
 }
 
 #[test]

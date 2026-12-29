@@ -5,6 +5,7 @@ use std::rc::Rc;
 
 use dioxus::html::{ScrollBehavior, ScrollLogicalPosition, ScrollToOptions};
 use dioxus::prelude::*;
+use pulse_core::model::MessageStatus;
 use pulse_core::{AttachmentId, OutboxJobId};
 
 use super::bubble_files::BubbleFiles;
@@ -101,7 +102,12 @@ pub fn Bubble(
                 Problem { problem, reason: bubble.problem_reason.clone(), onretry, onedit, onconfirm }
             } else {
                 div { class: "time-line",
-                    span { {bubble.time_line.clone()} }
+                    span { class: "send-status",
+                        {bubble.time_line.clone()}
+                        if let Some(name) = status_icon(&bubble) {
+                            Icon { name, size: 14 }
+                        }
+                    }
                     if let Some(job) = bubble.cancel {
                         button {
                             r#type: "button",
@@ -113,6 +119,16 @@ pub fn Bubble(
                 }
             }
         }
+    }
+}
+
+/// The icon next to the status of the user's own message: a clock until it
+/// is sent, then a check mark.
+fn status_icon(bubble: &BubbleView) -> Option<IconName> {
+    match bubble.status {
+        MessageStatus::Sending if bubble.outgoing => Some(IconName::Clock),
+        MessageStatus::Sent if bubble.outgoing => Some(IconName::Check),
+        _ => None,
     }
 }
 

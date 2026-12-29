@@ -41,6 +41,9 @@ pub struct BubbleView {
     /// The line under the bubble: `14:31`, or `14:31, sent` for the user's
     /// messages, or when one goes out.
     pub time_line: String,
+    /// How far it got: a message on its way and one sent have an icon next
+    /// to the line.
+    pub status: MessageStatus,
     /// The send that can still be taken back: it has not begun, and no
     /// earlier one may have got through.
     pub cancel: Option<OutboxJobId>,
@@ -198,6 +201,7 @@ fn bubble(
         author: None,
         text,
         time_line,
+        status,
         cancel: view
             .outbox
             .as_ref()

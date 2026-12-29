@@ -257,6 +257,8 @@ All notable changes to this project are documented here. The format follows
 - Clicking a notification opens its conversation.
 - `cargo xtask bundle` builds an ad-hoc signed `Pulse.app`, so real
   notifications can be tried on the Mac that built it.
+- Your messages show a small clock next to their status until they are sent, then a
+  check mark.
 
 ### Fixed
 

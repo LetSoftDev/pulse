@@ -726,6 +726,17 @@ a.btn-primary {
   color: var(--muted);
 }
 
+/* The time and the status, with its icon. */
+.send-status {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--gap-xs);
+}
+
+.send-status .icon {
+  align-self: center;
+}
+
 /* That a message was encrypted, and about its signature. */
 .encryption-line {
   display: flex;

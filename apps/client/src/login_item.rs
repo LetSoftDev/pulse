@@ -1,11 +1,10 @@
 //! Starting Pulse when the user logs in: a launch agent, one file in
 //! `~/Library/LaunchAgents` that macOS reads at login (ADR 0030).
 
-use std::ffi::OsStr;
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 
-use crate::local_data::{BUNDLE_ID, app_bundle};
+use crate::local_data::{BUNDLE_ID, installed_app};
 
 /// The argument Pulse gets when macOS starts it at login: no window then.
 pub const AT_LOGIN: &str = "--at-login";
@@ -21,16 +20,12 @@ pub struct LoginItem {
 }
 
 impl LoginItem {
-    /// For the running executable `exe`. `None` unless it is in an app
-    /// bundle, in a place it will still have tomorrow: macOS runs an app
-    /// that was just downloaded from a random folder.
+    /// For the running executable `exe`. `None` unless it is an
+    /// [`installed_app`].
     #[must_use]
     pub fn new(home: &Path, exe: &Path) -> Option<Self> {
-        let app = app_bundle(exe)?;
-        let passing = app
-            .components()
-            .any(|part| part.as_os_str() == OsStr::new("AppTranslocation"));
-        if passing || !home.is_absolute() {
+        let app = installed_app(exe)?;
+        if !home.is_absolute() {
             return None;
         }
         Some(Self {

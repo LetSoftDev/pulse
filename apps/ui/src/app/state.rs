@@ -12,6 +12,7 @@ use super::encryption::MakingKey;
 use super::forward::{Forward, Forwards};
 use super::key_check::Checking;
 use super::lock::ShownLock;
+use super::new_chat::NewChat;
 use super::original::ShownOriginal;
 use super::remind::Reminding;
 use super::row_menu::RowMenu;
@@ -40,12 +41,8 @@ pub enum Pane {
     AddAccount,
     /// The settings of one account.
     EditAccount(AccountId),
-    /// P11 *New chat*, its field starting with `address` (empty, or the
-    /// person chosen in *People* when there are several accounts).
-    NewChat {
-        /// What the field starts with.
-        address: String,
-    },
+    /// P11 *New chat*.
+    NewChat(NewChat),
     /// The *People* tab.
     People,
     /// The *Files* tab.
@@ -120,6 +117,8 @@ pub struct AppState {
     pub making_key: Signal<Option<MakingKey>>,
     /// Whose key the open dialog shows.
     pub checking_key: Signal<Option<Checking>>,
+    /// A `mailto:` link not followed yet.
+    pub mail_link: Signal<Option<NewChat>>,
     /// The lock beside the composer; `None` until it is known.
     pub lock: Signal<Option<ShownLock>>,
     /// The address picked in *New chat*, for the chat that opens; its
@@ -170,6 +169,7 @@ impl AppState {
             draft: Signal::new(0),
             notice: Signal::new(None),
             list_notice: Signal::new(None),
+            mail_link: Signal::new(None),
             row_menu: Signal::new(None),
             files: Signal::new(HashMap::new()),
             uploads: Signal::new(Uploads::new()),

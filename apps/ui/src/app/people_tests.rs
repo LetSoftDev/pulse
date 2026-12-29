@@ -7,6 +7,7 @@ use pulse_core::testing::FakeCore;
 use pulse_core::testing::fixtures::account_at;
 
 use super::harness::Harness;
+use super::new_chat::NewChat;
 use super::state::{AppState, Pane};
 use super::{new_chat, people};
 use crate::i18n::EN;
@@ -49,16 +50,15 @@ async fn starting_a_chat_opens_it() {
     app.act(|state| new_chat::open(state, String::new()));
     app.until("new chat", |html| html.contains(EN.new_chat_hint))
         .await;
-    let (pulse, account) = (fake.core.clone(), fake.world.account.id);
+    let (env, account) = (app.env(), fake.world.account.id);
     app.act(|state: AppState| {
         let busy = Signal::new(false);
         new_chat::start(
-            pulse,
+            &env,
             state,
             busy,
             (account, None),
-            "lena@studio.example".into(),
-            None,
+            ("lena@studio.example".into(), None),
             &EN,
         );
     });
@@ -90,12 +90,12 @@ async fn people_lists_contacts_and_opens_their_chat() {
         html.contains("person-row") && html.contains("anna@pulse.example")
     })
     .await;
-    let pulse = fake.core.clone();
+    let env = app.env();
     let accounts = fake.core.accounts().await;
     let accounts = accounts.unwrap_or_else(|error| panic!("{error:?}"));
     app.act(|state: AppState| {
         let busy = Signal::new(false);
-        people::choose(pulse, state, busy, &accounts, anna(), &EN);
+        people::choose(&env, state, busy, &accounts, anna(), &EN);
     });
     app.until_state("Anna's chat open", |state: AppState| {
         state.open_conversation() == Some(id)
@@ -170,13 +170,13 @@ async fn with_two_accounts_new_chat_asks_which() {
     let inserted = fake.world.store.insert_account(&second).await;
     inserted.unwrap_or_else(|error| panic!("{error:?}"));
     let mut app = running(&fake).await;
-    let pulse = fake.core.clone();
+    let env = app.env();
     let accounts = fake.core.accounts().await;
     let accounts = accounts.unwrap_or_else(|error| panic!("{error:?}"));
     assert_eq!(accounts.len(), 2);
     app.act(|state: AppState| {
         let busy = Signal::new(false);
-        people::choose(pulse, state, busy, &accounts, anna(), &EN);
+        people::choose(&env, state, busy, &accounts, anna(), &EN);
     });
     let html = app
         .until("new chat with the account choice", |html| {
@@ -190,9 +190,10 @@ async fn with_two_accounts_new_chat_asks_which() {
     assert!(html.contains("second@pulse.example"), "{html}");
     let pane = app.act(|state: AppState| state.pane.peek().clone());
     assert!(
-        pane == Pane::NewChat {
-            address: "anna@pulse.example".into()
-        },
+        pane == Pane::NewChat(NewChat {
+            address: "anna@pulse.example".into(),
+            ..NewChat::default()
+        }),
         "New chat with Anna's address"
     );
 }

@@ -10,11 +10,12 @@ use dioxus::prelude::*;
 use futures_util::FutureExt;
 use jiff::tz::TimeZone;
 use pulse_core::ConversationId;
+use pulse_core::rules::MailtoLink;
 use pulse_core::testing::FakeCore;
 use tokio::sync::{broadcast, watch};
 
 use super::drafts::DraftKeeper;
-use super::env::{AppEnv, Launch, Platform, WipeOutcome};
+use super::env::{AppEnv, DefaultMail, Launch, Platform, WipeOutcome};
 use super::root::App;
 use super::state::AppState;
 use crate::context::WindowFocus;
@@ -66,6 +67,21 @@ impl Wipes {
     }
 }
 
+fn as_default_mail(state: &Arc<(AtomicBool, AtomicBool)>) -> DefaultMail {
+    let (read, asked) = (state.clone(), state.clone());
+    DefaultMail {
+        is_pulse: Arc::new(move || {
+            let now = read.0.load(Ordering::SeqCst);
+            async move { now }.boxed()
+        }),
+        make_pulse: Arc::new(move || {
+            let agrees = asked.1.load(Ordering::SeqCst);
+            asked.0.store(agrees, Ordering::SeqCst);
+            async { Ok(()) }.boxed()
+        }),
+    }
+}
+
 /// The app over a fake core.
 pub struct Harness {
     /// The app.
@@ -84,6 +100,11 @@ pub struct Harness {
     pub wipes: Wipes,
     /// The system's side of notification clicks.
     notice_clicks: watch::Sender<Option<ConversationId>>,
+    /// The system's side of `mailto:` links.
+    mail_links: watch::Sender<Option<MailtoLink>>,
+    /// Whether Pulse is the default mail app, and whether macOS makes it so
+    /// when asked.
+    pub default_mail: Arc<(AtomicBool, AtomicBool)>,
 }
 
 impl Harness {
@@ -109,6 +130,8 @@ impl Harness {
         if clicked.is_some() {
             notice_clicks.send_replace(clicked);
         }
+        let (mail_links, links) = watch::channel(None);
+        let default_mail = Arc::new((AtomicBool::new(false), AtomicBool::new(true)));
         let env = AppEnv {
             pulse: fake.core.clone(),
             clock: fake.world.clock.clone(),
@@ -138,17 +161,21 @@ impl Harness {
                 wipe,
                 quit,
                 notice_clicks: clicks,
+                mail_links: links,
+                default_mail: Some(as_default_mail(&default_mail)),
                 pasted_files: broadcast::Sender::new(1),
                 menu_commands: broadcast::Sender::new(1),
             },
             drafts: DraftKeeper::default(),
         };
-        let mut harness = Self::launch(Launch::Running(env.clone()), saved, focused);
+        let mut harness = Self::launch(Launch::Running(Box::new(env.clone())), saved, focused);
         harness.env = Some(env);
         harness.opened = opened;
         harness.copied = copied;
         harness.wipes = wipes;
         harness.notice_clicks = notice_clicks;
+        harness.mail_links = mail_links;
+        harness.default_mail = default_mail;
         harness
     }
 
@@ -170,6 +197,8 @@ impl Harness {
             env: None,
             wipes: Wipes::default(),
             notice_clicks: watch::Sender::new(None),
+            mail_links: watch::Sender::new(None),
+            default_mail: Arc::default(),
         }
     }
 
@@ -177,6 +206,12 @@ impl Harness {
     /// (`None`) of several.
     pub fn click_notice(&self, id: impl Into<Option<ConversationId>>) {
         self.notice_clicks.send_replace(id.into());
+    }
+
+    /// The user clicks a link in another program.
+    pub fn open_link(&self, url: &str) {
+        let link = MailtoLink::parse(url);
+        self.mail_links.send_replace(link);
     }
 
     /// What the running app was given.

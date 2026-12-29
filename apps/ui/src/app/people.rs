@@ -87,7 +87,7 @@ pub fn PeopleContainer(accounts: Vec<AccountView>) -> Element {
                 }
             },
             onfile: files::handler(&env, state, name_of, s),
-            onmessage: move |person| choose(env.pulse.clone(), state, busy, &accounts, person, s),
+            onmessage: move |person| choose(&env, state, busy, &accounts, person, s),
             oncopy: move |address| copy_address(&copy, state, address, copied, s),
         }
     }
@@ -160,7 +160,7 @@ pub fn copy_address(
 /// *Message* to `person`: with one account their chat opens (started if
 /// new); with several, *New chat* asks which, the address filled in.
 pub fn choose(
-    pulse: Arc<dyn Pulse>,
+    env: &AppEnv,
     state: AppState,
     busy: Signal<bool>,
     accounts: &[AccountView],
@@ -169,12 +169,11 @@ pub fn choose(
 ) {
     match accounts {
         [only] => new_chat::start(
-            pulse,
+            env,
             state,
             busy,
             (only.account.id, None),
-            person.address,
-            person.name,
+            (person.address, person.name),
             s,
         ),
         _ => new_chat::open(state, person.address),

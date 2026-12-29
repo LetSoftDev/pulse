@@ -15,6 +15,7 @@ testing = ["tokio/macros", "tokio/rt", "tokio/time"]
 [dependencies]
 async-trait.workspace = true
 icu_normalizer.workspace = true
+percent-encoding.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["sync"] }

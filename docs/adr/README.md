@@ -38,6 +38,7 @@ the way they are.
 - [0030. Pulse in the menu bar and at login](0030-menu-bar-and-login.md)
 - [0031. The user's other addresses, and a signature](0031-own-addresses-and-signature.md)
 - [0032. Buttons in notifications](0032-notification-buttons.md)
+- [0033. Pulse as the default mail app](0033-default-mail-app.md)
 
 ## When to write one
 

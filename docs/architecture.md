@@ -330,6 +330,12 @@ runtime, as the UI stands still while its window is closed. `Pulse::reply` sends
 as the composer would, encrypted if the chat's lock is closed. If it does not go out,
 `DraftKeeper::append` puts the text into the chat's draft.
 
+**`mailto:` links** (ADR 0033). The client's event loop hands the links macOS opens with
+Pulse to `FollowLinks`, which parses them (`MailtoLink` in the core) and keeps the last
+one in a `watch` channel. `use_mail_links` in the UI opens *New chat* with it; starting
+the chat adds the text to its draft. `Platform::default_mail` asks macOS to make Pulse the
+default mail app.
+
 **Search inside a conversation.** `SearchQuery::in_conversation(id)`
 adds a conversation filter (`FtsSearch` binds it inside the ranked
 subquery, before `LIMIT`). The conversation header's search field waits

@@ -15,6 +15,7 @@ use super::file_list::FilesContainer;
 use super::forward::ForwardContainer;
 use super::key_check::KeyCheckContainer;
 use super::lock::UnlockingDialog;
+use super::mail_links::{use_mail_links, use_waiting_link};
 use super::new_chat::NewChatContainer;
 use super::notice_clicks::use_notice_clicks;
 use super::people::PeopleContainer;
@@ -69,10 +70,11 @@ fn Running() -> Element {
     let Launch::Running(env) = use_context::<Launch>() else {
         return rsx! {};
     };
-    let env = use_context_provider(|| env);
+    let env = use_context_provider(|| *env);
     let state = use_context::<AppState>();
     use_core_events(&env, state);
     use_notice_clicks(&env, state);
+    use_mail_links(&env, state);
     use_unread(&env, state);
     let pulse = env.pulse.clone();
     let settings = use_resource(move || {
@@ -144,6 +146,7 @@ fn Main() -> Element {
         let pulse = pulse.clone();
         async move { pulse.accounts().await }
     });
+    use_waiting_link(state, accounts);
     let pane = state.pane;
     let accounts = accounts.read().clone();
     match accounts {
@@ -178,7 +181,7 @@ fn Main() -> Element {
                             // It was removed meanwhile.
                             None => rsx! { SettingsContainer { accounts } },
                         },
-                        Pane::NewChat { address } => rsx! { NewChatContainer { key: "{address}", address, accounts } },
+                        Pane::NewChat(start) => rsx! { NewChatContainer { key: "{start.link}-{start.address}", start, accounts } },
                         Pane::People => rsx! { PeopleContainer { accounts } },
                         Pane::Files => rsx! { FilesContainer {} },
                         Pane::Forward(forward) => rsx! { ForwardContainer { key: "{forward.opening}", forward: *forward, accounts } },

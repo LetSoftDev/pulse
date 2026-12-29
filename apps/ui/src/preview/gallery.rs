@@ -30,7 +30,7 @@ use super::newsletter::{
 };
 use super::people::{
     forward, forward_encrypted, forward_ready, forward_sealed, new_chat, new_chat_accounts,
-    people_card, people_tab,
+    new_chat_link, people_card, people_tab,
 };
 use super::reminders::{archived_rows, remind};
 use super::search::{search_nothing, search_results};
@@ -75,6 +75,7 @@ pub const SCREENS: &[Screen] = &[
     ("chats-menu", chats_menu),
     ("new-chat", new_chat),
     ("new-chat-accounts", new_chat_accounts),
+    ("new-chat-link", new_chat_link),
     ("forward", forward),
     ("forward-ready", forward_ready),
     ("forward-encrypted", forward_encrypted),
@@ -368,6 +369,8 @@ fn settings_screen(removing: bool, export: ExportForm) -> Element {
                     removals,
                     encryption: accounts.iter().map(encryption_row).collect::<Vec<_>>(),
                     settings: use_context::<Settings>(),
+                    is_default_mail: Some(removing),
+                    ondefaultmail: |()| {},
                     image_senders: image_sender_rows(&senders, &accounts),
                     onforget: |_| {},
                     notice: None,

@@ -26,6 +26,7 @@ use pulse_ui::i18n::Language;
 use pulse_ui::screens::StartProblem;
 use pulse_ui::style::{MIN_WINDOW_WIDTH, stylesheet};
 
+use crate::default_mail::FollowLinks;
 use crate::local_data::{delete_webkit_data, webkit_id, wipe_scope};
 use crate::login_item::{AT_LOGIN, LoginItem};
 use crate::main_window::use_main_window;
@@ -36,7 +37,7 @@ use crate::paste::use_pasted_files;
 use crate::start::problem_of;
 use crate::system_side::{SystemSide, use_system_side};
 use crate::wipe::{Extras, Live, SharedLive, lock};
-use crate::{main_window, menu, notice_responses, paths, platform, wipe};
+use crate::{default_mail, main_window, menu, notice_responses, paths, platform, wipe};
 
 /// How long quitting waits for the unsaved draft (plan U45).
 const DRAFT_SAVE_LIMIT: Duration = Duration::from_secs(2);
@@ -80,6 +81,7 @@ pub fn run() -> ExitCode {
     // English until `SystemSide` has read the language setting (U44).
     let notice_texts = SharedNoticeTexts::new(NoticeTexts::english());
     let (on_response, notice_clicks, pressed) = notice_responses::channels();
+    let (follow_links, mail_links) = default_mail::mail_links();
     let started = match start(home.clone(), &notice_texts, on_response) {
         Ok(runtime) => {
             let side = SystemSide {
@@ -87,6 +89,7 @@ pub fn run() -> ExitCode {
                 locale: sys_locale::get_locale(),
                 notice_texts,
                 notice_clicks,
+                mail_links,
                 login_item: login_item(home.as_deref()),
             };
             lock(&live).buttons = Some(notice_responses::start(&runtime, pressed, &drafts));
@@ -94,16 +97,7 @@ pub fn run() -> ExitCode {
         }
         // Another one runs already; nobody asked for a window to say so.
         Err(StartProblem::AlreadyRunning) if at_login => return ExitCode::SUCCESS,
-        Err(problem) => Started {
-            launch: Launch::Failed {
-                problem,
-                system_locale: sys_locale::get_locale(),
-                quit: Arc::new(main_window::quit),
-            },
-            runtime: None,
-            side: None,
-            open_files: None,
-        },
+        Err(problem) => failed(problem),
     };
     // Dioxus polls its tasks with this handle, so the facade's futures
     // run on Pulse's runtime; without one Dioxus builds its own.
@@ -124,7 +118,21 @@ pub fn run() -> ExitCode {
         open_files: started.open_files,
         home,
     };
-    dioxus_desktop::launch::launch_virtual_dom(dom, config(closing, hides))
+    dioxus_desktop::launch::launch_virtual_dom(dom, config(closing, follow_links, hides))
+}
+
+/// Only the window, which says why.
+fn failed(problem: StartProblem) -> Started {
+    Started {
+        launch: Launch::Failed {
+            problem,
+            system_locale: sys_locale::get_locale(),
+            quit: Arc::new(main_window::quit),
+        },
+        runtime: None,
+        side: None,
+        open_files: None,
+    }
 }
 
 /// The running Pulse: cleans up after an earlier run and gives the UI its
@@ -161,13 +169,15 @@ fn started(
             wipe: wipe::wipe(live.clone(), extras, scope()),
             quit: Arc::new(main_window::quit),
             notice_clicks: side.notice_clicks.clone(),
+            mail_links: side.mail_links.clone(),
+            default_mail: default_mail::default_mail(),
             pasted_files: PastedFiles::new(PASTES_WAITING),
             menu_commands: MenuCommands::new(COMMANDS_WAITING),
         },
         drafts: drafts.clone(),
     };
     Started {
-        launch: Launch::Running(env),
+        launch: Launch::Running(Box::new(env)),
         runtime: Some(runtime),
         side: Some(side),
         open_files,
@@ -323,7 +333,7 @@ fn head() -> String {
 }
 
 /// The window, and on quitting: [`Closing::close`].
-fn config(closing: Closing, hides: Hides) -> Config {
+fn config(closing: Closing, follow_links: FollowLinks, hides: Hides) -> Config {
     let mut running = Some(closing);
     let window = WindowBuilder::new()
         .with_title("Pulse")
@@ -351,11 +361,18 @@ fn config(closing: Closing, hides: Hides) -> Config {
         // in it reach the system browser through dioxus-desktop.
         .with_navigation_handler(allow_navigation)
         .with_custom_event_handler(move |event, _| {
-            if !matches!(event, Event::LoopDestroyed) {
-                return;
-            }
-            if let Some(closing) = running.take() {
-                closing.close();
+            match event {
+                // Here, not in a component: the one that starts Pulse comes
+                // before the window is there.
+                Event::Opened { urls } => {
+                    follow_links.follow(urls.iter().map(|url| url.as_str()));
+                }
+                Event::LoopDestroyed => {
+                    if let Some(closing) = running.take() {
+                        closing.close();
+                    }
+                }
+                _ => {}
             }
         })
 }

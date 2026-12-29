@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Pulse can be the Mac's default mail app: *Settings → General*. A link to an email
+  address then opens *New chat* with the address and the text filled in. No link sends
+  anything by itself.
 - Buttons in the notification of a new message: *Reply* without opening the window,
   *Mark as read* and *Archive*. *Reply* is there only if the notification shows the
   message's text. A reply that cannot go out is kept in the chat's draft.

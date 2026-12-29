@@ -101,11 +101,11 @@ objc2 = { version = "0.6", default-features = false, features = ["std"] }
 # Telling macOS not to reopen Pulse at login itself, and the images of the menu
 # bar icon, pulse-client on macOS only (ADR 0030); already part of
 # dioxus-desktop.
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSAccessibility", "NSApplication", "NSButton", "NSControl", "NSImage", "NSResponder", "NSStatusBarButton", "NSStatusItem", "NSView", "NSWorkspace"] }
-objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSBundle", "NSError", "NSSet", "NSString"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "block2", "NSAccessibility", "NSApplication", "NSButton", "NSControl", "NSImage", "NSResponder", "NSStatusBarButton", "NSStatusItem", "NSView", "NSWorkspace"] }
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSBundle", "NSError", "NSSet", "NSString", "NSURL"] }
 objc2-user-notifications = { version = "0.3.2", default-features = false, features = ["std", "block2", "UNNotification", "UNNotificationAction", "UNNotificationCategory", "UNNotificationContent", "UNNotificationRequest", "UNNotificationResponse", "UNNotificationTrigger", "UNUserNotificationCenter"] }
 oauth2 = { version = "5", default-features = false, features = ["reqwest"] }
-# Content-IDs in `cid:` URLs (RFC 2392).
+# Content-IDs in `cid:` URLs (RFC 2392), and `mailto:` links (RFC 6068).
 percent-encoding = "2.3"
 # OpenPGP, pulse-openpgp only (ADR 0024). Without `bzip2`: Pulse writes no
 # compressed messages and reads zlib ones.

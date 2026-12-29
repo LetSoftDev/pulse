@@ -27,11 +27,13 @@ tracing.workspace = true
 
 # The WebView links only on macOS; elsewhere the binary says so and exits.
 [target.'cfg(target_os = "macos")'.dependencies]
+block2.workspace = true
 dioxus-desktop.workspace = true
 dioxus-document.workspace = true
 dispatch2.workspace = true
 objc2.workspace = true
 objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
 png.workspace = true
 wry.workspace = true
 

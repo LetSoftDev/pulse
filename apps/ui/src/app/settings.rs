@@ -9,6 +9,7 @@ use pulse_core::model::{ImageSender, Settings};
 use pulse_core::views::AccountView;
 
 use super::data;
+use super::default_mail::{self, use_is_default_mail};
 use super::encryption::{self, MakingKeyDialog};
 use super::env::AppEnv;
 use super::removal;
@@ -60,12 +61,21 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
     let key_env = env.clone();
     let export = use_signal(ExportForm::default);
     let removable = accounts.clone();
+    let asking = use_signal(|| false);
+    let is_default_mail = use_is_default_mail(&env, state);
+    let default_mail = env.platform.default_mail.clone();
     rsx! {
         SettingsPane {
             accounts: accounts.iter().map(|account| account_row(account, s)).collect::<Vec<_>>(),
             removals: (state.removals)(),
             encryption: accounts.iter().map(encryption_row).collect::<Vec<_>>(),
             settings: current,
+            is_default_mail,
+            ondefaultmail: move |()| {
+                if let Some(default_mail) = default_mail.clone() {
+                    default_mail::make(default_mail, state, asking, s);
+                }
+            },
             image_senders: sender_rows,
             notice: (state.notice)(),
             onadd: move |()| {

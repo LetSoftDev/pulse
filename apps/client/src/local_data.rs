@@ -1,7 +1,7 @@
 //! What a wipe deletes besides the data folder (plan U34): the log files
 //! and WebKit's own folders; and whether it deletes the master key.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -69,6 +69,17 @@ pub fn app_bundle(exe: &Path) -> Option<&Path> {
         && contents.file_name()? == "Contents"
         && app.extension()? == "app";
     is_bundle.then_some(app)
+}
+
+/// [`app_bundle`], if it will still be there tomorrow: macOS runs an app
+/// that was just downloaded from a random folder.
+#[must_use]
+pub fn installed_app(exe: &Path) -> Option<&Path> {
+    let app = app_bundle(exe)?;
+    let passing = app
+        .components()
+        .any(|part| part.as_os_str() == OsStr::new("AppTranslocation"));
+    (!passing).then_some(app)
 }
 
 /// The name WebKit keeps this run's data under, from the running

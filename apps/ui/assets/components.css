@@ -2222,6 +2222,19 @@ a.btn-primary {
   margin-top: var(--gap-s);
 }
 
+/* The text a `mailto:` link brings: as long as it is, in a short box. */
+.link-text p {
+  max-height: var(--link-text-max);
+  margin: 0;
+  overflow-y: auto;
+  padding: var(--pad-chip);
+  border-radius: var(--radius-chip);
+  background: var(--surface-2);
+  font: var(--text-note);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 .pane-title {
   flex: 1;
   min-width: 0;

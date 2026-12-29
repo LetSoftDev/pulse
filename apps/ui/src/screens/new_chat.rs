@@ -11,7 +11,9 @@ use crate::view::people::PersonRowView;
 /// are the addresses to write from (the choice shows only with two or
 /// more), `sender` the chosen one; `can_start` when `text` is an
 /// address; `notice` is the pane's notice line (a chat that could not
-/// start). Choosing a person starts the chat with them at once.
+/// start); `link_text` is the text of the `mailto:` link the pane was opened
+/// by, for the draft, and `others_left_out` whether that link named more
+/// people. Choosing a person starts the chat with them at once.
 #[component]
 pub fn NewChatPane(
     text: String,
@@ -21,6 +23,8 @@ pub fn NewChatPane(
     can_start: bool,
     #[props(default)] busy: bool,
     notice: Option<String>,
+    #[props(default)] link_text: String,
+    #[props(default)] others_left_out: bool,
     oninput: EventHandler<String>,
     onsender: EventHandler<usize>,
     onchoose: EventHandler<PersonRowView>,
@@ -63,6 +67,15 @@ pub fn NewChatPane(
                         selected: sender,
                         disabled: busy,
                         onselect: move |index| onsender.call(index),
+                    }
+                }
+                if others_left_out {
+                    p { class: "notice", role: "status", {s.link_others_left_out} }
+                }
+                if !link_text.is_empty() {
+                    section { class: "link-text", "aria-label": s.link_text,
+                        h3 { class: "people-heading", {s.link_text} }
+                        p { {link_text} }
                     }
                 }
                 if let Some(notice) = notice {

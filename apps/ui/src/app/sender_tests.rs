@@ -171,11 +171,11 @@ async fn a_new_chat_starts_from_the_picked_address() {
     let mut app = Harness::running(&fake, true);
     app.act(|state| new_chat::open(state, String::new()));
     app.until("the choice", |html| html.contains(WORK)).await;
-    let (pulse, account) = (fake.core.clone(), fake.world.account.id);
+    let (env, account) = (app.env(), fake.world.account.id);
     app.act(|state| {
         let from = (account, Some(addr(WORK)));
         let busy = Signal::new(false);
-        new_chat::start(pulse, state, busy, from, ANNA.into(), None, &EN);
+        new_chat::start(&env, state, busy, from, (ANNA.into(), None), &EN);
     });
     ready_from(&mut app, &addr(WORK)).await;
     let chat = app.act(|state| state.open_conversation());

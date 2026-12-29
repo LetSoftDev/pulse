@@ -58,6 +58,16 @@ pub fn layout(target: &Path) -> BundlePaths {
     }
 }
 
+/// Pulse opens `mailto:` links, once the user makes it the default for them
+/// (ADR 0033).
+const MAILTO: &str = concat!(
+    "\t<key>CFBundleURLTypes</key><array><dict>",
+    "<key>CFBundleURLName</key><string>Email address</string>",
+    "<key>CFBundleTypeRole</key><string>Editor</string>",
+    "<key>CFBundleURLSchemes</key><array><string>mailto</string></array>",
+    "</dict></array>\n",
+);
+
 /// The bundle's `Info.plist` for the given version (plan decision U46).
 ///
 /// `LSFileQuarantineEnabled` is left out on purpose: it would quarantine
@@ -94,6 +104,7 @@ pub fn info_plist(version: &str) -> String {
             xml_escape(value)
         ));
     }
+    plist.push_str(MAILTO);
     plist.push_str("\t<key>NSHighResolutionCapable</key><true/>\n</dict>\n</plist>\n");
     plist
 }
@@ -273,6 +284,7 @@ mod tests {
             assert!(plist.contains(&entry), "{entry} missing in:\n{plist}");
         }
         assert!(plist.contains("<key>NSHighResolutionCapable</key><true/>"));
+        assert!(plist.contains("<array><string>mailto</string></array>"));
         assert!(plist.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"));
         assert!(plist.trim_end().ends_with("</plist>"));
         // It would quarantine the database and logs too; the client tags

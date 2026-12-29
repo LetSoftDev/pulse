@@ -114,6 +114,11 @@ at once), and with Pulse quit. Try the buttons the same way (ADR 0032):
 *Reply*, *Mark as read* and *Archive* with the window closed, and with
 Pulse quit.
 
+- **Default mail app** (ADR 0033, `src/default_mail.rs`): cannot be tested
+  headless either. In the built app press *Use Pulse* in Settings, then
+  open a `mailto:` link in a browser with Pulse open, with its window
+  closed, and with Pulse quit. Set the mail app you use again afterwards.
+
 - **Signing:** the bundle is signed ad hoc (`codesign -s -`, which comes
   with macOS), so it runs on the Mac that built it and nowhere else.
   Developer ID signing and notarization come later. Without `codesign`,

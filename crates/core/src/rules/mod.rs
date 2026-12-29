@@ -8,6 +8,7 @@ mod forward;
 mod kind;
 mod known_servers;
 mod lock;
+mod mailto;
 mod message_id;
 mod parties;
 mod recipients;
@@ -22,6 +23,7 @@ pub use forward::{FORWARD_MARKERS, Forward, is_forward_marker, split_forward};
 pub use kind::classify_kind;
 pub use known_servers::known_servers;
 pub use lock::{LockState, OwnKeyUse, Readers};
+pub use mailto::MailtoLink;
 pub use message_id::{
     fallback_message_id, is_fallback_message_id, is_searchable_message_id, normalize_message_id,
     resolve_message_id,

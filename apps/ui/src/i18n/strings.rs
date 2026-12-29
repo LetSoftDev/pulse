@@ -314,6 +314,11 @@ strings! {
         people,
         /// Button: start the chat with the typed address.
         start_chat,
+        /// Heading in *New chat*, over the text of a link from a website: it
+        /// goes into the chat's draft.
+        link_text,
+        /// The same link named people that are not filled in.
+        link_others_left_out,
         /// Field: which of the user's addresses a message goes out from.
         from_address,
         /// An empty people list.
@@ -876,6 +881,16 @@ strings! {
         open_at_login,
         /// Under it: what is seen of Pulse then.
         open_at_login_about,
+        /// Setting: macOS opens links to email addresses with Pulse.
+        default_mail,
+        /// Under it, while another app opens them.
+        default_mail_about,
+        /// Under it, once Pulse opens them.
+        default_mail_is_pulse,
+        /// Its button.
+        default_mail_use,
+        /// Notice: another app still opens them, macOS or the user refused.
+        default_mail_unchanged,
         /// Setting: sent messages can be taken back for a moment.
         undo_send,
         /// Under it: how long, and what happens.

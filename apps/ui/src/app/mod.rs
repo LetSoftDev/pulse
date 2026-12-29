@@ -11,6 +11,7 @@ pub mod chats;
 pub mod composer;
 pub mod conversation;
 pub mod data;
+mod default_mail;
 pub mod drafts;
 pub mod edit_account;
 pub mod encryption;
@@ -21,6 +22,7 @@ pub mod files;
 pub mod forward;
 pub mod key_check;
 pub mod lock;
+mod mail_links;
 pub mod menu_commands;
 pub mod new_chat;
 pub mod notice_clicks;
@@ -43,8 +45,8 @@ pub mod wipe;
 
 pub use drafts::DraftKeeper;
 pub use env::{
-    AppEnv, CopyText, Launch, MenuCommand, MenuCommands, NoticeClicks, OpenFile, Paste, PastedFile,
-    PastedFiles, Platform, Quit, SaveDownload, Wipe, WipeOutcome,
+    AppEnv, CopyText, DefaultMail, Launch, MailLinks, MenuCommand, MenuCommands, NoticeClicks,
+    OpenFile, Paste, PastedFile, PastedFiles, Platform, Quit, SaveDownload, Wipe, WipeOutcome,
 };
 pub use root::App;
 pub use state::{AppState, Pane};
@@ -71,6 +73,8 @@ mod harness;
 mod key_check_tests;
 #[cfg(test)]
 mod lock_tests;
+#[cfg(test)]
+mod mail_links_tests;
 #[cfg(test)]
 mod menu_commands_tests;
 #[cfg(test)]

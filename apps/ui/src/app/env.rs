@@ -10,6 +10,7 @@ use jiff::tz::TimeZone;
 use pulse_core::ConversationId;
 use pulse_core::facade::Pulse;
 use pulse_core::ports::Clock;
+use pulse_core::rules::MailtoLink;
 use tokio::sync::{broadcast, watch};
 
 use super::drafts::DraftKeeper;
@@ -42,6 +43,19 @@ pub type Wipe = Arc<dyn Fn() -> BoxFuture<'static, io::Result<WipeOutcome>> + Se
 /// notice about several conversations, and until the first click. Every
 /// click counts as a change, also a second one on the same conversation.
 pub type NoticeClicks = watch::Receiver<Option<ConversationId>>;
+
+/// The `mailto:` link opened last, in any program, once Pulse is the default
+/// mail app; `None` until the first. Every link counts as a change.
+pub type MailLinks = watch::Receiver<Option<MailtoLink>>;
+
+/// Whether macOS opens `mailto:` links with Pulse, and making it so.
+#[derive(Clone)]
+pub struct DefaultMail {
+    /// Whether it is Pulse now.
+    pub is_pulse: Arc<dyn Fn() -> BoxFuture<'static, bool> + Send + Sync>,
+    /// Asks macOS for it and waits for the answer. macOS may ask the user.
+    pub make_pulse: Arc<dyn Fn() -> BoxFuture<'static, io::Result<()>> + Send + Sync>,
+}
 
 /// A file pasted into the message. No `Debug`: its name and content are
 /// the user's.
@@ -110,6 +124,11 @@ pub struct Platform {
     pub quit: Quit,
     /// Clicks on system notifications.
     pub notice_clicks: NoticeClicks,
+    /// `mailto:` links to follow.
+    pub mail_links: MailLinks,
+    /// Being the default mail app; `None` if this Pulse cannot be (it is not
+    /// an installed app).
+    pub default_mail: Option<DefaultMail>,
     /// Files pasted into the message.
     pub pasted_files: PastedFiles,
     /// Commands chosen in the menu bar.
@@ -138,7 +157,7 @@ pub struct AppEnv {
 #[derive(Clone)]
 pub enum Launch {
     /// Pulse started.
-    Running(AppEnv),
+    Running(Box<AppEnv>),
     /// Pulse cannot start; the window explains why.
     Failed {
         /// Why.

@@ -15,7 +15,7 @@ use crate::view::people::{new_chat_target, people_sections, person_card};
 use crate::view::timeline::QuoteView;
 
 pub(super) fn new_chat() -> Element {
-    new_chat_screen(vec!["me@pulse.example".to_owned()])
+    new_chat_screen(vec!["me@pulse.example".to_owned()], "")
 }
 
 /// With two accounts: the choice of the one to write from.
@@ -29,11 +29,18 @@ pub(super) fn new_chat_accounts() -> Element {
             .iter()
             .map(|view| view.account.address.as_str().to_owned())
             .collect(),
+        "",
     )
 }
 
+/// *New chat*, opened by a link on a website.
+pub(super) fn new_chat_link() -> Element {
+    let text = "Order 12\n\nHello, where is my order?";
+    new_chat_screen(vec!["me@pulse.example".to_owned()], text)
+}
+
 /// P11 as the reference shows it: an address typed, the people listed.
-fn new_chat_screen(accounts: Vec<String>) -> Element {
+fn new_chat_screen(accounts: Vec<String>, link_text: &str) -> Element {
     let text = "lena@studio.example";
     rsx! {
         DesktopLayout {
@@ -46,6 +53,8 @@ fn new_chat_screen(accounts: Vec<String>) -> Element {
                     sender: 0,
                     can_start: new_chat_target(text).is_some(),
                     notice: None,
+                    link_text,
+                    others_left_out: !link_text.is_empty(),
                     oninput: |_| {},
                     onsender: |_| {},
                     onchoose: |_| {},

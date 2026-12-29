@@ -1,6 +1,6 @@
 //! Keeps what macOS shows of Pulse up to date: the menu bar, the Dock icon,
 //! the words of notifications, the launch agent, and the window when a
-//! notification is clicked. All of it goes on while the window is closed.
+//! notification or a `mailto:` link is clicked. All of it goes on while the window is closed.
 
 use std::cell::Cell;
 use std::sync::Arc;
@@ -8,7 +8,7 @@ use std::sync::Arc;
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
 use pulse_runtime::{NoticeTexts, SharedNoticeTexts};
-use pulse_ui::app::NoticeClicks;
+use pulse_ui::app::{MailLinks, NoticeClicks};
 use pulse_ui::i18n::Strings;
 
 use crate::background::{Status, watch};
@@ -33,6 +33,8 @@ pub struct SystemSide {
     pub notice_texts: SharedNoticeTexts,
     /// Clicks on notifications.
     pub notice_clicks: NoticeClicks,
+    /// `mailto:` links.
+    pub mail_links: MailLinks,
     /// The launch agent, if this Pulse may have one.
     pub login_item: Option<LoginItem>,
 }
@@ -50,6 +52,12 @@ pub fn use_system_side(side: Option<SystemSide>, s: &Strings) {
         // Tokio's tasks: the UI's own wait for its page.
         tokio::spawn(async move {
             while clicks.changed().await.is_ok() {
+                on_main(main_window::show);
+            }
+        });
+        let mut links = side.mail_links.clone();
+        tokio::spawn(async move {
+            while links.changed().await.is_ok() {
                 on_main(main_window::show);
             }
         });

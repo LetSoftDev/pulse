@@ -6,6 +6,8 @@
 mod background;
 #[cfg(target_os = "macos")]
 mod blink;
+#[cfg(target_os = "macos")]
+mod default_mail;
 #[cfg(any(target_os = "macos", test))]
 mod files;
 #[cfg(any(target_os = "macos", test))]

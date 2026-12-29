@@ -3,7 +3,7 @@
 use dioxus::prelude::*;
 use pulse_core::model::{Category, NotificationSettings};
 
-use crate::components::{PillSelect, SettingRow, SettingsGroup, Switch};
+use crate::components::{PillSelect, SettingRow, SettingsGroup, SoftButton, Switch};
 use crate::context::use_strings;
 use crate::view::settings::{
     CACHE_CHOICES, CONTENTS, SettingChange, cache_choice, cache_label, index_of,
@@ -54,9 +54,15 @@ pub(super) fn NotificationsGroup(
     }
 }
 
-/// How Pulse behaves on this Mac.
+/// How Pulse behaves on this Mac. There is no switch for the default mail
+/// app: macOS knows no "none", only another app.
 #[component]
-pub(super) fn GeneralGroup(open_at_login: bool, onchange: EventHandler<SettingChange>) -> Element {
+pub(super) fn GeneralGroup(
+    open_at_login: bool,
+    is_default_mail: Option<bool>,
+    onchange: EventHandler<SettingChange>,
+    ondefaultmail: EventHandler<()>,
+) -> Element {
     let s = use_strings();
     rsx! {
         SettingsGroup { id: "settings-general", title: s.general,
@@ -66,6 +72,17 @@ pub(super) fn GeneralGroup(open_at_login: bool, onchange: EventHandler<SettingCh
                     note: s.open_at_login_about,
                     checked: open_at_login,
                     onchange: move |on: bool| onchange.call(SettingChange::OpenAtLogin(on)),
+                }
+                match is_default_mail {
+                    Some(true) => rsx! {
+                        SettingRow { title: s.default_mail, note: s.default_mail_is_pulse }
+                    },
+                    Some(false) => rsx! {
+                        SettingRow { title: s.default_mail, note: s.default_mail_about,
+                            SoftButton { label: s.default_mail_use, onclick: ondefaultmail }
+                        }
+                    },
+                    None => rsx! {},
                 }
             }
         }

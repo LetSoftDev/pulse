@@ -20,8 +20,8 @@ use crate::rules::LockState;
 use crate::services::{
     AccountPorts, AccountService, AttachmentService, ConversationService, CredentialService,
     DecryptService, DeleteService, DraftService, ExportService, KeyService, MailReader, MailWriter,
-    OriginalService, ReminderService, SendRequest, SendService, UnsubscribeService, find_servers,
-    people,
+    NoticeService, OriginalService, ReminderService, SendRequest, SendService, UnsubscribeService,
+    find_servers, people,
 };
 use crate::views::{
     AccountView, Addressing, ChatListItem, ChatListQuery, Correspondence, ExportFile, FileItem,
@@ -87,6 +87,7 @@ pub struct PulseCore {
     originals: OriginalService,
     deletes: DeleteService,
     conversations: ConversationService,
+    notices: NoticeService,
     reminders: ReminderService,
     drafts: DraftService,
     exports: ExportService,
@@ -175,6 +176,7 @@ impl PulseCore {
             ),
             deletes: DeleteService::new(store.clone(), blobs.clone(), sessions, events.clone()),
             conversations: ConversationService::new(store.clone(), clock.clone(), events.clone()),
+            notices: NoticeService::new(store.clone(), notifier.clone()),
             reminders: ReminderService::new(store.clone(), clock.clone(), events.clone()),
             drafts: DraftService::new(store.clone(), blobs.clone(), codec.clone()),
             send: SendService::new(
@@ -463,6 +465,18 @@ impl Pulse for PulseCore {
             None => Vec::new(),
         };
         self.send.forward(request, files).await
+    }
+
+    async fn reply(&self, conversation: ConversationId, text: String) -> CoreResult<()> {
+        if let Err(error) = self.send.reply(conversation, text).await {
+            // The caller is told anyway.
+            let _ = self.notices.reply_failed(conversation).await;
+            return Err(error);
+        }
+        // It is on its way: an error now would have the text kept, and sent
+        // once more.
+        let _ = self.mark_read(conversation).await;
+        Ok(())
     }
 
     async fn recipients(&self, request: SendRequest) -> CoreResult<Addressing> {

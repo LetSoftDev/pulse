@@ -77,6 +77,7 @@ async fn a_new_message_shows_sender_and_text_by_default() {
         f.notifier.notices(),
         [Notice::NewMessage {
             conversation,
+            group: false,
             sender: Some("Anna".into()),
             text: Some("Shall we meet?".into()),
         }]
@@ -413,4 +414,19 @@ async fn a_failed_reminder_notice_does_not_stop_the_next() {
     assert!(
         matches!(&notices[0], Notice::Reminder { conversation, .. } if *conversation == chats[1])
     );
+}
+
+/// The notice names the sender only: its *Reply* must say who gets it.
+#[tokio::test]
+async fn a_message_to_several_people_is_marked() {
+    let f = fixture().await;
+    let to = [OWNER, "bo@pulse.example"];
+    let message = incoming("g1@pulse.example", "anna@pulse.example", &to, 1_000);
+    let id = f.store_one(message).await;
+    f.service.new_mail(&[id]).await.unwrap();
+    let notices = f.notifier.notices();
+    assert!(matches!(
+        notices[..],
+        [Notice::NewMessage { group: true, .. }]
+    ));
 }

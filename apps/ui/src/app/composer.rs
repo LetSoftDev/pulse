@@ -22,6 +22,7 @@ use pulse_core::{
 
 use super::addressing::use_addressing;
 use super::attach::{attach, use_pasted_files};
+use super::drafts::use_appended_text;
 use super::env::AppEnv;
 use super::lock::GoesOut;
 use super::photos::use_draft_photos;
@@ -63,6 +64,7 @@ pub fn ComposerContainer(
     let s = use_strings();
     let owner = (conversation, account);
     use_draft(env.clone(), conversation, state, s);
+    use_appended_text(&env.drafts, conversation, state);
     use_save_on_leave(env.clone(), owner, state);
     use_pasted_files(env.clone(), owner, state, s);
     let photos = use_draft_photos(env.pulse.clone(), state);
@@ -160,6 +162,10 @@ pub enum Change {
 /// An edit by the user from the composer or a message (*Reply*): applied
 /// if it may be, then kept as pending and autosaved after the pause.
 pub fn edit_draft(env: &AppEnv, owner: Owner, state: AppState, change: Change) {
+    // It is loaded anew in a moment: the edit would be lost.
+    if env.drafts.is_behind(owner.0) {
+        return;
+    }
     if apply(state, owner.0, change) {
         remember_pending(env, owner, state);
         spawn(autosave(env.clone(), owner, state));
@@ -222,6 +228,7 @@ fn use_draft(env: AppEnv, conversation: ConversationId, state: AppState, s: &'st
                 composer.set(Draft::default());
             }
             let _saving = env.drafts.lock().lock_owned().await;
+            let appended = env.drafts.appended(conversation);
             match env.pulse.draft(conversation).await {
                 Ok(draft) => {
                     let mut draft = Draft::load(conversation, draft);
@@ -234,8 +241,12 @@ fn use_draft(env: AppEnv, conversation: ConversationId, state: AppState, s: &'st
                         draft.from = Some(from);
                     }
                     composer.set(draft);
+                    env.drafts.loaded(conversation, appended);
                 }
-                Err(error) => notice.set(Some(error_text(s, &error).headline.to_owned())),
+                Err(error) => {
+                    composer.set(Draft::default());
+                    notice.set(Some(error_text(s, &error).headline.to_owned()));
+                }
             }
         }
     });
@@ -258,6 +269,9 @@ fn use_save_on_leave(env: AppEnv, owner: Owner, state: AppState) {
         tokio::spawn(async move {
             let lock = drafts.lock();
             let _saving = lock.lock().await;
+            if drafts.is_behind(owner.0) {
+                return;
+            }
             if pulse.save_draft(draft).await.is_ok() {
                 drafts.saved(owner.0, generation);
             }
@@ -296,7 +310,8 @@ pub async fn save_now(
     let (draft, saving) = {
         let composer = state.composer.peek();
         let changed = generation.is_some_and(|generation| generation != composer.generation);
-        if changed || !composer.may_save(conversation) {
+        let behind = env.drafts.is_behind(conversation);
+        if changed || behind || !composer.may_save(conversation) {
             return;
         }
         let draft = composer.to_draft(conversation, account, env.clock.now());
@@ -352,6 +367,10 @@ async fn send_as(
 ) {
     let (mut composer, mut notice) = (state.composer, state.notice);
     let guard = env.drafts.lock().lock_owned().await;
+    // Its stored draft has more than the user saw, and is loaded in a moment.
+    if env.drafts.is_behind(conversation) {
+        return;
+    }
     let request = {
         let mut draft = composer.write();
         let request = draft
@@ -366,12 +385,14 @@ async fn send_as(
         draft.sending = true;
         request
     };
-    // The core deletes the draft the message was sent from; closing the
-    // window now must not bring it back.
-    env.drafts.forget(conversation);
-    let pulse = env.pulse.clone();
+    let (pulse, drafts) = (env.pulse.clone(), env.drafts.clone());
     let result = tokio::spawn(async move {
         let sent = pulse.send_message(request).await;
+        // The core deleted the draft the message was sent from; closing the
+        // window must not bring it back. One not sent stays pending.
+        if sent.is_ok() {
+            drafts.forget(conversation);
+        }
         (guard, sent)
     })
     .await;

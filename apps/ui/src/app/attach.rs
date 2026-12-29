@@ -109,7 +109,7 @@ async fn add(
             // next start.
             let accepted = {
                 let mut draft = composer.write();
-                let accepted = draft.may_save(owner.0);
+                let accepted = draft.may_save(owner.0) && !env.drafts.is_behind(owner.0);
                 if accepted {
                     draft.files.push(attachment);
                     draft.edited();
@@ -119,7 +119,8 @@ async fn add(
             if accepted {
                 remember_pending(env, owner, state);
             } else {
-                // A send is in flight, or another conversation opened.
+                // A send is in flight, another conversation opened, or the
+                // draft is loaded anew in a moment.
                 notice.set(Some((s.file_not_attached)(&name)));
             }
         }

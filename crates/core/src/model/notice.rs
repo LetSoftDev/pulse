@@ -16,6 +16,8 @@ pub enum Notice {
     NewMessage {
         /// Its conversation: a later notice for it may replace this one.
         conversation: ConversationId,
+        /// An answer goes to several people.
+        group: bool,
         /// The sender's name, or address when it has none.
         sender: Option<String>,
         /// The start of the text ([`preview_of`](crate::views::preview_of)).
@@ -71,11 +73,13 @@ impl fmt::Debug for Notice {
         match self {
             Self::NewMessage {
                 conversation,
+                group,
                 sender,
                 text,
             } => f
                 .debug_struct("NewMessage")
                 .field("conversation", conversation)
+                .field("group", group)
                 .field("sender", &shown(sender))
                 .field("text", &shown(text))
                 .finish(),
@@ -120,6 +124,7 @@ mod tests {
         let notices = [
             Notice::NewMessage {
                 conversation: ConversationId::new(),
+                group: false,
                 sender: Some("Anna Secret".into()),
                 text: Some("the secret plan".into()),
             },

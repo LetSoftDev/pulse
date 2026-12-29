@@ -34,6 +34,9 @@ pub struct FakeCore {
     /// The export files the facade sealed; seal an archive here to have
     /// a file to import.
     pub archives: Arc<FakeArchiveCodec>,
+    /// The notices the facade showed; not those of new mail, which sync
+    /// shows.
+    pub notifier: Arc<RecordingNotifier>,
     ingest: IngestService,
 }
 
@@ -66,6 +69,7 @@ impl FakeCore {
         let workers = Arc::new(RecordingWorkers::new());
         let finder = Arc::new(FakeServerFinder::new());
         let unsubscriber = Arc::new(FakeUnsubscriber::new());
+        let notifier = Arc::new(RecordingNotifier::new());
         let core = Arc::new(PulseCore::new(CorePorts {
             store: world.store.clone(),
             blobs: world.blobs.clone(),
@@ -83,7 +87,7 @@ impl FakeCore {
             sessions: world.sessions.clone(),
             clock: world.clock.clone(),
             events: world.events.clone(),
-            notifier: Arc::new(RecordingNotifier::new()),
+            notifier: notifier.clone(),
         }));
         let ingest = IngestService::new(
             world.store.clone(),
@@ -97,6 +101,7 @@ impl FakeCore {
             finder,
             unsubscriber,
             archives,
+            notifier,
             ingest,
         }
     }
@@ -219,7 +224,9 @@ impl FakeCore {
         (conversation, page[0].attachments[0].id)
     }
 
-    async fn arrive(&self, message: IncomingMessage) -> ConversationId {
+    /// Stores `message` and announces it, as sync does. Returns its
+    /// conversation.
+    pub async fn arrive(&self, message: IncomingMessage) -> ConversationId {
         let outcome = self
             .ingest
             .ingest(&self.world.account, vec![message], None)

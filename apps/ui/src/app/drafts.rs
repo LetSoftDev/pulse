@@ -1,11 +1,21 @@
 //! The composer's unsaved draft, kept where the client can reach it, so
 //! quitting within the autosave pause loses nothing (plan U45).
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
+use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
 use pulse_core::model::Draft;
-use pulse_core::{ConversationId, CoreResult};
+use pulse_core::{ConversationId, CoreResult, Timestamp};
+use tokio::sync::watch;
+
+use super::state::AppState;
+
+/// How long [`DraftKeeper::append`] waits for the lock. The page of a closed
+/// window may stand still while it holds it, long after its work is done.
+const LOCK_WAIT: Duration = Duration::from_secs(5);
 
 /// An edit not saved yet: the composer's generation and its draft.
 type Pending = Option<(u64, Draft)>;
@@ -21,6 +31,10 @@ pub struct DraftKeeper {
     lock: Arc<tokio::sync::Mutex<()>>,
     /// The last edit not known to be saved.
     pending: Arc<Mutex<Pending>>,
+    /// The conversations [`append`](Self::append) added text in since a
+    /// composer last loaded their draft, and how often: what it holds must
+    /// be neither edited nor saved nor sent.
+    behind: watch::Sender<HashMap<ConversationId, u64>>,
 }
 
 impl DraftKeeper {
@@ -80,9 +94,108 @@ impl DraftKeeper {
             return Ok(());
         };
         let conversation = draft.conversation_id;
-        pulse.save_draft(draft).await?;
+        if !self.is_behind(conversation) {
+            pulse.save_draft(draft).await?;
+        }
         self.saved(conversation, generation);
         Ok(())
+    }
+
+    /// Adds `text` to `conversation`'s draft, after what is already there,
+    /// saved or not: a reply from a notification that did not go out
+    /// (ADR 0032). A composer that shows the draft is
+    /// [`behind`](Self::behind) until it has [`loaded`](Self::loaded) it
+    /// again.
+    ///
+    /// # Errors
+    ///
+    /// The core's error when the draft cannot be read or saved; nothing
+    /// changed then.
+    pub async fn append(
+        &self,
+        pulse: &dyn Pulse,
+        conversation: ConversationId,
+        text: String,
+        now: Timestamp,
+    ) -> CoreResult<()> {
+        // Without it after that. Whoever holds it that long has most likely
+        // done its work; a message still on its way stays in the draft too.
+        let _saving = tokio::time::timeout(LOCK_WAIT, self.lock.lock()).await;
+        let added = Draft {
+            conversation_id: conversation,
+            account_id: pulse.chat(conversation).await?.account_id,
+            body_text: text,
+            reply_to: None,
+            bcc: Vec::new(),
+            attachments: Vec::new(),
+            from: None,
+            unsigned: false,
+            updated_at: now,
+        };
+        let stored = pulse.draft(conversation).await?;
+        let was_behind = self.is_behind(conversation);
+        // First of all, so that no edit is made from here on.
+        self.behind.send_if_modified(|behind| {
+            *behind.entry(conversation).or_default() += 1;
+            false
+        });
+        // An edit of a composer that was behind already lacks what is stored.
+        let unsaved = self.pending().clone();
+        let unsaved =
+            unsaved.filter(|(_, draft)| draft.conversation_id == conversation && !was_behind);
+        let generation = unsaved.as_ref().map(|(generation, _)| *generation);
+        let typed = unsaved.map(|(_, draft)| draft).or(stored);
+        let draft = match typed {
+            Some(typed) => typed.merged_with(added),
+            None => added,
+        };
+        if let Err(error) = pulse.save_draft(draft).await {
+            if !was_behind {
+                self.loaded(conversation, self.appended(conversation));
+            }
+            return Err(error);
+        }
+        if let Some(generation) = generation {
+            self.saved(conversation, generation);
+        }
+        // Tells the composer. Counted again, as without the lock it may have
+        // read the draft just before the save.
+        self.behind.send_modify(|behind| {
+            *behind.entry(conversation).or_default() += 1;
+        });
+        Ok(())
+    }
+
+    /// The conversations whose stored draft has text no composer has loaded.
+    #[must_use]
+    pub fn behind(&self) -> watch::Receiver<HashMap<ConversationId, u64>> {
+        self.behind.subscribe()
+    }
+
+    /// Whether `conversation` is among those [`behind`](Self::behind).
+    #[must_use]
+    pub fn is_behind(&self, conversation: ConversationId) -> bool {
+        self.appended(conversation) > 0
+    }
+
+    /// How often text was added to `conversation`'s draft since a composer
+    /// last loaded it: to be read before the draft is, for
+    /// [`loaded`](Self::loaded).
+    #[must_use]
+    pub fn appended(&self, conversation: ConversationId) -> u64 {
+        let behind = self.behind.borrow();
+        behind.get(&conversation).copied().unwrap_or_default()
+    }
+
+    /// The composer loaded `conversation`'s draft, read when text had been
+    /// added `appended` times. If some came since, it is still behind.
+    pub fn loaded(&self, conversation: ConversationId, appended: u64) {
+        self.behind.send_if_modified(|behind| {
+            if behind.get(&conversation) == Some(&appended) {
+                behind.remove(&conversation);
+            }
+            false
+        });
     }
 
     /// The pending slot. A panic while it was held cannot leave it half
@@ -90,6 +203,22 @@ impl DraftKeeper {
     fn pending(&self) -> MutexGuard<'_, Pending> {
         self.pending.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// Loads the draft again when text was added to it behind the composer's
+/// back.
+pub fn use_appended_text(drafts: &DraftKeeper, conversation: ConversationId, state: AppState) {
+    let drafts = drafts.clone();
+    use_hook(move || {
+        let (mut behind, mut reload) = (drafts.behind(), state.draft);
+        spawn(async move {
+            while behind.changed().await.is_ok() {
+                if behind.borrow_and_update().contains_key(&conversation) {
+                    reload += 1;
+                }
+            }
+        })
+    });
 }
 
 #[cfg(test)]
@@ -167,5 +296,74 @@ mod tests {
             Some("Before closing")
         );
         assert_eq!(texts(&drafts), None);
+    }
+
+    #[tokio::test]
+    async fn an_appended_text_comes_after_what_was_typed() {
+        let fake = FakeCore::new().await;
+        let id = fake
+            .seed_incoming("m1@pulse.example", "anna@pulse.example", "Hi", 1_000)
+            .await;
+        let account = fake.world.account.id;
+        let drafts = DraftKeeper::default();
+        assert!(!drafts.is_behind(id));
+        let now = Timestamp::from_millis(6_000);
+        let append = async |text: &str| {
+            let added = drafts.append(&*fake.core, id, text.into(), now).await;
+            assert!(added.is_ok());
+            let stored = fake.core.draft(id).await.ok().flatten();
+            stored.map(|draft| draft.body_text).unwrap_or_default()
+        };
+        assert_eq!(append("One").await, "One");
+        assert_eq!(append("Two").await, "One\n\nTwo");
+        assert!(drafts.is_behind(id));
+        // Not saved yet, in this chat and in another one.
+        drafts.loaded(id, drafts.appended(id));
+        drafts.remember(4, draft(id, account, "Typed"));
+        assert_eq!(append("Three").await, "Typed\n\nThree");
+        assert_eq!(texts(&drafts), None);
+        drafts.remember(5, draft(ConversationId::new(), account, "Elsewhere"));
+        append("Four").await;
+        assert_eq!(texts(&drafts).as_deref(), Some("Elsewhere"));
+        // An edit made just before the composer was behind, then quitting.
+        drafts.remember(6, draft(id, account, "Typed!"));
+        assert_eq!(append("Five").await, "Typed\n\nThree\n\nFour\n\nFive");
+        assert!(drafts.flush(&*fake.core).await.is_ok());
+        assert_eq!(append("Six").await, "Typed\n\nThree\n\nFour\n\nFive\n\nSix");
+        // Read before the last text came: still behind.
+        drafts.loaded(id, drafts.appended(id) - 1);
+        assert!(drafts.is_behind(id));
+        drafts.loaded(id, drafts.appended(id));
+        assert!(!drafts.is_behind(id));
+    }
+
+    /// A closed window may hold the lock until it opens again.
+    #[tokio::test(start_paused = true)]
+    async fn text_is_appended_though_the_lock_is_never_released() {
+        let fake = FakeCore::new().await;
+        let id = fake
+            .seed_incoming("m1@pulse.example", "anna@pulse.example", "Hi", 1_000)
+            .await;
+        let drafts = DraftKeeper::default();
+        let _held = drafts.lock().lock_owned().await;
+        let now = Timestamp::from_millis(6_000);
+        let added = drafts.append(&*fake.core, id, "Reply".into(), now).await;
+        assert!(added.is_ok());
+        let stored = fake.core.draft(id).await.ok().flatten();
+        assert_eq!(
+            stored.map(|draft| draft.body_text).as_deref(),
+            Some("Reply")
+        );
+    }
+
+    #[tokio::test]
+    async fn a_text_that_cannot_be_added_leaves_the_composer_as_it_is() {
+        let fake = FakeCore::new().await;
+        let gone = ConversationId::new();
+        let drafts = DraftKeeper::default();
+        let now = Timestamp::from_millis(6_000);
+        let added = drafts.append(&*fake.core, gone, "Reply".into(), now).await;
+        assert!(added.is_err());
+        assert!(!drafts.is_behind(gone));
     }
 }

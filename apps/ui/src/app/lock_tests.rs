@@ -178,6 +178,30 @@ async fn a_lock_that_is_out_of_date_is_read_again() {
     assert!(html.contains("At noon"));
 }
 
+/// What was typed and not sent is still unsaved: neither quitting nor a reply
+/// put back from a notification loses it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_text_that_was_not_sent_is_still_to_be_saved() {
+    let fake = FakeCore::new().await;
+    fake.world.knows_key(ANNA, false).await;
+    let (mut app, chat) = writing(&fake, "At noon").await;
+    app.run_for(Duration::from_millis(200)).await;
+    let (env, account) = (app.env(), fake.world.account.id);
+    app.act(|state| composer::remember_pending(&env, (chat, account), state));
+    ok(fake.world.store.set_lock(chat, Lock::Closed).await);
+    let sending = env.clone();
+    app.act(|state| spawn(composer::send(sending, chat, None, state, &EN)));
+    app.until("the reason", |html| html.contains(EN.error_lock_closed))
+        .await;
+    let pending = env.drafts.pending_draft().map(|draft| draft.body_text);
+    assert_eq!(pending.as_deref(), Some("At noon"));
+    let now = env.clock.now();
+    let added = env.drafts.append(&*fake.core, chat, "Reply".into(), now);
+    ok(added.await);
+    let draft = ok(fake.core.draft(chat).await).map(|draft| draft.body_text);
+    assert_eq!(draft.as_deref(), Some("At noon\n\nReply"));
+}
+
 /// Switching encryption on changes the account, not the chat.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_change_of_the_account_reaches_the_lock() {

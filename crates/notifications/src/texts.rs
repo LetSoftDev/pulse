@@ -29,6 +29,18 @@ pub struct NoticeTexts {
     pub not_sent: String,
     /// The title when a message may not have been sent.
     pub maybe_not_sent: String,
+    /// The button that opens a field for an answer.
+    pub reply: String,
+    /// The same button where several people get the answer.
+    pub reply_to_all: String,
+    /// What that field says while it is empty.
+    pub reply_placeholder: String,
+    /// The button that sends the answer.
+    pub send: String,
+    /// The button that marks the conversation read.
+    pub mark_read: String,
+    /// The button that archives the conversation.
+    pub archive: String,
 }
 
 impl NoticeTexts {
@@ -43,6 +55,12 @@ impl NoticeTexts {
             reminders: |count| format!("{count} reminders"),
             not_sent: "Not sent".into(),
             maybe_not_sent: "May not have been sent".into(),
+            reply: "Reply".into(),
+            reply_to_all: "Reply to all".into(),
+            reply_placeholder: "Message".into(),
+            send: "Send".into(),
+            mark_read: "Mark as read".into(),
+            archive: "Archive".into(),
         }
     }
 }

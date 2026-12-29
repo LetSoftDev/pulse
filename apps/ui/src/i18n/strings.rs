@@ -996,6 +996,11 @@ strings! {
         notice_not_sent,
         /// Title of a notice about a message that may not have been sent.
         notice_maybe_not_sent,
+        /// Button of a notice from a group: opens a field for an answer.
+        notice_reply_to_all,
+        /// Button of a notice: marks its chat read. Short: it stands beside
+        /// two others.
+        notice_mark_read,
 
         // Errors (by `CoreError` category).
         /// Network.

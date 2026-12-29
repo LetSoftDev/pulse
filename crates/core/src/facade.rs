@@ -320,6 +320,11 @@ pub trait Pulse: Send + Sync {
     /// not downloaded yet are downloaded first, so it can fail with
     /// `Network` before anything is queued.
     async fn send_message(&self, request: SendRequest) -> CoreResult<OutboxJobId>;
+    /// *Reply* in a notification: sends `text` as if it had been typed in the
+    /// conversation, encrypted if its lock is closed, and marks the
+    /// conversation read. Its draft stays. On an error nothing goes out and
+    /// the user is notified; `text` is the caller's to keep.
+    async fn reply(&self, conversation: ConversationId, text: String) -> CoreResult<()>;
     /// Whom [`send_message`](Self::send_message) would send `request` to, for
     /// the composer: in a thread that is everyone in the message it answers.
     /// With its lock, which decides

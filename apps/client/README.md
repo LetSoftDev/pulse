@@ -36,7 +36,8 @@ closed, and stops the runtime when Pulse quits.
   (`src/main_window.rs`). `src/background.rs` watches the core and
   `src/system_side.rs` keeps the menu bar icon (`src/tray.rs`, its blinking dot
   `src/blink.rs`), the Dock, the words of notifications and the launch agent
-  (`src/login_item.rs`) up to date. None of this may wait for the UI, which
+  (`src/login_item.rs`) up to date, and `src/notice_responses.rs` carries out
+  the buttons of notifications. None of this may wait for the UI, which
   stands still while nobody sees its page. After a change, try in Pulse.app: close the window (also in full
   screen) and have a message come in: the dot blinks until it is read, and stands
   still with *Reduce motion* in the system settings; open the window from the
@@ -109,7 +110,9 @@ to show them the first time the app starts. Clicking one opens its
 conversation; the system's side of that cannot be tested headless, so
 after changing it try a click with Pulse open on another chat, with its
 window minimized (also for the "N new messages" notice: more than three
-at once), and with Pulse quit.
+at once), and with Pulse quit. Try the buttons the same way (ADR 0032):
+*Reply*, *Mark as read* and *Archive* with the window closed, and with
+Pulse quit.
 
 - **Signing:** the bundle is signed ad hoc (`codesign -s -`, which comes
   with macOS), so it runs on the Mac that built it and nowhere else.

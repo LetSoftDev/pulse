@@ -85,6 +85,7 @@ Tests are named by file and function; `core` is `crates/core/src`, `openpgp` is
 |---|---|---|
 | Dropping or spoiling the key of one reader, so that the message goes out in the clear | A closed lock holds it back and says who has no key | `core/services/mail_writer_tests.rs` `nothing_is_encrypted_for_only_some_of_the_readers` |
 | Letting the lock change between looking and sending | What was shown is what is sent, or nothing | the same, `a_lock_that_closed_meanwhile_stops_mail_in_the_clear` |
+| Answering from a notification, where no lock is seen | The chat's lock decides: closed, the reply is encrypted or does not go out. An encrypted message has no *Reply* there (ADR 0032) | `core/services/reply_tests.rs` `a_closed_lock_encrypts_the_reply`, `a_lock_that_cannot_encrypt_holds_it_back_and_says_so` |
 | Writing to another of the user's addresses, which has no key, so that the answer goes out in the clear | A closed lock holds back a message from another address, and choosing one opens no lock (ADR 0031) | `core/services/mail_writer_tests.rs` `nothing_goes_out_encrypted_from_another_address`, `another_address_does_not_open_a_lock_others_closed` |
 | Deleting the encrypted messages, or revoking a key, to open the lock | It outlives both | `core/rules/lock.rs`, `core/services/peer_keys_tests.rs` `what_becomes_of_a_key_opens_no_lock` |
 

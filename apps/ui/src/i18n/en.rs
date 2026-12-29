@@ -499,6 +499,8 @@ pub const EN: Strings = Strings {
     no_reply: "No reply",
     notice_not_sent: "Not sent",
     notice_maybe_not_sent: "May not have been sent",
+    notice_reply_to_all: "Reply to all",
+    notice_mark_read: "Mark as read",
 
     error_network: "Can’t reach the mail server. Check your connection, the server name and the port.",
     error_auth: "The server refused to sign in. Check the password: Gmail and iCloud need an app password.",

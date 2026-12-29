@@ -19,7 +19,7 @@ tokio = { workspace = true, features = ["rt", "sync", "time"] }
 dioxus-html.workspace = true
 dioxus-ssr.workspace = true
 pulse-core = { workspace = true, features = ["testing"] }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }
 
 [lints]
 workspace = true

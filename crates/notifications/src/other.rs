@@ -6,7 +6,7 @@ use pulse_core::CoreResult;
 use pulse_core::model::Notice;
 use pulse_core::ports::Notifier;
 
-use crate::{OnNoticeClick, SharedNoticeTexts};
+use crate::{OnNoticeResponse, SharedNoticeTexts};
 
 /// Drops every notice: this platform has no desktop build in this
 /// iteration.
@@ -15,8 +15,8 @@ pub struct DesktopNotifier;
 impl DesktopNotifier {
     /// A notifier that drops notices, so no click is ever reported.
     #[must_use]
-    pub fn new(texts: SharedNoticeTexts, on_click: OnNoticeClick) -> Self {
-        drop((texts, on_click));
+    pub fn new(texts: SharedNoticeTexts, on_response: OnNoticeResponse) -> Self {
+        drop((texts, on_response));
         Self
     }
 }

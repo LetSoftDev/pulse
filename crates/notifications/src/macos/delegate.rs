@@ -1,4 +1,5 @@
-//! The Objective-C object macOS tells about clicks on Pulse's notices.
+//! The Objective-C object macOS tells what the user did with
+//! Pulse's notices.
 //!
 //! **The only file in the workspace with `unsafe`** (ADR 0015,
 //! ENGINEERING §5; `tests/unsafe_stays_here.rs` checks it): a delegate has
@@ -13,15 +14,16 @@ use objc2::rc::Retained;
 use objc2::runtime::{NSObject, NSObjectProtocol, ProtocolObject};
 use objc2::{define_class, extern_methods};
 use objc2_user_notifications::{
-    UNNotificationResponse, UNUserNotificationCenter, UNUserNotificationCenterDelegate,
+    UNNotificationResponse, UNTextInputNotificationResponse, UNUserNotificationCenter,
+    UNUserNotificationCenterDelegate,
 };
 
-use crate::clicks::{OnNoticeClick, conversation_of};
+use crate::responses::{OnNoticeResponse, response};
 
-/// Who is told about clicks. A static, because the process has one
+/// Who is told about responses. A static, because the process has one
 /// notification center with one delegate, and an object without fields
 /// needs no hand-written `unsafe` initializer.
-static ON_CLICK: OnceLock<OnNoticeClick> = OnceLock::new();
+static ON_RESPONSE: OnceLock<OnNoticeResponse> = OnceLock::new();
 
 define_class!(
     // SAFETY: `NSObject` has no subclassing requirements, and the class
@@ -41,12 +43,14 @@ define_class!(
         fn did_receive(
             &self,
             _center: &UNUserNotificationCenter,
-            response: &UNNotificationResponse,
+            given: &UNNotificationResponse,
             done: &DynBlock<dyn Fn()>,
         ) {
-            // Pulse's notices have no buttons, so a response is a click.
-            let identifier = response.notification().request().identifier();
-            clicked(&identifier.to_string());
+            let identifier = given.notification().request().identifier();
+            let action = given.actionIdentifier();
+            let typed = given.downcast_ref::<UNTextInputNotificationResponse>();
+            let text = typed.map(|typed| typed.userText().to_string());
+            responded(&identifier.to_string(), &action.to_string(), text);
             done.call(());
         }
     }
@@ -61,19 +65,20 @@ impl NoticeDelegate {
     );
 }
 
-/// Tells the app that the notice with `identifier` was clicked, and which
-/// conversation it is about, if one.
-fn clicked(identifier: &str) {
-    if let Some(on_click) = ON_CLICK.get() {
-        on_click(conversation_of(identifier));
+/// Tells the app what was done with the notice with `identifier`.
+fn responded(identifier: &str, action: &str, text: Option<String>) {
+    if let Some(on_response) = ON_RESPONSE.get()
+        && let Some(response) = response(identifier, action, text)
+    {
+        on_response(response);
     }
 }
 
-/// Makes `center` report clicks to `on_click` for as long as the process
+/// Makes `center` report responses to `on_response` for as long as the process
 /// runs; only the first call counts. Must run before the app's event loop
-/// starts, or macOS does not deliver the click that started the app.
-pub(super) fn report_clicks(center: &UNUserNotificationCenter, on_click: OnNoticeClick) {
-    if ON_CLICK.set(on_click).is_err() {
+/// starts, or macOS does not deliver the response that started the app.
+pub(super) fn report_responses(center: &UNUserNotificationCenter, on_response: OnNoticeResponse) {
+    if ON_RESPONSE.set(on_response).is_err() {
         return;
     }
     let delegate = NoticeDelegate::new();
@@ -91,11 +96,12 @@ mod tests {
     use pulse_core::ConversationId;
 
     use super::*;
+    use crate::responses::{MARK_READ, NoticeAction, NoticeResponse};
 
     // The center itself aborts outside an app bundle, so a real click is
     // checked by hand (`apps/client/README.md`).
     #[test]
-    fn the_class_registers_and_answers_clicks() {
+    fn the_class_registers_and_answers() {
         let delegate = NoticeDelegate::new();
         assert!(delegate.respondsToSelector(sel!(
             userNotificationCenter:didReceiveNotificationResponse:withCompletionHandler:
@@ -103,14 +109,22 @@ mod tests {
     }
 
     #[test]
-    fn every_click_is_reported_with_its_conversation_if_it_has_one() {
+    fn every_response_is_reported_with_its_conversation_if_it_has_one() {
         let seen = Arc::new(Mutex::new(Vec::new()));
         let sink = seen.clone();
-        let on_click: OnNoticeClick = Arc::new(move |id| sink.lock().unwrap().push(id));
-        assert!(ON_CLICK.set(on_click).is_ok());
+        let on_response: OnNoticeResponse = Arc::new(move |what| sink.lock().unwrap().push(what));
+        assert!(ON_RESPONSE.set(on_response).is_ok());
         let conversation = ConversationId::new();
-        clicked(&conversation.to_string());
-        clicked("pulse-new-mail");
-        assert_eq!(*seen.lock().unwrap(), [Some(conversation), None]);
+        responded(&conversation.to_string(), "a click", None);
+        responded("pulse-new-mail", "a click", None);
+        responded(&conversation.to_string(), MARK_READ, None);
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [
+                NoticeResponse::Open(Some(conversation)),
+                NoticeResponse::Open(None),
+                NoticeResponse::Act(conversation, NoticeAction::MarkRead),
+            ]
+        );
     }
 }

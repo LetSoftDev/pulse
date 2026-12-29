@@ -19,6 +19,8 @@ mod menu;
 #[cfg(any(target_os = "macos", test))]
 mod navigation;
 #[cfg(any(target_os = "macos", test))]
+mod notice_responses;
+#[cfg(any(target_os = "macos", test))]
 mod open_files;
 #[cfg(target_os = "macos")]
 mod paste;

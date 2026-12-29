@@ -20,6 +20,7 @@ fn rendered(title: &str, body: &str) -> Rendered {
 fn a_new_message_shows_its_sender_and_text() {
     let notice = Notice::NewMessage {
         conversation: ConversationId::new(),
+        group: false,
         sender: Some("Anna".into()),
         text: Some("Lunch at noon?".into()),
     };
@@ -30,12 +31,14 @@ fn a_new_message_shows_its_sender_and_text() {
 fn a_hidden_notice_says_only_new_message() {
     let notice = Notice::NewMessage {
         conversation: ConversationId::new(),
+        group: false,
         sender: None,
         text: None,
     };
     assert_eq!(english(&notice), rendered("New message", ""));
     let sender_only = Notice::NewMessage {
         conversation: ConversationId::new(),
+        group: false,
         sender: Some("Anna".into()),
         text: None,
     };
@@ -100,6 +103,7 @@ fn a_reminder_says_whether_an_answer_is_missing() {
 fn long_or_multiline_text_is_kept_short() {
     let notice = Notice::NewMessage {
         conversation: ConversationId::new(),
+        group: false,
         sender: Some(format!("An\nna\u{202e}{}", "x".repeat(300))),
         text: Some(format!("line one\r\nline\ttwo {}", "y".repeat(1_000))),
     };
@@ -158,6 +162,7 @@ fn separators_and_invisible_format_characters_become_spaces() {
     for c in hidden {
         let notice = Notice::NewMessage {
             conversation: ConversationId::new(),
+            group: false,
             sender: Some(format!("Bank{c}Support")),
             text: Some(format!("Your{c}password expired")),
         };
@@ -185,6 +190,7 @@ fn other_words() -> NoticeTexts {
         reminders: |count| format!("Напоминаний: {count}"),
         not_sent: "Не отправлено".into(),
         maybe_not_sent: "Возможно, не отправлено".into(),
+        ..NoticeTexts::english()
     }
 }
 

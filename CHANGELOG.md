@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Buttons in the notification of a new message: *Reply* without opening the window,
+  *Mark as read* and *Archive*. *Reply* is there only if the notification shows the
+  message's text. A reply that cannot go out is kept in the chat's draft.
 - Several addresses in one mailbox: add them in the account's settings, *Other
   addresses*. Pulse answers from the address that was written to, *From* above the
   message changes it, and old messages move from false groups into the right chats.

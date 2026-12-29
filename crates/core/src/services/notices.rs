@@ -49,7 +49,8 @@ impl NoticeService {
             .map(|message| (message.id, message))
             .collect();
         // Each conversation is read once, however many messages it got.
-        let mut notifies: HashMap<ConversationId, bool> = HashMap::new();
+        // `None` for one that shows no notices, else whether it is a group.
+        let mut chats: HashMap<ConversationId, Option<bool>> = HashMap::new();
         let mut notable = Vec::new();
         // In the caller's order: it decides which messages are shown one by
         // one.
@@ -60,27 +61,29 @@ impl NoticeService {
             if message.direction != Direction::Incoming || message.seen {
                 continue;
             }
-            let wanted = match notifies.get(&message.conversation_id) {
-                Some(wanted) => *wanted,
+            let group = match chats.get(&message.conversation_id) {
+                Some(group) => *group,
                 None => {
                     let chat = self.store.conversation(message.conversation_id).await?;
                     let wanted = !chat.muted && settings.notifies(chat.category);
-                    notifies.insert(message.conversation_id, wanted);
-                    wanted
+                    let group = wanted.then(|| chat.key.peer().is_none());
+                    chats.insert(message.conversation_id, group);
+                    group
                 }
             };
-            if wanted {
-                notable.push(message);
+            if let Some(group) = group {
+                notable.push((message, group));
             }
         }
         if notable.len() > Self::MAX_SINGLE {
             let count = u32::try_from(notable.len()).unwrap_or(u32::MAX);
             return self.notifier.notify(Notice::NewMessages { count }).await;
         }
-        for message in notable {
+        for (message, group) in notable {
             let (sender, text) = narrow(settings.content, &message.from, &message);
             let notice = Notice::NewMessage {
                 conversation: message.conversation_id,
+                group,
                 sender,
                 text,
             };
@@ -162,6 +165,29 @@ impl NoticeService {
             problem,
             recipient,
             text,
+        };
+        self.notifier.notify(notice).await
+    }
+
+    /// Notifies that a reply typed in a notification did not go out: no
+    /// window shows it. Not what it said: the lock may have held it back,
+    /// and macOS keeps what a notice says.
+    pub async fn reply_failed(&self, conversation: ConversationId) -> CoreResult<()> {
+        let content = self.store.settings().await?.notifications.content;
+        // The user is told even if the chat is gone.
+        let chat = self.store.conversation(conversation).await.ok();
+        let recipient = chat
+            .filter(|_| content != NotificationContent::Nothing)
+            .and_then(|chat| {
+                // The title of a thread is its subject, not a name.
+                let peer = chat.key.peer()?.as_str().to_owned();
+                Some(chat.title.unwrap_or(peer))
+            });
+        let notice = Notice::SendProblem {
+            conversation,
+            problem: SendProblem::Failed,
+            recipient,
+            text: None,
         };
         self.notifier.notify(notice).await
     }

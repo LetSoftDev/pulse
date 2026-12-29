@@ -11,6 +11,7 @@ use std::thread::JoinHandle;
 use futures_util::FutureExt as _;
 use pulse_runtime::{LogGuard, PulseRuntime, WipeError, WipeScope};
 use pulse_ui::app::{Wipe, WipeOutcome};
+use tokio::task::AbortHandle;
 
 use crate::local_data::delete_logs;
 use crate::login_item::LoginItem;
@@ -25,6 +26,9 @@ pub struct Live {
     pub runtime: Option<PulseRuntime>,
     /// The log, flushed when dropped.
     pub log_guard: Option<LogGuard>,
+    /// The work of the notifications' buttons: a wipe ends it first, so
+    /// that a late reply is not written over deleted data.
+    pub buttons: Option<AbortHandle>,
     /// A wipe running or finished: closing waits for it.
     pub wiping: Option<JoinHandle<()>>,
     /// A wipe deleted the data: closing then saves no draft and deletes
@@ -86,6 +90,9 @@ fn run(live: &Mutex<Live>, extras: &Extras, scope: WipeScope) -> io::Result<Wipe
     let Some(mut runtime) = lock(live).runtime.take() else {
         return Err(io::Error::other("Pulse is not running"));
     };
+    if let Some(buttons) = lock(live).buttons.take() {
+        buttons.abort();
+    }
     let wiped = runtime.wipe(scope);
     {
         let mut live = lock(live);

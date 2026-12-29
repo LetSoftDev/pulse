@@ -5,6 +5,7 @@
 //! aborts the process, so nothing here calls it unless the process is a
 //! bundle.
 
+mod buttons;
 mod delegate;
 
 use async_trait::async_trait;
@@ -20,8 +21,8 @@ use pulse_core::CoreResult;
 use pulse_core::model::Notice;
 use pulse_core::ports::Notifier;
 
-use crate::clicks::identifier;
-use crate::{OnNoticeClick, Rendered, SharedNoticeTexts, render};
+use crate::responses::{Buttons, identifier};
+use crate::{NoticeTexts, OnNoticeResponse, SharedNoticeTexts, render};
 
 /// Shows notices in the macOS Notification Center.
 ///
@@ -33,8 +34,8 @@ use crate::{OnNoticeClick, Rendered, SharedNoticeTexts, render};
 /// macOS drops it while notifications are off for Pulse. So turning them
 /// on in System Settings works at once, without a restart.
 ///
-/// A click on a notice brings Pulse to the front (macOS does that) and
-/// reports it, with the notice's conversation if it has one.
+/// A click on a notice brings Pulse to the front (macOS does that); a button
+/// leaves it where it is. Both are reported.
 pub struct DesktopNotifier {
     texts: SharedNoticeTexts,
     bundled: bool,
@@ -43,18 +44,18 @@ pub struct DesktopNotifier {
 impl DesktopNotifier {
     /// A notifier that words each notice with the words `texts` holds
     /// at that moment (the app changes them with the language) and tells
-    /// `on_click` about each notice the user clicks.
+    /// `on_response` what the user does with each.
     ///
     /// Create it once, before the app's event loop starts: only then is
-    /// the click that started Pulse reported too.
+    /// the response that started Pulse reported too.
     #[must_use]
-    pub fn new(texts: SharedNoticeTexts, on_click: OnNoticeClick) -> Self {
+    pub fn new(texts: SharedNoticeTexts, on_response: OnNoticeResponse) -> Self {
         let bundled = in_app_bundle();
         if bundled {
             autoreleasepool(|_| {
-                delegate::report_clicks(
+                delegate::report_responses(
                     &UNUserNotificationCenter::currentNotificationCenter(),
-                    on_click,
+                    on_response,
                 );
             });
             ask_permission();
@@ -69,10 +70,7 @@ impl Notifier for DesktopNotifier {
         if !self.bundled {
             return Ok(());
         }
-        show(
-            &identifier(&notice),
-            &render(&notice, &self.texts.current()),
-        );
+        show(&notice, &self.texts.current());
         Ok(())
     }
 
@@ -110,13 +108,20 @@ fn ask_permission() {
 }
 
 /// Hands a notice to the Notification Center and returns at once.
-fn show(identifier: &str, rendered: &Rendered) {
+fn show(notice: &Notice, texts: &NoticeTexts) {
+    let rendered = render(notice, texts);
     autoreleasepool(|_| {
+        let center = UNUserNotificationCenter::currentNotificationCenter();
         let content = UNMutableNotificationContent::new();
         content.setTitle(&NSString::from_str(&rendered.title));
         content.setBody(&NSString::from_str(&rendered.body));
+        if let Some(buttons) = Buttons::of(notice) {
+            // Each time: the language may be another one by now.
+            buttons::register(&center, texts);
+            content.setCategoryIdentifier(&NSString::from_str(buttons.category()));
+        }
         let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
-            &NSString::from_str(identifier),
+            &NSString::from_str(&identifier(notice)),
             &content,
             None,
         );
@@ -125,8 +130,7 @@ fn show(identifier: &str, rendered: &Rendered) {
                 tracing::debug!("the system did not take a notice");
             }
         });
-        UNUserNotificationCenter::currentNotificationCenter()
-            .addNotificationRequest_withCompletionHandler(&request, Some(&added));
+        center.addNotificationRequest_withCompletionHandler(&request, Some(&added));
     });
 }
 
@@ -157,6 +161,7 @@ mod tests {
         let notifier = DesktopNotifier::new(texts, Arc::new(|_| {}));
         let notice = Notice::NewMessage {
             conversation: ConversationId::new(),
+            group: false,
             sender: Some("Anna".into()),
             text: Some("Hi".into()),
         };

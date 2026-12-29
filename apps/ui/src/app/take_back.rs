@@ -27,7 +27,8 @@ pub async fn take_back(
     let guard = env.drafts.lock().lock_owned().await;
     let typed = {
         let mut current = composer.write();
-        let typed = current.may_save(conversation).then(|| {
+        let may_save = current.may_save(conversation) && !env.drafts.is_behind(conversation);
+        let typed = may_save.then(|| {
             let draft = current.to_draft(conversation, account, env.clock.now());
             (current.generation, draft)
         });

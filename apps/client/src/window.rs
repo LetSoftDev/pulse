@@ -17,8 +17,8 @@ use dioxus_desktop::{
 use jiff::tz::TimeZone;
 use pulse_core::model::LanguageSetting;
 use pulse_runtime::{
-    Adapters, LogGuard, NoticeTexts, OnNoticeClick, PulseRuntime, SharedNoticeTexts, SystemClock,
-    WipeScope,
+    Adapters, LogGuard, NoticeTexts, OnNoticeResponse, PulseRuntime, SharedNoticeTexts,
+    SystemClock, WipeScope,
 };
 use pulse_ui::app::{App, AppEnv, DraftKeeper, Launch, MenuCommands, PastedFiles, Platform};
 use pulse_ui::context::WindowFocus;
@@ -36,7 +36,7 @@ use crate::paste::use_pasted_files;
 use crate::start::problem_of;
 use crate::system_side::{SystemSide, use_system_side};
 use crate::wipe::{Extras, Live, SharedLive, lock};
-use crate::{main_window, menu, paths, platform, wipe};
+use crate::{main_window, menu, notice_responses, paths, platform, wipe};
 
 /// How long quitting waits for the unsaved draft (plan U45).
 const DRAFT_SAVE_LIMIT: Duration = Duration::from_secs(2);
@@ -79,8 +79,8 @@ pub fn run() -> ExitCode {
     let drafts = DraftKeeper::default();
     // English until `SystemSide` has read the language setting (U44).
     let notice_texts = SharedNoticeTexts::new(NoticeTexts::english());
-    let (on_notice_click, notice_clicks) = platform::notice_clicks();
-    let started = match start(home.clone(), &notice_texts, on_notice_click) {
+    let (on_response, notice_clicks, pressed) = notice_responses::channels();
+    let started = match start(home.clone(), &notice_texts, on_response) {
         Ok(runtime) => {
             let side = SystemSide {
                 pulse: runtime.pulse(),
@@ -89,6 +89,7 @@ pub fn run() -> ExitCode {
                 notice_clicks,
                 login_item: login_item(home.as_deref()),
             };
+            lock(&live).buttons = Some(notice_responses::start(&runtime, pressed, &drafts));
             started(runtime, side, home.as_deref(), log_dir, &live, &drafts)
         }
         // Another one runs already; nobody asked for a window to say so.
@@ -205,14 +206,14 @@ fn start_logging(dir: Option<PathBuf>) -> Option<LogGuard> {
 fn start(
     home: Option<std::path::PathBuf>,
     notice_texts: &SharedNoticeTexts,
-    on_notice_click: OnNoticeClick,
+    on_response: OnNoticeResponse,
 ) -> Result<PulseRuntime, StartProblem> {
     let data_dir =
         paths::data_dir(std::env::var_os(paths::DATA_DIR_VAR), home).map_err(|error| {
             eprintln!("Pulse could not start: {error}");
             StartProblem::Other
         })?;
-    Adapters::system(notice_texts.clone(), on_notice_click)
+    Adapters::system(notice_texts.clone(), on_response)
         .and_then(|adapters| PulseRuntime::start(&data_dir, adapters))
         .map_err(|error| {
             eprintln!("Pulse could not start: {error}");

@@ -113,5 +113,11 @@ fn notice_texts(s: &Strings) -> NoticeTexts {
         reminders: s.notice_reminders,
         not_sent: s.notice_not_sent.to_owned(),
         maybe_not_sent: s.notice_maybe_not_sent.to_owned(),
+        reply: s.reply.to_owned(),
+        reply_to_all: s.notice_reply_to_all.to_owned(),
+        reply_placeholder: s.message_placeholder.to_owned(),
+        send: s.send.to_owned(),
+        mark_read: s.notice_mark_read.to_owned(),
+        archive: s.archive.to_owned(),
     }
 }

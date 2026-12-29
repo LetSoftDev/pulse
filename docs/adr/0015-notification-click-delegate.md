@@ -58,3 +58,8 @@ Option 1, kept as small as it can be:
   and everything from the callback on; the rest is checked by hand
   (`apps/client/README.md`).
 - Another `unsafe` file needs its own ADR and a change to that test.
+
+## Update (2026-12-29)
+
+Notices have buttons now ([0032](0032-notification-buttons.md)). `OnNoticeClick` became
+`OnNoticeResponse`; clicks take the path described above.

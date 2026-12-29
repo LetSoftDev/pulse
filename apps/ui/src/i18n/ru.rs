@@ -500,6 +500,8 @@ pub const RU: Strings = Strings {
     no_reply: "Нет ответа",
     notice_not_sent: "Не отправлено",
     notice_maybe_not_sent: "Возможно, не отправлено",
+    notice_reply_to_all: "Ответить всем",
+    notice_mark_read: "Прочитано",
 
     error_network: "Не удаётся связаться с почтовым сервером. Проверьте подключение, имя сервера и порт.",
     error_auth: "Сервер не принял вход. Проверьте пароль: для Gmail и iCloud нужен пароль приложения.",

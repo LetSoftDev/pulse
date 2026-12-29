@@ -1,7 +1,7 @@
 //! The platform services the UI asks the client for: saving to
 //! Downloads (plan decision 10) and opening a file in another app (plan
-//! U33, U48), both tagging what they write as downloaded; the clipboard; and
-//! the clicks on notifications.
+//! U33, U48), both tagging what they write as downloaded; and the
+//! clipboard.
 
 use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
@@ -10,9 +10,7 @@ use std::sync::Arc;
 
 use futures_util::FutureExt as _;
 use pulse_core::ports::Clock;
-use pulse_runtime::OnNoticeClick;
-use pulse_ui::app::{CopyText, NoticeClicks, OpenFile, SaveDownload};
-use tokio::sync::watch;
+use pulse_ui::app::{CopyText, OpenFile, SaveDownload};
 
 use crate::files::save_and_tag;
 use crate::open_files::OpenFiles;
@@ -98,17 +96,6 @@ fn pipe_into(program: &str, text: &str) -> io::Result<()> {
     } else {
         Err(io::Error::other("the program failed"))
     }
-}
-
-/// Where the notifier reports clicks, and where the UI reads them. The
-/// channel keeps the last click until the window is there to read it, so
-/// the click that started Pulse is not lost.
-pub fn notice_clicks() -> (OnNoticeClick, NoticeClicks) {
-    let (clicked, clicks) = watch::channel(None);
-    let on_click = Arc::new(move |conversation| {
-        clicked.send_replace(conversation);
-    });
-    (on_click, clicks)
 }
 
 /// `open <path>`: the app macOS chooses for the file. No shell; the path

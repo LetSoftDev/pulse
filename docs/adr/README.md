@@ -36,6 +36,8 @@ the way they are.
 - [0028. Whose key it is, and what happens when it changes](0028-trusting-keys.md)
 - [0029. A signature counts only where it was made for](0029-signatures-that-fit.md)
 - [0030. Pulse in the menu bar and at login](0030-menu-bar-and-login.md)
+- [0031. The user's other addresses, and a signature](0031-own-addresses-and-signature.md)
+- [0032. Buttons in notifications](0032-notification-buttons.md)
 
 ## When to write one
 

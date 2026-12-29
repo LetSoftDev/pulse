@@ -47,9 +47,9 @@ and the background tasks. It holds no rules of its own.
   plain `std::thread`, never inside a tokio runtime (refused with
   `InsideAsyncRuntime`).
 - **Use from an app:** `init_logging` once, `install_panic_hook`,
-  `PulseRuntime::start(dir, Adapters::system(texts.clone(), on_click)?)`
+  `PulseRuntime::start(dir, Adapters::system(texts.clone(), on_response)?)`
   with a kept `SharedNoticeTexts` (set it when the language changes) and
-  an `OnNoticeClick` (told about each clicked notification;
+  an `OnNoticeResponse` (told what the user did with a notification;
   build the adapters before the window's event loop starts), use `pulse()`
   (its futures run on any tokio runtime, or on `handle()`), `shutdown`;
   keep the `LogGuard` until the app exits.

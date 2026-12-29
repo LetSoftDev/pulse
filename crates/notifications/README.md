@@ -17,10 +17,14 @@ ADR 0010).
   Elsewhere notices are dropped (no desktop build yet).
   `withdraw_all` removes Pulse's delivered and pending notices (the
   wipe calls it, so no notice quotes deleted mail).
-  A click on a notice calls the app's `OnNoticeClick` with the notice's
-  conversation (read back from the notice's identifier; `None` for the
-  notices that only count, "N new messages" and "N reminders"), also when the click started Pulse; macOS
-  itself brings the app to the front.
+  A notice of one new message has buttons (ADR 0032): *Reply* (only if it
+  shows the text; *Reply to all* in a group), *Mark as read*, *Archive*.
+  They are registered, worded with the current texts, before each notice.
+  What the user does calls the app's `OnNoticeResponse`: a click with the
+  notice's conversation (read back from the notice's identifier; `None`
+  for the notices that only count, "N new messages" and "N reminders"), or
+  a button with its conversation and the text typed. Also when that
+  started Pulse. On a click macOS itself brings the app to the front.
 - **What it does not decide:** whether a notice is shown and what it may
   say. `NoticeService` in the core applies the user's settings and leaves
   hidden fields out, so this crate cannot show more than the user chose.
@@ -29,7 +33,7 @@ ADR 0010).
   `objc2-user-notifications`, `block2`).
 - **Must not:** log notice text, wait for the system, or use `unsafe`
   outside `src/macos/delegate.rs`. That file defines the Objective-C
-  class macOS reports clicks to, the one exception in the workspace
+  class macOS reports responses to, the one exception in the workspace
   (ADR 0015); `tests/unsafe_stays_here.rs` fails on `unsafe` anywhere
   else in the repository.
 - **Privacy:** macOS keeps delivered notices in its own database, outside

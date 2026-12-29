@@ -131,6 +131,16 @@ strings! {
         field_password_hint,
         /// The same for a provider that needs an app password.
         field_app_password_hint,
+        /// Field: another address of the user in this mailbox.
+        field_other_addresses,
+        /// Hint under it: what has to be done first, and what it changes.
+        field_other_addresses_hint,
+        /// Button: add the typed address to the list.
+        add_address,
+        /// Field: the signature; in the composer, its name.
+        field_signature,
+        /// Hint under it: when it is added.
+        field_signature_hint,
         /// Field: how much history to download.
         field_history,
         /// Hint under it: what happens to the rest.
@@ -304,8 +314,8 @@ strings! {
         people,
         /// Button: start the chat with the typed address.
         start_chat,
-        /// Field: which account the new chat is sent from.
-        from_account,
+        /// Field: which of the user's addresses a message goes out from.
+        from_address,
         /// An empty people list.
         no_people,
         /// The *People* tab's search field.
@@ -580,6 +590,13 @@ strings! {
         lock_no_own_key,
         /// The same in the forward pane, which has no lock to open.
         forward_no_own_key,
+        /// Above the composer: the closed lock holds the message back, for
+        /// it goes out from another address than the key is for.
+        lock_other_address,
+        /// The same in the forward pane.
+        forward_other_address,
+        /// Button beside the signature: send without it.
+        send_unsigned,
         /// Button above the composer: show the key that changed.
         lock_look_at_key,
         /// Under a message that was not sent: somebody's key is another one
@@ -591,6 +608,8 @@ strings! {
         error_lock_closed,
         /// The user's key is missing, when sending or opening something.
         error_own_key_missing,
+        /// Not sent encrypted: it goes out from another address.
+        error_other_address,
         /// Not sent: what was encrypted could not be read back.
         error_not_read_back,
         /// Somebody's key changed.
@@ -1065,6 +1084,8 @@ strings! {
         unread: fn(u32) -> String,
         /// "Reply to Anna".
         reply_to: fn(&str) -> String,
+        /// Button: remove this address from the list.
+        remove_address: fn(&str) -> String,
         /// "To: Anna, Ben and 2 more": above the composer; names, and how
         /// many people are not named.
         message_goes_to: fn(&str, u32) -> String,

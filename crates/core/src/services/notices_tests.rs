@@ -256,6 +256,8 @@ async fn failed_and_uncertain_sends_notify() {
             reveals_encrypted: false,
             draft_revision: None,
             send_at: None,
+            from: None,
+            unsigned: false,
         })
         .await
         .unwrap();

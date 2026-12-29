@@ -96,6 +96,10 @@ struct AccountV1 {
     imap: EndpointV1,
     smtp: EndpointV1,
     login: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    aliases: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    signature: Option<String>,
     sign_in: String,
     history_days: Option<u32>,
     /// The secret half of the encryption key.
@@ -375,6 +379,8 @@ impl From<ArchivedAccount> for AccountV1 {
             imap: EndpointV1::from(account.imap),
             smtp: EndpointV1::from(account.smtp),
             login: account.login,
+            aliases: account.aliases.iter().map(ToString::to_string).collect(),
+            signature: account.signature,
             sign_in: account.sign_in.as_str().to_owned(),
             history_days: account.history_days,
             encryption_key: account.encryption_key,
@@ -393,6 +399,12 @@ impl TryFrom<AccountV1> for ArchivedAccount {
             imap: account.imap.try_into()?,
             smtp: account.smtp.try_into()?,
             login: account.login,
+            aliases: account
+                .aliases
+                .iter()
+                .map(|alias| address(alias))
+                .collect::<Result<_, _>>()?,
+            signature: account.signature,
             sign_in: parsed(SignInKind::parse(&account.sign_in))?,
             history_days: account.history_days,
             encryption_key: account.encryption_key,

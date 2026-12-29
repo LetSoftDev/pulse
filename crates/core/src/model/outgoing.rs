@@ -17,7 +17,7 @@ pub struct OutgoingMessage {
     /// [`new_message_id`](crate::rules::new_message_id). Fixed before the
     /// first attempt so retries cannot duplicate the mail (spec §5).
     pub message_id: String,
-    /// The account owner.
+    /// The user, with the address they write from.
     pub from: Mailbox,
     /// Recipients.
     pub to: Vec<Mailbox>,
@@ -33,6 +33,8 @@ pub struct OutgoingMessage {
     pub subject: Option<String>,
     /// What the user typed.
     pub body_text: String,
+    /// Goes under the text, above what is quoted or forwarded.
+    pub signature: Option<String>,
     /// New message, reply or forward.
     pub composition: Composition,
     /// Files to attach.
@@ -58,6 +60,7 @@ impl OutgoingMessage {
             date: self.date,
             subject: self.subject.as_ref().map(|_| HIDDEN_SUBJECT.to_owned()),
             body_text: String::new(),
+            signature: None,
             composition: self.composition.place(),
             attachments: Vec::new(),
             key: self.key.clone(),

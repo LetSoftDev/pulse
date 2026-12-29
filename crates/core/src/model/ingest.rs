@@ -23,17 +23,18 @@ pub struct FiledMessage {
 }
 
 impl FiledMessage {
-    /// Applies the filing rules to `incoming` for the account `owner`.
+    /// Applies the filing rules to `incoming` for the user, whose addresses
+    /// are `own` ([`Account::own_addresses`](crate::model::Account::own_addresses)).
     ///
     /// First it normalizes `incoming.references` and drops entries that are
     /// empty or contain a line break: one bad header must not fail the
     /// whole batch (and so block the folder's sync forever), and storage
     /// cannot round-trip such entries.
     #[must_use]
-    pub fn new(owner: &EmailAddress, mut incoming: IncomingMessage) -> Self {
+    pub fn new(own: &[EmailAddress], mut incoming: IncomingMessage) -> Self {
         incoming.references = valid_references(&incoming.references);
         let message_id_header = resolve_message_id(&incoming);
-        let filing = file_message(&incoming, &message_id_header, owner);
+        let filing = file_message(&incoming, &message_id_header, own);
         // Only the owner's own copy may name its blind recipients; on mail
         // someone else sent the header is a client's leak or a forgery.
         if filing.direction != Direction::Outgoing {
@@ -110,7 +111,7 @@ mod tests {
     fn filed_message_debug_hides_the_message_id() {
         let mut message = incoming("m1@anna.example", "anna@anna.example", &[OWNER], 1_000);
         message.headers.list_id = Some("<news.anna.example>".into());
-        let filed = FiledMessage::new(&addr(OWNER), message);
+        let filed = FiledMessage::new(&[addr(OWNER)], message);
         let debug = format!("{filed:?}");
         assert!(!debug.contains("anna.example"), "{debug}");
         assert!(!debug.contains("m1@"), "{debug}");
@@ -128,11 +129,11 @@ mod tests {
         )];
         let mut received = incoming("m3@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
         received.bcc.clone_from(&bcc);
-        let filed = FiledMessage::new(&addr(OWNER), received);
+        let filed = FiledMessage::new(&[addr(OWNER)], received);
         assert!(filed.incoming.bcc.is_empty());
         let mut own = incoming("m4@pulse.example", OWNER, &["anna@pulse.example"], 1_000);
         own.bcc.clone_from(&bcc);
-        let filed = FiledMessage::new(&addr(OWNER), own);
+        let filed = FiledMessage::new(&[addr(OWNER)], own);
         assert_eq!(filed.incoming.bcc, bcc);
     }
 
@@ -145,7 +146,7 @@ mod tests {
             1_000,
         );
         message.references = vec!["<>".into(), "a\nb".into(), " <root@pulse.example> ".into()];
-        let filed = FiledMessage::new(&addr(OWNER), message);
+        let filed = FiledMessage::new(&[addr(OWNER)], message);
         assert_eq!(filed.incoming.references, vec!["root@pulse.example"]);
         assert_eq!(
             filed.filing.key,

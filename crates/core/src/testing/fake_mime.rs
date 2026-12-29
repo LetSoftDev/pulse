@@ -23,6 +23,8 @@
 //! header lines and text, hidden from `parse`. `Autocrypt: <key>` is the
 //! sender's key; `Autocrypt-Mutual: <key>` one that asks for encrypted mail.
 //!
+//! `build` writes the user's signature as `Signature: <escaped text>`.
+//!
 //! [`FakeOpenPgp::encrypted`]: super::FakeOpenPgp::encrypted
 
 use std::fmt::Write as _;
@@ -196,6 +198,9 @@ impl MimeCodec for FakeMimeCodec {
         }
         if let Some(subject) = &message.subject {
             let _ = write!(out, "Subject: {subject}\r\n");
+        }
+        if let Some(signature) = &message.signature {
+            let _ = write!(out, "Signature: {}\r\n", signature.escape_default());
         }
         if let Some(key) = &message.key {
             let _ = write!(out, "Autocrypt: {}\r\n", String::from_utf8_lossy(key));

@@ -299,7 +299,7 @@ impl Conversation {
         }
     }
 
-    fn recompute_category(&mut self) {
+    pub(super) fn recompute_category(&mut self) {
         if self.category_source == CategorySource::Auto {
             self.category = auto_category(&self.key, &self.stats);
         }

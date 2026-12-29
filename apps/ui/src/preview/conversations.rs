@@ -22,6 +22,7 @@ use crate::view::chat_search::{ChatSearchView, Highlight, HitRow};
 use crate::view::lock::LockView;
 use crate::view::original::{Pictures, original_screen};
 use crate::view::recipients::recipients_view;
+use crate::view::sender::SenderView;
 use crate::view::timeline::{QuoteView, TimelineItem};
 
 /// What a conversation screen of the gallery shows.
@@ -53,6 +54,8 @@ enum Shown {
     LockHeld,
     /// The same, for a key that changed.
     KeyChanged,
+    /// Anna's conversation, written from another address and signed.
+    Sender,
 }
 
 pub(super) fn conversation() -> Element {
@@ -117,6 +120,11 @@ pub(super) fn conversation_lock_question() -> Element {
             oncancel: |()| {},
         }
     }
+}
+
+/// The first message, from another of the user's addresses.
+pub(super) fn conversation_sender() -> Element {
+    conversation_screen(Shown::Sender)
 }
 
 pub(super) fn conversation_drop() -> Element {
@@ -224,6 +232,8 @@ fn conversation_screen(shown: Shown) -> Element {
                             files,
                             reply: quote,
                             recipients: recipients_view(&thread_recipients(), thread, s),
+                            sender: (shown == Shown::Sender).then(sample_sender),
+                            signature: (shown == Shown::Sender).then(|| "Nina Weber\nStudio North".to_owned()),
                             answers_encrypted: lock.is_some(),
                             lock,
                             can_send: true,
@@ -254,6 +264,14 @@ fn conversation_screen(shown: Shown) -> Element {
                 }
             },
         }
+    }
+}
+
+/// The user's addresses, the second one picked.
+fn sample_sender() -> SenderView {
+    SenderView {
+        options: vec!["nina@pulse.example".into(), "nina@studio.example".into()],
+        selected: 1,
     }
 }
 

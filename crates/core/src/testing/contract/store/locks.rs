@@ -13,7 +13,7 @@ use crate::{AccountId, ConversationId, MessageId, Timestamp};
 const ANNA: &str = "anna@pulse.example";
 const BEN: &str = "ben@pulse.example";
 
-async fn encryption_on(store: &dyn Store, account_id: AccountId) {
+pub(super) async fn encryption_on(store: &dyn Store, account_id: AccountId) {
     let key = OwnKey {
         account_id,
         public: PublicKey {

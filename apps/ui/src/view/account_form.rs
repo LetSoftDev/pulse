@@ -9,6 +9,7 @@ use pulse_core::model::{Account, Endpoint, MailServers, ProviderKind, Security};
 use pulse_core::{AccountId, EmailAddress, Secret};
 
 use super::history::HistoryDepth;
+use super::other_addresses::OtherAddresses;
 
 /// A field of the form that can be wrong.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -25,6 +26,8 @@ pub enum Field {
     SmtpHost,
     /// The SMTP port.
     SmtpPort,
+    /// Another address of the user.
+    OtherAddress,
 }
 
 /// What is wrong with a field.
@@ -67,6 +70,10 @@ pub enum Input {
     SmtpSecurity,
     /// The history, as an index into [`HistoryDepth::CHOICES`].
     History,
+    /// Another address, not in the list yet.
+    OtherAddress,
+    /// The signature.
+    Signature,
 }
 
 impl Field {
@@ -74,7 +81,7 @@ impl Field {
     #[must_use]
     pub const fn is_server(self) -> bool {
         match self {
-            Self::Address | Self::Password => false,
+            Self::Address | Self::Password | Self::OtherAddress => false,
             Self::ImapHost | Self::ImapPort | Self::SmtpHost | Self::SmtpPort => true,
         }
     }
@@ -91,9 +98,13 @@ impl Input {
             Self::ImapPort => Some(Field::ImapPort),
             Self::SmtpHost => Some(Field::SmtpHost),
             Self::SmtpPort => Some(Field::SmtpPort),
-            Self::Name | Self::Login | Self::ImapSecurity | Self::SmtpSecurity | Self::History => {
-                None
-            }
+            Self::OtherAddress => Some(Field::OtherAddress),
+            Self::Name
+            | Self::Login
+            | Self::ImapSecurity
+            | Self::SmtpSecurity
+            | Self::History
+            | Self::Signature => None,
         }
     }
 }
@@ -129,6 +140,10 @@ pub struct AccountForm {
     pub smtp_security: Security,
     /// How much history to download.
     pub history: HistoryDepth,
+    /// The user's other addresses; only a connected account has them.
+    pub others: OtherAddresses,
+    /// The signature (optional); the same.
+    pub signature: String,
     /// The servers a search found for the address (`account_servers`).
     pub(super) found: Option<MailServers>,
 }
@@ -151,6 +166,8 @@ impl AccountForm {
             smtp_port: "465".into(),
             smtp_security: Security::Tls,
             history: HistoryDepth::Quarter,
+            others: OtherAddresses::default(),
+            signature: String::new(),
             found: None,
         };
         if let Some(preset) = provider.preset() {
@@ -179,6 +196,11 @@ impl AccountForm {
             smtp_port: account.smtp.port.to_string(),
             smtp_security: account.smtp.security,
             history: HistoryDepth::covering(account.history_days),
+            others: OtherAddresses {
+                listed: account.aliases.clone(),
+                typed: String::new(),
+            },
+            signature: account.signature.clone().unwrap_or_default(),
             ..Self::for_provider(account.provider)
         }
     }
@@ -197,6 +219,8 @@ impl AccountForm {
             Input::ImapPort => self.imap_port = value,
             Input::SmtpHost => self.smtp_host = value,
             Input::SmtpPort => self.smtp_port = value,
+            Input::OtherAddress => self.others.typed = value,
+            Input::Signature => self.signature = value,
             Input::ImapSecurity => self.imap_security = security().unwrap_or(self.imap_security),
             Input::SmtpSecurity => self.smtp_security = security().unwrap_or(self.smtp_security),
             Input::History => {
@@ -246,7 +270,11 @@ impl AccountForm {
     /// Every field that is wrong, with why.
     pub fn change(&self, account: AccountId) -> Result<AccountChange, FieldErrors> {
         let mut errors = FieldErrors::new();
-        let (Some(imap), Some(smtp)) = self.endpoints(&mut errors) else {
+        let aliases = self.others.all();
+        if let Err(error) = &aliases {
+            errors.insert(Field::OtherAddress, *error);
+        }
+        let ((Some(imap), Some(smtp)), Ok(aliases)) = (self.endpoints(&mut errors), aliases) else {
             return Err(errors);
         };
         let password = Some(&self.password).filter(|typed| !typed.is_empty());
@@ -257,6 +285,8 @@ impl AccountForm {
             smtp,
             login: optional(&self.login),
             history_days: self.history.days(),
+            aliases,
+            signature: optional(&self.signature),
             password: password.map(|typed| Secret::from(typed.clone())),
         })
     }

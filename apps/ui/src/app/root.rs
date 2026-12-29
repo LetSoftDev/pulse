@@ -170,7 +170,7 @@ fn Main() -> Element {
                     list: rsx! { ChatsContainer { accounts: accounts.clone() } },
                     pane: match current {
                         Pane::Empty => rsx! { EmptyPane {} },
-                        Pane::Conversation(id) => rsx! { ConversationContainer { key: "{id}", id } },
+                        Pane::Conversation(id) => rsx! { ConversationContainer { key: "{id}", id, accounts } },
                         Pane::Settings => rsx! { SettingsContainer { accounts } },
                         Pane::AddAccount => rsx! { AddAccountContainer {} },
                         Pane::EditAccount(id) => match accounts.iter().find(|view| view.account.id == id) {
@@ -181,7 +181,7 @@ fn Main() -> Element {
                         Pane::NewChat { address } => rsx! { NewChatContainer { key: "{address}", address, accounts } },
                         Pane::People => rsx! { PeopleContainer { accounts } },
                         Pane::Files => rsx! { FilesContainer {} },
-                        Pane::Forward(forward) => rsx! { ForwardContainer { key: "{forward.opening}", forward } },
+                        Pane::Forward(forward) => rsx! { ForwardContainer { key: "{forward.opening}", forward: *forward, accounts } },
                     },
                 }
             }

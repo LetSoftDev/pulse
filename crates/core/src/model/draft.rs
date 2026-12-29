@@ -4,7 +4,7 @@
 
 use std::fmt;
 
-use crate::{AccountId, BlobId, ConversationId, Mailbox, MessageId, Timestamp};
+use crate::{AccountId, BlobId, ConversationId, EmailAddress, Mailbox, MessageId, Timestamp};
 
 /// The unsent text and files of one conversation.
 ///
@@ -26,6 +26,12 @@ pub struct Draft {
     pub bcc: Vec<Mailbox>,
     /// Attached files, in order.
     pub attachments: Vec<DraftAttachment>,
+    /// Which of their addresses the user chose to write from (ADR 0031);
+    /// `None` for the one the conversation goes on with
+    /// ([`sender`](crate::rules::sender)).
+    pub from: Option<EmailAddress>,
+    /// Whether the user took the signature off.
+    pub unsigned: bool,
     /// When the draft was last saved. Also its revision: sending clears
     /// the draft only if it is still the one the send was made from.
     pub updated_at: Timestamp,
@@ -48,7 +54,7 @@ pub struct DraftAttachment {
 
 impl Draft {
     /// Whether there is nothing to keep: no text (blank counts as none),
-    /// no Bcc and no files. Saving an empty draft deletes it.
+    /// no Bcc and no files. How it would be sent is nothing by itself. Saving an empty draft deletes it.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.body_text.trim().is_empty() && self.bcc.is_empty() && self.attachments.is_empty()
@@ -57,7 +63,7 @@ impl Draft {
     /// `self` with `returned` added after it: the text of a cancelled send
     /// coming back to a composer that already holds text. Nothing is lost:
     /// the texts are joined by a blank line, the files appended, and the
-    /// reply target kept unless `self` has none.
+    /// reply target and the sender kept unless `self` has none.
     #[must_use]
     pub fn merged_with(mut self, returned: Self) -> Self {
         self.body_text = match (
@@ -75,6 +81,8 @@ impl Draft {
             }
         }
         self.attachments.extend(returned.attachments);
+        self.from = self.from.or(returned.from);
+        self.unsigned |= returned.unsigned;
         self.updated_at = self.updated_at.max(returned.updated_at);
         self
     }
@@ -122,6 +130,8 @@ mod tests {
                     blob: BlobId::new(),
                 })
                 .collect(),
+            from: None,
+            unsigned: false,
             updated_at: Timestamp::from_millis(1),
         }
     }
@@ -160,12 +170,27 @@ mod tests {
     }
 
     #[test]
+    fn merging_keeps_how_it_was_to_be_sent() {
+        let address = |text| Some(EmailAddress::parse(text).unwrap());
+        let mut returned = draft("sent", 0);
+        returned.from = address("work@pulse.example");
+        returned.unsigned = true;
+        let merged = draft("typing", 0).merged_with(returned.clone());
+        assert_eq!(merged.from, returned.from);
+        assert!(merged.unsigned);
+        let mut typing = draft("typing", 0);
+        typing.from = address("shop@pulse.example");
+        assert_eq!(typing.clone().merged_with(returned).from, typing.from);
+    }
+
+    #[test]
     fn debug_hides_text_and_file_names() {
         let mut secret = draft("secret plans", 1);
         secret.bcc = vec![Mailbox::new(
             crate::EmailAddress::parse("secret@pulse.example").unwrap(),
             None,
         )];
+        secret.from = crate::EmailAddress::parse("anna@pulse.example").ok();
         let debug = format!("{secret:?}");
         assert!(
             !debug.contains("secret") && !debug.contains("anna"),

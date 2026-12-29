@@ -9,6 +9,7 @@ use super::buttons::SoftButton;
 use super::fields::use_focus_on_change;
 use super::file_card::{FileAction, FileCard};
 use super::icon::{Icon, IconName};
+use super::sender::{SenderLine, SignatureLine};
 use super::typed::TypedTextArea;
 use crate::context::use_strings;
 use crate::view::keys::{ComposerKey, composer_action};
@@ -16,6 +17,7 @@ use crate::view::lock::LockView;
 use crate::view::photos::PhotoState;
 use crate::view::picked::{ANY_FILE, in_order};
 use crate::view::recipients::RecipientsView;
+use crate::view::sender::SenderView;
 use crate::view::timeline::QuoteView;
 
 /// A file attached to the draft, as the composer shows it.
@@ -35,7 +37,9 @@ pub struct ComposerFile {
 /// while an input method composes; Escape drops the reply. `answers_encrypted`
 /// warns that the answer goes out in the clear, unless the `lock` is closed;
 /// a lock that holds the message back says why, and nothing can be sent;
-/// `onkey` shows the key of the person it waits for. Each change of `focus`
+/// `onkey` shows the key of the person it waits for. `sender` is there when
+/// the user has several addresses; the `signature` shows once there is
+/// something to send, and `onunsign` drops it. Each change of `focus`
 /// moves the keyboard focus to the text.
 #[component]
 pub fn Composer(
@@ -43,6 +47,8 @@ pub fn Composer(
     files: Vec<ComposerFile>,
     reply: Option<QuoteView>,
     #[props(default)] recipients: Option<RecipientsView>,
+    #[props(default)] sender: Option<SenderView>,
+    #[props(default)] signature: Option<String>,
     #[props(default)] answers_encrypted: bool,
     #[props(default)] lock: Option<LockView>,
     can_send: bool,
@@ -56,8 +62,11 @@ pub fn Composer(
     onclear_reply: EventHandler<()>,
     onlock: EventHandler<()>,
     onkey: EventHandler<EmailAddress>,
+    #[props(default)] onfrom: EventHandler<usize>,
+    #[props(default)] onunsign: EventHandler<()>,
 ) -> Element {
     let s = use_strings();
+    let signature = signature.filter(|_| !text.trim().is_empty() || !files.is_empty());
     let ask_about = lock.as_ref().and_then(|lock| lock.ask_about.clone());
     let closed = lock.as_ref().is_some_and(|lock| lock.closed);
     let held = lock.as_ref().and_then(|lock| lock.held.clone());
@@ -66,6 +75,9 @@ pub fn Composer(
         held.or_else(|| (answers_encrypted && !closed).then(|| s.reply_not_encrypted.to_owned()));
     rsx! {
         div { class: "composer",
+            if let Some(sender) = sender {
+                SenderLine { sender, busy, onfrom }
+            }
             if let Some(recipients) = recipients {
                 RecipientList { recipients }
             }
@@ -123,6 +135,9 @@ pub fn Composer(
                     onclick: move |_| onsend.call(()),
                     Icon { name: IconName::Send }
                 }
+            }
+            if let Some(text) = signature {
+                SignatureLine { text, busy, onremove: onunsign }
             }
         }
     }

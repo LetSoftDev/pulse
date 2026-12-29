@@ -38,7 +38,7 @@ pub struct QueuedSend {
     pub typed: Option<Typed>,
 }
 
-/// The composer's text and reply target, kept with the job until it is
+/// The composer's text, reply target and signature, kept with the job until it is
 /// done, so that taking the message back returns exactly them. The local
 /// copy would not do: it is the MIME parsed back, which moves whatever looks
 /// like a quote out of the text, and in a thread every message answers
@@ -49,6 +49,8 @@ pub struct Typed {
     pub text: String,
     /// The message the user chose to answer.
     pub reply_to: Option<MessageId>,
+    /// Whether they took the signature off.
+    pub unsigned: bool,
 }
 
 impl fmt::Debug for QueuedSend {
@@ -143,8 +145,8 @@ pub trait OutboxRepo: Send + Sync {
     /// message and puts `returned` (the message's text, Bcc and files)
     /// back into the conversation's draft, in one transaction, so the
     /// text is never lost. What the user typed ([`QueuedSend::typed`]), if
-    /// kept, takes the place of `returned`'s text and reply target; the
-    /// target only while the conversation holds it. An existing draft keeps its text and gets
+    /// kept, takes the place of `returned`'s text, reply target and
+    /// `unsigned`; the target only while the conversation holds it. An existing draft keeps its text and gets
     /// `returned` added after it ([`Draft::merged_with`]); a draft that
     /// replied to the cancelled message no longer does. Returns the job's
     /// MIME blob for the caller to delete. Only while
@@ -164,7 +166,7 @@ mod tests {
         let message = incoming("out@pulse.example", OWNER, &["anna@pulse.example"], 1);
         let send = QueuedSend {
             account_id: AccountId::new(),
-            message: FiledMessage::new(&addr(OWNER), message),
+            message: FiledMessage::new(&[addr(OWNER)], message),
             mime_blob: BlobId::new(),
             now: Timestamp::from_millis(1),
             due: Timestamp::from_millis(1),
@@ -173,6 +175,7 @@ mod tests {
             typed: Some(Typed {
                 text: "Secret plan".into(),
                 reply_to: None,
+                unsigned: false,
             }),
         };
         let debug = format!("{send:?}");

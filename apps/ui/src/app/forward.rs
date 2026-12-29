@@ -8,9 +8,11 @@ use std::sync::Arc;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
+use pulse_core::model::Account;
+use pulse_core::rules::sender;
 use pulse_core::services::SendRequest;
 use pulse_core::views::{AccountView, MessageView};
-use pulse_core::{AccountId, AttachmentId, ConversationId, CoreResult, MessageId};
+use pulse_core::{AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, MessageId};
 
 use super::chats;
 use super::env::AppEnv;
@@ -23,6 +25,7 @@ use crate::i18n::{Strings, error_text};
 use crate::screens::ForwardPane;
 use crate::view::lock::{ForwardLock, forward_lock};
 use crate::view::people::new_chat_target;
+use crate::view::sender::sender_view;
 use crate::view::timeline::{QuoteView, quote};
 
 /// A forward: what the pane opens with, and what is sent. No `Debug`: it
@@ -36,6 +39,8 @@ pub struct Forward {
     pub message: MessageId,
     /// Its account, which sends the forward.
     pub account: AccountId,
+    /// The one the forward goes out from.
+    pub sender: EmailAddress,
     /// Its conversation, where *Cancel* goes back to.
     pub from: ConversationId,
     /// Its author and first line.
@@ -75,16 +80,23 @@ impl Forwards {
     }
 }
 
-/// Opens the forward pane for `message`, if it is among `messages`, with
-/// a fresh notice line.
-pub fn open(state: AppState, messages: &[MessageView], message: MessageId, s: &Strings) {
+/// Opens the forward pane for `message` of `account`, if it is among
+/// `messages`, with a fresh notice line.
+pub fn open(
+    state: AppState,
+    messages: &[MessageView],
+    message: MessageId,
+    account: &Account,
+    s: &Strings,
+) {
     let Some(found) = messages.iter().find(|view| view.message.id == message) else {
         return;
     };
     let forward = Forward {
         opening: 0,
         message,
-        account: found.message.account_id,
+        account: account.id,
+        sender: sender(account, Some(&found.message), None),
         from: found.message.conversation_id,
         quote: quote(&found.message, s),
         files: found
@@ -112,7 +124,7 @@ fn show(state: AppState, mut forward: Forward, notice: Option<String>) {
     };
     forward.opening = opening;
     line.set(notice);
-    pane.set(Pane::Forward(forward));
+    pane.set(Pane::Forward(Box::new(forward)));
 }
 
 impl Forward {
@@ -134,9 +146,9 @@ impl Forward {
     }
 }
 
-/// The forward pane, starting with `forward`.
+/// The forward pane, starting with `forward`; `accounts` as they are now.
 #[component]
-pub fn ForwardContainer(forward: Forward) -> Element {
+pub fn ForwardContainer(forward: Forward, accounts: Vec<AccountView>) -> Element {
     let env = use_context::<AppEnv>();
     let state = use_context::<AppState>();
     let s = use_strings();
@@ -146,17 +158,26 @@ pub fn ForwardContainer(forward: Forward) -> Element {
     let mut agreed_for = use_signal(|| forward.reveals.then(|| forward.to.clone()));
     let people = use_people(env.pulse.clone(), to);
     let target = new_chat_target(&to());
-    let how = use_how(env.pulse.clone(), &forward, to, s);
+    let mut accounts = accounts.into_iter().map(|view| view.account);
+    let account = accounts.find(|account| account.id == forward.account);
+    let own = account.map_or_else(Vec::new, |account| account.own_addresses());
+    let mut from = use_signal(|| still_own(&own, &forward.sender));
+    let how = use_how(env.pulse.clone(), &forward, (from, to), s);
     let agreed = target.is_some() && agreed_for() == target;
     let ready = target
         .clone()
         .zip(how.clone())
-        .and_then(|(address, how)| forward.ready(address, &text.read(), &how, agreed));
+        .and_then(|(address, how)| forward.ready(address, &text.read(), &how, agreed))
+        .map(|ready| Forward {
+            sender: from(),
+            ..ready
+        });
     let forwards = state.forwards.read();
     let is_mine = |sending: &Forward| sending.opening == forward.opening;
-    let from = forward.from;
+    let chat = forward.from;
     rsx! {
         ForwardPane {
+            sender: sender_view(&own, &from.read()),
             to: to(),
             addressed: target.is_some(),
             people: people(),
@@ -173,6 +194,11 @@ pub fn ForwardContainer(forward: Forward) -> Element {
                 Some(ForwardLock::Held(reason)) => Some(reason),
                 _ => (state.notice)(),
             },
+            onfrom: move |index: usize| {
+                if let Some(picked) = own.get(index) {
+                    from.set(picked.clone());
+                }
+            },
             onto: move |typed| to.set(typed),
             ontext: move |typed| text.set(typed),
             onreveal: move |agreed: bool| agreed_for.set(target.clone().filter(|_| agreed)),
@@ -181,17 +207,24 @@ pub fn ForwardContainer(forward: Forward) -> Element {
                     send(env.pulse.clone(), state, ready, s);
                 }
             },
-            oncancel: move |()| chats::open(state, from),
+            oncancel: move |()| chats::open(state, chat),
         }
     }
 }
 
-/// How `forward` would go out to the address in `to`. `None` until the lock
-/// of this very address is known: nothing is sent before.
+/// `sender`, or the main one of the user's addresses `own` if it is not among
+/// them any more: the forward may have been tried a while ago.
+fn still_own(own: &[EmailAddress], sender: &EmailAddress) -> EmailAddress {
+    let main = own.first().filter(|_| !own.contains(sender));
+    main.unwrap_or(sender).clone()
+}
+
+/// How `forward` would go out from the address `from` to the one in `to`.
+/// `None` until the lock of these very addresses is known: nothing is sent before.
 fn use_how(
     pulse: Arc<dyn Pulse>,
     forward: &Forward,
-    to: Signal<String>,
+    (from, to): (Signal<EmailAddress>, Signal<String>),
     s: &'static Strings,
 ) -> Option<ForwardLock> {
     let account = forward.account;
@@ -200,16 +233,17 @@ fn use_how(
     let lock = use_resource(move || {
         // The lock of that chat or a key may change meanwhile.
         let _ = (state.chats)();
-        let (pulse, address) = (pulse.clone(), target());
+        let (pulse, from, address) = (pulse.clone(), from(), target());
         async move {
             let address = address?;
-            let lock = pulse.lock_to(account, address.clone()).await;
-            Some((address, lock))
+            let lock = pulse.lock_to(account, from.clone(), address.clone()).await;
+            Some((from, address, lock))
         }
     });
     let lock = lock.read();
-    let (address, lock) = lock.as_ref()?.as_ref()?;
-    (Some(address) == target.read().as_ref()).then(|| match lock {
+    let (asked_from, address, lock) = lock.as_ref()?.as_ref()?;
+    let is_current = *asked_from == *from.read() && Some(address) == target.read().as_ref();
+    is_current.then(|| match lock {
         Ok(lock) => forward_lock(lock.as_ref(), address, forward.encrypted, s),
         Err(error) => ForwardLock::Held(error_text(s, error).headline.to_owned()),
     })
@@ -274,6 +308,8 @@ async fn deliver(pulse: &dyn Pulse, forward: &Forward) -> CoreResult<Conversatio
             // A draft in that chat is not part of this: it stays.
             draft_revision: None,
             send_at: None,
+            from: Some(forward.sender.clone()),
+            unsigned: false,
         })
         .await?;
     Ok(chat)
@@ -326,6 +362,8 @@ fn take_failed(state: AppState, opening: u64) -> Option<(Forward, String)> {
 
 #[cfg(test)]
 mod tests {
+    use pulse_core::testing::fixtures::{OWNER, addr};
+
     use super::*;
 
     fn forward(encrypted: bool) -> Forward {
@@ -333,6 +371,7 @@ mod tests {
             opening: 1,
             message: MessageId::new(),
             account: AccountId::new(),
+            sender: addr(OWNER),
             from: ConversationId::new(),
             quote: QuoteView {
                 author: "Anna".into(),
@@ -353,6 +392,13 @@ mod tests {
         let ready = forward(encrypted).ready(to.into(), " Look \n", how, agreed)?;
         assert_eq!((ready.to.as_str(), ready.text.as_str()), (to, "Look"));
         Some((ready.sealed, ready.reveals))
+    }
+
+    #[test]
+    fn a_forward_tried_again_goes_from_an_address_the_user_still_has() {
+        let (main, work) = (addr(OWNER), addr("me@work.example"));
+        assert!(still_own(&[main.clone(), work.clone()], &work) == work);
+        assert!(still_own(std::slice::from_ref(&main), &work) == main);
     }
 
     #[test]

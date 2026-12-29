@@ -85,6 +85,8 @@ impl ArchiveRepo for InMemoryStore {
                 bcc: restored.bcc.clone(),
                 attachments: restored.attachments.clone(),
                 updated_at: now,
+                from: None,
+                unsigned: false,
             };
             if draft.is_empty() {
                 continue;

@@ -3,7 +3,7 @@
 use super::*;
 use crate::model::{FiledMessage, OutboxJob, OutboxState};
 use crate::ports::{AccountRepo, ConversationRepo, MessageRepo, OutboxRepo, QueuedSend};
-use crate::testing::fixtures::{OWNER, account, batch, incoming, mailbox};
+use crate::testing::fixtures::{OWNER, account, addr, batch, incoming, mailbox};
 use crate::testing::{InMemoryBlobStore, InMemoryStore};
 
 const ANNA: &str = "anna@pulse.example";
@@ -39,7 +39,7 @@ impl Fixture {
         let at = Timestamp::from_millis(90_000);
         let send = QueuedSend {
             account_id: self.account.id,
-            message: FiledMessage::new(&self.account.address, mail),
+            message: FiledMessage::new(&self.account.own_addresses(), mail),
             mime_blob: crate::BlobId::new(),
             now: Timestamp::from_millis(5_000),
             due: at,
@@ -84,6 +84,8 @@ fn request(conversation: ConversationId, text: &str) -> SendRequest {
         reveals_encrypted: false,
         draft_revision: None,
         send_at: None,
+        from: None,
+        unsigned: false,
     }
 }
 
@@ -124,8 +126,7 @@ async fn the_recipients_shown_are_the_recipients_used() {
     let thread = f
         .received("t1@pulse.example", &[OWNER, BEN], "Plan", 1_000)
         .await;
-    let shown = recipients_of(&f.store, &request(thread, "")).await;
-    let (_, _, shown) = shown.unwrap();
+    let shown = shown(&f.store, &request(thread, "")).await.unwrap().to;
     let message = f.compose(thread, "Fine").await;
     assert_eq!((&shown.to, &shown.cc), (&message.to, &message.cc));
     assert_eq!(shown.to[0].address.as_str(), ANNA);
@@ -229,4 +230,121 @@ async fn only_an_encrypted_answer_quotes_an_encrypted_message() {
             assert_eq!(original.is_some(), encrypted, "{reply_to:?}");
         }
     }
+}
+
+const WORK: &str = "me@work.example";
+
+/// Like [`fixture`]; the user also has the address `WORK` and a signature.
+async fn signed_fixture() -> Fixture {
+    let mut f = fixture().await;
+    f.account.aliases = vec![addr(WORK)];
+    f.account.signature = Some("Me, Pulse".into());
+    f.store.update_account(&f.account).await.unwrap();
+    f
+}
+
+/// The answer goes out from where the message came to, unless the user
+/// chooses; what the composer shows is what is used.
+#[tokio::test]
+async fn an_answer_goes_from_the_address_that_was_written_to() {
+    let f = signed_fixture().await;
+    let to_main = f.received("s1@pulse.example", &[OWNER], "Hi", 1_000).await;
+    let message = f.compose(to_main, "Hi").await;
+    assert_eq!(message.from.address.as_str(), OWNER);
+    let chat = f.received("s2@pulse.example", &[WORK], "Hi", 2_000).await;
+    assert_eq!(chat, to_main);
+    let mut asked = request(chat, "Hi");
+    for (chosen, expected) in [(None, WORK), (Some(OWNER), OWNER), (Some(WORK), WORK)] {
+        asked.from = chosen.map(addr);
+        assert_eq!(
+            shown(&f.store, &asked).await.unwrap().from.as_str(),
+            expected
+        );
+        let message = f.compose_request(&asked).await;
+        assert_eq!(message.from.address.as_str(), expected);
+        assert_eq!(message.from.name, f.account.display_name);
+        let host = expected.split('@').next_back().unwrap();
+        assert!(message.message_id.ends_with(host), "{}", message.message_id);
+    }
+}
+
+/// The address the user saw was taken away meanwhile: the message does not
+/// go out from another one, and the composer shows the one there is.
+#[tokio::test]
+async fn an_address_that_is_gone_is_not_replaced_in_silence() {
+    let f = signed_fixture().await;
+    let chat = f.received("g1@pulse.example", &[OWNER], "Hi", 1_000).await;
+    let mut asked = request(chat, "Hi");
+    asked.from = Some(addr("me@gone.example"));
+    let shown = shown(&f.store, &asked).await.unwrap();
+    assert_eq!(shown.from.as_str(), OWNER);
+    let conversation = f.store.conversation(chat).await.unwrap();
+    let blobs = InMemoryBlobStore::new();
+    let now = Timestamp::from_millis(9_000);
+    let sent = outgoing(
+        &f.store,
+        &blobs,
+        &asked,
+        &conversation,
+        &f.account,
+        now,
+        Vec::new(),
+    );
+    let refused = sent.await;
+    assert!(
+        matches!(refused, Err(CoreError::Validation(_))),
+        "{refused:?}"
+    );
+}
+
+/// A forward goes from where the forwarded message came to.
+#[tokio::test]
+async fn a_forward_goes_from_the_address_the_message_came_to() {
+    let f = signed_fixture().await;
+    let from_anna = f.received("f1@pulse.example", &[WORK], "Hi", 1_000).await;
+    let original = f.store.message_ids(from_anna).await.unwrap()[0];
+    let ben = mailbox(BEN, None);
+    let at = Timestamp::from_millis(1);
+    let to_ben = f
+        .store
+        .open_direct(f.account.id, &ben, at)
+        .await
+        .unwrap()
+        .id;
+    let mut forward = request(to_ben, "Look");
+    forward.forward_of = Some(original);
+    let message = f.compose_request(&forward).await;
+    assert_eq!(message.from.address.as_str(), WORK);
+    assert_eq!(message.signature, None, "a forward needs none");
+}
+
+/// A chat is not a pile of signatures: the first message has it.
+#[tokio::test]
+async fn only_the_first_message_in_a_chat_is_signed() {
+    let f = signed_fixture().await;
+    let chat = f.received("n1@pulse.example", &[OWNER], "Hi", 1_000).await;
+    let asked = request(chat, "Hi");
+    let offered = shown(&f.store, &asked).await.unwrap().signature;
+    assert_eq!(offered.as_deref(), Some("Me, Pulse"));
+    assert_eq!(f.compose(chat, "Hi").await.signature, offered);
+    let unsigned = SendRequest {
+        unsigned: true,
+        ..asked.clone()
+    };
+    assert_eq!(f.compose_request(&unsigned).await.signature, None);
+    let still = shown(&f.store, &unsigned).await.unwrap().signature;
+    assert_eq!(still, offered, "it can be put back");
+
+    f.scheduled("n2@pulse.example", &[ANNA], None).await;
+    assert_eq!(f.compose(chat, "Hi").await.signature, None);
+    assert_eq!(shown(&f.store, &asked).await.unwrap().signature, None);
+}
+
+#[tokio::test]
+async fn a_note_to_self_is_not_signed() {
+    let f = signed_fixture().await;
+    let me = mailbox(OWNER, None);
+    let at = Timestamp::from_millis(1);
+    let notes = f.store.open_direct(f.account.id, &me, at).await.unwrap().id;
+    assert_eq!(f.compose(notes, "Milk").await.signature, None);
 }

@@ -49,6 +49,8 @@ async fn a_chat_goes_to_trash_with_its_draft_and_others_stay() {
             blob,
         }],
         updated_at: Timestamp::from_millis(1),
+        from: None,
+        unsigned: false,
     };
     f.store.save_draft(&draft).await.unwrap();
     let mut events = f.events.subscribe();

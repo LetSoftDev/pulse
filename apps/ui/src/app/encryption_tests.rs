@@ -175,9 +175,9 @@ async fn an_encrypted_message_is_forwarded_only_with_consent() {
     app.until("the text", |html| html.contains(TEXT)).await;
     let page = ok(fake.core.conversation_page(chat, None, 1).await);
     let shown = app.act(|state| {
-        forward::open(state, &page, message, &EN);
+        forward::open(state, &page, message, &fake.world.account, &EN);
         match &*state.pane.peek() {
-            Pane::Forward(forward) => forward.clone(),
+            Pane::Forward(forward) => (**forward).clone(),
             _ => panic!("the forward pane is not open"),
         }
     });
@@ -195,7 +195,7 @@ async fn an_encrypted_message_is_forwarded_only_with_consent() {
     };
     app.act(|state| {
         let mut pane = state.pane;
-        pane.set(Pane::Forward(shown.clone()));
+        pane.set(Pane::Forward(Box::new(shown.clone())));
     });
     let html = app
         .until("the pane", |html| html.contains(EN.forward_reveal))

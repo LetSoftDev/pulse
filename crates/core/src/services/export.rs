@@ -16,6 +16,7 @@ use crate::ports::{
     RestoreRows, RestoredDraft, Store, WorkerControl,
 };
 use crate::services::KeyService;
+use crate::services::accounts::other_addresses;
 use crate::views::{ExportFile, ImportReport};
 use crate::{AccountId, CoreError, CoreResult, EmailAddress, Secret, Timestamp};
 
@@ -289,6 +290,8 @@ fn archived_account(account: Account) -> ArchivedAccount {
         imap: account.imap,
         smtp: account.smtp,
         login: account.login,
+        aliases: account.aliases,
+        signature: account.signature,
         history_days: account.history_days,
         encryption_key: None,
     }
@@ -325,6 +328,7 @@ fn restore_rows(archive: Archive, now: Timestamp) -> CoreResult<Restored> {
             Account {
                 id,
                 auth: account.sign_in.with_secret(SecretRef::for_account(id)),
+                aliases: other_addresses(&account.address, account.aliases),
                 address: account.address,
                 display_name: account.display_name,
                 provider: account.provider,
@@ -333,6 +337,7 @@ fn restore_rows(archive: Archive, now: Timestamp) -> CoreResult<Restored> {
                 history_days: account.history_days,
                 created_at: now,
                 login: account.login,
+                signature: account.signature,
             }
         })
         .collect();

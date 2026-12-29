@@ -4,7 +4,9 @@
 
 use super::*;
 use crate::model::{DraftAttachment, KeyDecision, Lock, OutboxState, OutgoingAttachment};
-use crate::ports::{BlobStore, ConversationRepo, DraftRepo, KeyRepo, MessageRepo, OutboxRepo};
+use crate::ports::{
+    AccountRepo, BlobStore, ConversationRepo, DraftRepo, KeyRepo, MessageRepo, OutboxRepo,
+};
 use crate::services::{AttachmentService, SendRequest, SendService};
 use crate::testing::fixtures::{OWNER, addr, mailbox};
 use crate::testing::server_fixture::ServerFixture;
@@ -91,6 +93,8 @@ fn request(chat: ConversationId, encrypted: bool) -> SendRequest {
         reveals_encrypted: false,
         draft_revision: None,
         send_at: None,
+        from: None,
+        unsigned: false,
     }
 }
 
@@ -134,7 +138,10 @@ async fn mail_in_the_clear_brings_the_key_if_there_is_one() {
         cc: Vec::new(),
         bcc: Vec::new(),
     };
-    let lock = world.writer.lock(&world.account, chat.lock, &to).await;
+    let lock = world
+        .writer
+        .lock(&world.account, &world.account.address, chat.lock, &to)
+        .await;
     assert_eq!(lock.unwrap(), None, "no lock without a key of one's own");
     let out = |encrypted| {
         let message = OutgoingMessage {
@@ -149,6 +156,7 @@ async fn mail_in_the_clear_brings_the_key_if_there_is_one() {
             composition: crate::model::Composition::New,
             attachments: Vec::<OutgoingAttachment>::new(),
             key: None,
+            signature: None,
         };
         world
             .writer
@@ -253,7 +261,7 @@ async fn a_closed_lock_stays_closed_without_a_key_of_ones_own() {
     f.send.set_lock(f.chat, Lock::Closed).await.unwrap();
 
     let lock = f.lock(&request(f.chat, false)).await;
-    assert!(lock.holds_back() && !lock.own_key);
+    assert!(lock.holds_back() && lock.own_key == OwnKeyUse::Missing);
     f.is_refused(request(f.chat, false), EncryptionError::LockClosed)
         .await;
     f.is_refused(request(f.chat, true), EncryptionError::OwnKeyMissing)
@@ -530,7 +538,7 @@ async fn an_encrypted_message_for_an_expired_key_is_not_for_its_reader() {
 async fn the_lock_of_an_address_is_that_of_its_chat() {
     let f = fixture().await;
     let id = f.world.account.id;
-    let lock = async |to: &str| f.send.lock_to(id, to).await.unwrap().unwrap();
+    let lock = async |to: &str| f.send.lock_to(id, &addr(OWNER), to).await.unwrap().unwrap();
     f.world.knows_key(BEN, true).await;
     assert!(lock(BEN).await.closed, "he asks for it");
     assert!(!lock(ANNA).await.closed);
@@ -540,6 +548,70 @@ async fn the_lock_of_an_address_is_that_of_its_chat() {
     let chat = f.world.store.delete_empty_conversation(f.chat).await;
     assert!(chat.unwrap().is_some());
     assert!(lock(ANNA).await.holds_back());
-    let bad = f.send.lock_to(id, "nobody").await;
+    let bad = f.send.lock_to(id, &addr(OWNER), "nobody").await;
     assert!(matches!(bad, Err(CoreError::Validation(_))), "{bad:?}");
+}
+
+const WORK: &str = "me@work.example";
+
+/// Like [`fixture`]; the user also has the address `WORK`.
+async fn with_alias() -> Fixture {
+    let f = fixture().await;
+    let account = Account {
+        aliases: vec![addr(WORK)],
+        ..f.world.account.clone()
+    };
+    f.world.store.update_account(&account).await.unwrap();
+    f
+}
+
+/// The key is for the main address: from another one nothing is encrypted,
+/// and what was to be encrypted does not go out in the clear instead.
+#[tokio::test]
+async fn nothing_goes_out_encrypted_from_another_address() {
+    let f = with_alias().await;
+    f.world.knows_key(ANNA, false).await;
+    let from_work = |encrypted| SendRequest {
+        from: Some(addr(WORK)),
+        ..request(f.chat, encrypted)
+    };
+    let shown = f.send.recipients(&from_work(false)).await.unwrap();
+    assert_eq!((shown.lock, shown.from), (None, addr(WORK)));
+    f.is_refused(from_work(true), EncryptionError::OtherAddress)
+        .await;
+    let (_, mime) = f.sent(from_work(false)).await;
+    assert!(!mime.contains("Autocrypt"), "the key names another address");
+
+    f.send.set_lock(f.chat, Lock::Closed).await.unwrap();
+    let lock = f.lock(&from_work(false)).await;
+    assert!(lock.holds_back() && lock.own_key == OwnKeyUse::OtherAddress);
+    f.is_refused(from_work(true), EncryptionError::OtherAddress)
+        .await;
+    f.is_refused(from_work(false), EncryptionError::LockClosed)
+        .await;
+    let from_main = SendRequest {
+        from: Some(addr(OWNER)),
+        ..request(f.chat, true)
+    };
+    assert!(!f.lock(&from_main).await.holds_back());
+    let (message, _) = f.sent(from_main).await;
+    assert_eq!(message.encryption, Some(Encryption::Signed));
+}
+
+/// Everybody asks for encryption, so the lock is closed; choosing another
+/// address does not open it.
+#[tokio::test]
+async fn another_address_does_not_open_a_lock_others_closed() {
+    let f = with_alias().await;
+    f.world.knows_key(ANNA, true).await;
+    let from_work = SendRequest {
+        from: Some(addr(WORK)),
+        ..request(f.chat, false)
+    };
+    assert!(f.lock(&from_work).await.holds_back());
+    f.is_refused(from_work.clone(), EncryptionError::LockClosed)
+        .await;
+    f.send.set_lock(f.chat, Lock::Open).await.unwrap();
+    let (message, _) = f.sent(from_work).await;
+    assert_eq!(message.from.address.as_str(), WORK);
 }

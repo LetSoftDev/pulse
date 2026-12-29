@@ -16,7 +16,7 @@ pub(super) fn send(account: &Account, id: &str, at: i64) -> QueuedSend {
     let message = incoming(id, account.address.as_str(), &["anna@pulse.example"], at);
     QueuedSend {
         account_id: account.id,
-        message: FiledMessage::new(&account.address, message),
+        message: FiledMessage::new(&account.own_addresses(), message),
         mime_blob: BlobId::new(),
         now: Timestamp::from_millis(at),
         due: Timestamp::from_millis(at),
@@ -158,7 +158,7 @@ pub async fn enqueue_rejects_what_cannot_be_sent(store: &dyn Store) {
 
     let received = incoming("in1@pulse.example", "anna@pulse.example", &[OWNER], 2_000);
     let wrong_way = QueuedSend {
-        message: FiledMessage::new(&account.address, received),
+        message: FiledMessage::new(&account.own_addresses(), received),
         ..first.clone()
     };
     assert!(matches!(
@@ -335,7 +335,7 @@ pub async fn due_jobs_are_limited_to_the_given_accounts(store: &dyn Store) {
     for (n, at) in [(1, 500), (2, 600)] {
         let mut queued = send(&other, &format!("theirs{n}@pulse.example"), at);
         queued.message = FiledMessage::new(
-            &other.address,
+            &other.own_addresses(),
             incoming(
                 &format!("theirs{n}@pulse.example"),
                 other.address.as_str(),
@@ -388,7 +388,7 @@ pub async fn the_local_copy_keeps_its_bcc(store: &dyn Store) {
         mailbox("dana@pulse.example", Some("Dana")),
         mailbox("eve@pulse.example", None),
     ];
-    queued.message = FiledMessage::new(&account.address, message.clone());
+    queued.message = FiledMessage::new(&account.own_addresses(), message.clone());
     let job = store.enqueue(&queued).await.unwrap();
     let stored = store.message(job.message_id).await.unwrap();
     assert_eq!(stored.bcc, message.bcc);

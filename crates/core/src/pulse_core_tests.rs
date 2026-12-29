@@ -82,6 +82,8 @@ fn request(conversation: ConversationId, text: &str) -> SendRequest {
         reveals_encrypted: false,
         draft_revision: None,
         send_at: None,
+        from: None,
+        unsigned: false,
     }
 }
 

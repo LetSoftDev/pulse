@@ -210,6 +210,8 @@ async fn a_sent_message_is_synced_once_and_a_restart_adds_nothing() {
             reveals_encrypted: false,
             draft_revision: None,
             send_at: None,
+            from: None,
+            unsigned: false,
         })
         .await
         .unwrap();
@@ -264,6 +266,8 @@ async fn a_sent_message_is_synced_once_and_a_restart_adds_nothing() {
             reveals_encrypted: false,
             draft_revision: None,
             send_at: None,
+            from: None,
+            unsigned: false,
         })
         .await
         .unwrap();

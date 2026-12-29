@@ -1,9 +1,10 @@
 //! Decides a message's [`MessageKind`] from its own headers (spec §3.1).
 
+use super::Parties;
+use crate::EmailAddress;
 use crate::model::{HeaderFacts, IncomingMessage, MessageKind};
-use crate::{EmailAddress, Mailbox};
 
-/// Decides the kind of `message` for the account whose address is `owner`.
+/// Decides the kind of `message` for the user, whose addresses are `own`.
 ///
 /// - A delivery report is never `Bulk`, unless a list sent it: "your message
 ///   was not delivered" must not hide among newsletters.
@@ -14,44 +15,28 @@ use crate::{EmailAddress, Mailbox};
 ///   it then matches if it starts with `noreply` or `donotreply`, or equals
 ///   `mailerdaemon` or `postmaster`. So `no-reply@`, `do_not_reply@` and
 ///   `mailer_daemon@` all count.
-/// - `Multi` if more than one participant besides `owner` appears in
-///   From/To/Cc (see [`other_participants`]).
+/// - `Multi` if more than one participant besides the user appears in
+///   From/To/Cc ([`Parties::others`]).
 /// - `Direct` otherwise.
 ///
 /// Order matters: bulk signals win over participant counting, so a newsletter
 /// sent to many people is still `Bulk` (and lands under its sender).
 #[must_use]
-pub fn classify_kind(message: &IncomingMessage, owner: &EmailAddress) -> MessageKind {
+pub fn classify_kind(message: &IncomingMessage, own: &[EmailAddress]) -> MessageKind {
     if is_bulk(&message.headers, &message.from.address) {
-        return MessageKind::Bulk;
+        MessageKind::Bulk
+    } else {
+        personal_kind(message.into(), own)
     }
-    if other_participants(message, owner).len() > 1 {
+}
+
+/// The kind of a message that is not `Bulk`.
+pub(super) fn personal_kind(parties: Parties<'_>, own: &[EmailAddress]) -> MessageKind {
+    if parties.others(own).len() > 1 {
         MessageKind::Multi
     } else {
         MessageKind::Direct
     }
-}
-
-/// Everyone in From, To and Cc except the owner, without duplicates, in
-/// header order.
-#[must_use]
-pub fn other_participants<'a>(
-    message: &'a IncomingMessage,
-    owner: &EmailAddress,
-) -> Vec<&'a Mailbox> {
-    let mut participants: Vec<&Mailbox> = Vec::new();
-    let everyone = std::iter::once(&message.from)
-        .chain(&message.to)
-        .chain(&message.cc);
-    for mailbox in everyone {
-        let is_new = !participants
-            .iter()
-            .any(|seen| seen.address == mailbox.address);
-        if mailbox.address != *owner && is_new {
-            participants.push(mailbox);
-        }
-    }
-    participants
 }
 
 fn is_bulk(headers: &HeaderFacts, from: &EmailAddress) -> bool {
@@ -90,6 +75,7 @@ fn is_no_reply(address: &EmailAddress) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Mailbox;
     use crate::Timestamp;
 
     fn mailbox(address: &str) -> Mailbox {
@@ -129,7 +115,7 @@ mod tests {
     #[test]
     fn one_other_person_is_direct() {
         let msg = message("anna@pulse.example", &["me@pulse.example"], &[]);
-        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Direct);
+        assert_eq!(classify_kind(&msg, &[owner()]), MessageKind::Direct);
     }
 
     #[test]
@@ -139,7 +125,7 @@ mod tests {
             &["me@pulse.example"],
             &["ME@pulse.example"],
         );
-        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Direct);
+        assert_eq!(classify_kind(&msg, &[owner()]), MessageKind::Direct);
     }
 
     #[test]
@@ -149,56 +135,56 @@ mod tests {
             &["me@pulse.example"],
             &["marek@pulse.example"],
         );
-        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Multi);
+        assert_eq!(classify_kind(&msg, &[owner()]), MessageKind::Multi);
         let sent = message(
             "me@pulse.example",
             &["anna@pulse.example", "marek@pulse.example"],
             &[],
         );
-        assert_eq!(classify_kind(&sent, &owner()), MessageKind::Multi);
+        assert_eq!(classify_kind(&sent, &[owner()]), MessageKind::Multi);
     }
 
     #[test]
     fn mail_to_yourself_is_direct() {
         let msg = message("me@pulse.example", &["me@pulse.example"], &[]);
-        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Direct);
+        assert_eq!(classify_kind(&msg, &[owner()]), MessageKind::Direct);
     }
 
     #[test]
     fn list_and_automated_headers_make_bulk() {
         let mut msg = message("news@shop.example", &["me@pulse.example"], &[]);
         msg.headers.list_id = Some("<news.shop.example>".into());
-        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Bulk);
+        assert_eq!(classify_kind(&msg, &[owner()]), MessageKind::Bulk);
 
         let mut msg = message("news@shop.example", &["me@pulse.example"], &[]);
         msg.headers.list_unsubscribe = true;
-        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Bulk);
+        assert_eq!(classify_kind(&msg, &[owner()]), MessageKind::Bulk);
 
         let mut msg = message("news@shop.example", &["me@pulse.example"], &[]);
         msg.headers.precedence = Some(" Bulk ".into());
-        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Bulk);
+        assert_eq!(classify_kind(&msg, &[owner()]), MessageKind::Bulk);
 
         let mut msg = message("robot@shop.example", &["me@pulse.example"], &[]);
         msg.headers.auto_submitted = Some("auto-generated".into());
-        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Bulk);
+        assert_eq!(classify_kind(&msg, &[owner()]), MessageKind::Bulk);
     }
 
     #[test]
     fn a_delivery_report_is_not_bulk() {
         let mut msg = message("mailer-daemon@pulse.example", &["me@pulse.example"], &[]);
         msg.headers.auto_submitted = Some("auto-replied".into());
-        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Bulk);
+        assert_eq!(classify_kind(&msg, &[owner()]), MessageKind::Bulk);
         msg.headers.delivery_report = true;
-        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Direct);
+        assert_eq!(classify_kind(&msg, &[owner()]), MessageKind::Direct);
         msg.headers.list_id = Some("<news.shop.example>".into());
-        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Bulk);
+        assert_eq!(classify_kind(&msg, &[owner()]), MessageKind::Bulk);
     }
 
     #[test]
     fn auto_submitted_no_is_not_bulk() {
         let mut msg = message("anna@pulse.example", &["me@pulse.example"], &[]);
         msg.headers.auto_submitted = Some("no".into());
-        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Direct);
+        assert_eq!(classify_kind(&msg, &[owner()]), MessageKind::Direct);
     }
 
     #[test]
@@ -210,7 +196,11 @@ mod tests {
             "MAILER-DAEMON@shop.example",
         ] {
             let msg = message(sender, &["me@pulse.example"], &[]);
-            assert_eq!(classify_kind(&msg, &owner()), MessageKind::Bulk, "{sender}");
+            assert_eq!(
+                classify_kind(&msg, &[owner()]),
+                MessageKind::Bulk,
+                "{sender}"
+            );
         }
     }
 
@@ -222,7 +212,7 @@ mod tests {
             &[],
         );
         msg.headers.list_id = Some("<news.shop.example>".into());
-        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Bulk);
+        assert_eq!(classify_kind(&msg, &[owner()]), MessageKind::Bulk);
     }
 
     #[test]
@@ -232,7 +222,7 @@ mod tests {
             &["marek@pulse.example"],
             &["marek@pulse.example"],
         );
-        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Direct);
+        assert_eq!(classify_kind(&msg, &[owner()]), MessageKind::Direct);
     }
 
     #[test]
@@ -242,7 +232,8 @@ mod tests {
             &["me@pulse.example", "marek@pulse.example"],
             &["ANNA@pulse.example", "zoe@pulse.example"],
         );
-        let addresses: Vec<&str> = other_participants(&msg, &owner())
+        let addresses: Vec<&str> = Parties::from(&msg)
+            .others(&[owner()])
             .iter()
             .map(|m| m.address.as_str())
             .collect();
@@ -262,6 +253,6 @@ mod tests {
     fn empty_auto_submitted_value_is_bulk() {
         let mut msg = message("anna@pulse.example", &["me@pulse.example"], &[]);
         msg.headers.auto_submitted = Some(String::new());
-        assert_eq!(classify_kind(&msg, &owner()), MessageKind::Bulk);
+        assert_eq!(classify_kind(&msg, &[owner()]), MessageKind::Bulk);
     }
 }

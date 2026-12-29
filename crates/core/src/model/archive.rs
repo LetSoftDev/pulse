@@ -80,6 +80,10 @@ pub struct ArchivedAccount {
     pub smtp: Endpoint,
     /// The user name for IMAP and SMTP when it is not the address.
     pub login: Option<String>,
+    /// The user's other addresses in the mailbox.
+    pub aliases: Vec<EmailAddress>,
+    /// The signature.
+    pub signature: Option<String>,
     /// How the account signs in (asked again after an import).
     pub sign_in: SignInKind,
     /// How many days of history to sync; `None` means all.
@@ -331,6 +335,8 @@ mod tests {
                 sign_in: SignInKind::Password,
                 history_days: None,
                 encryption_key: Some(Secret::from("secret key".to_owned())),
+                aliases: vec![addr("root@corp.example")],
+                signature: Some("Anna".into()),
             }],
             contacts: vec![ArchivedContact {
                 address: addr("anna@pulse.example"),

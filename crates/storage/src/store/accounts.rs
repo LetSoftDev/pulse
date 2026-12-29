@@ -7,9 +7,10 @@ use pulse_core::{AccountId, BlobId, CoreResult, MessageId};
 use rusqlite::{Connection, params};
 
 use super::SqliteStore;
-use super::codec::{first_row, parse, text};
+use super::codec::{encode_addresses, first_row, parse, text};
 use super::contacts::prune_contacts;
 use super::deletion::remove_messages;
+use super::refile::refile_account;
 use super::rows::{ACCOUNT_COLUMNS, account_from_row};
 use crate::StorageError;
 
@@ -173,7 +174,8 @@ pub(super) fn insert_account(conn: &Connection, a: &Account) -> Result<(), Stora
     conn.execute(
         &format!(
             "INSERT INTO accounts ({ACCOUNT_COLUMNS})
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)"
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15,
+                 ?16, ?17)"
         ),
         params![
             a.id.to_string(),
@@ -191,6 +193,8 @@ pub(super) fn insert_account(conn: &Connection, a: &Account) -> Result<(), Stora
             a.history_days,
             a.created_at.as_millis(),
             a.login,
+            encode_addresses(&a.aliases),
+            a.signature,
         ],
     )
     .map_err(|error| {
@@ -212,7 +216,8 @@ pub(super) fn insert_account(conn: &Connection, a: &Account) -> Result<(), Stora
 const UPDATE_ACCOUNT_SQL: &str = "\
     UPDATE accounts SET display_name = ?2, provider = ?3, imap_host = ?4, imap_port = ?5,
         imap_security = ?6, smtp_host = ?7, smtp_port = ?8, smtp_security = ?9,
-        auth_kind = ?10, auth_secret = ?11, history_days = ?12, login = ?13
+        auth_kind = ?10, auth_secret = ?11, history_days = ?12, login = ?13,
+        aliases = ?14, signature = ?15
     WHERE id = ?1";
 
 /// The account; `NotFound` if missing.
@@ -258,7 +263,12 @@ fn update_account(conn: &mut Connection, a: &Account) -> Result<(), StorageError
             a.auth.secret().as_str(),
             a.history_days,
             a.login,
+            encode_addresses(&a.aliases),
+            a.signature,
         ])?;
+    if stored.aliases != a.aliases {
+        refile_account(&transaction, a, &stored.aliases)?;
+    }
     transaction.commit()?;
     Ok(())
 }

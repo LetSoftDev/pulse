@@ -139,7 +139,8 @@ impl AuthMethod {
 pub struct Account {
     /// Identifier.
     pub id: AccountId,
-    /// The account's own address; mail from it is "outgoing".
+    /// The main address: the account's name, what it signs in with, and the
+    /// one its encryption key is for.
     pub address: EmailAddress,
     /// Name used in the From header of sent mail.
     pub display_name: Option<String>,
@@ -159,6 +160,11 @@ pub struct Account {
     /// corporate servers and hosting providers); `None` logs in with
     /// `address`. Use [`Account::login_name`].
     pub login: Option<String>,
+    /// Other addresses whose mail comes to this mailbox, which the user can
+    /// write from too (ADR 0031). Never the main one, no repeats.
+    pub aliases: Vec<EmailAddress>,
+    /// Put under the user's first message in a chat; `None` for none.
+    pub signature: Option<String>,
 }
 
 impl Account {
@@ -173,6 +179,31 @@ impl Account {
             (_, None) => false,
             (None, Some(_)) => true,
             (Some(now), Some(then)) => now > then,
+        }
+    }
+
+    /// Every address of the user in this mailbox, the main one first. Mail
+    /// from any of them is outgoing.
+    #[must_use]
+    pub fn own_addresses(&self) -> Vec<EmailAddress> {
+        let main = std::iter::once(&self.address);
+        main.chain(&self.aliases).cloned().collect()
+    }
+
+    /// Whether `address` is the user's.
+    #[must_use]
+    pub fn is_own(&self, address: &EmailAddress) -> bool {
+        self.address == *address || self.aliases.contains(address)
+    }
+
+    /// Whose chat mail to `address` goes into: every address of the user
+    /// stands for "Notes to self", which goes by the main one.
+    #[must_use]
+    pub fn chat_with(&self, address: EmailAddress) -> EmailAddress {
+        if self.is_own(&address) {
+            self.address.clone()
+        } else {
+            address
         }
     }
 
@@ -268,6 +299,8 @@ mod tests {
             history_days: None,
             created_at: Timestamp::from_millis(0),
             login: login.map(str::to_owned),
+            aliases: vec![EmailAddress::parse("anna@work.example").unwrap()],
+            signature: Some("Regards, anna".into()),
         }
     }
 
@@ -278,7 +311,7 @@ mod tests {
     }
 
     #[test]
-    fn account_debug_hides_address_and_login() {
+    fn account_debug_hides_addresses_login_and_signature() {
         let debug = format!("{:?}", account(Some("anovak")));
         assert!(!debug.contains("anna"), "{debug}");
         assert!(!debug.contains("anovak"), "{debug}");

@@ -7,10 +7,10 @@ use crate::model::{
 };
 use crate::ports::{BlobStore, Store};
 use crate::rules::{
-    Recipients, forward_subject, new_message_id, opening_subject, recipients, reply_subject,
+    Recipients, forward_subject, new_message_id, opening_subject, recipients, reply_subject, sender,
 };
 use crate::services::SendRequest;
-use crate::{ConversationId, CoreError, CoreResult, Mailbox, Timestamp};
+use crate::{ConversationId, CoreError, CoreResult, EmailAddress, Mailbox, Timestamp};
 
 /// The message `request` becomes, dated `now`. In a thread, a message
 /// without `reply_to` replies to the newest message, so it stays in the
@@ -21,7 +21,8 @@ use crate::{ConversationId, CoreError, CoreResult, Mailbox, Timestamp};
 /// `forwarded_files` are the files of the message `forward_of` names, after
 /// the user's own.
 ///
-/// `Validation` if both `reply_to` and `forward_of` are set, they name a
+/// `Validation` if it would not go out from the address the user saw
+/// (`request.from`), both `reply_to` and `forward_of` are set, they name a
 /// message the conversation (the account) does not hold, the forwarded
 /// message has files `forwarded_files` lacks (they must not get lost), or it
 /// was encrypted and the user has not agreed to pass it on in the open.
@@ -34,12 +35,21 @@ pub(super) async fn outgoing(
     now: Timestamp,
     forwarded_files: Vec<OutgoingAttachment>,
 ) -> CoreResult<OutgoingMessage> {
-    let (composition, subject, latest) = composition(store, request, conversation).await?;
-    let to = addressees(conversation, account, latest.as_ref(), &request.bcc)?;
-    if let Some(id) = request.forward_of {
-        let original = store.message(id).await?;
-        check_forward(&original, request, forwarded_files.len())?;
+    let place = place(store, request, conversation).await?;
+    let to = addressees(conversation, account, place.latest.as_ref(), &request.bcc)?;
+    if let Some(original) = &place.forwarded {
+        check_forward(original, request, forwarded_files.len())?;
     }
+    let from = place.sender(account, request);
+    if request.from.as_ref().is_some_and(|shown| *shown != from) {
+        return Err(CoreError::Validation(
+            "the address to write from is not the user's any more".into(),
+        ));
+    }
+    let signature = match request.unsigned {
+        true => None,
+        false => signature(store, request, conversation, account).await?,
+    };
     let mut attachments = Vec::with_capacity(request.attachments.len() + forwarded_files.len());
     for attachment in &request.attachments {
         attachments.push(OutgoingAttachment {
@@ -50,15 +60,16 @@ pub(super) async fn outgoing(
     }
     attachments.extend(forwarded_files);
     Ok(OutgoingMessage {
-        message_id: new_message_id(&account.address),
-        from: Mailbox::new(account.address.clone(), account.display_name.clone()),
+        message_id: new_message_id(&from),
+        from: Mailbox::new(from, account.display_name.clone()),
         to: to.to,
         cc: to.cc,
         bcc: to.bcc,
         date: now,
-        subject,
+        subject: place.subject,
         body_text: request.body_text.clone(),
-        composition,
+        signature,
+        composition: place.composition,
         attachments,
         key: None,
     })
@@ -87,31 +98,83 @@ fn addressees(
         &conversation.key,
         conversation.title.as_deref(),
         latest,
-        &account.address,
+        &account.own_addresses(),
         bcc,
     )
     .ok_or_else(|| CoreError::Validation("the thread has no messages".into()))
 }
 
-/// The conversation and account of `request`, and whom [`outgoing`] would
-/// send it to: the composer shows it before the user presses *Send*.
-pub(super) async fn recipients_of(
-    store: &dyn Store,
-    request: &SendRequest,
-) -> CoreResult<(Conversation, Account, Recipients)> {
-    let conversation = store.conversation(request.conversation).await?;
-    let account = store.account(conversation.account_id).await?;
-    let (_, _, latest) = composition(store, request, &conversation).await?;
-    let to = addressees(&conversation, &account, latest.as_ref(), &request.bcc)?;
-    Ok((conversation, account, to))
+/// How a message goes out: what the composer shows before the user presses
+/// *Send*.
+pub(super) struct Shown {
+    /// Where it is written.
+    pub conversation: Conversation,
+    /// Who writes.
+    pub account: Account,
+    /// The address it goes out from.
+    pub from: EmailAddress,
+    /// Whom it goes to.
+    pub to: Recipients,
+    /// The signature it gets unless the user takes it off.
+    pub signature: Option<String>,
 }
 
-/// The composition, subject and the message recipients are taken from.
-async fn composition(
+/// How [`outgoing`] would send `request`.
+pub(super) async fn shown(store: &dyn Store, request: &SendRequest) -> CoreResult<Shown> {
+    let conversation = store.conversation(request.conversation).await?;
+    let account = store.account(conversation.account_id).await?;
+    let place = place(store, request, &conversation).await?;
+    Ok(Shown {
+        from: place.sender(&account, request),
+        to: addressees(&conversation, &account, place.latest.as_ref(), &request.bcc)?,
+        signature: signature(store, request, &conversation, &account).await?,
+        conversation,
+        account,
+    })
+}
+
+/// The signature of a message: it goes under the first one the user writes in
+/// a conversation, so that a chat does not repeat it. Neither a forward nor a
+/// note to self needs one.
+async fn signature(
     store: &dyn Store,
     request: &SendRequest,
     conversation: &Conversation,
-) -> CoreResult<(Composition, Option<String>, Option<Message>)> {
+    account: &Account,
+) -> CoreResult<Option<String>> {
+    let peer = conversation.key.peer();
+    let to_self = peer.is_some_and(|peer| account.is_own(peer));
+    if to_self || request.forward_of.is_some() || account.signature.is_none() {
+        return Ok(None);
+    }
+    let is_first = !store.has_outgoing(conversation.id).await?;
+    Ok(account.signature.clone().filter(|_| is_first))
+}
+
+/// Where a message stands among the others.
+struct Place {
+    composition: Composition,
+    subject: Option<String>,
+    /// The message its recipients are taken from.
+    latest: Option<Message>,
+    /// The message it forwards.
+    forwarded: Option<Message>,
+}
+
+impl Place {
+    /// The address it goes out from. A forward goes from where the forwarded
+    /// message came to, not from the one used with its new reader.
+    fn sender(&self, account: &Account, request: &SendRequest) -> EmailAddress {
+        let answered = self.forwarded.as_ref().or(self.latest.as_ref());
+        sender(account, answered, request.from.as_ref())
+    }
+}
+
+async fn place(
+    store: &dyn Store,
+    request: &SendRequest,
+    conversation: &Conversation,
+) -> CoreResult<Place> {
     match (request.reply_to, request.forward_of) {
         (Some(_), Some(_)) => Err(CoreError::Validation(
             "a message replies or forwards, not both".into(),
@@ -123,12 +186,12 @@ async fn composition(
                     "the reply is in another conversation".into(),
                 ));
             }
-            let subject = subject_after(&original, request);
-            Ok((
-                Composition::reply_to(&original, request.encrypted),
-                subject,
-                Some(original),
-            ))
+            Ok(Place {
+                composition: Composition::reply_to(&original, request.encrypted),
+                subject: subject_after(&original, request),
+                latest: Some(original),
+                forwarded: None,
+            })
         }
         (None, Some(id)) => {
             let original = store.message(id).await?;
@@ -137,29 +200,32 @@ async fn composition(
                     "the forwarded message is in another account".into(),
                 ));
             }
-            let subject = Some(forward_subject(original.subject.as_deref()));
-            let latest = latest(store, conversation.id).await?;
-            Ok((Composition::forward(&original), subject, latest))
+            Ok(Place {
+                composition: Composition::forward(&original),
+                subject: Some(forward_subject(original.subject.as_deref())),
+                latest: latest(store, conversation.id).await?,
+                forwarded: Some(original),
+            })
         }
         (None, None) => {
             let latest = latest(store, conversation.id).await?;
-            match (&conversation.key, &latest) {
-                (ConversationKey::Thread { .. }, Some(newest)) => Ok((
+            let (composition, subject) = match (&conversation.key, &latest) {
+                (ConversationKey::Thread { .. }, Some(newest)) => (
                     Composition::reply_to(newest, request.encrypted),
                     subject_after(newest, request),
-                    latest,
-                )),
-                (ConversationKey::Direct { .. }, Some(newest)) => Ok((
+                ),
+                (ConversationKey::Direct { .. }, Some(newest)) => (
                     Composition::continuation_of(newest),
                     continued_subject(newest, request),
-                    latest,
-                )),
-                (_, None) => Ok((
-                    Composition::New,
-                    opening_subject(&request.body_text),
-                    latest,
-                )),
-            }
+                ),
+                (_, None) => (Composition::New, opening_subject(&request.body_text)),
+            };
+            Ok(Place {
+                composition,
+                subject,
+                latest,
+                forwarded: None,
+            })
         }
     }
 }

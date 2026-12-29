@@ -18,6 +18,7 @@ mod latin_fold;
 mod messages;
 mod outbox;
 mod read_marks;
+mod refile;
 mod search;
 mod settings;
 mod state;

@@ -118,6 +118,8 @@ mod tests {
             bcc: Vec::new(),
             attachments: vec![first.clone(), second.clone()],
             updated_at: Timestamp::from_millis(2),
+            from: None,
+            unsigned: false,
         };
         service.save(&draft).await.unwrap();
         draft.attachments.remove(0);

@@ -13,18 +13,17 @@
 //! [`DraftKeeper`]: super::drafts::DraftKeeper
 
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::time::Duration;
 
 use dioxus::prelude::*;
-use pulse_core::facade::Pulse;
-use pulse_core::rules::Recipients;
-use pulse_core::services::SendRequest;
-use pulse_core::{AccountId, BlobId, ConversationId, CoreError, EncryptionError, Timestamp};
+use pulse_core::{
+    AccountId, BlobId, ConversationId, CoreError, EmailAddress, EncryptionError, Timestamp,
+};
 
+use super::addressing::use_addressing;
 use super::attach::{attach, use_pasted_files};
 use super::env::AppEnv;
-use super::lock::ShownLock;
+use super::lock::GoesOut;
 use super::photos::use_draft_photos;
 use super::state::AppState;
 use super::{key_check, lock, send_later};
@@ -34,9 +33,9 @@ use crate::i18n::{Strings, error_text};
 use crate::view::composer::Composer as Draft;
 use crate::view::files::type_badge;
 use crate::view::format::file_size;
-use crate::view::lock::lock_view;
 use crate::view::photos::PhotoState;
 use crate::view::recipients::recipients_view;
+use crate::view::sender::sender_view;
 use crate::view::timeline::QuoteView;
 
 /// The pause after the last edit before the draft is saved (plan U22).
@@ -51,6 +50,8 @@ pub type Owner = (ConversationId, AccountId);
 pub fn ComposerContainer(
     conversation: ConversationId,
     account: AccountId,
+    /// The user's addresses in that account, the main one first.
+    own: Vec<EmailAddress>,
     /// Whether several people get what is written here.
     thread: bool,
     reply: Option<QuoteView>,
@@ -65,11 +66,14 @@ pub fn ComposerContainer(
     use_save_on_leave(env.clone(), owner, state);
     use_pasted_files(env.clone(), owner, state, s);
     let photos = use_draft_photos(env.pulse.clone(), state);
-    let recipients = use_addressing(env.pulse.clone(), conversation, state, s);
+    let addressing = use_addressing(env.pulse.clone(), conversation, state, s);
     let shown_lock = (state.lock)().filter(|shown| shown.chat == conversation);
-    // Until the lock is known, the user cannot see how a message goes out.
-    let lock_known = shown_lock.is_some();
     let current = state.composer.read().clone();
+    // Until the lock of this very message is known, the user cannot see how
+    // it goes out.
+    let lock_known = shown_lock
+        .as_ref()
+        .is_some_and(|shown| shown.asked == current.addressed(conversation));
     // Until this conversation's draft is loaded, nothing of another one
     // shows, and nothing can be typed or sent.
     let ready = current.is_for(conversation);
@@ -77,13 +81,23 @@ pub fn ComposerContainer(
     let env_edit = env.clone();
     let edit = move |change: Change| edit_draft(&env_edit, owner, state, change);
     let (remove, clear_reply) = (edit.clone(), edit.clone());
+    let (change_from, unsign) = (edit.clone(), edit.clone());
+    let addressing = addressing();
+    // What the user picked shows at once; how it goes out is asked meanwhile.
+    let from = shown.from.clone().filter(|from| own.contains(from));
+    let from = from.or_else(|| addressing.as_ref().map(|found| found.from.clone()));
+    let signature = addressing
+        .as_ref()
+        .and_then(|found| found.signature.clone());
     let (env_send, env_files, pulse) = (env.clone(), env.clone(), env.pulse);
     rsx! {
         Composer {
             text: shown.text.clone(),
             files: composer_files(&shown, &photos.read(), s),
             reply: reply.filter(|_| shown.reply_to.is_some()),
-            recipients: recipients().and_then(|to| recipients_view(&to, thread, s)),
+            recipients: addressing.and_then(|found| recipients_view(&found.recipients, thread, s)),
+            sender: from.and_then(|from| sender_view(&own, &from)),
+            signature: signature.filter(|_| !shown.unsigned),
             answers_encrypted,
             lock: shown_lock.and_then(|shown| shown.lock),
             can_send: ready && lock_known && shown.can_send(),
@@ -101,6 +115,12 @@ pub fn ComposerContainer(
             onclear_reply: move |()| clear_reply(Change::ClearReply),
             onlock: move |()| lock::toggle(pulse.clone(), state, conversation, s),
             onkey: move |address| key_check::ask(state, account, address),
+            onfrom: move |index: usize| {
+                if let Some(from) = own.get(index) {
+                    change_from(Change::From(from.clone()));
+                }
+            },
+            onunsign: move |()| unsign(Change::Unsigned),
         }
     }
 }
@@ -120,57 +140,6 @@ fn composer_files(
     files.collect()
 }
 
-/// Whom the composer's message would go to; its lock goes to
-/// [`AppState::lock`]. Read again when the draft answers another message,
-/// when the conversation changes, and when anything about the account does
-/// (its key, somebody else's). If that fails, what was known stays: the core
-/// looks at the lock again before it sends.
-fn use_addressing(
-    pulse: Arc<dyn Pulse>,
-    conversation: ConversationId,
-    state: AppState,
-    s: &'static Strings,
-) -> Signal<Option<Recipients>> {
-    let mut recipients = use_signal(|| None);
-    let addressed = use_memo(move || {
-        let composer = state.composer.read();
-        (composer.reply_to, composer.bcc.clone())
-    });
-    let _addressing = use_resource(move || {
-        let _ = ((state.conversation)(), (state.chats)());
-        let (pulse, (reply_to, bcc)) = (pulse.clone(), addressed());
-        async move {
-            let request = SendRequest {
-                conversation,
-                body_text: String::new(),
-                bcc,
-                attachments: Vec::new(),
-                reply_to,
-                forward_of: None,
-                reveals_encrypted: false,
-                encrypted: false,
-                draft_revision: None,
-                send_at: None,
-            };
-            let (mut lock, mut notice) = (state.lock, state.notice);
-            match pulse.recipients(request).await {
-                Ok(found) => {
-                    lock.set(Some(ShownLock {
-                        chat: conversation,
-                        lock: lock_view(&found, s),
-                    }));
-                    recipients.set(Some(found.recipients));
-                }
-                Err(error) if recipients.peek().is_none() => {
-                    notice.set(Some(error_text(s, &error).headline.to_owned()));
-                }
-                Err(_) => {}
-            }
-        }
-    });
-    recipients
-}
-
 /// An edit by the user.
 #[derive(Clone)]
 pub enum Change {
@@ -182,6 +151,10 @@ pub enum Change {
     ClearReply,
     /// *Reply* on a message.
     Reply(pulse_core::MessageId),
+    /// Another address to write from was picked.
+    From(EmailAddress),
+    /// The signature was taken off.
+    Unsigned,
 }
 
 /// An edit by the user from the composer or a message (*Reply*): applied
@@ -210,6 +183,9 @@ pub fn apply(state: AppState, conversation: ConversationId, change: Change) -> b
         Change::RemoveFile(_) => return false,
         Change::ClearReply => draft.reply_to = None,
         Change::Reply(message) => draft.reply_to = Some(message),
+        Change::From(from) if draft.from.as_ref() == Some(&from) => return false,
+        Change::From(from) => draft.from = Some(from),
+        Change::Unsigned => draft.unsigned = true,
     }
     draft.edited();
     true
@@ -247,7 +223,18 @@ fn use_draft(env: AppEnv, conversation: ConversationId, state: AppState, s: &'st
             }
             let _saving = env.drafts.lock().lock_owned().await;
             match env.pulse.draft(conversation).await {
-                Ok(draft) => composer.set(Draft::load(conversation, draft)),
+                Ok(draft) => {
+                    let mut draft = Draft::load(conversation, draft);
+                    let mut picked = state.picked_sender;
+                    let ours = picked
+                        .peek()
+                        .as_ref()
+                        .is_some_and(|(id, _)| *id == conversation);
+                    if let Some((_, from)) = ours.then(|| picked.take()).flatten() {
+                        draft.from = Some(from);
+                    }
+                    composer.set(draft);
+                }
                 Err(error) => notice.set(Some(error_text(s, &error).headline.to_owned())),
             }
         }
@@ -335,9 +322,10 @@ pub async fn save_now(
     }
 }
 
-/// Sends the composer's message, encrypted if the user sees a closed lock:
-/// now, or `at` the time they chose. The composer is read-only meanwhile; on
-/// success it is emptied, on failure the text stays and the error shows.
+/// Sends the composer's message, encrypted if the user sees a closed lock and
+/// from the address they see: now, or `at` the time they chose. The composer
+/// is read-only meanwhile; on success it is emptied, on failure the text stays
+/// and the error shows.
 /// Nothing happens while the lock holds it back. The lock is the one of this
 /// moment, not of when the work starts: the user may open another chat.
 pub fn send(
@@ -347,10 +335,10 @@ pub fn send(
     state: AppState,
     s: &'static Strings,
 ) -> impl Future<Output = ()> {
-    let seals = lock::seals(state, conversation);
+    let how = lock::goes_out(state, conversation);
     async move {
-        if let Some(encrypted) = seals {
-            send_as(env, conversation, (at, encrypted), state, s).await;
+        if let Some(how) = how {
+            send_as(env, conversation, (at, how), state, s).await;
         }
     }
 }
@@ -358,7 +346,7 @@ pub fn send(
 async fn send_as(
     env: AppEnv,
     conversation: ConversationId,
-    (at, encrypted): (Option<Timestamp>, bool),
+    (at, how): (Option<Timestamp>, GoesOut),
     state: AppState,
     s: &'static Strings,
 ) {
@@ -368,12 +356,13 @@ async fn send_as(
         let mut draft = composer.write();
         let request = draft
             .may_save(conversation)
-            .then(|| draft.send_request(conversation, encrypted))
+            .then(|| draft.send_request(conversation, how.encrypted))
             .flatten();
         let Some(mut request) = request else {
             return;
         };
         request.send_at = at;
+        request.from = Some(how.from);
         draft.sending = true;
         request
     };

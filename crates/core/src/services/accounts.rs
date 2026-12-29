@@ -17,6 +17,8 @@ use crate::services::{CredentialService, KeyService};
 use crate::views::AccountView;
 use crate::{AccountId, CoreError, CoreResult, EmailAddress, Secret};
 
+pub(super) use change::other_addresses;
+
 /// Messages deleted per transaction when an account is removed: keeps
 /// each write short, so sync of the other accounts and the UI's writes
 /// are not held up behind a large account.
@@ -253,6 +255,11 @@ impl AccountService {
                 "this account is already added".into(),
             ));
         }
+        if known.iter().any(|account| account.is_own(&address)) {
+            return Err(CoreError::Validation(
+                "this is another address of a connected account; remove it there first".into(),
+            ));
+        }
         // An interrupted removal is hidden but still owns the address
         // until the next start finishes it. One that finished since the
         // list was read owns nothing.
@@ -295,6 +302,8 @@ impl AccountService {
             history_days: new.history_days,
             created_at: self.ports.clock.now(),
             login: new.login.clone(),
+            aliases: Vec::new(),
+            signature: None,
         })
     }
 

@@ -65,10 +65,12 @@ impl ShownHeader {
         }
     }
 
-    /// Whether `owner` is the only one it was sent to, as far as it says.
+    /// Whether nobody but the user, whose addresses are `own`, got it, as
+    /// far as it says.
     #[must_use]
-    pub fn is_only_to(&self, owner: &EmailAddress) -> bool {
-        self.readers.iter().all(|reader| reader == owner.as_str())
+    pub fn is_only_to(&self, own: &[EmailAddress]) -> bool {
+        let is_own = |reader: &String| own.iter().any(|own| own.as_str() == reader);
+        self.readers.iter().all(is_own)
     }
 }
 

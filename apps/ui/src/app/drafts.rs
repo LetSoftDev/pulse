@@ -109,6 +109,8 @@ mod tests {
             bcc: Vec::new(),
             attachments: Vec::new(),
             updated_at: Timestamp::from_millis(5_000),
+            from: None,
+            unsigned: false,
         }
     }
 

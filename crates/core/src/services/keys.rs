@@ -153,7 +153,7 @@ impl KeyService {
         account: &Account,
         sender: &EmailAddress,
     ) -> CoreResult<Option<PublicKey>> {
-        if *sender == account.address {
+        if account.is_own(sender) {
             let own = self.store.own_key(account.id).await?;
             return Ok(own.map(|key| key.public));
         }

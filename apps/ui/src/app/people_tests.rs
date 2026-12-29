@@ -56,7 +56,7 @@ async fn starting_a_chat_opens_it() {
             pulse,
             state,
             busy,
-            account,
+            (account, None),
             "lena@studio.example".into(),
             None,
             &EN,
@@ -180,7 +180,7 @@ async fn with_two_accounts_new_chat_asks_which() {
     });
     let html = app
         .until("new chat with the account choice", |html| {
-            html.contains(EN.from_account)
+            html.contains(EN.from_address)
         })
         .await;
     assert!(

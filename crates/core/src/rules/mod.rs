@@ -9,23 +9,24 @@ mod kind;
 mod known_servers;
 mod lock;
 mod message_id;
+mod parties;
 mod recipients;
 mod reply;
 mod same_message;
 mod search_fold;
+mod sender;
 
-pub use filing::{
-    Filing, auto_category, conversation_title, direction_of, file_message, thread_root,
-};
+pub use filing::{Filing, auto_category, conversation_title, file_message, refile};
 pub use folders::{SyncPlan, sync_plan, text_part_to_fetch, with_fallback_roles};
 pub use forward::{FORWARD_MARKERS, Forward, is_forward_marker, split_forward};
-pub use kind::{classify_kind, other_participants};
+pub use kind::classify_kind;
 pub use known_servers::known_servers;
-pub use lock::{LockState, Readers};
+pub use lock::{LockState, OwnKeyUse, Readers};
 pub use message_id::{
     fallback_message_id, is_fallback_message_id, is_searchable_message_id, normalize_message_id,
     resolve_message_id,
 };
+pub use parties::Parties;
 pub use recipients::{Recipients, recipients};
 pub use reply::{
     MAX_REFERENCES, forward_subject, has_subject_prefix, is_forward_subject, new_message_id,
@@ -33,3 +34,4 @@ pub use reply::{
 };
 pub use same_message::{StoredCopy, apart_from};
 pub use search_fold::{SEARCH_FOLDS, fold_for_search, fold_search_char};
+pub use sender::sender;

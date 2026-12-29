@@ -108,22 +108,21 @@ impl State {
             .ok_or_else(|| CoreError::NotFound("conversation".into()))
     }
 
-    pub(super) fn upsert_contact(&mut self, peer: &Mailbox) {
-        if let Some(contact) = self
-            .contacts
-            .iter_mut()
-            .find(|contact| contact.address == peer.address)
-        {
+    /// Creates or refreshes the contact for `peer`; returns the name known now.
+    pub(super) fn upsert_contact(&mut self, peer: &Mailbox) -> Option<String> {
+        let mut contacts = self.contacts.iter_mut();
+        if let Some(contact) = contacts.find(|contact| contact.address == peer.address) {
             if peer.name.is_some() {
                 contact.name.clone_from(&peer.name);
             }
-        } else {
-            self.contacts.push(Contact {
-                id: ContactId::new(),
-                address: peer.address.clone(),
-                name: peer.name.clone(),
-            });
+            return contact.name.clone();
         }
+        self.contacts.push(Contact {
+            id: ContactId::new(),
+            address: peer.address.clone(),
+            name: peer.name.clone(),
+        });
+        peer.name.clone()
     }
 
     /// Index of the conversation with `key`, created if missing. The one

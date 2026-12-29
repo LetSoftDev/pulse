@@ -9,6 +9,7 @@ mod attachment;
 mod clean_html;
 mod contact;
 mod conversation;
+mod conversation_refile;
 mod credentials;
 mod deletion;
 mod draft;
@@ -51,6 +52,7 @@ pub use contact::Contact;
 pub use conversation::{
     Category, CategorySource, Conversation, ConversationKey, ConversationStats,
 };
+pub use conversation_refile::Counted;
 pub use credentials::{Credentials, OAuthGrant, TokenResponse};
 pub use deletion::{ConversationDeletion, DeletionStep};
 pub use draft::{Draft, DraftAttachment};

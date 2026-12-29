@@ -229,7 +229,7 @@ fn mailing_lists_are_recognised_as_bulk() {
     );
     assert!(message.headers.list_unsubscribe);
     assert_eq!(message.headers.precedence.as_deref(), Some("list"));
-    let filed = FiledMessage::new(&owner(), message);
+    let filed = FiledMessage::new(&[owner()], message);
     assert_eq!(filed.filing.kind, MessageKind::Bulk);
 }
 
@@ -238,8 +238,8 @@ fn mail_without_message_id_gets_a_stable_fallback() {
     let first = parse("no_message_id.eml");
     assert_eq!(first.message_id, None);
     let again = parse("no_message_id.eml");
-    let first = FiledMessage::new(&owner(), first).message_id_header;
-    let again = FiledMessage::new(&owner(), again).message_id_header;
+    let first = FiledMessage::new(&[owner()], first).message_id_header;
+    let again = FiledMessage::new(&[owner()], again).message_id_header;
     assert!(first.starts_with("pulse-fallback-"), "{first}");
     assert_eq!(first, again);
 }

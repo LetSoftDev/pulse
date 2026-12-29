@@ -130,6 +130,8 @@ fn wipe_sends_nothing_that_could_still_be_taken_back() {
             reveals_encrypted: false,
             draft_revision: None,
             send_at: None,
+            from: None,
+            unsigned: false,
         };
         pulse.send_message(request).await.unwrap();
     });

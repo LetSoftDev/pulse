@@ -84,18 +84,26 @@ fn shared_file(row: &Row<'_>) -> Result<SharedFile, StorageError> {
 }
 
 /// Creates the contact for `peer` or refreshes its name (a missing name never
-/// erases a known one).
-pub(super) fn upsert_contact(conn: &Connection, peer: &Mailbox) -> Result<(), StorageError> {
-    conn.prepare_cached(
-        "INSERT INTO contacts (id, address, name) VALUES (?1, ?2, ?3)
-         ON CONFLICT (address) DO UPDATE SET name = COALESCE(excluded.name, contacts.name)",
-    )?
-    .execute(params![
-        ContactId::new().to_string(),
-        peer.address.as_str(),
-        peer.name
-    ])?;
-    Ok(())
+/// erases a known one). Returns the name known now.
+pub(super) fn upsert_contact(
+    conn: &Connection,
+    peer: &Mailbox,
+) -> Result<Option<String>, StorageError> {
+    let name = conn
+        .prepare_cached(
+            "INSERT INTO contacts (id, address, name) VALUES (?1, ?2, ?3)
+             ON CONFLICT (address) DO UPDATE SET name = COALESCE(excluded.name, contacts.name)
+             RETURNING name",
+        )?
+        .query_row(
+            params![
+                ContactId::new().to_string(),
+                peer.address.as_str(),
+                peer.name
+            ],
+            |row| row.get(0),
+        )?;
+    Ok(name)
 }
 
 // `'direct'` is a literal, not a bound parameter, on purpose: SQLite only uses

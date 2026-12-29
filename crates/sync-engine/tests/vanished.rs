@@ -145,6 +145,8 @@ async fn an_emptied_chat_with_a_draft_stays() {
         bcc: Vec::new(),
         attachments: Vec::new(),
         updated_at: START,
+        from: None,
+        unsigned: false,
     };
     h.store.save_draft(&draft).await.unwrap();
     move_to(&h, 1, "Trash");

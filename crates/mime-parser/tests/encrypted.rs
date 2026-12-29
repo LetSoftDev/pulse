@@ -122,6 +122,7 @@ fn secret() -> OutgoingMessage {
             content: b"1,2".to_vec(),
         }],
         key: None,
+        signature: None,
     }
 }
 

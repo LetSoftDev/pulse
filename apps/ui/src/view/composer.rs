@@ -4,7 +4,7 @@
 
 use pulse_core::model::{Draft, DraftAttachment};
 use pulse_core::services::SendRequest;
-use pulse_core::{AccountId, ConversationId, Mailbox, MessageId, Timestamp};
+use pulse_core::{AccountId, ConversationId, EmailAddress, Mailbox, MessageId, Timestamp};
 
 /// What the user is writing in one conversation. No `Debug`: it holds the
 /// text.
@@ -19,6 +19,11 @@ pub struct Composer {
     /// Bcc recipients of a cancelled send; no field shows them in M3.1,
     /// they are kept so a cancelled send loses nothing.
     pub bcc: Vec<Mailbox>,
+    /// The address the user chose to write from; `None` for the one the
+    /// core takes.
+    pub from: Option<EmailAddress>,
+    /// Whether the user took the signature off.
+    pub unsigned: bool,
     /// The `updated_at` of the draft last loaded or saved; sent with the
     /// message so the core deletes exactly that draft.
     pub revision: Option<Timestamp>,
@@ -34,7 +39,33 @@ pub struct Composer {
     pub sending: bool,
 }
 
+/// What decides how a message goes out, besides its conversation. No
+/// `Debug`: it holds addresses.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct Addressed {
+    /// The message replied to.
+    pub reply_to: Option<MessageId>,
+    /// Bcc recipients.
+    pub bcc: Vec<Mailbox>,
+    /// The address the user chose to write from.
+    pub from: Option<EmailAddress>,
+}
+
 impl Composer {
+    /// What decides how the message in `conversation` goes out; nothing
+    /// until its draft is loaded.
+    #[must_use]
+    pub fn addressed(&self, conversation: ConversationId) -> Addressed {
+        if !self.is_for(conversation) {
+            return Addressed::default();
+        }
+        Addressed {
+            reply_to: self.reply_to,
+            bcc: self.bcc.clone(),
+            from: self.from.clone(),
+        }
+    }
+
     /// The composer for `conversation` with its draft (empty without
     /// one).
     #[must_use]
@@ -44,6 +75,8 @@ impl Composer {
             files: draft.attachments,
             reply_to: draft.reply_to,
             bcc: draft.bcc,
+            from: draft.from,
+            unsigned: draft.unsigned,
             revision: Some(draft.updated_at),
             ..Self::default()
         });
@@ -81,6 +114,8 @@ impl Composer {
             reply_to: self.reply_to,
             bcc: self.bcc.clone(),
             attachments: self.files.clone(),
+            from: self.from.clone(),
+            unsigned: self.unsigned,
             updated_at: now,
         }
     }
@@ -104,6 +139,8 @@ impl Composer {
             encrypted,
             draft_revision: self.revision,
             send_at: None,
+            from: self.from.clone(),
+            unsigned: self.unsigned,
         };
         request.has_content().then_some(request)
     }
@@ -136,7 +173,7 @@ impl Composer {
 
 #[cfg(test)]
 mod tests {
-    use pulse_core::{BlobId, EmailAddress};
+    use pulse_core::BlobId;
 
     use super::*;
 
@@ -211,6 +248,8 @@ mod tests {
             reply_to: Some(MessageId::new()),
             bcc: vec![bcc],
             attachments: vec![file()],
+            from: EmailAddress::parse("me@work.example").ok(),
+            unsigned: true,
             updated_at: Timestamp::from_millis(5),
         };
         let composer = Composer::load(draft.conversation_id, Some(draft.clone()));
@@ -222,6 +261,11 @@ mod tests {
             request.map(|r| r.bcc.len()),
             Some(1),
             "Bcc is passed through"
+        );
+        let request = composer.send_request(draft.conversation_id, false);
+        assert_eq!(
+            request.map(|r| (r.from, r.unsigned)),
+            Some((draft.from, true))
         );
         let empty = Composer::load(draft.conversation_id, None);
         assert!(empty.text.is_empty() && empty.revision.is_none());

@@ -26,7 +26,7 @@ impl KeyService {
         date: Timestamp,
     ) -> CoreResult<()> {
         // The own mail in Sent carries the own key.
-        if *sender == account.address || sent.key.len() > MAX_MAILED_KEY_BYTES {
+        if account.is_own(sender) || sent.key.len() > MAX_MAILED_KEY_BYTES {
             return Ok(());
         }
         let now = self.clock.now();
@@ -77,7 +77,7 @@ impl KeyService {
         if self.store.own_key(id).await?.is_none() {
             return Err(EncryptionError::OwnKeyMissing.into());
         }
-        if *address == account.address {
+        if account.is_own(address) {
             return Err(EncryptionError::NotTheirKey.into());
         }
         let now = self.clock.now();
@@ -174,7 +174,7 @@ impl KeyService {
             let Some(own) = self.store.own_key(account.id).await? else {
                 continue;
             };
-            if *address == account.address {
+            if account.is_own(address) {
                 continue;
             }
             let key = self.store.peer_key(account.id, address).await?;
@@ -216,7 +216,7 @@ impl KeyService {
         let (mut others, mut asking) = (0, 0);
         for person in to.to.iter().chain(&to.cc) {
             let address = &person.address;
-            if *address == account.address {
+            if account.is_own(address) {
                 continue;
             }
             others += 1;

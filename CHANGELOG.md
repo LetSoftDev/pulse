@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Several addresses in one mailbox: add them in the account's settings, *Other
+  addresses*. Pulse answers from the address that was written to, *From* above the
+  message changes it, and old messages move from false groups into the right chats.
+  Encrypted messages still go out from the main address only.
+- A signature for each account. It goes under your first message in a chat, and the
+  message field shows it before you send.
 - Pulse stays in the menu bar when its window is closed: a softly blinking dot on
   the icon says that there are new messages, its menu how many. The dot stands still
   with *Reduce motion* in the system settings. *Quit Pulse* there or ⌘Q ends

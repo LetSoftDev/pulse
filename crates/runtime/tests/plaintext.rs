@@ -155,6 +155,8 @@ async fn send_and_draft(pulse: &dyn Pulse, account: AccountId, chat: Conversatio
             reveals_encrypted: false,
             draft_revision: None,
             send_at: None,
+            from: None,
+            unsigned: false,
         })
         .await
         .unwrap();
@@ -167,6 +169,8 @@ async fn send_and_draft(pulse: &dyn Pulse, account: AccountId, chat: Conversatio
             bcc: Vec::new(),
             attachments: Vec::new(),
             updated_at: Timestamp::from_millis(1_000),
+            from: None,
+            unsigned: false,
         })
         .await
         .unwrap();

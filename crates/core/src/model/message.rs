@@ -6,6 +6,7 @@ use crate::model::{
     Attachment, AttachmentMeta, ContentDigest, Encryption, FiledMessage, IncomingMessage,
 };
 use crate::redact::FolderName;
+use crate::rules::Filing;
 use crate::{AccountId, ConversationId, Mailbox, MessageId, Timestamp};
 
 string_enum! {
@@ -43,6 +44,14 @@ string_enum! {
         Failed => "failed",
         /// The result is unknown; the user decides whether to send again.
         Uncertain => "uncertain",
+    }
+}
+
+impl MessageStatus {
+    /// Whether the outbox still has to do with it.
+    #[must_use]
+    pub const fn is_unfinished(self) -> bool {
+        matches!(self, Self::Sending | Self::Failed | Self::Uncertain)
     }
 }
 
@@ -229,6 +238,27 @@ impl Message {
         self.encryption.is_none() || (encrypted && self.quotable)
     }
 
+    /// Takes over what `filing` says, after the user's addresses changed
+    /// ([`refile`](crate::rules::refile)). The user's own mail is read, and
+    /// only it may name blind recipients.
+    pub(crate) fn set_filing(&mut self, filing: &Filing) {
+        self.kind = filing.kind;
+        if self.direction == filing.direction {
+            return;
+        }
+        self.direction = filing.direction;
+        match filing.direction {
+            Direction::Outgoing => {
+                self.status = MessageStatus::Sent;
+                self.seen = true;
+            }
+            Direction::Incoming => {
+                self.status = MessageStatus::Received;
+                self.bcc.clear();
+            }
+        }
+    }
+
     /// Builds the stored message for a filed one. Incoming mail is
     /// `Received`; outgoing mail found on the server is `Sent` and read.
     /// A message with `html_omitted` keeps no `body_html`.
@@ -320,7 +350,7 @@ mod tests {
             location: None,
         };
         let owner = EmailAddress::parse("me@pulse.example").unwrap();
-        FiledMessage::new(&owner, incoming)
+        FiledMessage::new(&[owner], incoming)
     }
 
     #[test]

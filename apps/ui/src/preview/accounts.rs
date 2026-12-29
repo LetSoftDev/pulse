@@ -2,6 +2,7 @@
 //! settings of a connected account.
 
 use dioxus::prelude::*;
+use pulse_core::EmailAddress;
 use pulse_core::model::{
     AccountActivity, Endpoint, FoundServers, MailServers, ProviderKind, Security,
 };
@@ -137,7 +138,13 @@ pub(super) fn add_account_waiting() -> Element {
 /// The settings of a connected account. `in_browser`: it signs in in the
 /// browser.
 fn edit_account_with(in_browser: bool) -> Element {
-    let view = account("work@company.example", AccountActivity::Idle);
+    let mut view = account("work@company.example", AccountActivity::Idle);
+    if !in_browser {
+        view.account.aliases = EmailAddress::parse("nina@studio.example")
+            .into_iter()
+            .collect();
+        view.account.signature = Some("Nina Weber\nStudio North".into());
+    }
     rsx! {
         DesktopLayout {
             list: list(false, Tab::Settings),
@@ -150,6 +157,7 @@ fn edit_account_with(in_browser: bool) -> Element {
                     busy: false,
                     error: None,
                     oninput: |_| {},
+                    onaddress: |_| {},
                     ontoggle_servers: |()| {},
                     onsave: |()| {},
                     oncancel: |()| {},

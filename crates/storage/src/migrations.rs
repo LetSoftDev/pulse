@@ -36,6 +36,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0019_encrypted_sending.sql"),
     include_str!("../migrations/0020_key_trust.sql"),
     include_str!("../migrations/0021_quotable.sql"),
+    include_str!("../migrations/0022_own_addresses.sql"),
 ];
 
 /// Brings the schema up to date, one transaction per migration.
@@ -520,6 +521,24 @@ mod tests {
             )
             .unwrap();
         assert_eq!(row, (None, false));
+    }
+
+    /// An account had one address and no signature before 0022.
+    #[test]
+    fn a_version_21_account_has_one_address_when_upgraded() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        register_search_fold(&connection).unwrap();
+        apply(&mut connection, &MIGRATIONS[..21]).unwrap();
+        connection.execute_batch(ACCOUNT).unwrap();
+
+        migrate(&mut connection).unwrap();
+
+        let row: (String, Option<String>) = connection
+            .query_row("SELECT aliases, signature FROM accounts", [], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(row, (String::new(), None));
     }
 
     #[test]

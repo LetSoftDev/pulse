@@ -84,14 +84,14 @@ pub struct RestoreRows {
 
 impl RestoreRows {
     /// The checks of [`ArchiveRepo::restore`] that need no stored data:
-    /// `Validation` if two accounts share an id or an address, a choice or
+    /// `Validation` if two accounts share an id or an address of the user, a choice or
     /// a draft names an account not in [`Self::accounts`], or two drafts
     /// share a conversation (account and key).
     pub fn check(&self) -> CoreResult<()> {
         for (index, account) in self.accounts.iter().enumerate() {
             if self.accounts[..index]
                 .iter()
-                .any(|other| other.id == account.id || other.address == account.address)
+                .any(|other| other.id == account.id || shares_address(other, account))
             {
                 return Err(CoreError::Validation(
                     "two accounts in the export share an address".into(),
@@ -118,6 +118,10 @@ impl RestoreRows {
         }
         Ok(())
     }
+}
+
+fn shares_address(one: &Account, other: &Account) -> bool {
+    one.own_addresses().iter().any(|own| other.is_own(own))
 }
 
 /// A draft to restore with its conversation.
@@ -228,6 +232,8 @@ mod tests {
             bcc: vec![mailbox("secret@pulse.example", None)],
             attachments: vec![attachment()],
             updated_at: Timestamp::from_millis(1),
+            from: None,
+            unsigned: false,
         };
         let choice = PendingChoice {
             account_id: owner.id,

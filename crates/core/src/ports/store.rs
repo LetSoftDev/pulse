@@ -26,12 +26,29 @@ pub trait AccountRepo: Send + Sync {
     /// All accounts, oldest first, except those being deleted.
     async fn accounts(&self) -> CoreResult<Vec<Account>>;
     /// Replaces the settings of the stored account `account.id`: display
-    /// name, provider, servers, authentication, history window and login.
+    /// name, provider, servers, authentication, history window, login, other
+    /// addresses and signature.
     /// If the history window grows, the account's folders backfill again
     /// ([`FolderCursor::reopen_backfill`]).
     /// The address and `created_at` identify the account and never change:
     /// `Validation` if `account.address` differs from the stored one.
     /// `NotFound` if missing.
+    ///
+    /// If the other addresses change, every message from or to an address
+    /// that came or went is filed again ([`refile`](crate::rules::refile)),
+    /// in the same transaction (ADR 0031):
+    /// - It moves to the conversation of its new key, which is made if there
+    ///   is none, its outbox job with it. An encrypted message closes the
+    ///   lock there as in [`MessageRepo::ingest`].
+    /// - The conversations it left and came to are counted afresh
+    ///   ([`Conversation::recount`](crate::model::Conversation::recount)).
+    /// - One left without messages is deleted. Where its newest message
+    ///   went takes over what the user set for it
+    ///   ([`Conversation::absorb`](crate::model::Conversation::absorb)) and
+    ///   its draft ([`Draft::merged_with`](crate::model::Draft::merged_with)).
+    ///   So does "Notes to self" for an empty chat with an address that came.
+    /// - A draft, or what was typed for a job, no longer answers a message
+    ///   that is now in another conversation.
     async fn update_account(&self, account: &Account) -> CoreResult<()>;
     /// Starts deleting the account: from now on `accounts`, chat lists and
     /// search leave it out, and only `account` and the deletion methods
@@ -174,6 +191,8 @@ pub trait MessageRepo: Send + Sync {
         before: Option<MessageId>,
         limit: u32,
     ) -> CoreResult<Vec<Message>>;
+    /// Whether the conversation holds a message of the user's, sent or not.
+    async fn has_outgoing(&self, conversation: ConversationId) -> CoreResult<bool>;
     /// The ids of all the conversation's messages, oldest first; empty for
     /// an unknown conversation.
     async fn message_ids(&self, conversation: ConversationId) -> CoreResult<Vec<MessageId>>;

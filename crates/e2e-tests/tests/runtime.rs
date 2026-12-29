@@ -83,6 +83,8 @@ fn pulse_end_to_end_through_the_runtime() {
             reveals_encrypted: false,
             draft_revision: None,
             send_at: None,
+            from: None,
+            unsigned: false,
         }))
         .unwrap();
 

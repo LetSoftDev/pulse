@@ -469,8 +469,13 @@ impl Pulse for PulseCore {
         self.send.recipients(&request).await
     }
 
-    async fn lock_to(&self, account: AccountId, address: String) -> CoreResult<Option<LockState>> {
-        self.send.lock_to(account, &address).await
+    async fn lock_to(
+        &self,
+        account: AccountId,
+        from: EmailAddress,
+        address: String,
+    ) -> CoreResult<Option<LockState>> {
+        self.send.lock_to(account, &from, &address).await
     }
 
     async fn set_lock(&self, conversation: ConversationId, lock: Lock) -> CoreResult<()> {

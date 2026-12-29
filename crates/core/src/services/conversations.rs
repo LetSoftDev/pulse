@@ -38,7 +38,9 @@ impl ConversationService {
         address: &str,
         name: Option<String>,
     ) -> CoreResult<ConversationId> {
-        let peer = Mailbox::new(EmailAddress::parse(address)?, name);
+        let address = EmailAddress::parse(address)?;
+        let address = self.store.account(account).await?.chat_with(address);
+        let peer = Mailbox::new(address, name);
         let conversation = self
             .store
             .open_direct(account, &peer, self.clock.now())

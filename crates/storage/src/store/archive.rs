@@ -128,6 +128,8 @@ fn restore(conn: &Connection, rows: &RestoreRows, now: Timestamp) -> Result<(), 
             reply_to: None,
             bcc: restored.bcc.clone(),
             attachments: restored.attachments.clone(),
+            from: None,
+            unsigned: false,
             updated_at: now,
         };
         if draft.is_empty() {

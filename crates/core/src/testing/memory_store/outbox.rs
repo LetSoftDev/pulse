@@ -226,6 +226,7 @@ impl OutboxRepo for InMemoryStore {
         let mut returned = returned.clone();
         if let Some(typed) = state.typed.get(&id).cloned() {
             returned.body_text = typed.text;
+            returned.unsigned = typed.unsigned;
             returned.reply_to = typed.reply_to.filter(|answered| {
                 state
                     .messages

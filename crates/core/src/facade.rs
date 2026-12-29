@@ -74,7 +74,8 @@ impl fmt::Debug for NewAccount {
 
 /// What an account is to be from now on
 /// ([`Pulse::update_account`]): every field replaces the stored one,
-/// except the password. `Debug` hides the name, the login and the hosts.
+/// except the password. `Debug` hides the name, the addresses, the
+/// signature, the login and the hosts.
 #[derive(Clone)]
 pub struct AccountChange {
     /// The account.
@@ -89,6 +90,10 @@ pub struct AccountChange {
     pub login: Option<String>,
     /// Days of history to download; `None` for all of it.
     pub history_days: Option<u32>,
+    /// Other addresses of the user in this mailbox (ADR 0031).
+    pub aliases: Vec<EmailAddress>,
+    /// Put under the user's first message in a chat.
+    pub signature: Option<String>,
     /// A new password; `None` keeps the stored one.
     pub password: Option<Secret>,
 }
@@ -323,7 +328,12 @@ pub trait Pulse: Send + Sync {
     /// The lock of a message to `address` alone, for a forward: there may be
     /// no chat with them yet. `None` while the account has encryption
     /// switched off; `Validation` if it is no address.
-    async fn lock_to(&self, account: AccountId, address: String) -> CoreResult<Option<LockState>>;
+    async fn lock_to(
+        &self,
+        account: AccountId,
+        from: EmailAddress,
+        address: String,
+    ) -> CoreResult<Option<LockState>>;
     /// Closes the conversation's lock, or opens it. Ask before opening one:
     /// the mail providers can read what follows.
     async fn set_lock(&self, conversation: ConversationId, lock: Lock) -> CoreResult<()>;

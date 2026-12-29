@@ -11,14 +11,14 @@ use pulse_core::{AccountId, ConversationId, MessageId, Timestamp};
 use rusqlite::{Connection, Row, params};
 
 use super::codec::{
-    address, decode_references, encode_references, enum_value, first_row, mailbox, parse, text,
-    to_i64, to_u64,
+    address, decode_addresses, decode_references, encode_references, enum_value, first_row,
+    mailbox, parse, text, to_i64, to_u64,
 };
 use crate::StorageError;
 
 pub(super) const ACCOUNT_COLUMNS: &str = "id, address, display_name, provider, imap_host, \
      imap_port, imap_security, smtp_host, smtp_port, smtp_security, auth_kind, auth_secret, \
-     history_days, created_at, login";
+     history_days, created_at, login, aliases, signature";
 
 pub(super) fn account_from_row(row: &Row<'_>) -> Result<Account, StorageError> {
     Ok(Account {
@@ -41,6 +41,8 @@ pub(super) fn account_from_row(row: &Row<'_>) -> Result<Account, StorageError> {
         history_days: row.get(12)?,
         created_at: Timestamp::from_millis(row.get(13)?),
         login: row.get(14)?,
+        aliases: decode_addresses(&text(row, 15)?)?,
+        signature: row.get(16)?,
     })
 }
 

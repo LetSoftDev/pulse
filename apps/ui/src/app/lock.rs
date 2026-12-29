@@ -7,13 +7,14 @@ use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
 use pulse_core::model::Lock;
-use pulse_core::{ConversationId, CoreError, EncryptionError};
+use pulse_core::{ConversationId, CoreError, EmailAddress, EncryptionError};
 
 use super::env::AppEnv;
 use super::state::AppState;
 use crate::components::ConfirmDialog;
 use crate::context::use_strings;
 use crate::i18n::{Strings, error_text};
+use crate::view::composer::Addressed;
 use crate::view::lock::LockView;
 use crate::view::refresh::Refresh;
 
@@ -25,16 +26,37 @@ pub struct ShownLock {
     pub chat: ConversationId,
     /// The lock; `None` if there is nothing to choose.
     pub lock: Option<LockView>,
+    /// The address the message goes out from, which the lock is about.
+    pub from: EmailAddress,
+    /// What the composer held when the core was asked. The lock says nothing
+    /// about a message that is addressed otherwise by now.
+    pub asked: Addressed,
 }
 
-/// Whether a message written in `chat` goes out encrypted. `None` if none
-/// may go out: the lock holds it back, or is not known yet.
-pub fn seals(state: AppState, chat: ConversationId) -> Option<bool> {
+/// How a message goes out, as the user sees it. No `Debug`, like
+/// [`ShownLock`].
+#[derive(Clone, PartialEq, Eq)]
+pub struct GoesOut {
+    /// Encrypted, or in the clear.
+    pub encrypted: bool,
+    /// The address it goes out from.
+    pub from: EmailAddress,
+}
+
+/// How a message written in `chat` goes out. `None` if none may go out: the
+/// lock holds it back, or is not known yet for what the composer holds.
+pub fn goes_out(state: AppState, chat: ConversationId) -> Option<GoesOut> {
     let shown = state.lock.peek();
-    match &shown.as_ref().filter(|shown| shown.chat == chat)?.lock {
-        Some(lock) if lock.held.is_some() => None,
-        lock => Some(lock.as_ref().is_some_and(|lock| lock.closed)),
+    let shown = shown.as_ref().filter(|shown| shown.chat == chat)?;
+    if shown.asked != state.composer.peek().addressed(chat) {
+        return None;
     }
+    let lock = shown.lock.as_ref();
+    let held = lock.is_some_and(|lock| lock.held.is_some());
+    (!held).then(|| GoesOut {
+        encrypted: lock.is_some_and(|lock| lock.closed),
+        from: shown.from.clone(),
+    })
 }
 
 /// Whether the user sees a closed lock beside the composer of `chat`. Follows

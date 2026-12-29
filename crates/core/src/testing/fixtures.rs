@@ -48,6 +48,8 @@ pub fn account() -> Account {
         history_days: Some(Account::DEFAULT_HISTORY_DAYS),
         created_at: Timestamp::from_millis(1_000),
         login: None,
+        aliases: Vec::new(),
+        signature: None,
     }
 }
 
@@ -92,7 +94,7 @@ pub fn batch(
         unreadable: Vec::new(),
         messages: messages
             .into_iter()
-            .map(|message| FiledMessage::new(&account.address, message))
+            .map(|message| FiledMessage::new(&account.own_addresses(), message))
             .collect(),
         cursor,
         received_at: Timestamp::from_millis(10_000),

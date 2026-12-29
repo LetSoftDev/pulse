@@ -123,21 +123,35 @@ pub fn TextArea(
     #[props(into)] id: String,
     #[props(into)] label: String,
     #[props(into)] value: String,
+    #[props(into)] hint: Option<String>,
+    #[props(default)] optional: bool,
     #[props(default)] disabled: bool,
     #[props(default)] onmounted: EventHandler<MountedEvent>,
     oninput: EventHandler<String>,
 ) -> Element {
+    let s = use_strings();
+    let hint_id = format!("{id}-hint");
     rsx! {
         div { class: "field",
-            label { class: "field-label", r#for: "{id}", {label} }
+            label { class: "field-label", r#for: "{id}",
+                {label}
+                if optional {
+                    " "
+                    span { class: "field-optional", {s.optional} }
+                }
+            }
             TypedTextArea {
                 id: "{id}",
                 class: "field-input field-area",
                 rows: "3",
                 value: "{value}",
                 disabled,
+                "aria-describedby": hint.is_some().then(|| hint_id.clone()),
                 onmounted: move |event| onmounted.call(event),
                 oninput: move |text| oninput.call(text),
+            }
+            if let Some(hint) = hint {
+                span { id: "{hint_id}", class: "field-hint", {hint} }
             }
         }
     }

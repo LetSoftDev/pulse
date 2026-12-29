@@ -125,7 +125,7 @@ pub(super) fn insert_new(
             conn,
             batch.account_id,
             filed.filing.key.clone(),
-            conversation_title(&filed.filing, &filed.incoming),
+            conversation_title(&filed.filing, filed.incoming.subject.as_deref()),
             batch.received_at,
         )?,
     };

@@ -494,6 +494,8 @@ async fn queue_send(f: &Fixture, account: AccountId) -> crate::OutboxJobId {
         reveals_encrypted: false,
         draft_revision: None,
         send_at: None,
+        from: None,
+        unsigned: false,
     })
     .await
     .unwrap()

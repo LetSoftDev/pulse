@@ -6,14 +6,14 @@ use std::sync::Arc;
 use dioxus::html::FileData;
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
-use pulse_core::model::Direction;
-use pulse_core::views::{ChatListItem, MessageView};
+use pulse_core::model::{Account, Direction};
+use pulse_core::views::{AccountView, ChatListItem, MessageView};
 use pulse_core::{ConversationId, CoreResult, MessageId, OutboxJobId, Timestamp};
 
 use super::attach::attach;
 use super::chat_actions::{DeleteTarget, ask_delete, chat_handler};
 use super::chat_search;
-use super::composer::{self, ComposerContainer, Owner};
+use super::composer::{self, ComposerContainer};
 use super::encryption;
 use super::env::{AppEnv, SaveDownload};
 use super::files;
@@ -69,7 +69,7 @@ impl Pages {
 /// The conversation pane for `id` (keyed by `id`: opening another
 /// conversation mounts a fresh one).
 #[component]
-pub fn ConversationContainer(id: ConversationId) -> Element {
+pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> Element {
     let env = use_context::<AppEnv>();
     let state = use_context::<AppState>();
     let s = use_strings();
@@ -87,6 +87,11 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
         Some(Err(error)) => return unavailable(error_text(s, error).headline),
         None => return rsx! { section { class: "conversation" } },
     };
+    let mut known = accounts.into_iter().map(|view| view.account);
+    let Some(account) = known.find(|account| account.id == item.account_id) else {
+        return unavailable(s.error_not_found);
+    };
+    let own = account.own_addresses();
     let (now, tz) = (env.clock.now(), &env.time_zone);
     let thread = item.peer.is_none();
     let (items, reply, open_answer, has_incoming) = {
@@ -111,7 +116,7 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
     };
     let found = hits.read().clone().flatten();
     let search = chat_search::view(state, found.as_deref(), now, tz, s);
-    let on = PaneHandlers::new(&env, state, (id, item.account_id), pages, now, s);
+    let on = PaneHandlers::new(&env, state, (id, account), pages, now, s);
     let shown = (state.original)().is_some();
     rsx! {
         ConversationPane {
@@ -127,7 +132,7 @@ pub fn ConversationContainer(id: ConversationId) -> Element {
             notice: (state.notice)(),
             file_states: (state.files)(),
             composer: rsx! {
-                ComposerContainer { conversation: id, account: item.account_id, thread, reply, answers_encrypted: open_answer }
+                ComposerContainer { conversation: id, account: item.account_id, own, thread, reply, answers_encrypted: open_answer }
             },
             onchat: on.chat,
             onsearch: on.search,
@@ -209,12 +214,12 @@ impl PaneHandlers {
     fn new(
         env: &AppEnv,
         state: AppState,
-        owner: Owner,
+        (id, account): (ConversationId, Account),
         pages: Pages,
         now: Timestamp,
         s: &'static Strings,
     ) -> Self {
-        let (id, messages) = (owner.0, pages.messages);
+        let (owner, messages) = ((id, account.id), pages.messages);
         let (env_more, env_reply, env_original) = (env.clone(), env.clone(), env.clone());
         let (env_retry, env_edit, env_confirm) = (env.clone(), env.clone(), env.clone());
         let (env_drop, env_decrypt) = (env.clone(), env.clone());
@@ -235,7 +240,7 @@ impl PaneHandlers {
                 composer::reply_to(&env_reply, owner, state, message);
             }),
             forward: EventHandler::new(move |message| {
-                forward::open(state, &messages.peek(), message, s);
+                forward::open(state, &messages.peek(), message, &account, s);
             }),
             save_original: EventHandler::new(move |message: MessageId| {
                 let env = &env_original;

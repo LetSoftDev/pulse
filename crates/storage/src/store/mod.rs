@@ -18,6 +18,7 @@ mod messages;
 mod outbox;
 mod outbox_rows;
 mod read_marks;
+mod refile;
 mod rows;
 mod settings;
 mod sync_state;

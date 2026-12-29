@@ -12,7 +12,7 @@ use crate::model::{
 };
 use crate::ports::{BlobStore, Clock, QueuedSend, Store, Typed, WorkerControl};
 use crate::rules::{LockState, Recipients};
-use crate::services::compose::{outgoing, recipients_of};
+use crate::services::compose::{outgoing, shown};
 use crate::services::{MailWriter, SendRequest};
 use crate::views::{Addressing, UnfinishedSends};
 use crate::{
@@ -71,7 +71,8 @@ impl SendService {
     /// conversation (the account) does not hold; `NotFound` if the
     /// conversation is missing. `Validation` too if it cannot go out
     /// as the user saw it, encrypted or not (`request.encrypted`): the lock
-    /// changed meanwhile, or a key is missing.
+    /// changed meanwhile, or a key is missing; or from another address than
+    /// the one they saw (`request.from`).
     /// A forward of a message with files goes through [`Self::forward`]:
     /// here it is refused (`Validation`).
     ///
@@ -153,7 +154,7 @@ impl SendService {
         let queued_at = self.clock.now();
         let send = QueuedSend {
             account_id: account.id,
-            message: FiledMessage::new(&account.address, local),
+            message: FiledMessage::new(&account.own_addresses(), local),
             mime_blob,
             now,
             due: match request.send_at {
@@ -166,6 +167,7 @@ impl SendService {
             typed: request.forward_of.is_none().then(|| Typed {
                 text: request.body_text.clone(),
                 reply_to: request.reply_to,
+                unsigned: request.unsigned,
             }),
         };
         let queued = self.store.enqueue(&send).await;
@@ -177,12 +179,15 @@ impl SendService {
 
     /// See [`Pulse::recipients`](crate::facade::Pulse::recipients).
     pub async fn recipients(&self, request: &SendRequest) -> CoreResult<Addressing> {
-        let found = recipients_of(self.store.as_ref(), request).await?;
-        let (conversation, account, recipients) = found;
-        let lock = self.writer.lock(&account, conversation.lock, &recipients);
+        let shown = shown(self.store.as_ref(), request).await?;
+        let stored = shown.conversation.lock;
+        let writer = &self.writer;
+        let lock = writer.lock(&shown.account, &shown.from, stored, &shown.to);
         Ok(Addressing {
             lock: lock.await?,
-            recipients,
+            from: shown.from,
+            recipients: shown.to,
+            signature: shown.signature,
         })
     }
 
@@ -190,10 +195,12 @@ impl SendService {
     pub async fn lock_to(
         &self,
         account: AccountId,
+        from: &EmailAddress,
         address: &str,
     ) -> CoreResult<Option<LockState>> {
         let account = self.store.account(account).await?;
-        let peer = Mailbox::new(EmailAddress::parse(address)?, None);
+        let address = account.chat_with(EmailAddress::parse(address)?);
+        let peer = Mailbox::new(address, None);
         let key = ConversationKey::Direct {
             peer: peer.address.clone(),
         };
@@ -203,7 +210,7 @@ impl SendService {
             cc: Vec::new(),
             bcc: Vec::new(),
         };
-        self.writer.lock(&account, stored, &to).await
+        self.writer.lock(&account, from, stored, &to).await
     }
 
     /// See [`Pulse::set_lock`](crate::facade::Pulse::set_lock).
@@ -324,8 +331,11 @@ impl SendService {
             conversation_id: job.conversation_id,
             account_id: job.account_id,
             body_text: message.body_text.clone(),
-            // The store puts back the text as typed and the reply target.
+            // The store puts back the text as typed, the reply target and
+            // whether it was unsigned.
             reply_to: None,
+            unsigned: false,
+            from: Some(message.from.address.clone()),
             bcc: message.bcc.clone(),
             attachments,
             updated_at: self.clock.now(),

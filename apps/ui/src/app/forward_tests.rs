@@ -2,8 +2,10 @@
 
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
-use pulse_core::model::Category;
+use pulse_core::model::{Account, Category};
+use pulse_core::ports::AccountRepo;
 use pulse_core::testing::FakeCore;
+use pulse_core::testing::fixtures::addr;
 use pulse_core::views::ChatListQuery;
 use pulse_core::{AccountId, ConversationId, MessageId};
 
@@ -18,7 +20,7 @@ const BORIS: &str = "boris@pulse.example";
 /// The forward in the open pane.
 fn shown(state: AppState) -> Forward {
     match &*state.pane.peek() {
-        Pane::Forward(forward) => forward.clone(),
+        Pane::Forward(forward) => (**forward).clone(),
         _ => panic!("the forward pane is not open"),
     }
 }
@@ -27,8 +29,10 @@ fn shown(state: AppState) -> Forward {
 async fn open(app: &Harness, fake: &FakeCore, chat: ConversationId) -> Forward {
     let page = fake.core.conversation_page(chat, None, 1).await;
     let page = page.unwrap_or_else(|error| panic!("{error:?}"));
+    let account = fake.world.store.account(fake.world.account.id).await;
+    let account = account.unwrap_or_else(|error| panic!("{error:?}"));
     app.act(|state| {
-        forward::open(state, &page, page[0].message.id, &EN);
+        forward::open(state, &page, page[0].message.id, &account, &EN);
         shown(state)
     })
 }
@@ -102,6 +106,39 @@ async fn a_forward_is_sent_with_its_files_and_opens_the_chat() {
     assert!(!html.contains(EN.forward_title), "{html}");
     let got = boris_got(&fake).await;
     assert_eq!(got, [("For you".to_owned(), vec!["plan.pdf".to_owned()])]);
+}
+
+/// The pane offers the user's addresses (ADR 0031); the forward goes out
+/// from the one picked there.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_forward_goes_out_from_the_picked_address() {
+    let fake = FakeCore::new().await;
+    let work = addr("me@work.example");
+    let account = Account {
+        aliases: vec![work.clone()],
+        ..fake.world.account.clone()
+    };
+    let changed = fake.world.store.update_account(&account).await;
+    changed.unwrap_or_else(|error| panic!("{error:?}"));
+    let (mut app, _, filled) = forwarding(&fake, "For you").await;
+    assert!(filled.sender == account.address, "it came to the main one");
+    app.until("the choice", |html| html.contains(work.as_str()))
+        .await;
+    let picked = Forward {
+        sender: work.clone(),
+        ..filled
+    };
+    let core = fake.core.clone();
+    app.act(|state| forward::send(core, state, picked, &EN));
+    app.until_state("the chat with Boris", |state| {
+        matches!(*state.pane.peek(), Pane::Conversation(_))
+    })
+    .await;
+    let chat = app.act(|state| state.open_conversation());
+    let chat = chat.unwrap_or_else(|| panic!("a conversation is open"));
+    let page = fake.core.conversation_page(chat, None, 1).await;
+    let page = page.unwrap_or_else(|error| panic!("{error:?}"));
+    assert!(page[0].message.from.address == work);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -197,7 +234,7 @@ async fn the_same_forward_is_not_sent_twice() {
 async fn a_message_not_on_the_page_opens_nothing() {
     let fake = FakeCore::new().await;
     let mut app = Harness::running(&fake, true);
-    app.act(|state| forward::open(state, &[], MessageId::new(), &EN));
+    app.act(|state| forward::open(state, &[], MessageId::new(), &fake.world.account, &EN));
     app.until_state("nothing open", |state| *state.pane.peek() == Pane::Empty)
         .await;
 }

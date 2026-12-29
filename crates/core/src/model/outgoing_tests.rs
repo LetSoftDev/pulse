@@ -21,7 +21,7 @@ fn stored(message_id: Option<&str>) -> Message {
     incoming.subject = Some("Budget for Anna".into());
     incoming.body_text = "secret numbers".into();
     incoming.references = vec!["root@pulse.example".into()];
-    let filed = FiledMessage::new(&addr(OWNER), incoming);
+    let filed = FiledMessage::new(&[addr(OWNER)], incoming);
     Message::from_filed(&filed, AccountId::new(), ConversationId::new())
 }
 
@@ -82,6 +82,7 @@ fn an_envelope_keeps_the_place_and_hides_the_rest() {
             content: vec![1],
         }],
         key: Some(b"key".to_vec()),
+        signature: None,
     };
     let expected = OutgoingMessage {
         subject: Some("[...]".into()),
@@ -153,6 +154,7 @@ fn debug_hides_people_text_and_file_names() {
             content: vec![1, 2, 3],
         }],
         key: Some(b"anna's key".to_vec()),
+        signature: Some("a secret signature".into()),
     };
     let debug = format!("{message:?}");
     for secret in ["anna", "Anna", "Budget", "reply", "secret", "new@", "me@"] {

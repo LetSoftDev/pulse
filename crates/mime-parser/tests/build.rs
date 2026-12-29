@@ -29,6 +29,7 @@ fn outgoing(body: &str, composition: Composition) -> OutgoingMessage {
         composition,
         attachments: Vec::new(),
         key: None,
+        signature: None,
     }
 }
 
@@ -50,7 +51,7 @@ fn original() -> Message {
     received.subject = Some("Budget".into());
     received.body_text = "Please check the numbers.\n\nThanks".into();
     received.references = vec!["root@pulse.example".into()];
-    let filed = FiledMessage::new(&addr(OWNER), received);
+    let filed = FiledMessage::new(&[addr(OWNER)], received);
     Message::from_filed(&filed, AccountId::new(), ConversationId::new())
 }
 
@@ -101,6 +102,23 @@ fn a_reply_threads_and_its_quote_is_split_back_off() {
 }
 
 /// The next message of a chat stays with it, and shows no quote.
+/// The signature stands under the text, above the quote, below the line that
+/// other programs know it by.
+#[test]
+fn a_signature_is_marked_as_one() {
+    let mut message = outgoing("Fine.\n", Composition::reply_to(&original(), false));
+    message.signature = Some("Me Myself\nPulse Ltd".into());
+    let (_, parsed) = round_trip(&message);
+    assert_eq!(parsed.body_text, "Fine.\n\n-- \nMe Myself\nPulse Ltd");
+    assert!(parsed.quoted_text.unwrap().contains("the numbers"));
+
+    // With files only, it is the whole text; other letters are encoded.
+    let mut message = outgoing("", Composition::New);
+    message.signature = Some("Аня".into());
+    let (_, parsed) = round_trip(&message);
+    assert_eq!(parsed.body_text, "-- \nАня");
+}
+
 #[test]
 fn a_continuation_threads_without_a_quote() {
     let (_, parsed) = round_trip(&outgoing(
@@ -126,7 +144,7 @@ fn a_reply_to_mail_without_message_id_sends_no_local_id() {
     );
     received.message_id = None;
     received.references = vec!["root@pulse.example".into()];
-    let filed = FiledMessage::new(&addr(OWNER), received);
+    let filed = FiledMessage::new(&[addr(OWNER)], received);
     let original = Message::from_filed(&filed, AccountId::new(), ConversationId::new());
     let (raw, parsed) = round_trip(&outgoing("Seen.", Composition::reply_to(&original, false)));
     let text = String::from_utf8(raw).unwrap();
@@ -256,7 +274,7 @@ Bcc: dana@pulse.example\r\nMessage-ID: <b1@pulse.example>\r\n\r\nHi\r\n";
 #[test]
 fn the_local_copy_files_as_outgoing_in_the_recipients_chat() {
     let (_, parsed) = round_trip(&outgoing("Hi", Composition::New));
-    let filed = FiledMessage::new(&addr(OWNER), parsed);
+    let filed = FiledMessage::new(&[addr(OWNER)], parsed);
     assert_eq!(filed.message_id_header, "new-1@pulse.example");
     assert_eq!(
         filed.filing.direction,

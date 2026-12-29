@@ -107,6 +107,11 @@ pub async fn restore_refuses_inconsistent_rows(store: &dyn Store) {
     let mut same_address = import_of(&owner);
     same_address.accounts.push(account());
     broken.push(same_address);
+    let mut same_alias = import_of(&owner);
+    let mut second = account_at("second@pulse.example");
+    second.aliases = vec![owner.address.clone()];
+    same_alias.accounts.push(second);
+    broken.push(same_alias);
     let mut same_id = import_of(&owner);
     same_id.accounts.push(account_at("second@pulse.example"));
     same_id.accounts[1].id = owner.id;

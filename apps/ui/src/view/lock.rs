@@ -1,7 +1,7 @@
 //! The lock of a message being written (ADR 0027): the button beside the
 //! text, and why nothing can be sent.
 
-use pulse_core::rules::LockState;
+use pulse_core::rules::{LockState, OwnKeyUse};
 use pulse_core::views::Addressing;
 use pulse_core::{EmailAddress, Mailbox};
 
@@ -62,8 +62,11 @@ pub fn forward_lock(
     s: &Strings,
 ) -> ForwardLock {
     match lock {
-        Some(lock) if lock.holds_back() && !lock.own_key => {
+        Some(lock) if lock.holds_back() && lock.own_key == OwnKeyUse::Missing => {
             ForwardLock::Held(s.forward_no_own_key.to_owned())
+        }
+        Some(lock) if lock.holds_back() && lock.own_key == OwnKeyUse::OtherAddress => {
+            ForwardLock::Held(s.forward_other_address.to_owned())
         }
         Some(lock) if waits_for_user(lock) => ForwardLock::Held((s.forward_key_changed)(address)),
         Some(lock) if lock.holds_back() => ForwardLock::Held((s.forward_held)(address)),
@@ -82,8 +85,10 @@ fn held(lock: &LockState, people: &[&Mailbox], s: &Strings) -> Option<String> {
     if !lock.holds_back() {
         return None;
     }
-    if !lock.own_key {
-        return Some(s.lock_no_own_key.to_owned());
+    match lock.own_key {
+        OwnKeyUse::Missing => return Some(s.lock_no_own_key.to_owned()),
+        OwnKeyUse::OtherAddress => return Some(s.lock_other_address.to_owned()),
+        OwnKeyUse::Ready => {}
     }
     let (without, text) = if waits_for_user(lock) {
         (&lock.readers.changed, s.lock_key_changed)
@@ -115,7 +120,7 @@ mod tests {
             without_key: without_key.iter().map(|address| addr(address)).collect(),
             ..Readers::default()
         };
-        LockState::new(Some(choice), true, readers)
+        LockState::new(Some(choice), OwnKeyUse::Ready, readers)
     }
 
     fn view(lock: Option<LockState>) -> Option<LockView> {
@@ -124,7 +129,14 @@ mod tests {
             cc: vec![mailbox("ben@pulse.example", None)],
             bcc: Vec::new(),
         };
-        lock_view(&Addressing { recipients, lock }, &EN)
+        let from = addr("me@pulse.example");
+        let addressing = Addressing {
+            recipients,
+            lock,
+            from,
+            signature: None,
+        };
+        lock_view(&addressing, &EN)
     }
 
     #[test]
@@ -151,9 +163,21 @@ mod tests {
     #[test]
     fn a_missing_key_of_ones_own_is_the_first_reason() {
         let readers = state(Lock::Closed, &["anna@pulse.example"]).readers;
-        let lock = LockState::new(Some(Lock::Closed), false, readers);
+        let lock = LockState::new(Some(Lock::Closed), OwnKeyUse::Missing, readers);
         let held = view(Some(lock)).unwrap().held;
         assert_eq!(held.as_deref(), Some(EN.lock_no_own_key));
+    }
+
+    /// From another address nothing can be encrypted, whoever has a key.
+    #[test]
+    fn another_address_is_the_reason_before_the_readers() {
+        let readers = state(Lock::Closed, &["anna@pulse.example"]).readers;
+        let lock = LockState::new(Some(Lock::Closed), OwnKeyUse::OtherAddress, readers);
+        let forward = forward_lock(Some(&lock), "anna@pulse.example", true, &EN);
+        assert!(forward == ForwardLock::Held(EN.forward_other_address.into()));
+        let shown = view(Some(lock)).unwrap();
+        assert_eq!(shown.held.as_deref(), Some(EN.lock_other_address));
+        assert_eq!(shown.ask_about, None);
     }
 
     /// Only the user can say which key is right.
@@ -187,7 +211,7 @@ mod tests {
             hidden: true,
             ..Readers::default()
         };
-        let lock = LockState::new(Some(Lock::Closed), true, readers);
+        let lock = LockState::new(Some(Lock::Closed), OwnKeyUse::Ready, readers);
         let held = view(Some(lock)).unwrap().held;
         assert_eq!(held.as_deref(), Some(EN.lock_hidden_copies));
     }
@@ -201,7 +225,7 @@ mod tests {
         assert!(how(state(Lock::Open, &[]), false) == ForwardLock::Open);
         assert!(how(state(Lock::Closed, &[]), false) == ForwardLock::Sealed);
         assert!(how(state(Lock::Open, lena), true) == ForwardLock::Open);
-        let no_key = LockState::new(Some(Lock::Closed), false, Readers::default());
+        let no_key = LockState::new(Some(Lock::Closed), OwnKeyUse::Missing, Readers::default());
         let reason = RU.forward_no_own_key.to_owned();
         assert!(how(no_key, true) == ForwardLock::Held(reason));
         let reason = (RU.forward_held)("lena@pulse.example");

@@ -54,6 +54,8 @@ fn a_message_for_later_arrives_at_its_time_and_dated_so() {
         reveals_encrypted: false,
         draft_revision: None,
         send_at: Some(at),
+        from: None,
+        unsigned: false,
     };
     handle.block_on(pulse.send_message(request)).unwrap();
     let written = tagged(&runtime, anna, BEN, &token).remove(0);

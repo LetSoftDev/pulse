@@ -105,16 +105,17 @@ fn addresses(mailboxes: &[Mailbox]) -> Address<'_> {
     Address::new_list(mailboxes.iter().map(address).collect())
 }
 
-/// The text part: what the user typed, then the quote or forwarded block.
+/// The text part: what the user typed, the signature, then the quote or
+/// forwarded block.
 /// Every line end becomes `\n`, which mail-builder writes as CRLF: a bare
 /// CR would reach the stored MIME, and SMTP would send it differently from
 /// the copy appended to Sent.
 fn body(message: &OutgoingMessage) -> String {
-    let typed = message.body_text.trim_end();
+    let typed = signed(message.body_text.trim_end(), message.signature.as_deref());
     let text = match &message.composition {
         Composition::New
         | Composition::Continuation { .. }
-        | Composition::Reply { original: None, .. } => typed.to_owned(),
+        | Composition::Reply { original: None, .. } => typed,
         Composition::Reply {
             original: Some(original),
             ..
@@ -122,6 +123,16 @@ fn body(message: &OutgoingMessage) -> String {
         Composition::Forward { original } => format!("{typed}\n\n{}", forward_block(original)),
     };
     text.replace("\r\n", "\n").replace('\r', "\n")
+}
+
+/// `typed` with the signature below `-- `, the line mail programs know it by
+/// (RFC 3676 §4.3).
+fn signed(typed: &str, signature: Option<&str>) -> String {
+    match signature {
+        None => typed.to_owned(),
+        Some(signature) if typed.is_empty() => format!("-- \n{signature}"),
+        Some(signature) => format!("{typed}\n\n-- \n{signature}"),
+    }
 }
 
 /// "On <date>, Anna <anna@…> wrote:" and the original's lines with `> `.

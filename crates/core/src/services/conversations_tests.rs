@@ -2,8 +2,9 @@
 
 use super::*;
 // Repo traits must be in scope to call their methods on a concrete store.
+use crate::model::Account;
 use crate::ports::{AccountRepo, ConversationRepo, MessageRepo};
-use crate::testing::fixtures::{OWNER, account, batch, incoming};
+use crate::testing::fixtures::{OWNER, account, addr, batch, incoming};
 use crate::testing::{FixedClock, InMemoryStore};
 use crate::{CoreError, Timestamp};
 
@@ -28,6 +29,20 @@ async fn setup() -> Setup {
         receiver,
         account,
     }
+}
+
+/// "Notes to self" is one chat, whichever of their addresses the user types.
+#[tokio::test]
+async fn a_chat_with_ones_other_address_is_notes_to_self() {
+    let s = setup().await;
+    let account = Account {
+        aliases: vec![addr("me@work.example")],
+        ..s.account.clone()
+    };
+    s.store.update_account(&account).await.unwrap();
+    let start = async |address| s.service.start_chat(account.id, address, None).await;
+    let notes = start("me@work.example").await.unwrap();
+    assert_eq!(start(OWNER).await.unwrap(), notes);
 }
 
 #[tokio::test]

@@ -1,5 +1,5 @@
 //! P11 *New chat* (plan U38): a name or an address, the people matching
-//! it, the account to write from when there are several, *Start chat*.
+//! it, the address to write from when there are several, *Start chat*.
 
 use dioxus::prelude::*;
 
@@ -7,22 +7,22 @@ use crate::components::{FieldKind, PeopleList, Select, TextButton, TextField};
 use crate::context::use_strings;
 use crate::view::people::PersonRowView;
 
-/// The new-chat pane. `text` is the field; `people` match it; `accounts`
+/// The new-chat pane. `text` is the field; `people` match it; `senders`
 /// are the addresses to write from (the choice shows only with two or
-/// more), `account` the chosen one; `can_start` when `text` is an
+/// more), `sender` the chosen one; `can_start` when `text` is an
 /// address; `notice` is the pane's notice line (a chat that could not
 /// start). Choosing a person starts the chat with them at once.
 #[component]
 pub fn NewChatPane(
     text: String,
     people: Vec<PersonRowView>,
-    accounts: Vec<String>,
-    account: usize,
+    senders: Vec<String>,
+    sender: usize,
     can_start: bool,
     #[props(default)] busy: bool,
     notice: Option<String>,
     oninput: EventHandler<String>,
-    onaccount: EventHandler<usize>,
+    onsender: EventHandler<usize>,
     onchoose: EventHandler<PersonRowView>,
     /// *Start chat*, or Enter in the field, with an address typed.
     onstart: EventHandler<()>,
@@ -56,13 +56,13 @@ pub fn NewChatPane(
                         oninput: move |text| oninput.call(text),
                     }
                 }
-                if accounts.len() > 1 {
+                if senders.len() > 1 {
                     Select {
-                        label: s.from_account,
-                        options: accounts,
-                        selected: account,
+                        label: s.from_address,
+                        options: senders,
+                        selected: sender,
                         disabled: busy,
-                        onselect: move |index| onaccount.call(index),
+                        onselect: move |index| onsender.call(index),
                     }
                 }
                 if let Some(notice) = notice {

@@ -177,7 +177,7 @@ async fn a_key_is_not_replaced_while_mail_waits() {
     let send = QueuedSend {
         account_id: f.account.id,
         message: FiledMessage::new(
-            &f.account.address,
+            &f.account.own_addresses(),
             incoming("s1@pulse.example", OWNER, &["anna@pulse.example"], 1),
         ),
         mime_blob: BlobId::new(),

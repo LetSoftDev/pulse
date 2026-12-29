@@ -1,13 +1,23 @@
-//! The settings of a connected account: its name, how much history it
-//! downloads, and, for a password account, its password and servers.
+//! The settings of a connected account: its name, other addresses and
+//! signature, how much history it downloads, and, for a password account, its password and servers.
 
 use dioxus::prelude::*;
 
 use super::account_fields::{FormError, HistoryField, ServerSettings, field_error};
-use crate::components::{FieldKind, TextButton, TextField};
+use super::other_addresses::OtherAddressesField;
+use crate::components::{FieldKind, TextArea, TextButton, TextField};
 use crate::context::use_strings;
 use crate::i18n::ErrorText;
 use crate::view::account_form::{AccountForm, Field, FieldError, FieldErrors, Input};
+
+/// A button of the list of other addresses.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AddressChange {
+    /// *Add* what is typed.
+    Add,
+    /// Remove the one at this index.
+    Remove(usize),
+}
 
 /// The account's form. `in_browser`: it signs in in the browser, so it has
 /// no password and its servers are the provider's.
@@ -20,6 +30,7 @@ pub fn EditAccountPane(
     busy: bool,
     error: Option<ErrorText>,
     oninput: EventHandler<(Input, String)>,
+    onaddress: EventHandler<AddressChange>,
     ontoggle_servers: EventHandler<()>,
     onsave: EventHandler<()>,
     oncancel: EventHandler<()>,
@@ -51,6 +62,23 @@ pub fn EditAccountPane(
                         disabled: busy,
                         autofocus: true,
                         oninput: move |value| oninput.call((Input::Name, value)),
+                    }
+                    OtherAddressesField {
+                        others: form.others.clone(),
+                        error: errors.get(&Field::OtherAddress).copied(),
+                        busy,
+                        oninput,
+                        onadd: move |()| onaddress.call(AddressChange::Add),
+                        onremove: move |index| onaddress.call(AddressChange::Remove(index)),
+                    }
+                    TextArea {
+                        id: "signature",
+                        label: s.field_signature,
+                        value: form.signature.clone(),
+                        hint: s.field_signature_hint,
+                        optional: true,
+                        disabled: busy,
+                        oninput: move |value| oninput.call((Input::Signature, value)),
                     }
                     HistoryField { history: form.history, busy, oninput }
                     if !in_browser {

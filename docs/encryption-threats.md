@@ -76,7 +76,7 @@ Tests are named by file and function; `core` is `crates/core/src`, `openpgp` is
 | Hiding the question with more mail, or a real new key behind forged ones | Only the user ends it; further keys wait in line, up to 8 | the same, `no_mail_takes_the_question_back`; `core/model/peer_key.rs` |
 | Leaving a revocation out of a copy of the key, or writing its packets in another way so that it looks like another | Copies are put together; keys are told apart by fingerprint | `openpgp/merged_keys.rs` |
 | Making a key grow until it is slow to read or a revocation has no room | 64 KB from mail, 256 KB merged; what nobody signed is dropped; the same signature counts once; a revoked copy wins | the same file, `openpgp/rules.rs` |
-| A key for the user's own address | Never taken | `core/services/peer_keys_tests.rs` `nobody_can_bring_a_key_for_the_user` |
+| A key for one of the user's own addresses | Never taken | `core/services/peer_keys_tests.rs` `nobody_can_bring_a_key_for_the_user` |
 | A key changed while a message waits to be sent | Checked again before it leaves the outbox | `crates/sync-engine/tests/encrypted.rs` |
 
 ### Downgrade
@@ -85,6 +85,7 @@ Tests are named by file and function; `core` is `crates/core/src`, `openpgp` is
 |---|---|---|
 | Dropping or spoiling the key of one reader, so that the message goes out in the clear | A closed lock holds it back and says who has no key | `core/services/mail_writer_tests.rs` `nothing_is_encrypted_for_only_some_of_the_readers` |
 | Letting the lock change between looking and sending | What was shown is what is sent, or nothing | the same, `a_lock_that_closed_meanwhile_stops_mail_in_the_clear` |
+| Writing to another of the user's addresses, which has no key, so that the answer goes out in the clear | A closed lock holds back a message from another address, and choosing one opens no lock (ADR 0031) | `core/services/mail_writer_tests.rs` `nothing_goes_out_encrypted_from_another_address`, `another_address_does_not_open_a_lock_others_closed` |
 | Deleting the encrypted messages, or revoking a key, to open the lock | It outlives both | `core/rules/lock.rs`, `core/services/peer_keys_tests.rs` `what_becomes_of_a_key_opens_no_lock` |
 
 ### Load

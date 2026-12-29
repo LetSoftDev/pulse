@@ -76,6 +76,7 @@ const fn encryption_text(s: &Strings, case: EncryptionError) -> &'static str {
         EncryptionError::NotAKeyFile => s.error_not_a_key_file,
         EncryptionError::NotTheirKey => s.error_not_their_key,
         EncryptionError::KeyNotUsable => s.error_key_not_usable,
+        EncryptionError::OtherAddress => s.error_other_address,
         EncryptionError::UnsentMail => s.error_unsent_mail,
     }
 }

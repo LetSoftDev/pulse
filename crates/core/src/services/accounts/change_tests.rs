@@ -4,6 +4,7 @@ use crate::facade::AccountChange;
 use crate::model::Account;
 use crate::ports::AccountRepo;
 use crate::services::accounts::tests::{ANNA, Fixture, fixture, generic, gmail};
+use crate::testing::fixtures::{account_at, addr};
 use crate::testing::{FakeAuthenticator, WorkerCall};
 use crate::{CoreError, Secret};
 
@@ -24,6 +25,8 @@ fn unchanged(account: &Account) -> AccountChange {
         login: account.login.clone(),
         history_days: account.history_days,
         password: None,
+        aliases: account.aliases.clone(),
+        signature: account.signature.clone(),
     }
 }
 
@@ -155,5 +158,62 @@ async fn a_removed_account_cannot_change() {
     assert!(
         matches!(missing, Err(CoreError::NotFound(_))),
         "{missing:?}"
+    );
+}
+
+/// The main address and repeats are no other addresses; a signature is kept
+/// without the space around it.
+#[tokio::test]
+async fn other_addresses_and_the_signature_are_tidied() {
+    let f = fixture();
+    let (account, change) = added(&f).await;
+    let work = addr("anna@work.example");
+    let update = AccountChange {
+        aliases: vec![work.clone(), account.address.clone(), work.clone()],
+        signature: Some("\n Anna\nPulse \n".into()),
+        ..change
+    };
+    f.service.update(update).await.unwrap();
+    let stored = f.store.account(account.id).await.unwrap();
+    assert_eq!(stored.aliases, [work]);
+    assert_eq!(stored.signature.as_deref(), Some("Anna\nPulse"));
+    let update = AccountChange {
+        signature: Some(" \n".into()),
+        ..unchanged(&stored)
+    };
+    f.service.update(update).await.unwrap();
+    let stored = f.store.account(account.id).await.unwrap();
+    assert_eq!((stored.signature, stored.aliases.len()), (None, 1));
+}
+
+/// An address is in one mailbox only, or nobody could tell whose mail it is.
+#[tokio::test]
+async fn an_address_of_another_account_is_refused() {
+    let f = fixture();
+    let (account, _) = added(&f).await;
+    let other = Account {
+        aliases: vec![addr("ben@work.example")],
+        ..account_at("ben@pulse.example")
+    };
+    f.store.insert_account(&other).await.unwrap();
+    for taken in ["ben@pulse.example", "ben@work.example"] {
+        let update = AccountChange {
+            aliases: vec![addr(taken)],
+            ..unchanged(&account)
+        };
+        let refused = f.service.update(update).await;
+        assert!(
+            matches!(refused, Err(CoreError::Validation(_))),
+            "{refused:?}"
+        );
+    }
+    assert_eq!(f.store.account(account.id).await.unwrap(), account);
+
+    let mut new = generic("ben-pw");
+    new.address = "ben@work.example".into();
+    let refused = f.service.add(new).await;
+    assert!(
+        matches!(refused, Err(CoreError::Validation(_))),
+        "{refused:?}"
     );
 }

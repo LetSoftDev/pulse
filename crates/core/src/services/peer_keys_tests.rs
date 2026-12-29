@@ -7,7 +7,7 @@ use std::time::Duration;
 use super::*;
 use crate::model::PublicKey;
 use crate::ports::{Clock, KeyRepo};
-use crate::rules::LockState;
+use crate::rules::{LockState, OwnKeyUse};
 use crate::testing::FakeOpenPgp;
 use crate::testing::fixtures::{addr, mailbox};
 use crate::testing::server_fixture::ServerFixture;
@@ -184,6 +184,18 @@ async fn nobody_can_bring_a_key_for_the_user() {
     assert_eq!(f.store.peer_key(f.account.id, &me).await.unwrap(), None);
     let known = f.keys.of_sender(&f.account, &me).await.unwrap();
     assert_eq!(known, Some(own.public));
+
+    // Nor for another of their addresses (ADR 0031).
+    let work = addr("me@work.example");
+    let mut account = f.account.clone();
+    account.aliases = vec![work.clone()];
+    let forged = SentKey {
+        key: FakeOpenPgp::key_of(work.as_str(), 9).bytes,
+        asks: true,
+    };
+    let now = f.clock.now();
+    f.keys.learn(&account, &work, &forged, now).await.unwrap();
+    assert_eq!(f.store.peer_key(account.id, &work).await.unwrap(), None);
 }
 
 /// Nothing goes out encrypted until the user says which key is right.
@@ -393,7 +405,7 @@ async fn what_becomes_of_a_key_opens_no_lock() {
     };
     let closed = async || {
         let readers = f.keys.of_readers(&f.account, &to, f.clock.now()).await;
-        LockState::new(None, true, readers.unwrap().readers).closed
+        LockState::new(None, OwnKeyUse::Ready, readers.unwrap().readers).closed
     };
     assert!(closed().await, "another key came");
     let accept = KeyDecision::Accept(second.fingerprint.clone());

@@ -36,6 +36,8 @@ pub async fn archive_rows_lists_only_what_the_user_changed(store: &dyn Store) {
         bcc: Vec::new(),
         attachments: Vec::new(),
         updated_at: RESTORED_AT,
+        from: None,
+        unsigned: false,
     };
     store.save_draft(&draft).await.unwrap();
 

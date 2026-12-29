@@ -4,9 +4,9 @@
 use std::sync::Arc;
 
 use dioxus::prelude::*;
-use pulse_core::AccountId;
 use pulse_core::facade::Pulse;
 use pulse_core::views::AccountView;
+use pulse_core::{AccountId, EmailAddress};
 
 use super::chats;
 use super::env::AppEnv;
@@ -23,33 +23,35 @@ pub fn NewChatContainer(address: String, accounts: Vec<AccountView>) -> Element 
     let state = use_context::<AppState>();
     let s = use_strings();
     let mut text = use_signal(|| address.clone());
-    let mut account = use_signal(|| 0_usize);
+    // `None` until the user picks: then the chat goes on with its own.
+    let mut picked = use_signal(|| None::<usize>);
     let busy = use_signal(|| false);
     let people = use_people(env.pulse.clone(), text);
-    let chosen = accounts
-        .get(account())
-        .or_else(|| accounts.first())
-        .map(|view| view.account.id);
+    let senders = senders(&accounts);
+    let selected = picked().filter(|index| *index < senders.len());
+    let chosen = senders.get(selected.unwrap_or(0)).cloned();
+    let chosen = chosen.map(|(account, from)| (account, selected.map(|_| from)));
+    let (choose, begin) = (chosen.clone(), chosen.clone());
     let (choose_pulse, start_pulse) = (env.pulse.clone(), env.pulse.clone());
     let target = new_chat_target(&text());
     rsx! {
         NewChatPane {
             text: text(),
             people: people(),
-            accounts: accounts.iter().map(|view| view.account.address.as_str().to_owned()).collect::<Vec<_>>(),
-            account: account(),
+            senders: senders.iter().map(|(_, from)| from.to_string()).collect::<Vec<_>>(),
+            sender: selected.unwrap_or(0),
             can_start: target.is_some() && chosen.is_some(),
             busy: busy(),
             notice: (state.notice)(),
             oninput: move |typed| text.set(typed),
-            onaccount: move |index| account.set(index),
+            onsender: move |index| picked.set(Some(index)),
             onchoose: move |person: PersonRowView| {
-                if let Some(chosen) = chosen {
+                if let Some(chosen) = choose.clone() {
                     start(choose_pulse.clone(), state, busy, chosen, person.address, person.name, s);
                 }
             },
             onstart: move |()| {
-                if let (Some(chosen), Some(address)) = (chosen, target.clone()) {
+                if let (Some(chosen), Some(address)) = (begin.clone(), target.clone()) {
                     start(start_pulse.clone(), state, busy, chosen, address, None, s);
                 }
             },
@@ -59,6 +61,17 @@ pub fn NewChatContainer(address: String, accounts: Vec<AccountView>) -> Element 
             },
         }
     }
+}
+
+/// Every address the user can write from, with its account.
+fn senders(accounts: &[AccountView]) -> Vec<(AccountId, EmailAddress)> {
+    let accounts = accounts.iter().map(|view| &view.account);
+    accounts
+        .flat_map(|account| {
+            let own = account.own_addresses().into_iter();
+            own.map(|address| (account.id, address))
+        })
+        .collect()
 }
 
 /// The people whose name or address contains `query` (the core returns
@@ -84,12 +97,13 @@ pub fn open(state: AppState, address: String) {
 }
 
 /// Starts (or finds) the chat with `address` on `account`, in a task of
-/// its own, and opens it; a failure shows on the pane's notice line.
+/// its own, and opens it, with `from` as the address to write from if the
+/// user picked one; a failure shows on the pane's notice line.
 pub fn start(
     pulse: Arc<dyn Pulse>,
     state: AppState,
     mut busy: Signal<bool>,
-    account: AccountId,
+    (account, from): (AccountId, Option<EmailAddress>),
     address: String,
     name: Option<String>,
     s: &'static Strings,
@@ -102,7 +116,11 @@ pub fn start(
         let started = pulse.start_chat(account, address, name).await;
         busy.set(false);
         match started {
-            Ok(id) => chats::open(state, id),
+            Ok(id) => {
+                let mut picked = state.picked_sender;
+                picked.set(from.map(|from| (id, from)));
+                chats::open(state, id);
+            }
             Err(error) => {
                 let mut notice = state.notice;
                 notice.set(Some(error_text(s, &error).headline.to_owned()));

@@ -7,7 +7,7 @@ use crate::ports::{
     AccountRepo, ConversationRepo, DraftRepo, MessageRepo, MimeCodec, OutboxRepo, SettingsRepo,
 };
 use crate::services::SendRequest;
-use crate::testing::fixtures::{account, mailbox};
+use crate::testing::fixtures::{account, addr, mailbox};
 use crate::testing::{
     FakeMimeCodec, FixedClock, InMemoryBlobStore, InMemorySecretStore, InMemoryStore,
     RecordingWorkers, WorkerCall, mail_writer,
@@ -75,6 +75,8 @@ fn request(chat: ConversationId, text: &str) -> SendRequest {
         reveals_encrypted: false,
         draft_revision: None,
         send_at: None,
+        from: None,
+        unsigned: false,
     }
 }
 
@@ -100,6 +102,8 @@ async fn send_queues_files_and_wakes_the_worker() {
             bcc: Vec::new(),
             attachments: vec![file.clone()],
             updated_at: Timestamp::from_millis(4_000),
+            from: None,
+            unsigned: false,
         })
         .await
         .unwrap();
@@ -224,6 +228,26 @@ async fn cancel_brings_the_text_and_files_back_as_the_draft() {
         f.blobs.get(job.mime_blob).await,
         Err(CoreError::NotFound(_))
     ));
+}
+
+/// It is written again from the address it was to go out from, and without
+/// the signature if the user had taken it off (ADR 0031).
+#[tokio::test]
+async fn cancel_brings_the_sender_back() {
+    let f = fixture().await;
+    let work = addr("me@work.example");
+    let mut account = f.store.accounts().await.unwrap().remove(0);
+    account.aliases = vec![work.clone()];
+    f.store.update_account(&account).await.unwrap();
+    let mut sent = request(f.chat, "Second thoughts");
+    sent.from = Some(work.clone());
+    sent.unsigned = true;
+    let id = f.service.send(sent).await.unwrap();
+
+    f.service.cancel(id).await.unwrap();
+
+    let draft = f.store.draft(f.chat).await.unwrap().unwrap();
+    assert_eq!((draft.from, draft.unsigned), (Some(work), true));
 }
 
 #[tokio::test]
@@ -366,6 +390,8 @@ async fn a_draft_saved_meanwhile_is_kept_with_its_files() {
         bcc: Vec::new(),
         attachments: vec![shared.clone(), sent_only.clone()],
         updated_at: Timestamp::from_millis(4_000),
+        from: None,
+        unsigned: false,
     };
     f.store.save_draft(&first).await.unwrap();
     let newer = Draft {
@@ -409,6 +435,8 @@ async fn cancel_adds_the_text_after_a_draft_already_there() {
             bcc: Vec::new(),
             attachments: Vec::new(),
             updated_at: Timestamp::from_millis(5_500),
+            from: None,
+            unsigned: false,
         })
         .await
         .unwrap();
@@ -432,6 +460,8 @@ async fn a_draft_saved_after_the_composer_read_it_is_kept() {
         bcc: Vec::new(),
         attachments: Vec::new(),
         updated_at: Timestamp::from_millis(at),
+        from: None,
+        unsigned: false,
     };
     f.store.save_draft(&draft("Hello", 4_000)).await.unwrap();
     let mut sent = request(f.chat, "Hello");

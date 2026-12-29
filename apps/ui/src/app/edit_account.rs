@@ -14,7 +14,7 @@ use super::env::AppEnv;
 use super::state::{AppState, Pane};
 use crate::context::use_strings;
 use crate::i18n::{ErrorText, Strings, error_text};
-use crate::screens::EditAccountPane;
+use crate::screens::{AddressChange, EditAccountPane};
 use crate::view::account_form::{AccountForm, Field, FieldError, FieldErrors, Input};
 
 /// The form of `view`'s account over the facade. Leaving it gives up a
@@ -37,6 +37,7 @@ pub fn EditAccountContainer(view: AccountView) -> Element {
             busy: (editing.busy)(),
             error: (editing.error)(),
             oninput: move |(input, value): (Input, String)| editing.typed(input, value),
+            onaddress: move |change| editing.address(change),
             ontoggle_servers: move |()| editing.show_servers.toggle(),
             onsave: move |()| editing.save(&env.pulse, state, s),
             oncancel: move |()| {
@@ -80,6 +81,23 @@ impl Editing {
         if let Some(field) = input.field() {
             self.errors.write().remove(&field);
         }
+    }
+
+    /// The list of other addresses changes.
+    fn address(&mut self, change: AddressChange) {
+        let mut form = self.form.write();
+        let changed = match change {
+            AddressChange::Add => form.others.add(),
+            AddressChange::Remove(index) => {
+                form.others.remove(index);
+                return;
+            }
+        };
+        let mut errors = self.errors.write();
+        match changed {
+            Ok(()) => errors.remove(&Field::OtherAddress),
+            Err(error) => errors.insert(Field::OtherAddress, error),
+        };
     }
 
     /// *Save*: on success the settings show again, on failure the error.

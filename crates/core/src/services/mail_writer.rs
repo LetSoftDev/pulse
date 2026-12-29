@@ -7,10 +7,10 @@ use crate::model::{
     Account, Encryption, IncomingMessage, Lock, Message, OutboxJob, OutgoingMessage,
 };
 use crate::ports::{BlobStore, Clock, EncryptRequest, MimeCodec, OpenPgp, Store};
-use crate::rules::{LockState, Readers, Recipients};
+use crate::rules::{LockState, OwnKeyUse, Recipients};
 use crate::services::keys::ReaderKeys;
 use crate::services::{KeyService, MailReader};
-use crate::{CoreError, CoreResult, EncryptionError, Timestamp};
+use crate::{CoreError, CoreResult, EmailAddress, EncryptionError, Timestamp};
 
 /// Builds outgoing mail and encrypts it where the lock is closed.
 pub struct MailWriter {
@@ -54,41 +54,48 @@ impl MailWriter {
         }
     }
 
-    /// The lock of a message from `account` to `to`, in a conversation whose
-    /// lock is `stored`. `None` while encryption is switched off, unless that
-    /// lock is closed: then the message waits for the user to open it.
+    /// The lock of a message of `account` to `to`, sent from its address
+    /// `from`, in a conversation whose lock is `stored`. `None` while nothing
+    /// can be encrypted (encryption is switched off, or `from` is not the
+    /// main address), unless the lock is closed: then the message waits for
+    /// the user to open it.
     pub(super) async fn lock(
         &self,
         account: &Account,
+        from: &EmailAddress,
         stored: Option<Lock>,
         to: &Recipients,
     ) -> CoreResult<Option<LockState>> {
         let now = self.clock.now();
-        let state = self.lock_and_keys(account, stored, to, now).await?;
+        let state = self.lock_and_keys(account, from, stored, to, now).await?;
         Ok(state.map(|(lock, _)| lock))
     }
 
     async fn lock_and_keys(
         &self,
         account: &Account,
+        from: &EmailAddress,
         stored: Option<Lock>,
         to: &Recipients,
         at: Timestamp,
     ) -> CoreResult<Option<(LockState, ReaderKeys)>> {
-        if self.store.own_key(account.id).await?.is_none() {
-            return Ok((stored == Some(Lock::Closed)).then(|| {
-                let lock = LockState::new(stored, false, Readers::default());
-                (lock, ReaderKeys::default())
-            }));
-        }
-        let keys = self.keys.of_readers(account, to, at).await?;
-        let lock = LockState::new(stored, true, keys.readers.clone());
-        Ok(Some((lock, keys)))
+        let own = match self.store.own_key(account.id).await? {
+            None => OwnKeyUse::Missing,
+            Some(_) if *from != account.address => OwnKeyUse::OtherAddress,
+            Some(_) => OwnKeyUse::Ready,
+        };
+        let keys = match own {
+            OwnKeyUse::Missing => ReaderKeys::default(),
+            _ => self.keys.of_readers(account, to, at).await?,
+        };
+        let lock = LockState::new(stored, own, keys.readers.clone());
+        let shown = own == OwnKeyUse::Ready || lock.closed;
+        Ok(shown.then_some((lock, keys)))
     }
 
     /// The bytes of `message`, which goes into a conversation whose lock is
     /// `stored`; `encrypted` if the user saw it closed. While encryption is
-    /// switched on, it carries the user's key.
+    /// switched on, one from the main address carries the user's key.
     ///
     /// An encrypted message is decrypted again, as a check: one the user
     /// could not read in *Sent* does not go out.
@@ -110,14 +117,20 @@ impl MailWriter {
             bcc: message.bcc.clone(),
         };
         let at = message.date;
-        let state = self.lock_and_keys(account, stored, &to, at).await?;
+        let from = message.from.address.clone();
+        let state = self.lock_and_keys(account, &from, stored, &to, at).await?;
         if let Some((lock, _)) = &state {
             lock.check(encrypted)?;
         }
         let own = self.store.own_key(account.id).await?;
+        // The key says whose it is: nobody would find it under another address.
+        let own = own.filter(|_| from == account.address);
         message.key = own.map(|key| key.public.bytes);
         match state {
             Some((_, keys)) if encrypted => self.encrypt(account, message, keys).await,
+            None if encrypted && from != account.address => {
+                Err(EncryptionError::OtherAddress.into())
+            }
             None if encrypted => Err(EncryptionError::OwnKeyMissing.into()),
             _ => {
                 let mime = self.codec.build(message).await?;
@@ -146,7 +159,9 @@ impl MailWriter {
             cc: message.cc,
             bcc: message.bcc,
         };
-        let lock = self.lock(&account, chat.lock, &to).await?;
+        let lock = self
+            .lock(&account, &message.from.address, chat.lock, &to)
+            .await?;
         if lock.is_some_and(|lock| lock.closed) {
             return Err(EncryptionError::LockClosed.into());
         }

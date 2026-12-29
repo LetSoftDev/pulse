@@ -93,6 +93,8 @@ fn orphan_files_are_removed_at_start() {
             bcc: Vec::new(),
             attachments: Vec::new(),
             updated_at: Timestamp::from_millis(0),
+            from: None,
+            unsigned: false,
         });
         draft.body_text = "later".into();
         draft.attachments = vec![kept.clone()];

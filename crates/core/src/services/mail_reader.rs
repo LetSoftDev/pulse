@@ -153,7 +153,8 @@ impl MailReader {
                     // Without the readers inside, somebody may have added
                     // one outside who would get the answer.
                     quotable: state == Encryption::Signed
-                        && (inside.header.names_readers() || shown.is_only_to(&account.address)),
+                        && (inside.header.names_readers()
+                            || shown.is_only_to(&account.own_addresses())),
                     ..inside.content
                 }))
             }

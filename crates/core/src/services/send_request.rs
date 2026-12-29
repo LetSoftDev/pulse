@@ -3,7 +3,7 @@
 use std::fmt;
 
 use crate::model::DraftAttachment;
-use crate::{ConversationId, Mailbox, MessageId, Timestamp};
+use crate::{ConversationId, EmailAddress, Mailbox, MessageId, Timestamp};
 
 /// What the composer of one conversation sends. `To` and `Cc` come from
 /// the conversation ([`recipients`](crate::rules::recipients)); the user
@@ -41,6 +41,12 @@ pub struct SendRequest {
     pub draft_revision: Option<Timestamp>,
     /// When it goes out (*Send later*, ADR 0022); `None` for now.
     pub send_at: Option<Timestamp>,
+    /// Which of their addresses the user saw it go out from (ADR 0031): it
+    /// goes from there, or not at all. `None` for the one the conversation
+    /// goes on with ([`sender`](crate::rules::sender)).
+    pub from: Option<EmailAddress>,
+    /// Whether it goes without the signature it would have.
+    pub unsigned: bool,
 }
 
 impl SendRequest {
@@ -65,6 +71,7 @@ impl fmt::Debug for SendRequest {
             .field("reveals_encrypted", &self.reveals_encrypted)
             .field("draft_revision", &self.draft_revision)
             .field("send_at", &self.send_at)
+            .field("unsigned", &self.unsigned)
             .finish_non_exhaustive()
     }
 }
@@ -92,6 +99,8 @@ mod tests {
             reveals_encrypted: false,
             draft_revision: None,
             send_at: None,
+            from: Some(crate::testing::fixtures::addr("secret@pulse.example")),
+            unsigned: false,
         };
         let debug = format!("{request:?}");
         assert!(

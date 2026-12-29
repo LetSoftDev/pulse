@@ -3,11 +3,11 @@
 use async_trait::async_trait;
 use pulse_core::model::{Draft, DraftAttachment};
 use pulse_core::ports::DraftRepo;
-use pulse_core::{BlobId, ConversationId, CoreResult, Mailbox, Timestamp};
+use pulse_core::{BlobId, ConversationId, CoreResult, EmailAddress, Mailbox, Timestamp};
 use rusqlite::{Connection, params};
 
 use super::SqliteStore;
-use super::codec::{first_row, mailbox, parse, text, to_i64, to_u64};
+use super::codec::{address, first_row, mailbox, parse, text, to_i64, to_u64};
 use crate::StorageError;
 
 #[async_trait]
@@ -52,9 +52,10 @@ pub(super) fn load_draft(
     conversation: ConversationId,
 ) -> Result<Option<Draft>, StorageError> {
     let id = conversation.to_string();
-    let Some((account, body_text, reply_to, updated_at)) = first_row(
+    let Some((account, body_text, reply_to, updated_at, from, unsigned)) = first_row(
         &mut conn.prepare_cached(
-            "SELECT account_id, body_text, reply_to, updated_at FROM drafts
+            "SELECT account_id, body_text, reply_to, updated_at, from_address, unsigned
+             FROM drafts
              WHERE conversation_id = ?1",
         )?,
         [&id],
@@ -64,6 +65,8 @@ pub(super) fn load_draft(
                 row.get::<_, String>(1)?,
                 row.get::<_, Option<String>>(2)?,
                 row.get::<_, i64>(3)?,
+                row.get::<_, Option<String>>(4)?,
+                row.get::<_, bool>(5)?,
             ))
         },
     )?
@@ -77,6 +80,8 @@ pub(super) fn load_draft(
         reply_to: reply_to.map(|id| parse(&id, "message id")).transpose()?,
         bcc: bcc(conn, &id)?,
         attachments: attachments(conn, &id)?,
+        from: from.map(|from| address(&from)).transpose()?,
+        unsigned,
         updated_at: Timestamp::from_millis(updated_at),
     }))
 }
@@ -156,8 +161,9 @@ pub(super) fn replace_draft(conn: &Connection, draft: &Draft) -> Result<Vec<Blob
     if !draft.is_empty() {
         let id = draft.conversation_id.to_string();
         conn.prepare_cached(
-            "INSERT INTO drafts (conversation_id, account_id, body_text, reply_to, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+            "INSERT INTO drafts (conversation_id, account_id, body_text, reply_to, updated_at,
+                 from_address, unsigned)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
         )?
         .execute(params![
             id,
@@ -165,6 +171,8 @@ pub(super) fn replace_draft(conn: &Connection, draft: &Draft) -> Result<Vec<Blob
             draft.body_text,
             draft.reply_to.map(|id| id.to_string()),
             draft.updated_at.as_millis(),
+            draft.from.as_ref().map(EmailAddress::as_str),
+            draft.unsigned,
         ])?;
         let mut insert = conn.prepare_cached(
             "INSERT INTO draft_attachments

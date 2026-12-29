@@ -215,6 +215,7 @@ impl OutboxRepo for SqliteStore {
                 if let Some(typed) = typed(&transaction, &job)? {
                     returned.body_text = typed.text;
                     returned.reply_to = typed.reply_to;
+                    returned.unsigned = typed.unsigned;
                 }
                 // Merged here, in the transaction: a draft saved between a
                 // caller's read and this write is never overwritten.
@@ -246,7 +247,7 @@ impl OutboxRepo for SqliteStore {
 fn typed(conn: &Connection, job: &OutboxJob) -> Result<Option<Typed>, StorageError> {
     first_row(
         &mut conn.prepare_cached(
-            "SELECT typed_text, typed_reply_to FROM outbox_jobs
+            "SELECT typed_text, typed_reply_to, typed_unsigned FROM outbox_jobs
              WHERE id = ?1 AND typed_text IS NOT NULL",
         )?,
         [job.id.to_string()],
@@ -255,6 +256,7 @@ fn typed(conn: &Connection, job: &OutboxJob) -> Result<Option<Typed>, StorageErr
             Ok(Typed {
                 text: text(row, 0)?,
                 reply_to: reply_to.map(|id| parse(&id, "message id")).transpose()?,
+                unsigned: row.get(2)?,
             })
         },
     )
@@ -321,13 +323,14 @@ fn enqueue(conn: &Connection, send: &QueuedSend) -> Result<OutboxJob, StorageErr
     ])?;
     if let Some(typed) = &send.typed {
         conn.execute(
-            "UPDATE outbox_jobs SET typed_text = ?2,
+            "UPDATE outbox_jobs SET typed_text = ?2, typed_unsigned = ?4,
                  typed_reply_to = (SELECT id FROM messages WHERE id = ?3)
              WHERE id = ?1",
             params![
                 job.id.to_string(),
                 typed.text,
                 typed.reply_to.map(|id| id.to_string()),
+                typed.unsigned,
             ],
         )?;
     }

@@ -345,6 +345,8 @@ pub fn account(email: &str, activity: AccountActivity) -> AccountView {
             history_days: Some(Account::DEFAULT_HISTORY_DAYS),
             created_at: Timestamp::from_millis(0),
             login: None,
+            aliases: Vec::new(),
+            signature: None,
         },
         activity,
         sending: SendingState::Ready,

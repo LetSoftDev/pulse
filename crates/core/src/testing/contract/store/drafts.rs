@@ -16,7 +16,7 @@ pub(super) async fn queued(store: &dyn Store, account: &Account, id: &str, at: i
     store
         .enqueue(&QueuedSend {
             account_id: account.id,
-            message: FiledMessage::new(&account.address, message),
+            message: FiledMessage::new(&account.own_addresses(), message),
             mime_blob: BlobId::new(),
             now: Timestamp::from_millis(at),
             due: Timestamp::from_millis(at),
@@ -49,6 +49,8 @@ pub(super) fn draft(
             })
             .collect(),
         updated_at: Timestamp::from_millis(5_000),
+        from: None,
+        unsigned: false,
     }
 }
 
@@ -210,7 +212,7 @@ pub async fn enqueue_can_clear_the_draft(store: &dyn Store) {
     let enqueue = |id: &str, revision: Option<Timestamp>| QueuedSend {
         account_id: account.id,
         message: FiledMessage::new(
-            &account.address,
+            &account.own_addresses(),
             incoming(id, OWNER, &["anna@pulse.example"], 3_000),
         ),
         mime_blob: BlobId::new(),
@@ -272,7 +274,7 @@ pub async fn cancel_returns_what_was_typed(store: &dyn Store) {
         QueuedSend {
             account_id: account.id,
             message: FiledMessage::new(
-                &account.address,
+                &account.own_addresses(),
                 incoming(id, account.address.as_str(), to, at),
             ),
             mime_blob: BlobId::new(),
@@ -283,6 +285,7 @@ pub async fn cancel_returns_what_was_typed(store: &dyn Store) {
             typed: Some(Typed {
                 text: "Yes\n> all of it".into(),
                 reply_to: Some(first.message_id),
+                unsigned: false,
             }),
         }
     };

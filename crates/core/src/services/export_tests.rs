@@ -65,6 +65,8 @@ async fn source() -> (FakeCore, ConversationId) {
         bcc: Vec::new(),
         attachments: vec![file],
         updated_at: Timestamp::from_millis(3_000),
+        from: None,
+        unsigned: false,
     };
     fake.core.save_draft(draft).await.unwrap();
     (fake, anna)

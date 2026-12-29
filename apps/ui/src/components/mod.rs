@@ -25,6 +25,7 @@ mod radio_group;
 pub mod search_filters;
 pub mod segmented;
 pub mod select;
+mod sender;
 pub mod setting_row;
 pub mod switch;
 pub(crate) mod typed;

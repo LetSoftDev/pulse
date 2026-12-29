@@ -4,12 +4,15 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 
-use crate::components::{FieldKind, PeopleList, Quote, Switch, TextArea, TextButton, TextField};
+use crate::components::{
+    FieldKind, PeopleList, Quote, Select, Switch, TextArea, TextButton, TextField,
+};
 use crate::context::use_strings;
 use crate::view::people::PersonRowView;
+use crate::view::sender::SenderView;
 use crate::view::timeline::QuoteView;
 
-/// The forward pane. `to` is the field; `people` match it, and choosing
+/// The forward pane. `sender` is there when the user has several addresses. `to` is the field; `people` match it, and choosing
 /// one only fills it in. Mail leaves with the *Forward* button alone:
 /// Enter in the field sends nothing, since what is typed so far can be a
 /// valid address of someone else (`anna@pulse.co` on the way to `.com`).
@@ -21,6 +24,7 @@ use crate::view::timeline::QuoteView;
 /// pane's notice line (a forward that could not be sent).
 #[component]
 pub fn ForwardPane(
+    #[props(default)] sender: Option<SenderView>,
     to: String,
     addressed: bool,
     people: Vec<PersonRowView>,
@@ -32,6 +36,7 @@ pub fn ForwardPane(
     can_send: bool,
     #[props(default)] busy: bool,
     notice: Option<String>,
+    #[props(default)] onfrom: EventHandler<usize>,
     onto: EventHandler<String>,
     ontext: EventHandler<String>,
     onreveal: EventHandler<bool>,
@@ -80,6 +85,15 @@ pub fn ForwardPane(
                                 });
                             }
                         },
+                    }
+                }
+                if let Some(sender) = sender {
+                    Select {
+                        label: s.from_address,
+                        options: sender.options,
+                        selected: sender.selected,
+                        disabled: busy,
+                        onselect: onfrom,
                     }
                 }
                 TextArea {

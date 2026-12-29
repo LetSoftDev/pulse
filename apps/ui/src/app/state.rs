@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use dioxus::prelude::*;
 use pulse_core::model::Category;
-use pulse_core::{AccountId, AttachmentId, ConversationId, MessageId};
+use pulse_core::{AccountId, AttachmentId, ConversationId, EmailAddress, MessageId};
 
 use super::chat_actions::DeleteQuestion;
 use super::encryption::MakingKey;
@@ -51,7 +51,7 @@ pub enum Pane {
     /// The *Files* tab.
     Files,
     /// Forwarding a message.
-    Forward(Forward),
+    Forward(Box<Forward>),
 }
 
 /// The shared UI state. Generation counters are bumped when the core
@@ -122,6 +122,9 @@ pub struct AppState {
     pub checking_key: Signal<Option<Checking>>,
     /// The lock beside the composer; `None` until it is known.
     pub lock: Signal<Option<ShownLock>>,
+    /// The address picked in *New chat*, for the chat that opens; its
+    /// composer takes it.
+    pub picked_sender: Signal<Option<(ConversationId, EmailAddress)>>,
     /// The chat whose lock is about to open: the question is shown.
     pub unlocking: Signal<Option<ConversationId>>,
     /// The messages being decrypted.
@@ -175,6 +178,7 @@ impl AppState {
             making_key: Signal::new(None),
             checking_key: Signal::new(None),
             lock: Signal::new(None),
+            picked_sender: Signal::new(None),
             unlocking: Signal::new(None),
             decrypting: Signal::new(HashSet::new()),
             delete_question: Signal::new(None),

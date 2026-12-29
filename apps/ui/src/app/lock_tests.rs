@@ -17,6 +17,7 @@ use super::state::Pane;
 use super::tests::open_with_composer;
 use super::{chats, lock, menu_commands, send_later};
 use crate::i18n::EN;
+use crate::view::composer::Addressed;
 
 const ANNA: &str = "anna@pulse.example";
 const BORIS: &str = "boris@pulse.example";
@@ -141,6 +142,8 @@ async fn nothing_is_sent_before_the_lock_is_known() {
     let elsewhere = ShownLock {
         chat: ConversationId::new(),
         lock: None,
+        from: fake.world.account.address.clone(),
+        asked: Addressed::default(),
     };
     for unknown in [None, Some(elsewhere)] {
         app.act(|state| {
@@ -236,17 +239,17 @@ async fn forwarding(fake: &FakeCore) -> (Harness, Forward) {
         .await;
     let page = ok(fake.core.conversation_page(chat, None, 1).await);
     let filled = app.act(|state| {
-        forward::open(state, &page, message, &EN);
+        forward::open(state, &page, message, &fake.world.account, &EN);
         let mut pane = state.pane;
         let filled = match &*pane.peek() {
             Pane::Forward(forward) => Forward {
                 to: BORIS.into(),
                 opening: forward.opening + 1,
-                ..forward.clone()
+                ..(**forward).clone()
             },
             _ => panic!("the forward pane is not open"),
         };
-        pane.set(Pane::Forward(filled.clone()));
+        pane.set(Pane::Forward(Box::new(filled.clone())));
         filled
     });
     (app, filled)

@@ -91,6 +91,17 @@ pub(super) fn decode_references(stored: &str) -> Vec<String> {
     }
 }
 
+/// Addresses for one column, one per line: an address holds no line break.
+pub(super) fn encode_addresses(addresses: &[EmailAddress]) -> String {
+    let lines: Vec<&str> = addresses.iter().map(EmailAddress::as_str).collect();
+    lines.join("\n")
+}
+
+/// The inverse of [`encode_addresses`].
+pub(super) fn decode_addresses(stored: &str) -> Result<Vec<EmailAddress>, StorageError> {
+    stored.lines().map(address).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

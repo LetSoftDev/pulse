@@ -158,6 +158,10 @@ pub enum EncryptionError {
     /// out.
     #[error("the encryption key of the account is missing")]
     OwnKeyMissing,
+    /// It goes out from another address of the user than the one their key
+    /// is for.
+    #[error("only mail from the main address can be encrypted")]
+    OtherAddress,
     /// What was encrypted could not be decrypted again, as a check: it is
     /// too large, say.
     #[error("the encrypted message could not be read back")]
@@ -183,10 +187,11 @@ pub enum EncryptionError {
 
 impl EncryptionError {
     /// Every case.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::NotForEverybody,
         Self::LockClosed,
         Self::OwnKeyMissing,
+        Self::OtherAddress,
         Self::NotReadBack,
         Self::KeyChanged,
         Self::NotAKeyFile,

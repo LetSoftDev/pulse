@@ -8,8 +8,8 @@ use super::InMemoryStore;
 use super::read_marks::{meet_copy, push_new};
 use super::state::{State, to_usize};
 use crate::model::{
-    Attachment, ConversationKey, DownloadedBlob, FiledMessage, IngestBatch, IngestOutcome, Message,
-    MessageContent, MessageLocation,
+    Attachment, ConversationKey, Direction, DownloadedBlob, FiledMessage, IngestBatch,
+    IngestOutcome, Message, MessageContent, MessageLocation,
 };
 use crate::ports::MessageRepo;
 use crate::rules::{StoredCopy, apart_from, conversation_title};
@@ -21,6 +21,12 @@ use crate::{
 impl MessageRepo for InMemoryStore {
     async fn ingest(&self, batch: &IngestBatch) -> CoreResult<IngestOutcome> {
         ingest(&mut self.lock(), batch)
+    }
+
+    async fn has_outgoing(&self, conversation: ConversationId) -> CoreResult<bool> {
+        Ok(self.lock().messages.iter().any(|message| {
+            message.conversation_id == conversation && message.direction == Direction::Outgoing
+        }))
     }
 
     async fn message_ids(&self, conversation: ConversationId) -> CoreResult<Vec<MessageId>> {
@@ -247,7 +253,7 @@ pub(super) fn ingest(state: &mut State, batch: &IngestBatch) -> CoreResult<Inges
             if let Some(peer) = &filed.filing.peer {
                 state.upsert_contact(peer);
             }
-            let title = conversation_title(&filed.filing, &filed.incoming);
+            let title = conversation_title(&filed.filing, filed.incoming.subject.as_deref());
             let index = state.conversation_index(
                 batch.account_id,
                 &filed.filing.key,

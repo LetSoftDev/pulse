@@ -67,6 +67,18 @@ async fn a_known_provider_gets_its_own_servers_back() {
     assert_eq!(restored(ProviderKind::Generic).smtp, custom.smtp);
 }
 
+/// The list of other addresses never has the main one or a repeat, whatever
+/// the file says.
+#[tokio::test]
+async fn other_addresses_are_tidied() {
+    let mut owner = archived_account(account());
+    let work = addr("me@work.example");
+    owner.aliases = vec![work.clone(), owner.address.clone(), work.clone()];
+    let (target, _) = import(vec![owner], Vec::new()).await;
+    let accounts = target.world.store.accounts().await.unwrap();
+    assert_eq!(accounts[0].aliases, [work]);
+}
+
 /// The store skips an empty draft, so the report does not count it.
 #[tokio::test]
 async fn empty_drafts_are_not_counted() {

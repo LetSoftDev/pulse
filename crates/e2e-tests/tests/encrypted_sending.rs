@@ -37,13 +37,21 @@ fn request(chat: ConversationId, text: &str, encrypted: bool) -> SendRequest {
         reveals_encrypted: false,
         draft_revision: None,
         send_at: None,
+        from: None,
+        unsigned: false,
     }
 }
 
 /// The lock `account` sees in its chat with `peer`.
 fn lock(runtime: &PulseRuntime, account: AccountId, peer: &str) -> LockState {
     let pulse = runtime.pulse();
-    let lock = pulse.lock_to(account, peer.to_owned());
+    let lock = async {
+        let accounts = pulse.accounts().await.unwrap();
+        let mut mine = accounts.iter().map(|view| &view.account);
+        let own = mine.find(|one| one.id == account).unwrap();
+        let from = own.address.clone();
+        pulse.lock_to(account, from, peer.to_owned()).await
+    };
     runtime.handle().block_on(lock).unwrap().unwrap()
 }
 

@@ -4,8 +4,8 @@ use std::sync::LazyLock;
 
 use async_trait::async_trait;
 use pulse_core::model::{
-    Attachment, ContentDigest, DownloadedBlob, Encryption, IngestBatch, IngestOutcome, Message,
-    MessageContent, MessageLocation,
+    Attachment, ContentDigest, Direction, DownloadedBlob, Encryption, IngestBatch, IngestOutcome,
+    Message, MessageContent, MessageLocation,
 };
 use pulse_core::ports::MessageRepo;
 use pulse_core::{AttachmentId, BlobId, ConversationId, CoreResult, MessageId, Timestamp};
@@ -51,6 +51,23 @@ impl MessageRepo for SqliteStore {
                 let outcome = ingest(&transaction, &batch)?;
                 transaction.commit()?;
                 Ok(outcome)
+            })
+            .await?)
+    }
+
+    async fn has_outgoing(&self, conversation: ConversationId) -> CoreResult<bool> {
+        Ok(self
+            .db
+            .read(move |conn| {
+                Ok(conn
+                    .prepare_cached(
+                        "SELECT EXISTS (SELECT 1 FROM messages
+                         WHERE conversation_id = ?1 AND direction = ?2)",
+                    )?
+                    .query_row(
+                        params![conversation.to_string(), Direction::Outgoing.as_str()],
+                        |row| row.get(0),
+                    )?)
             })
             .await?)
     }

@@ -1,10 +1,11 @@
-//! Changing a connected account: its name, servers, password and history.
+//! Changing a connected account: its name, addresses, signature, servers,
+//! password and history.
 
 use super::{AccountService, cancelled_error, changed};
 use crate::facade::AccountChange;
 use crate::model::{Account, AuthMethod};
 use crate::services::credentials::FreshSignIn;
-use crate::{CoreError, CoreResult};
+use crate::{CoreError, CoreResult, EmailAddress};
 
 impl AccountService {
     /// See [`Pulse::update_account`](crate::facade::Pulse::update_account).
@@ -13,12 +14,21 @@ impl AccountService {
         let mut cancels = self.cancels.subscribe();
         let ports = &self.ports;
         // Not `account`: that one also finds accounts being removed.
-        let stored = ports.store.accounts().await?;
-        let stored = stored
+        let accounts = ports.store.accounts().await?;
+        let (mut stored, others): (Vec<_>, Vec<_>) = accounts
             .into_iter()
-            .find(|account| account.id == change.account)
+            .partition(|account| account.id == change.account);
+        let stored = stored
+            .pop()
             .ok_or_else(|| CoreError::NotFound("account".into()))?;
         let (updated, password) = apply(&stored, change);
+        for alias in &updated.aliases {
+            if others.iter().any(|other| other.is_own(alias)) {
+                return Err(CoreError::Validation(
+                    "an address belongs to another connected account".into(),
+                ));
+            }
+        }
         let moved = (&updated.imap, &updated.smtp, updated.login_name())
             != (&stored.imap, &stored.smtp, stored.login_name());
         if moved && matches!(stored.auth, AuthMethod::OAuth2(_)) {
@@ -77,9 +87,31 @@ fn apply(stored: &Account, change: AccountChange) -> (Account, Option<crate::Sec
         smtp: change.smtp,
         login: change.login,
         history_days: change.history_days,
+        aliases: other_addresses(&stored.address, change.aliases),
+        signature: change.signature.and_then(tidy_signature),
         ..stored.clone()
     };
     (updated, change.password)
+}
+
+/// The addresses `named` besides the `main` one, each once.
+pub(in crate::services) fn other_addresses(
+    main: &EmailAddress,
+    named: Vec<EmailAddress>,
+) -> Vec<EmailAddress> {
+    let mut others = Vec::with_capacity(named.len());
+    for address in named {
+        if address != *main && !others.contains(&address) {
+            others.push(address);
+        }
+    }
+    others
+}
+
+/// The signature without the space around it; `None` if nothing is left.
+fn tidy_signature(typed: String) -> Option<String> {
+    let text = typed.trim();
+    (!text.is_empty()).then(|| text.to_owned())
 }
 
 #[cfg(test)]

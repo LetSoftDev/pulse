@@ -83,6 +83,8 @@ mod tests {
                     blob: draft_file,
                 }],
                 updated_at: Timestamp::from_millis(2),
+                from: None,
+                unsigned: false,
             })
             .await
             .unwrap();

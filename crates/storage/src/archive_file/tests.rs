@@ -68,6 +68,8 @@ fn archive() -> Archive {
             imap,
             smtp,
             login: Some("apetrova".into()),
+            aliases: vec![addr("sales@corp.example")],
+            signature: Some("Anna\nCorp Ltd".into()),
             sign_in: SignInKind::OAuth,
             history_days: Some(30),
             encryption_key: Some(Secret::new(b"\x00the key\xff".to_vec())),
@@ -343,6 +345,8 @@ async fn a_file_without_the_later_fields_opens() {
         r##""own_accent":"#2481CC","##,
         r##""own_messages":"#3DF8F1","##,
         r#","open_at_login":false"#,
+        r#","aliases":["sales@corp.example"]"#,
+        r#","signature":"Anna\nCorp Ltd""#,
         r#","pinned":true"#,
         r#","muted":true"#,
         r#","reminder":{"at":7000,"set_at":2000}"#,
@@ -362,6 +366,8 @@ async fn a_file_without_the_later_fields_opens() {
     assert_eq!(opened.settings.own_accent, Settings::DEFAULT_OWN_ACCENT);
     assert_eq!(opened.settings.own_messages, OwnMessages::Accent);
     assert!(opened.settings.open_at_login);
+    assert!(opened.accounts[0].aliases.is_empty());
+    assert_eq!(opened.accounts[0].signature, None);
     let [conversation] = &opened.conversations[..] else {
         panic!("one conversation");
     };

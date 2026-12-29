@@ -531,7 +531,7 @@ fn new_chat_has_field_hint_people_and_start() {
     assert!(html.contains(r#"value="lena@studio.example""#), "{html}");
     assert!(html.contains("daniel@workshop.example"), "{html}");
     assert!(
-        !html.contains(EN.from_account),
+        !html.contains(EN.from_address),
         "one account: no choice: {html}"
     );
     assert!(
@@ -539,7 +539,7 @@ fn new_chat_has_field_hint_people_and_start() {
         "an address is typed: {html}"
     );
     let several = gallery("new-chat-accounts");
-    assert!(several.contains(EN.from_account), "{several}");
+    assert!(several.contains(EN.from_address), "{several}");
     assert!(several.contains("work@company.example"), "{several}");
     let people = gallery("people");
     assert!(people.contains("marek@zielinski.example"), "{people}");
@@ -605,4 +605,30 @@ fn the_line_about_pictures_offers_a_retry_after_a_failure() {
     assert!(html.contains(EN.pictures_failed), "{html}");
     assert!(html.contains(EN.try_again), "{html}");
     assert!(html.contains("<iframe"), "{html}");
+}
+
+#[test]
+fn the_composer_shows_the_sender_and_the_signature() {
+    let html = gallery("conversation-sender");
+    for text in ["nina@studio.example", "Studio North", EN.send_unsigned] {
+        assert!(html.contains(text), "{text}: {html}");
+    }
+    let plain = gallery("conversation");
+    assert!(!plain.contains("composer-sender"), "{plain}");
+    assert!(!plain.contains(EN.send_unsigned), "{plain}");
+}
+
+#[test]
+fn a_connected_account_has_other_addresses_and_a_signature() {
+    let html = gallery("settings-account");
+    let remove = (EN.remove_address)("nina@studio.example");
+    for text in [
+        EN.field_other_addresses,
+        EN.field_other_addresses_hint,
+        EN.field_signature_hint,
+        "Studio North",
+        &remove,
+    ] {
+        assert!(html.contains(text), "{text}: {html}");
+    }
 }

@@ -61,6 +61,35 @@ async fn a_saved_change_leads_back_to_the_settings() {
     assert_eq!(account.history_days, None);
 }
 
+/// Other addresses and the signature need no sign-in; an address typed but
+/// not added is saved too.
+#[tokio::test(flavor = "multi_thread")]
+async fn other_addresses_and_a_signature_are_saved() {
+    let fake = FakeCore::new().await;
+    let (mut app, mut editing) = editing(&fake).await;
+    app.act(|_| {
+        editing.typed(Input::OtherAddress, "no address".into());
+        editing.address(AddressChange::Add);
+        let error = editing.errors.peek().get(&Field::OtherAddress).copied();
+        assert_eq!(error, Some(FieldError::BadAddress));
+        for typed in ["a@work.example", "b@work.example"] {
+            editing.typed(Input::OtherAddress, typed.into());
+            editing.address(AddressChange::Add);
+        }
+        assert!(editing.errors.peek().is_empty());
+        editing.address(AddressChange::Remove(0));
+        editing.typed(Input::OtherAddress, "c@work.example".into());
+        editing.typed(Input::Signature, "Owner\nPulse\n".into());
+    });
+    save(&app, &fake, editing);
+    app.until_state("the settings", |state| *state.pane.peek() == Pane::Settings)
+        .await;
+    let account = stored(&fake).await;
+    let aliases: Vec<_> = account.aliases.iter().map(EmailAddress::as_str).collect();
+    assert_eq!(aliases, ["b@work.example", "c@work.example"]);
+    assert_eq!(account.signature.as_deref(), Some("Owner\nPulse"));
+}
+
 /// A refused password shows at its field, and the form stays.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_refused_password_is_marked() {

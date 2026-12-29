@@ -82,7 +82,7 @@ mod tests {
     fn filed(from: &str, at: i64, text: &str) -> FiledMessage {
         let mut mail = incoming("id@pulse.example", from, &[OWNER], at);
         mail.body_text = text.into();
-        FiledMessage::new(&addr(OWNER), mail)
+        FiledMessage::new(&[addr(OWNER)], mail)
     }
 
     fn stored(from: &str, at: i64, text: &str) -> StoredCopy {

@@ -17,7 +17,7 @@ use super::conversations::{
     conversation_encrypted, conversation_files, conversation_forwarded, conversation_key_changed,
     conversation_later, conversation_lock_held, conversation_lock_open, conversation_lock_question,
     conversation_menu, conversation_original, conversation_original_remembered,
-    conversation_original_text, conversation_search, conversation_thread,
+    conversation_original_text, conversation_search, conversation_sender, conversation_thread,
 };
 use super::encryption::{
     key_changed, key_compare, key_unknown, settings_encryption, settings_replace_key,
@@ -100,6 +100,7 @@ pub const SCREENS: &[Screen] = &[
     ("conversation-lock-question", conversation_lock_question),
     ("conversation-thread", conversation_thread),
     ("conversation-drop", conversation_drop),
+    ("conversation-sender", conversation_sender),
     ("conversation-later", conversation_later),
     ("search", search_results),
     ("search-nothing", search_nothing),

@@ -57,12 +57,13 @@ impl IngestService {
         cursor: Option<FolderCursor>,
     ) -> CoreResult<IngestOutcome> {
         check_one_folder(account, &messages, &unreadable, cursor.as_ref())?;
+        let own = account.own_addresses();
         let batch = IngestBatch {
             account_id: account.id,
             unreadable,
             messages: messages
                 .into_iter()
-                .map(|message| FiledMessage::new(&account.address, message))
+                .map(|message| FiledMessage::new(&own, message))
                 .collect(),
             cursor,
             received_at: self.clock.now(),

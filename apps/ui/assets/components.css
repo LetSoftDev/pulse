@@ -398,6 +398,34 @@ a.btn-primary {
   color: var(--muted);
 }
 
+/* The user's other addresses in an account's form. */
+
+.other-addresses {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--gap-s);
+}
+
+.other-addresses .field,
+.other-addresses ul {
+  width: 100%;
+}
+
+.other-addresses ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.other-addresses li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-s);
+  overflow-wrap: anywhere;
+}
+
 .search {
   display: flex;
   align-items: center;
@@ -1276,6 +1304,43 @@ a.btn-primary {
   margin: var(--gap-xs) 0 0;
   padding: 0;
   list-style: none;
+  overflow-wrap: anywhere;
+}
+
+/* Which address it goes out from, above the text, and the signature under it. */
+
+.composer-sender {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-s);
+  min-width: 0;
+  padding: 0 6px 6px 14px;
+  font: var(--text-meta);
+  color: var(--muted);
+}
+
+.composer-sender .pill-select {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.composer-signature {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap-2xs);
+  padding-left: 14px;
+  color: var(--muted);
+}
+
+.composer-signature p {
+  flex: 1;
+  min-width: 0;
+  max-height: 6em;
+  overflow-y: auto;
+  margin: 0;
+  padding-block: var(--gap-s);
+  font: var(--text-meta);
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 

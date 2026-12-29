@@ -34,10 +34,11 @@ pub fn PillSelect(
     options: Vec<String>,
     selected: usize,
     onselect: EventHandler<usize>,
+    #[props(default)] disabled: bool,
 ) -> Element {
     rsx! {
         span { class: "pill-select",
-            Options { label, options, selected, onselect }
+            Options { label, options, selected, onselect, disabled }
             Icon { name: IconName::Down, size: 18 }
         }
     }

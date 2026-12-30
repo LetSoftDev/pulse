@@ -146,6 +146,21 @@ async fn people_follows_new_mail() {
     .await;
 }
 
+/// As while the first mail is still coming in.
+#[tokio::test(flavor = "multi_thread")]
+async fn new_chat_follows_new_mail() {
+    let fake = FakeCore::new().await;
+    let mut app = running(&fake).await;
+    app.act(|state| new_chat::open(state, String::new()));
+    let html = app
+        .until("new chat", |html| html.contains(EN.new_chat_hint))
+        .await;
+    assert!(!html.contains("person-row"), "{html}");
+    anna_wrote(&fake).await;
+    app.until("Anna's row", |html| html.contains("person-row"))
+        .await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn an_address_is_copied() {
     let fake = FakeCore::new().await;

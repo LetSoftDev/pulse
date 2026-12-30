@@ -274,6 +274,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Fixed
 
+- The people in *New chat* and *Forward* appear as mail comes in; the list stayed empty
+  when it was opened during the first download.
 - Fast typing, a password manager or dictation no longer lose letters in the text
   fields while Pulse is busy, nor after a password was refused.
 - The menu of a message near the bottom of the chat is no longer cut off by the

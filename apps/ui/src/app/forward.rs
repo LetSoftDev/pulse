@@ -156,7 +156,7 @@ pub fn ForwardContainer(forward: Forward, accounts: Vec<AccountView>) -> Element
     let mut text = use_signal(|| forward.text.clone());
     // To whom the user agreed to forward it in the clear: to nobody else.
     let mut agreed_for = use_signal(|| forward.reveals.then(|| forward.to.clone()));
-    let people = use_people(env.pulse.clone(), to);
+    let people = use_people(env.pulse.clone(), state, to);
     let target = new_chat_target(&to());
     let mut accounts = accounts.into_iter().map(|view| view.account);
     let account = accounts.find(|account| account.id == forward.account);

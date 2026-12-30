@@ -42,7 +42,7 @@ pub fn NewChatContainer(start: NewChat, accounts: Vec<AccountView>) -> Element {
     // `None` until the user picks: then the chat goes on with its own.
     let mut picked = use_signal(|| None::<usize>);
     let busy = use_signal(|| false);
-    let people = use_people(env.pulse.clone(), text);
+    let people = use_people(env.pulse.clone(), state, text);
     let senders = senders(&accounts);
     let selected = picked().filter(|index| *index < senders.len());
     let chosen = senders.get(selected.unwrap_or(0)).cloned();
@@ -94,9 +94,14 @@ fn senders(accounts: &[AccountView]) -> Vec<(AccountId, EmailAddress)> {
 }
 
 /// The people whose name or address contains `query` (the core returns
-/// at most 50), read again as it changes.
-pub(super) fn use_people(pulse: Arc<dyn Pulse>, query: Signal<String>) -> Memo<Vec<PersonRowView>> {
+/// at most 50), read again as it changes and as new mail brings more people.
+pub(super) fn use_people(
+    pulse: Arc<dyn Pulse>,
+    state: AppState,
+    query: Signal<String>,
+) -> Memo<Vec<PersonRowView>> {
     let contacts = use_resource(move || {
+        let _ = (state.chats)();
         let query = query().trim().to_owned();
         let pulse = pulse.clone();
         async move { pulse.contacts(query).await }

@@ -600,6 +600,7 @@ pub const EN: Strings = Strings {
     saved_to: |name| format!("Saved to Downloads as {name}"),
     messages_since: |date| format!("Messages since {date}"),
     first_shown: |n| format!("The first {n} are shown. Search to find the others."),
+    subject_line: |subject| format!("Subject: {subject}"),
     forwarded_from: |name| format!("Forwarded from {name}"),
     dismiss: "Dismiss",
     forward_failed: |address| format!("Not forwarded to {address}"),

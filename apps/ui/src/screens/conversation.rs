@@ -8,7 +8,7 @@ use pulse_core::{AttachmentId, MessageId, OutboxJobId};
 
 use crate::components::{
     Avatar, AvatarSize, Bubble, ChatMenu, ChatSearchPanel, DaySeparator, FileRequest, FileState,
-    Icon, IconButton, IconName, Logo, NewMarker, SoftButton,
+    Icon, IconButton, IconName, Logo, NewMarker, SoftButton, SubjectLine,
 };
 use crate::context::use_strings;
 use crate::view::chat_menu::ChatAction;
@@ -126,7 +126,7 @@ fn DropHint(onleave: EventHandler<()>) -> Element {
     }
 }
 
-/// The day separators, the *New* marker and the bubbles.
+/// The day separators, the *New* marker, the subjects and the bubbles.
 #[component]
 fn Timeline(
     items: Vec<TimelineItem>,
@@ -149,6 +149,7 @@ fn Timeline(
             match item {
                 TimelineItem::Day(label) => rsx! { DaySeparator { label } },
                 TimelineItem::New => rsx! { NewMarker {} },
+                TimelineItem::Subject(subject) => rsx! { SubjectLine { subject } },
                 TimelineItem::Message(bubble) => {
                     let id = bubble.id;
                     let states = states_of(&bubble, &file_states);

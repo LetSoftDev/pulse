@@ -125,11 +125,14 @@ async fn a_message_in_the_clear_says_so_while_the_lock_is_closed() {
     let forged = FakeMimeCodec::mail("m1@pulse.example", "anna@pulse.example", &[OWNER], 2000);
     fake.world.arrive(&forged).await;
     app.act(|state| chats::open(state, chat));
-    app.until("the mark", |html| html.contains(EN.not_encrypted))
+    let line = r#"class="subject""#;
+    let html = app
+        .until("the mark", |html| html.contains(EN.not_encrypted))
         .await;
+    assert!(!html.contains(line), "nor does its subject count: {html}");
     ok(fake.core.set_lock(chat, Lock::Open).await);
     app.until("no mark", |html| {
-        html.contains("Body of m1") && !html.contains(EN.not_encrypted)
+        html.contains("Body of m1") && !html.contains(EN.not_encrypted) && html.contains(line)
     })
     .await;
 }

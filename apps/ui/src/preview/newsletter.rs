@@ -12,6 +12,7 @@ use crate::context::use_strings;
 use crate::i18n::Strings;
 use crate::screens::UnsubscribeDialog;
 use crate::view::chat_rows::ChatRowView;
+use crate::view::subjects;
 use crate::view::timeline::{TimelineItem, build};
 use crate::view::unsubscribe::{UnsubscribeStep, unsubscribe_view};
 
@@ -32,20 +33,29 @@ pub fn newsletter_header(s: &Strings) -> ChatRowView {
 /// Its messages.
 #[must_use]
 pub fn newsletter_timeline(s: &Strings) -> Vec<TimelineItem> {
-    let issue = |header: &str, text: &str, day: i64| {
+    let issue = |header: &str, subject: &str, text: &str, day: i64| {
         let mut view = message(header, text, at(day, 9, 0), false);
+        view.message.subject = Some(subject.to_owned());
         view.message.from = Mailbox::new(address("news@shop.example"), Some(SHOP.into()));
         view
     };
     let messages = [
         issue(
             "n1@shop.example",
+            "Sheets for every season: linen, cotton and wool, and how to choose what is best for the bed you have",
             "New in: linen sheets in four colours",
             -5,
         ),
-        issue("n2@shop.example", "Weekend prices on oak shelves", -1),
+        issue(
+            "n2@shop.example",
+            "Weekend prices",
+            "Oak shelves are cheaper until Sunday",
+            -1,
+        ),
     ];
-    build(&messages, None, NOW, &zone(), s)
+    let mut items = build(&messages, None, NOW, &zone(), s);
+    subjects::fill(&mut items, &messages, SHOP, false);
+    items
 }
 
 fn link() -> UnsubscribeLink {

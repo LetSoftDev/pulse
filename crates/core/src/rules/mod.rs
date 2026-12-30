@@ -16,6 +16,7 @@ mod reply;
 mod same_message;
 mod search_fold;
 mod sender;
+mod topic;
 
 pub use filing::{Filing, auto_category, conversation_title, file_message, refile};
 pub use folders::{SyncPlan, sync_plan, text_part_to_fetch, with_fallback_roles};
@@ -37,3 +38,4 @@ pub use reply::{
 pub use same_message::{StoredCopy, apart_from};
 pub use search_fold::{SEARCH_FOLDS, fold_for_search, fold_search_char};
 pub use sender::sender;
+pub use topic::{opens_with_topic, same_topic, topic};

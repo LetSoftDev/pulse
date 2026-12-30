@@ -612,6 +612,16 @@ a.btn-primary {
   color: var(--muted);
 }
 
+.subject {
+  align-self: center;
+  max-width: 100%;
+  font: var(--text-meta-strong);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .new-marker {
   align-self: center;
   display: flex;

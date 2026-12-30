@@ -616,6 +616,7 @@ pub const RU: Strings = Strings {
     saved_to: |name| format!("Сохранено в «Загрузки»: {name}"),
     messages_since: |date| format!("Сообщения с {date}"),
     first_shown: |n| format!("Показаны первые {n}. Остальных найдёт поиск."),
+    subject_line: |subject| format!("Тема: {subject}"),
     forwarded_from: |name| format!("Переслано от {name}"),
     dismiss: "Скрыть",
     forward_failed: |address| format!("Не удалось переслать: {address}"),

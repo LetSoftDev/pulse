@@ -1,4 +1,4 @@
-//! Lines between bubbles: the day and the *New* marker.
+//! Lines between bubbles: the day, the *New* marker and the subject.
 
 use dioxus::prelude::*;
 
@@ -9,6 +9,23 @@ use crate::context::use_strings;
 pub fn DaySeparator(#[props(into)] label: String) -> Element {
     rsx! {
         div { class: "day", role: "separator", "aria-label": "{label}", {label.clone()} }
+    }
+}
+
+/// The subject, over the message where it changes. A long one is cut; the
+/// pointer shows it whole.
+#[component]
+pub fn SubjectLine(#[props(into)] subject: String) -> Element {
+    let s = use_strings();
+    rsx! {
+        div {
+            class: "subject",
+            role: "separator",
+            "aria-label": (s.subject_line)(&subject),
+            title: "{subject}",
+            dir: "auto",
+            {subject.clone()}
+        }
     }
 }
 

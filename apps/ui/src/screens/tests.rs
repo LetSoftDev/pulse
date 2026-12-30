@@ -288,6 +288,10 @@ fn conversation_renders_days_new_marker_and_problems() {
     let new_at = html.find("new-marker").unwrap_or(0);
     let owner_at = html.find("The owner is free").unwrap_or(0);
     assert!(new_at < owner_at, "New precedes the unread message");
+    assert!(
+        html.contains(r#"aria-label="Subject: The flat on Linden Street""#),
+        "{html}"
+    );
 }
 
 #[test]

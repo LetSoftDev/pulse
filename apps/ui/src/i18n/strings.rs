@@ -1135,6 +1135,8 @@ strings! {
         remove_file: fn(&str) -> String,
         /// "Saved to Downloads as Contract.pdf".
         saved_to: fn(&str) -> String,
+        /// "Subject: Invoice": the line over a message, for screen readers.
+        subject_line: fn(&str) -> String,
         /// "Forwarded from Karol": a forwarded message's card, for screen
         /// readers.
         forwarded_from: fn(&str) -> String,

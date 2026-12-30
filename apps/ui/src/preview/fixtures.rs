@@ -19,6 +19,7 @@ use pulse_core::{
 use crate::i18n::Strings;
 use crate::view::chat_rows::{ChatRowView, row};
 use crate::view::people::{PersonRowView, person_row};
+use crate::view::subjects;
 use crate::view::timeline::{TimelineItem, build, first_unread};
 
 /// The preview's "now": Wednesday 2026-12-16, 14:55 in [`zone`].
@@ -143,12 +144,13 @@ pub fn anna_messages() -> Vec<MessageView> {
         ),
         OutboxState::Uncertain,
     );
-    let ask = message(
+    let mut ask = message(
         "p3@pulse.example",
         "Did you see the flat?",
         at(0, 14, 20),
         true,
     );
+    ask.message.subject = Some("The flat on Linden Street".into());
     let answer = message(
         "p4@pulse.example",
         "Just left. It’s bright and really quiet",
@@ -180,7 +182,9 @@ pub fn anna_messages() -> Vec<MessageView> {
 #[must_use]
 pub fn anna_timeline(s: &Strings) -> Vec<TimelineItem> {
     let messages = anna_messages();
-    build(&messages, first_unread(&messages), NOW, &zone(), s)
+    let mut items = build(&messages, first_unread(&messages), NOW, &zone(), s);
+    subjects::fill(&mut items, &messages, "Anna", false);
+    items
 }
 
 /// Anna's conversation with two forwards (F-P12-Forwarded): Karol's
@@ -225,7 +229,11 @@ pub fn forwarded_timeline(s: &Strings) -> Vec<TimelineItem> {
     // A reply to mail that is not in the chat: its quote is offered.
     messages[2].message.quoted_text =
         Some("On Tue, 15 Dec 2026, Karol wrote:\n> Shall we meet at the office?".into());
-    build(&messages, None, NOW, &zone(), s)
+    messages[1].message.subject = Some("Fwd: Keys".into());
+    messages[3].message.subject = Some("Fwd: Moving".into());
+    let mut items = build(&messages, None, NOW, &zone(), s);
+    subjects::fill(&mut items, &messages, "Anna", false);
+    items
 }
 
 /// The id of the `n`th sample conversation: the same on every call, so

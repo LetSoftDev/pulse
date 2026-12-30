@@ -36,6 +36,7 @@ use crate::view::files::eml_name;
 use crate::view::pages::{PAGE_SIZE, has_more, merge_older, refresh_newest};
 use crate::view::photos::fill;
 use crate::view::read_marks::Visit;
+use crate::view::subjects;
 use crate::view::timeline::{QuoteView, build, first_unread, quote};
 use crate::view::uploads;
 
@@ -98,13 +99,16 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
         let messages = pages.messages.read();
         let new_from = (pages.new_from)().flatten();
         let mut items = build(&messages, new_from, now, tz, s);
+        let locked = lock::is_closed(state, id);
+        let title = item.title.as_deref().unwrap_or_default();
+        subjects::fill(&mut items, &messages, title, locked);
         fill(&mut items, &photos.read());
         if thread {
             authors::fill(&mut items, &messages);
         }
         uploads::fill(&mut items, &messages, &state.uploads.read(), s);
         fill_encryption(&mut items, &state.decrypting.read());
-        if lock::is_closed(state, id) {
+        if locked {
             mark_clear(&mut items, s);
         }
         let has_incoming = messages

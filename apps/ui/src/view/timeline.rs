@@ -22,6 +22,9 @@ pub enum TimelineItem {
     Day(String),
     /// The *New* marker, before the first unread message.
     New,
+    /// What the messages from here on are about
+    /// ([`subjects::fill`](crate::view::subjects::fill)).
+    Subject(String),
     /// A message.
     Message(Box<BubbleView>),
 }

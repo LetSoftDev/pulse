@@ -8,6 +8,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- The subject in a chat: a line over the message where it changes, so one conversation is
+  told from the next. Newsletters and forwarded messages show theirs too.
 - Pulse can be the Mac's default mail app: *Settings → General*. A link to an email
   address then opens *New chat* with the address and the text filled in. No link sends
   anything by itself.

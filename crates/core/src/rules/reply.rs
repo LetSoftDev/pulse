@@ -40,10 +40,10 @@ pub fn reply_references(parent_references: &[String], parent_id: Option<&str>) -
 /// Prefixes that already mark a reply, in the languages Pulse ships and
 /// the ones common in its users' mail (German `AW`, Nordic `SV`, Dutch
 /// `Antw`, Russian `Ответ`/`Отв`).
-const REPLY_PREFIXES: &[&str] = &["re", "aw", "sv", "antw", "ответ", "отв"];
+pub(super) const REPLY_PREFIXES: &[&str] = &["re", "aw", "sv", "antw", "ответ", "отв"];
 
 /// Prefixes that already mark a forward (`WG` German, `Пересл` Russian).
-const FORWARD_PREFIXES: &[&str] = &["fwd", "fw", "wg", "пересл"];
+pub(super) const FORWARD_PREFIXES: &[&str] = &["fwd", "fw", "wg", "пересл"];
 
 /// The subject of a reply: `Re: ` before the original, unless it already
 /// carries a reply prefix, so threads do not grow `Re: Re: Re:`.

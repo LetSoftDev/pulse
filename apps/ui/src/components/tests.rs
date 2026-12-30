@@ -20,7 +20,7 @@ pub(super) fn render(body: fn() -> Element) -> String {
     dioxus_ssr::render(&dom(Language::English, Theme::Light, body))
 }
 
-fn row(unread: bool) -> ChatRowView {
+pub(super) fn row(unread: bool) -> ChatRowView {
     ChatRowView {
         id: ConversationId::new(),
         title: "Lunch".into(),

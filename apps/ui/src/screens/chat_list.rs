@@ -1,9 +1,11 @@
 //! P09: the chat-list column with search, categories, banners and the
 //! bottom navigation.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use dioxus::html::ScrollBehavior;
+use dioxus::html::geometry::PixelsVector2D;
 use dioxus::prelude::*;
 use pulse_core::ConversationId;
 use pulse_core::model::Category;
@@ -14,6 +16,7 @@ use crate::components::{
 use crate::context::use_strings;
 use crate::view::chat_rows::ChatRowView;
 use crate::view::keys::{NavKey, list_move};
+use crate::view::scrolling::out_of_sight;
 
 pub use crate::view::chat_menu::CATEGORIES;
 
@@ -131,13 +134,20 @@ fn ChatRows(
     // moves keeps its element (and `onmounted` does not run again).
     let mut mounted = use_signal(HashMap::<ConversationId, Rc<MountedData>>::new);
     let ids: Rc<[ConversationId]> = rows.iter().map(|row| row.id).collect();
+    // The elements of rows that are gone have become those of others.
+    let shown: HashSet<_> = ids.iter().copied().collect();
+    if mounted.peek().keys().any(|id| !shown.contains(id)) {
+        mounted.write().retain(|id, _| shown.contains(id));
+    }
+    let mut list = use_signal(|| None::<Rc<MountedData>>);
+    use_effect(use_reactive!(|selected| show_row(mounted, list, selected)));
     // The selected row, else the first, is the one in the tab order.
     let focusable = rows
         .iter()
         .position(|row| Some(row.id) == selected)
         .unwrap_or(0);
     rsx! {
-        div { class: "rows",
+        div { class: "rows", onmounted: move |event| list.set(Some(event.data())),
             if archive {
                 button { r#type: "button", class: "btn-text archive-toggle", onclick: move |_| onarchive.call(false), {s.back_to_chats} }
             }
@@ -176,6 +186,35 @@ fn ChatRows(
             }
         }
     }
+}
+
+/// Scrolls `list` so far that the row of the chat just opened is seen: a key
+/// opens chats that are out of sight. Measured here, since Dioxus 0.7 loses
+/// the option of `scrollIntoView` that leaves a row in sight alone.
+fn show_row(
+    mounted: Signal<HashMap<ConversationId, Rc<MountedData>>>,
+    list: Signal<Option<Rc<MountedData>>>,
+    opened: Option<ConversationId>,
+) {
+    let row = opened.and_then(|id| mounted.peek().get(&id).cloned());
+    let (Some(row), Some(list)) = (row, list.peek().clone()) else {
+        return;
+    };
+    spawn(async move {
+        // Best effort: a renderer that cannot measure leaves the list.
+        let (Ok(row), Ok(shown), Ok(offset)) = (
+            row.get_client_rect().await,
+            list.get_client_rect().await,
+            list.get_scroll_offset().await,
+        ) else {
+            return;
+        };
+        let missing = out_of_sight(row.y_range(), shown.y_range());
+        if missing != 0.0 {
+            let to = PixelsVector2D::new(offset.x, offset.y + missing);
+            let _ = list.scroll(to, ScrollBehavior::Instant).await;
+        }
+    });
 }
 
 /// Moves the focus from row `index` as `key` asks.

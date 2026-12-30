@@ -13,7 +13,7 @@ use dioxus_desktop::{
 };
 use dispatch2::DispatchQueue;
 use objc2::MainThreadMarker;
-use objc2_app_kit::NSApplication;
+use objc2_app_kit::{NSApplication, NSEventType};
 
 use crate::{menu, tray};
 
@@ -36,6 +36,21 @@ pub fn on_main(work: impl FnOnce() + Send + 'static) {
 /// The window, on the main thread while it exists.
 fn window() -> Option<DesktopContext> {
     WINDOW.with_borrow(|window| window.as_ref()?.upgrade())
+}
+
+/// Whether the window is there to be seen: neither closed nor in the Dock.
+/// Only on the main thread.
+pub fn is_visible() -> bool {
+    window().is_some_and(|window| window.is_visible())
+}
+
+/// Whether the key being pressed is held down and repeats. Only on the main
+/// thread.
+pub fn key_repeats() -> bool {
+    let event = MainThreadMarker::new()
+        .and_then(|main_thread| NSApplication::sharedApplication(main_thread).currentEvent());
+    // Only keys can be asked whether they repeat.
+    event.is_some_and(|event| event.r#type() == NSEventType::KeyDown && event.isARepeat())
 }
 
 /// Brings the window to the front, also out of the Dock. Only on the main
@@ -62,7 +77,7 @@ pub fn stop_hiding() {
     LEAVING.set(false);
     if let Some(window) = window() {
         window.set_close_behavior(WindowCloseBehaviour::WindowCloses);
-        if !window.is_visible() {
+        if !is_visible() {
             show();
         }
     }

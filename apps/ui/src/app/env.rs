@@ -15,6 +15,7 @@ use tokio::sync::{broadcast, watch};
 
 use super::drafts::DraftKeeper;
 use crate::screens::StartProblem;
+use crate::view::neighbour::Step;
 
 /// Saves a file to the user's Downloads under the given name (or a
 /// numbered one, never overwriting) and returns the name it got.
@@ -93,6 +94,16 @@ pub enum MenuCommand {
     Search,
     /// Search in all chats.
     SearchAll,
+    /// Open the chat next to the open one in the list.
+    OpenNeighbour(Step),
+    /// Write in the open chat.
+    Reply,
+    /// Archive the open chat, or bring it back.
+    Archive,
+    /// Mark the open chat read, or unread.
+    MarkRead,
+    /// Open the settings.
+    Settings,
 }
 
 /// Commands from the menu bar. The chat list subscribes; without it (no

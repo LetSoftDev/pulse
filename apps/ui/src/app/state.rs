@@ -113,6 +113,8 @@ pub struct AppState {
     pub removals: Signal<Vec<Removal>>,
     /// The open question before removing an account.
     pub removal_question: Signal<Option<RemovalQuestion>>,
+    /// Whether the dialog of the user's own accent is open.
+    pub picking_accent: Signal<bool>,
     /// The open question before a key is made for an account.
     pub making_key: Signal<Option<MakingKey>>,
     /// Whose key the open dialog shows.
@@ -175,6 +177,7 @@ impl AppState {
             uploads: Signal::new(Uploads::new()),
             removals: Signal::new(Vec::new()),
             removal_question: Signal::new(None),
+            picking_accent: Signal::new(false),
             making_key: Signal::new(None),
             checking_key: Signal::new(None),
             lock: Signal::new(None),

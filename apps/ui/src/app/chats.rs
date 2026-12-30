@@ -16,6 +16,7 @@ use super::encryption;
 use super::env::AppEnv;
 use super::forward::ForwardBanners;
 use super::menu_commands::use_menu_commands;
+use super::neighbours::{ListKey, Loaded, use_neighbours};
 use super::new_chat;
 use super::original;
 use super::row_menu;
@@ -36,18 +37,20 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
     let s = use_strings();
     let query = search::use_query(state.search);
     let (pulse, clock, time_zone) = (env.pulse.clone(), env.clock.clone(), env.time_zone.clone());
-    let items = use_resource(move || {
+    let items: Loaded = use_resource(move || {
         let list = ((state.category)(), (state.archive)());
         let filters = (state.search_filters)();
         let _ = (state.chats)();
         let text = query.read().clone().unwrap_or_default();
+        let key = ListKey::read(state, &text);
         let query = filters.query(&text, clock.now(), &time_zone);
         let pulse = pulse.clone();
-        async move { Listed::load(pulse, list, query).await }
+        async move { (key, Listed::load(pulse, list, query).await) }
     });
-    use_menu_commands(&env, state);
+    let neighbours = use_neighbours(items, state);
+    use_menu_commands(&env, state, neighbours);
     let rows = match &*items.read() {
-        Some(Ok(listed)) => listed.rows(&env, s),
+        Some((_, Ok(listed))) => listed.rows(&env, s),
         _ => Vec::new(),
     };
     let pane = (state.pane)();
@@ -88,7 +91,7 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
             filters: rsx! { SearchFilters { query } },
             onreset: (state.search_filters)().is_set().then(|| EventHandler::new(move |()| search::reset(state))),
             onopen: move |id| match &*items.peek() {
-                Some(Ok(listed)) => listed.open(state, id),
+                Some((_, Ok(listed))) => listed.open(state, id),
                 _ => open(state, id),
             },
             menu_for: (state.row_menu)().map(|menu| menu.chat),
@@ -109,7 +112,7 @@ pub fn show_archive(state: AppState, shown: bool) {
 
 /// A bottom tab: *Chats* leaves an open conversation open; *People*,
 /// *Files* and *Settings* open with a fresh notice line.
-fn switch_tab(state: AppState, tab: Tab) {
+pub(super) fn switch_tab(state: AppState, tab: Tab) {
     let (mut pane, mut notice) = (state.pane, state.notice);
     let target = match tab {
         Tab::People => Pane::People,
@@ -156,7 +159,7 @@ pub fn open(state: AppState, id: ConversationId) {
 }
 
 /// The chats the list shows.
-enum Listed {
+pub(super) enum Listed {
     /// The category's main list or its archive.
     Chats(Vec<ChatListItem>),
     /// What the search found.
@@ -178,6 +181,17 @@ impl Listed {
         pulse.chat_list(list).await.map(Self::Chats)
     }
 
+    /// The chats, from the top.
+    pub(super) fn ids(&self) -> Vec<ConversationId> {
+        match self {
+            Self::Chats(items) => items.iter().map(|item| item.conversation_id).collect(),
+            Self::Found(found) => {
+                let chats = found.iter().map(|(item, _)| item.conversation_id);
+                chats.collect()
+            }
+        }
+    }
+
     /// The rows as they show now.
     fn rows(&self, env: &AppEnv, s: &'static Strings) -> Vec<ChatRowView> {
         let (now, tz) = (env.clock.now(), &env.time_zone);
@@ -191,7 +205,7 @@ impl Listed {
     }
 
     /// Opens chat `id`, at the message it was found by if it was.
-    fn open(&self, state: AppState, id: ConversationId) {
+    pub(super) fn open(&self, state: AppState, id: ConversationId) {
         let hit = match self {
             Self::Chats(_) => None,
             Self::Found(found) => found.iter().find(|(item, _)| item.conversation_id == id),

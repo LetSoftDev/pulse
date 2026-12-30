@@ -19,10 +19,12 @@ use crate::view::timeline::QuoteView;
 #[component]
 pub(super) fn AppearanceGroup(
     settings: Settings,
+    /// Whether the dialog of the user's own accent is open.
+    picking: bool,
+    onpicking: EventHandler<bool>,
     onchange: EventHandler<SettingChange>,
 ) -> Element {
     let s = use_strings();
-    let mut picking = use_signal(|| false);
     let light = LIGHT_THEMES
         .map(|theme| theme_tile(light_theme_name(theme, s), Some(theme.as_str()), None));
     let dark =
@@ -69,18 +71,18 @@ pub(super) fn AppearanceGroup(
                     OwnAccentButton {
                         own: settings.own_accent,
                         chosen: settings.accent == Accent::Own,
-                        onclick: move |()| picking.set(true),
+                        onclick: move |()| onpicking.call(true),
                     }
                 }
             }
-            if picking() {
+            if picking {
                 OwnAccentDialog {
                     settings,
                     onapply: move |(accent, messages): (Rgb, OwnMessages)| {
-                        picking.set(false);
+                        onpicking.call(false);
                         onchange.call(SettingChange::OwnAccent(accent, messages));
                     },
-                    oncancel: move |()| picking.set(false),
+                    oncancel: move |()| onpicking.call(false),
                 }
             }
         }

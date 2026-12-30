@@ -1,5 +1,14 @@
 //! Keyboard rules (plan decision 11): moving through the chat list and
-//! the composer's Enter.
+//! the composer's Enter, and which keys are left to the menu bar.
+
+use dioxus::prelude::Modifiers;
+
+/// Whether a key was pressed without ⌘, ⌥ or ⌃: with them it is a command of
+/// the menu bar, which gets only the keys the page leaves alone.
+#[must_use]
+pub fn is_plain(modifiers: Modifiers) -> bool {
+    !modifiers.intersects(Modifiers::META | Modifiers::ALT | Modifiers::CONTROL)
+}
 
 /// A key that moves the focus in a list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -56,6 +56,8 @@ pub use setting_row::{SettingRow, SettingsGroup};
 pub use switch::Switch;
 
 #[cfg(test)]
+mod arrow_keys_tests;
+#[cfg(test)]
 mod control_tests;
 #[cfg(test)]
 mod file_card_tests;

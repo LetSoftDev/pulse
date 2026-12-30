@@ -28,10 +28,15 @@ closed, and stops the runtime when Pulse quits.
   copied from a web page.
 - **Menu bar and Dock:** `src/menu.rs` builds the menu bar in the
   system's language and again whenever the app's language changes; its own
-  commands (*New Chat* ⌘N, *Search* ⌘F, *Search All Chats* ⇧⌘F) go to the
-  UI, which decides what they do. The Dock icon shows the number of
+  commands (*New Chat* ⌘N, *Search* ⌘F, the *Chat* menu, …) go to the
+  UI, which decides what they do (`pulse-ui`, `src/app/menu_commands.rs`).
+  With the window closed they bring it back, but those for the open chat do
+  nothing. The page gets a key first and the menu bar only what it leaves
+  alone: a handler of the page must let the keys of the menu pass
+  (`view::keys::is_plain`). The Dock icon shows the number of
   unread messages. Neither can be tested headless: after
-  changing them, try the keys and a language change in a window.
+  changing them, try the keys, also while the cursor is in the message
+  field, and a language change in a window.
 - **Without the window (ADR 0030):** closing it only hides it
   (`src/main_window.rs`). `src/background.rs` watches the core and
   `src/system_side.rs` keeps the menu bar icon (`src/tray.rs`, its blinking dot

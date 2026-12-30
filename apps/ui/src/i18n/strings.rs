@@ -1052,8 +1052,12 @@ strings! {
         menu_file,
         /// Menu bar: the Edit menu.
         menu_edit,
+        /// Menu bar: the Chat menu.
+        menu_chat,
         /// Menu bar: the Window menu.
         menu_window,
+        /// Menu item: open the settings.
+        menu_settings,
         /// Menu item: hide Pulse.
         menu_hide,
         /// Menu item: hide the other apps.
@@ -1082,6 +1086,14 @@ strings! {
         menu_select_all,
         /// Menu item: search in every chat.
         menu_search_all,
+        /// Menu item: open the chat below in the list.
+        menu_next_chat,
+        /// Menu item: open the chat above in the list.
+        menu_previous_chat,
+        /// Menu item: archive the open chat, or bring it back.
+        menu_archive,
+        /// Menu item: mark the open chat read, or unread.
+        menu_mark_read,
         /// Menu item: minimize the window.
         menu_minimize,
         /// Menu item: zoom the window.

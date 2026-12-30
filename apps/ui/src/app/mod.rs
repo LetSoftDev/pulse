@@ -24,6 +24,7 @@ pub mod key_check;
 pub mod lock;
 mod mail_links;
 pub mod menu_commands;
+mod neighbours;
 pub mod new_chat;
 pub mod notice_clicks;
 pub mod original;
@@ -55,6 +56,8 @@ pub use state::{AppState, Pane};
 mod attach_tests;
 #[cfg(test)]
 mod chat_actions_tests;
+#[cfg(test)]
+mod chat_keys_tests;
 #[cfg(test)]
 mod chat_search_tests;
 #[cfg(test)]

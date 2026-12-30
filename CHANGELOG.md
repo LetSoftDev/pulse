@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Keys for the open chat, in the new *Chat* menu: ⌥⌘↓ and ⌥⌘↑ go to the next and the
+  previous chat of the list, ⌘R to the message field, ⌃⌘A archives the chat or brings
+  it back, ⇧⌘U marks it unread or read. ⌘, opens Settings.
 - The subject in a chat: a line over the message where it changes, so one conversation is
   told from the next. Newsletters and forwarded messages show theirs too.
 - Pulse can be the Mac's default mail app: *Settings → General*. A link to an email

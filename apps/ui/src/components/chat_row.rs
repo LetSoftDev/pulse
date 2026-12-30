@@ -7,7 +7,7 @@ use super::icon::{Icon, IconName};
 use super::menu::MenuPoint;
 use crate::context::use_strings;
 use crate::view::chat_rows::{ChatRowView, PreviewTone};
-use crate::view::keys::NavKey;
+use crate::view::keys::{NavKey, is_plain};
 
 /// A chat-list row: a button that opens the conversation. Only the
 /// `focusable` row is in the tab order (roving `tabindex`); the arrows,
@@ -44,7 +44,8 @@ pub fn ChatRow(
                 onmenu.call(MenuPoint { x: at.x, y: at.y });
             },
             onkeydown: move |event| {
-                if let Some(key) = NavKey::from_key(&event.key().to_string()) {
+                let key = NavKey::from_key(&event.key().to_string());
+                if let Some(key) = key.filter(|_| is_plain(event.modifiers())) {
                     event.prevent_default();
                     onkey.call(key);
                 }

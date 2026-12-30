@@ -77,7 +77,7 @@ fn OpenRowMenu(menu: RowMenu) -> Element {
 
 /// The chat's title and what its menu offers: the same as the menu in the
 /// open conversation. `None` if the chat is gone.
-async fn load(
+pub(super) async fn load(
     pulse: Arc<dyn Pulse>,
     chat: ConversationId,
 ) -> Option<(Option<String>, Vec<ChatAction>)> {

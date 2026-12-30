@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use dioxus::prelude::*;
 
-use crate::view::keys::radio_move;
+use crate::view::keys::{is_plain, radio_move};
 
 /// One choice: what it looks like and, where that has no words, its name.
 #[derive(Clone, PartialEq)]
@@ -47,7 +47,8 @@ pub fn RadioGroup(
                     tabindex: if index == tab_stop { "0" } else { "-1" },
                     onclick: move |_| onselect.call(index),
                     onkeydown: move |event| {
-                        let Some(next) = radio_move(&event.key().to_string(), index, len) else {
+                        let next = radio_move(&event.key().to_string(), index, len);
+                        let Some(next) = next.filter(|_| is_plain(event.modifiers())) else {
                             return;
                         };
                         event.prevent_default();

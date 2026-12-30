@@ -34,7 +34,8 @@ pub use own_accent::OwnAccentDialog;
 
 /// The settings pane. `removals` are accounts being removed (they have
 /// left `accounts`); `encryption` are the keys, and `onkey` makes, replaces or
-/// saves one; `is_default_mail` is `None` if this Pulse cannot be, and
+/// saves one; `picking_accent` is whether the dialog of the user's own accent
+/// is open; `is_default_mail` is `None` if this Pulse cannot be, and
 /// `ondefaultmail` asks macOS for it; `image_senders` are those whose remote images load,
 /// and `onforget` takes one off; `notice` is the pane's notice line; `export` is the
 /// export form of *Your data*; `onwipe` asks to delete all local data.
@@ -44,6 +45,8 @@ pub fn SettingsPane(
     removals: Vec<Removal>,
     encryption: Vec<EncryptionRowView>,
     settings: Settings,
+    #[props(default)] picking_accent: bool,
+    #[props(default)] onpicking_accent: EventHandler<bool>,
     is_default_mail: Option<bool>,
     ondefaultmail: EventHandler<()>,
     image_senders: Vec<ImageSenderRow>,
@@ -79,7 +82,7 @@ pub fn SettingsPane(
                 NotificationsGroup { notifications: settings.notifications, onchange }
                 StorageGroup { cache_bytes: settings.attachment_cache_bytes, onchange }
                 ImageSendersGroup { senders: image_senders, onforget }
-                AppearanceGroup { settings, onchange }
+                AppearanceGroup { settings, picking: picking_accent, onpicking: onpicking_accent, onchange }
                 LanguageGroup { language: settings.language, onchange }
                 DataGroup { export, onexport }
                 DangerGroup { busy: exporting, onwipe }

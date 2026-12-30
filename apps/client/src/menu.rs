@@ -10,18 +10,56 @@ use dioxus_desktop::muda::{
 use dioxus_desktop::use_muda_event_handler;
 use pulse_ui::app::{MenuCommand, MenuCommands};
 use pulse_ui::i18n::Strings;
+use pulse_ui::view::neighbour::Step;
+
+use crate::main_window;
 
 /// The id macOS reports *Quit Pulse* with, here and in the menu of the menu
 /// bar icon. Not macOS's own item: that one ends Pulse with the page still
 /// there, and WebKit could write to its folders after they were deleted.
 pub const QUIT: &str = "quit-pulse";
 
-/// The commands for the UI, by the ids macOS reports them with.
-const COMMANDS: [(&str, MenuCommand); 3] = [
-    ("new-chat", MenuCommand::NewChat),
-    ("search", MenuCommand::Search),
-    ("search-all", MenuCommand::SearchAll),
+/// The commands for the UI.
+const COMMANDS: [MenuCommand; 9] = [
+    MenuCommand::NewChat,
+    MenuCommand::Search,
+    MenuCommand::SearchAll,
+    MenuCommand::OpenNeighbour(Step::Next),
+    MenuCommand::OpenNeighbour(Step::Previous),
+    MenuCommand::Reply,
+    MenuCommand::Archive,
+    MenuCommand::MarkRead,
+    MenuCommand::Settings,
 ];
+
+/// The id macOS reports `command` with.
+const fn id_of(command: MenuCommand) -> &'static str {
+    match command {
+        MenuCommand::NewChat => "new-chat",
+        MenuCommand::Search => "search",
+        MenuCommand::SearchAll => "search-all",
+        MenuCommand::OpenNeighbour(Step::Next) => "next-chat",
+        MenuCommand::OpenNeighbour(Step::Previous) => "previous-chat",
+        MenuCommand::Reply => "reply",
+        MenuCommand::Archive => "archive",
+        MenuCommand::MarkRead => "mark-read",
+        MenuCommand::Settings => "settings",
+    }
+}
+
+/// Whether `command` is for the open chat, which must then be seen.
+const fn is_for_open_chat(command: MenuCommand) -> bool {
+    match command {
+        MenuCommand::OpenNeighbour(_)
+        | MenuCommand::Reply
+        | MenuCommand::Archive
+        | MenuCommand::MarkRead => true,
+        MenuCommand::NewChat
+        | MenuCommand::Search
+        | MenuCommand::SearchAll
+        | MenuCommand::Settings => false,
+    }
+}
 
 thread_local! {
     /// The menu bar shown last: macOS does not keep its items alive.
@@ -44,21 +82,31 @@ pub fn show(s: &Strings) {
     }
 }
 
-/// Passes the commands chosen in the menu bar on to the UI.
+/// Passes the commands chosen in the menu bar on to the UI. A closed window
+/// comes back for them, but not for those that change a chat nobody sees.
 pub fn use_menu_commands(commands: Option<MenuCommands>) {
     use_muda_event_handler(move |event| {
-        if let (Some(commands), Some(command)) = (&commands, command_of(event.id().as_ref())) {
-            // Nobody listens until there is an account.
-            let _ = commands.send(command);
+        let (Some(commands), Some(command)) = (&commands, command_of(event.id().as_ref())) else {
+            return;
+        };
+        // Held down, a key would open chat after chat, and mark them read.
+        if main_window::key_repeats() {
+            return;
         }
+        if !main_window::is_visible() {
+            if is_for_open_chat(command) {
+                return;
+            }
+            // Later: the event loop is still busy with this event.
+            main_window::on_main(main_window::show);
+        }
+        // Nobody listens until there is an account.
+        let _ = commands.send(command);
     });
 }
 
 fn command_of(id: &str) -> Option<MenuCommand> {
-    COMMANDS
-        .iter()
-        .find(|(known, _)| *known == id)
-        .map(|(_, command)| *command)
+    COMMANDS.into_iter().find(|command| id_of(*command) == id)
 }
 
 /// The menu bar in the language of `s`. macOS names the first menu after
@@ -68,6 +116,13 @@ fn menu_bar(s: &Strings) -> Result<Menu> {
         "Pulse",
         true,
         &[
+            &item(
+                id_of(MenuCommand::Settings),
+                s.menu_settings,
+                Modifiers::SUPER,
+                Code::Comma,
+            ),
+            &System::separator(),
             &System::hide(Some(s.menu_hide)),
             &System::hide_others(Some(s.menu_hide_others)),
             &System::show_all(Some(s.menu_show_all)),
@@ -79,7 +134,12 @@ fn menu_bar(s: &Strings) -> Result<Menu> {
         s.menu_file,
         true,
         &[
-            &item("new-chat", s.new_chat, Modifiers::SUPER, Code::KeyN),
+            &item(
+                id_of(MenuCommand::NewChat),
+                s.new_chat,
+                Modifiers::SUPER,
+                Code::KeyN,
+            ),
             &System::separator(),
             &System::close_window(Some(s.menu_close_window)),
         ],
@@ -97,10 +157,21 @@ fn menu_bar(s: &Strings) -> Result<Menu> {
             &System::paste(Some(s.menu_paste)),
             &System::select_all(Some(s.menu_select_all)),
             &System::separator(),
-            &item("search", s.search, Modifiers::SUPER, Code::KeyF),
-            &item("search-all", s.menu_search_all, everywhere, Code::KeyF),
+            &item(
+                id_of(MenuCommand::Search),
+                s.search,
+                Modifiers::SUPER,
+                Code::KeyF,
+            ),
+            &item(
+                id_of(MenuCommand::SearchAll),
+                s.menu_search_all,
+                everywhere,
+                Code::KeyF,
+            ),
         ],
     )?;
+    let chat = chat_menu(s)?;
     let window = Submenu::with_items(
         s.menu_window,
         true,
@@ -110,7 +181,53 @@ fn menu_bar(s: &Strings) -> Result<Menu> {
             &System::fullscreen(Some(s.menu_fullscreen)),
         ],
     )?;
-    Menu::with_items(&[&app, &file, &edit, &window])
+    Menu::with_items(&[&app, &file, &edit, &chat, &window])
+}
+
+/// What can be done with the open chat. ⌘↓ and ⌥↓ alone move the cursor in
+/// a text, so the way through the list takes both; the other keys are those
+/// of Apple's Mail.
+fn chat_menu(s: &Strings) -> Result<Submenu> {
+    let list = Modifiers::SUPER | Modifiers::ALT;
+    let archive = Modifiers::SUPER | Modifiers::CONTROL;
+    let mark = Modifiers::SUPER | Modifiers::SHIFT;
+    Submenu::with_items(
+        s.menu_chat,
+        true,
+        &[
+            &item(
+                id_of(MenuCommand::OpenNeighbour(Step::Next)),
+                s.menu_next_chat,
+                list,
+                Code::ArrowDown,
+            ),
+            &item(
+                id_of(MenuCommand::OpenNeighbour(Step::Previous)),
+                s.menu_previous_chat,
+                list,
+                Code::ArrowUp,
+            ),
+            &System::separator(),
+            &item(
+                id_of(MenuCommand::Reply),
+                s.reply,
+                Modifiers::SUPER,
+                Code::KeyR,
+            ),
+            &item(
+                id_of(MenuCommand::Archive),
+                s.menu_archive,
+                archive,
+                Code::KeyA,
+            ),
+            &item(
+                id_of(MenuCommand::MarkRead),
+                s.menu_mark_read,
+                mark,
+                Code::KeyU,
+            ),
+        ],
+    )
 }
 
 fn item(id: &str, text: &str, keys: Modifiers, key: Code) -> MenuItem {
@@ -123,9 +240,9 @@ mod tests {
 
     #[test]
     fn only_our_own_items_are_commands() {
-        assert_eq!(command_of("new-chat"), Some(MenuCommand::NewChat));
-        assert_eq!(command_of("search"), Some(MenuCommand::Search));
-        assert_eq!(command_of("search-all"), Some(MenuCommand::SearchAll));
+        for command in COMMANDS {
+            assert_eq!(command_of(id_of(command)), Some(command));
+        }
         assert_eq!(command_of(QUIT), None);
         assert_eq!(command_of("1003"), None);
     }

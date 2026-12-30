@@ -62,6 +62,9 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
     let export = use_signal(ExportForm::default);
     let removable = accounts.clone();
     let asking = use_signal(|| false);
+    let mut picking_accent = state.picking_accent;
+    // A clicked notification leaves Settings under the dialog.
+    use_drop(move || picking_accent.set(false));
     let is_default_mail = use_is_default_mail(&env, state);
     let default_mail = env.platform.default_mail.clone();
     rsx! {
@@ -70,6 +73,8 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
             removals: (state.removals)(),
             encryption: accounts.iter().map(encryption_row).collect::<Vec<_>>(),
             settings: current,
+            picking_accent: (state.picking_accent)(),
+            onpicking_accent: move |open| picking_accent.set(open),
             is_default_mail,
             ondefaultmail: move |()| {
                 if let Some(default_mail) = default_mail.clone() {

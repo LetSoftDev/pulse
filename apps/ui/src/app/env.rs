@@ -127,7 +127,7 @@ pub struct Platform {
     pub save_download: SaveDownload,
     /// Opening a file in another app.
     pub open_file: OpenFile,
-    /// Copying an address.
+    /// Copying an address or a sign-in code.
     pub copy_text: CopyText,
     /// Deleting all local data.
     pub wipe: Wipe,

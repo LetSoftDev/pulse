@@ -28,7 +28,7 @@ pub fn topic(subject: &str) -> Option<String> {
 
 /// Soft hyphen, zero-width space, word joiner and byte order mark. Not the
 /// zero-width joiner: emoji are put together with it.
-const fn has_no_width(c: char) -> bool {
+pub(super) const fn has_no_width(c: char) -> bool {
     matches!(c, '\u{AD}' | '\u{200B}' | '\u{2060}' | '\u{FEFF}')
 }
 

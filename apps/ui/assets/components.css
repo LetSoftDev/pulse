@@ -737,6 +737,16 @@ a.btn-primary {
   text-wrap: pretty;
 }
 
+/* The sign-in code of a message, below its bubble: it stands on the chat's
+   background, as the bubble does. */
+
+.copy-code {
+  max-width: 100%;
+  background: var(--surface);
+  box-shadow: var(--shadow-bubble);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Who wrote a message of a thread, above its bubble. */
 
 .author-line {

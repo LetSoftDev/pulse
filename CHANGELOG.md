@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- *Copy code* under a message with a sign-in code: the button shows the code and puts it
+  on the clipboard. It is there only if the message itself calls the number
+  a code; in any doubt there is no button.
 - Keys for the open chat, in the new *Chat* menu: ⌥⌘↓ and ⌥⌘↑ go to the next and the
   previous chat of the list, ⌘R to the message field, ⌃⌘A archives the chat or brings
   it back, ⇧⌘U marks it unread or read. ⌘, opens Settings.

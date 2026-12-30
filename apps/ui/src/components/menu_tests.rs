@@ -33,7 +33,7 @@ fn message() -> Element {
     }
 }
 
-fn click_at(x: f64, y: f64) -> Event<dyn Any> {
+pub(crate) fn click_at(x: f64, y: f64) -> Event<dyn Any> {
     let at = Coordinates::new(
         ScreenPoint::new(x, y),
         ClientPoint::new(x, y),

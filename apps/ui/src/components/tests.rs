@@ -5,6 +5,7 @@ use dioxus::prelude::*;
 use pulse_core::model::{MessageStatus, Theme};
 use pulse_core::{ConversationId, MessageId, OutboxJobId};
 
+use super::copy_code::CopyCode;
 use super::*;
 use crate::i18n::EN;
 use crate::i18n::Language;
@@ -60,6 +61,7 @@ pub(super) fn bubble(outgoing: bool) -> BubbleView {
         id: MessageId::new(),
         outgoing,
         text: "Quiet is all I need".into(),
+        code: None,
         time_line: "14:31, sent".into(),
         status: if outgoing {
             MessageStatus::Sent
@@ -510,4 +512,22 @@ fn a_locked_bubble_offers_decrypt_instead_of_its_text() {
     assert!(html.contains(EN.locked_not_loaded), "{html}");
     assert!(html.contains(EN.decrypt), "{html}");
     assert!(!html.contains("encryption-line"), "{html}");
+}
+
+#[test]
+fn the_code_button_says_what_it_copies() {
+    let before = render(|| {
+        rsx! { CopyCode { code: "482913", copied: false, oncopy: |_| {} } }
+    });
+    let after = render(|| {
+        rsx! { CopyCode { code: "482913", copied: true, oncopy: |_| {} } }
+    });
+    assert!(before.contains("Copy code 482913"), "{before}");
+    assert!(!before.contains("Copied"), "{before}");
+    // On the button, and for a screen reader; the name of the button stays.
+    assert_eq!(after.matches("Copied").count(), 2, "{after}");
+    assert!(
+        after.contains(r#"aria-label="Copy code 482913""#),
+        "{after}"
+    );
 }

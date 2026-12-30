@@ -1,0 +1,624 @@
+- | Password changed | Your password was changed. / Enter the code from your app if asked. / 4821
+- | Your Northfold verification | We texted a security code to your phone. Case 482913 was opened for you.
+- | Security alert | A login code was requested from device 48213 in Berlin.
+- | New sign-in | Someone used a backup code to sign in to account 7728193.
+- | Confirm your booking | Your confirmation code is 482913. Check in online.
+- | Your table is confirmed | Confirmation code: 482913 / See you at 19:30.
+- | Your appointment is confirmed | Confirmation code 482913 / Dr. Sample, 12 January, 10:00.
+- | Your payment is confirmed | Authorization code: 482913 / Card **** 4821 / Total 59.00 EUR
+- | Transfer confirmed | Sort code 201575 / Account 48291357
+- | Confirm your bank details | Bank code: 37040044
+- | Bank details | Please confirm the details. Branch code 482913, SWIFT code EXAMPLEX.
+- | Your registration | Your student code is 482913. Register before Friday.
+- | Security update | Exit code 13700 in job build. Authentication failed.
+- | [ci] login service failed | Process failed with status code 1013 after sign in test.
+- | Login service | The HTTP code 5030 came back.
+- | Security advisory | Code review 48213 was merged. Password hashing changed.
+- | [repo] Fix login (#48213) | The code in PR 48213 changes login.
+- | Pickup | Your pickup code is 482913. Confirm receipt at the locker.
+- | Ваша доставка | Код получения: 4821. Подтвердите получение курьеру.
+- | Заберите в пункте выдачи | Код выдачи 482913. Войти в личный кабинет можно на сайте.
+- | Код подразделения | Паспорт. Код подразделения 482-913. Подтверждение личности.
+- | Подтвердите данные | КПП, БИК, код ОКПО 48291357. Подтвердите реквизиты.
+- | Регистрация ИП | Код ОКВЭД 6201 добавлен. Регистрация завершена.
+- | Вход в домофон | Код домофона 4821. Вход со двора.
+- | Your stay | The door code is 4821. Sign in at the reception.
+- | Your visit | Gate code: 4821#. Register your car.
+482913 | Webinar registration confirmed | Meeting ID: 843 2991 1234 / Passcode: 482913
+482913 | Webinar registration | Meeting ID: 8432991 / Passcode: 482913
+482913 | Sign in to vote | Your access code for class: 482913
+- | Member news | Log in with your member code 77281934 to see it.
+- | Your account | Log in with your customer code 77281934 and your password.
+- | Регистрация | Ваш клиентский код 77281934. Для входа нужен пароль.
+- | Welcome | Sign in with your code. Customer number 77281934.
+- | Welcome | Sign in with the code we text you. / 77281934 / Your customer number
+- | Confirm your email | Enter the code from the app. / Example GmbH / 10115 / Berlin
+- | Код для входа | Введите код из приложения. / 101000 / Москва
+- | Login code | We sent your login code by SMS. / Customer number: / 77281934
+- | Login code | We sent your login code by SMS. / Your reference / 77281934
+- | Your login code | Your login code was sent by text. Reference 482913.
+- | Your login code | Request 482913 for a login code was denied.
+- | Login code | Your code was sent to 1234 5678.
+- | Security code | The security code on the back of your card 4821 is needed.
+- | Card ready | Your card *4821 is active. Never share the code from SMS or password.
+- | Карта | Карта *4821: вход выполнен. Никому не сообщайте код из СМС
+- | Вход в интернет-банк | Вход с карты 4821. Никому не говорите код из СМС.
+- | Вход в банк | Никому не сообщайте код, даже если звонят с номера 900 или 8800.
+- | Вход | Не сообщайте код. Поддержка 0611
+- | Покупка 1500 | Подтвердите покупку на 1500р кодом из СМС
+- | Подтверждение | Код для подтверждения перевода 15000₽ придёт в СМС
+- | Подтверждение операции | Код придёт в СМС. Сумма 15000.
+- | Confirm the transfer | Enter the code we text you to confirm the transfer of 15000 to Anna.
+- | Verify | The code will be valid until 2359 today. We text it.
+- | Login | Code sent at 1430.
+- | Login | Code sent on 20261230.
+- | Login | Code sent on 30-12-2026
+- | Login attempt | Attempt with a wrong code from IP 192.0.2.10 port 48213.
+- | Two-factor | Your backup codes: / 4829 1357 / 5512 0788
+- | Two-factor | One recovery code was used: / 4829 1357
+- | Voting | Log in and vote. Text the code 48213 to us.
+- | Verify your number | Text the code to 48213 to verify.
+- | Activate your card | Text ACTIVATE and the code to 48213.
+- | Activation | Your license code 48291357 activates the product.
+- | Password | Use offer code 482913
+- | Newsletter | Use code 482913 for 20% off. Sign in to shop.
+- | Newsletter | Use code 2025 at the till. Login to see more.
+- | Newsletter | Members save 20%: use code 48213. Log in to unsubscribe.
+- | Distribution | Скидка 20% по коду 482913! Войти в кабинет.
+- | Новинки | Введите код 4821 и получите подарок. Войти.
+- | Подарок | Код 482913 даёт кэшбэк 10%. Войдите в приложение, чтобы активировать.
+- | Your QR | Log in. Product code: 482913
+- | Security product | Item code 482913, SKU code 4821.
+- | Your parking | Parking code 4821. Registration AB 123.
+- | Your parcel locker | Open the locker with code 482913. Password is not needed.
+- | Ваша посылка | Код 482913 для получения. Войти в приложение.
+- | Security | Dial code 0044 first. Confirm by phone.
+- | Tax | Tax code 1257 applies. Log in.
+- | Verification | Source code: 48213 lines. Authentication module added.
+- | Two-factor codes | Your code is above. Do not share it. We are at 10115 Berlin
+48291357 | Your Example launch code | Continue signing up for Example by entering the code below: / 48291357
+482913 | Your verification code | Hi Anna, / Your verification code is: 482913 / Order more storage any time in Settings.
+482913 | Your verification code | Your verification code is 482913, valid for 10 minutes.
+482913 | Your verification code | Your code is 482913 (expires in 10 minutes)
+482913 | Your sign-in code | 482913 – your code. Valid until 14:30 on 30 December 2026.
+482913 | Your sign-in code | Your code: 482913. Requested on 2026-12-30 from IP 192.0.2.10
+482913 | Your sign-in code | Your code expires in 10 minutes. / 482913
+482913 | Confirm your email address | Here is your confirmation code: / 482913 / Enter it in the open browser window.
+482913 | Confirm your email address | Enter 482913 to confirm your email address.
+482913 | Your Example login | To finish logging in, enter 482913 in the app.
+482913 | Your PIN | Your PIN to sign in is 482913.
+4829137 | Example account security code | Please use the following security code for the account me**5@pulse.example. Security code: 4829137
+4829137 | Example account security code | Please use the following security code for the account me**5@pulse.example. / Security code: 4829137
+482913 | Verify your new account | To verify your email address, please use the following One Time Password (OTP): / 482913 / Do not share this OTP with anyone.
+482913 | Your one time password | Your one time password is 482913
+482913 | Your temporary code | Your temporary password: 482913
+- | Код | Ваш код: 4821
+482913 | Example | Ваш код — 482913. Не сообщайте его никому.
+482913 | Подтвердите почту | Введите код 482913 на сайте.
+482913 | Подтвердите почту | Введите этот код на странице регистрации: 482913
+482913 | Код подтверждения | Ваш код подтверждения: / 482913 / Если вы не запрашивали код, проигнорируйте письмо.
+482913 | Код подтверждения 482913 | Здравствуйте, Анна. Введите его в приложении.
+482913 | Код для входа в аккаунт | Используйте этот код, чтобы войти. Код действует 10 минут. / 482913
+482913 | Код для входа | 482913 — ваш код для входа. Он действует 15 минут.
+482913 | Код авторизации | Код: 482913 действителен 5 минут
+482913 | Код входа | Пин-код для входа: 482913
+482913 | Код входа | Код-пароль: 482913
+482913 | Example | Ваш код активации 482913. Телефон поддержки 8 800 555 01 99
+482913 | Example | Ваш код активации: / 482913 / Телефон поддержки: / 8 800 555 01 99
+482913 | Example login | Your login code: 482913 / Support: 1800123
+482913 | Your code | Your sign-in code is / 482913. / Your account number is 77281934.
+482913 | Sign in to Example | Sign in with this code: 4-8-2-9-1-3
+X7K-29Q | Your sign-in code | Copy and paste this temporary login code: / X7K-29Q
+- | Your sign-in code | Your sign-in code is X7K29Q
+X7K29Q | Your sign-in code | X7K29Q / This is your sign-in code.
+- | Your sign-in code | Hi. Your code: SFDA-9201
+482913 | [Example] Please verify your device | Hey anna! / A sign in attempt requires further verification because we did not recognize your device. To complete the sign in, enter the verification code on the unrecognized device. / Device: Firefox on macOS / Verification code: 482913 / If you did not attempt to sign in to your account, your password may be compromised.
+482913 | Sign in to Example | We received a request to sign in from Berlin. In order to continue, use this code: / 482913 / Order history and invoices are in your account.
+- | Код для входа | Чтобы оформить заказ, введите код 482913.
+482913 | Подтверждение заказа | Код для подтверждения входа: 482913. Товары ждут в корзине.
+482913 | Код | Ваш код безопасности 482913 от Примера
+482913 | Login | Your Example code is 482913. Don't share it. @example.com #482913
+- | Login | G-482913 is your Example verification code.
+- | Login | Your verification code is <b>482913</b>
+482913 | Login | Your verification code is **482913**
+- | Login | | 482913 | / your verification code
+482913 | Login | Your verification code is 482913\
+482913 | Login | Your verification code is →482913←
+482913 | Login | Your verification code is ‘482913’
+482913 | Login | Your verification code is ‹482913›
+482913 | Login | Your verification code is 482913…
+482913 | Login | Your code=482913
+482913 | Login | Verification code - 482913
+482913 | Login | Verification code —482913
+482913 | Login | Verification code 482–913
+- | Login | Verification code 482 — 913
+- | Login | Verification code / 4 / 8 / 2 / 9 / 1 / 3
+- | Login | Verification code 482.913
+- | Login | Your verification codes is 482913
+482913 | Your login code | Hello Anna, use 482913 to log in.
+- | Example code: 482913 | To sign in, use the code above. Ticket support is open 24 hours.
+482913 | Your Example verification code is 482913 | Order #77281934 is on its way.
+482913 | Example | Код подтверждения:482913
+482913 | Example | Секретный код: 482913. Вы входите в аккаунт.
+482913 | Example | Проверочный код 482913 для номера +7 900 123-45-67
+482913 | Example | Verification code 482913 for account 4821***
+482913 | Example | Verification code 482913 for account ending 4821
+- | Login | Your code is 2026 2027
+- | Login | Your login code is 2024.
+- | Example | Your Northfold verification code for checkout is 482913
+482913 | Код для входа | Введите код: / 482913 / Код действует 24 часа
+482913 | Код | Код для входа на сайт: 482913 никому не говорите
+482913 | Код | Код для входа: 482913 / минут: 10
+482913 | Code | Sign-in code / 482913 / 10 / minutes
+482913 | Code | Sign-in code / 482913 / day pass
+482913 | Code | Sign-in code 482913 Hourglass Ltd
+482913 | Login | Verification code: 482913 Users who did not ask can ignore this.
+482913 | Вход | Код 482913 дня входа
+482913 | Example login | Enter the code / 482913 / Offer valid for new users
+482913 | Resend: 482913 is your code to log in | hi
+- | Antw: 482913 is your code to log in | hi
+- | Re: Login help | Hi Anna, / > Your sign-in code is 482913. / It did not work for me.
+- | Re: Login help | On Monday Bob wrote: / > Your sign-in code: / > 482913
+- | FW: x | From: Site / Your sign-in code is 482913.
+- | Tr: login | | Your sign-in code is 482913.
+- | Вход | Подтвердите кодом перевод на 150 000 р.
+- | Вход | Подтвердите кодом перевод на 1500 BYN
+- | Login | Confirm the payment of 1500 PLN with a code.
+- | Login | Confirm the payment of BYN 1500 with a code.
+- | Login | Confirm the payment of 1500.00 EUR with a code.
+- | Account opened | Account number / 77281934 / Enter the code from your authenticator app to log in.
+- | Your security | Client / 77281934 / Never share a one-time password.
+- | Security alert | We blocked 48213 attempts to guess a one-time password.
+- | Security digest | Over 120000 accounts now use a one-time password.
+- | Sign in with a passkey | Your code from the app replaces 1000 passwords.
+- | Ваша безопасность | Более 150000 клиентов вводят одноразовый код.
+- | Ваш заказ | Заказ готов. / Номер / 482913 / Покажите код на кассе. Войти в кабинет
+- | Заказ готов к выдаче | Назовите код / 4821 / Подтвердите получение.
+- | Your order is ready | Show this code at the counter / 4821 / Log in to track it.
+- | Delivery today | Give this code to the courier to confirm delivery: 4821
+- | Доставка сегодня | Назовите курьеру код 4821 для подтверждения вручения
+- | Your gift card | Redemption code: 48291357. Log in to redeem.
+- | Example Rewards | Your member code is 482913. Sign in to redeem points.
+- | Your membership | Invite code 482913. Register your friends.
+- | Your exam registration | Test centre code 48213. Password on the day.
+- | Restore password | Your support code is 482913. Tell it to the agent.
+- | Login | Support PIN code 4821
+- | Security: CVE-2026-48213 | The code allows an authentication bypass in 48213.
+- | Security: CVE-2026-48213 | CVE-2026-48213: remote code execution in the login page.
+- | [Example] Password reset code merged | Commit 4829135 changes the code of the password form.
+- | Build 48213 failed | login: exited with code 13700
+- | Build failed | Test login failed. / Exit code: 1370
+- | HTTP | Sign-in returned code 1020
+- | Wi-Fi | Guest network code: 48291357. Password expires.
+482913 | Your single-use code | We received your request for a single-use code to use with your Example account. / Your single-use code is: 482913 / Only enter this code on an official website or app.
+482913 | Example | Your Example ID Code is: 482913. Don't share it with anyone.
+482913 | 482913 is your Example code | Hi, someone tried to sign up for an Example account with your address. If it was you, enter this confirmation code in the app: / 482913
+482913 | Here's your PIN 482913 | Hi Anna, use the PIN to finish logging in.
+482913 | Sign up for Example | Your sign up code is 482913
+482913 | Reset your password | Password reset code: 482913
+482913 | Сброс пароля | Код для сброса пароля: 482913
+482913 | Код: 482913 | Никому не говорите этот код.
+4829 | Пример | Код подтверждения: 4829. Никому его не сообщайте.
+482913 | Код для входа в Example | Мы получили запрос на вход. Ваш код: / 482 913 / Если это были не вы, смените пароль. ООО «Пример», 101000, Москва, ул. Примерная, 1
+482913 | Код для входа в Example | Ваш код: / 482 913 / ООО «Пример» / 101000 / Москва
+482913 | Your login code | Your login code is 482913 / Example GmbH / Sample Street 1 / 10115 Berlin
+482913 | Your login code | 482913 is your login code. / Case ID / 77281934
+- | Your login code | Your login code is SFDA-X9Q. / Case ID / 77281934
+- | Your login code | Your login code: G-482913 / Request number / 77281934
+482913 | Example: verify | Your verification code is 482913. If you did not ask for the code, call 1800.
+- | Your login code | Your login code is SFDA-X9Q. / 77281934
+739204 | [Northfold] Please verify your device | Hey annak! / A sign in attempt requires further verification because we did not recognize your device. To complete the sign in, enter the verification code on the unrecognized device. / Device: Chrome on Windows / Verification code: 739204 / If you did not attempt to sign in to your account, your password may be compromised. Visit https://northfold.example/settings/security to create a new, strong password. / Thanks, / The Northfold Team
+604417 | Example Verification Code | Example / Verify your recovery email / Example received a request to use anna@pulse.example as a recovery email for Example Account k***@mail.example. / Use this code to finish setting up this recovery email: / 604417 / This code will expire in 24 hours. / If you don’t recognize k***@mail.example, you can safely ignore this email.
+815523 | Your single-use code | Hi an***@pulse.example, / We received your request for a single-use code to use with your Example account. / Your single-use code is: 815523 / Only enter this code on an official website or app. Don't share it with anyone. We'll never ask for it outside an official platform. / Thanks, / The Example account team / Privacy Statement / Example Corporation, One Example Way, Springfield, WA 98052
+4471902 | Example account security code | Example account / Security code / Please use the following security code for the Example account an***@pulse.example. / Security code: 4471902 / If you don't recognize the Example account an***@pulse.example, you can click here to remove your email address from that account. / Thanks, / The Example account team
+290761 | Verify your Example ID email address | Dear Anna Novak, / You've entered anna@pulse.example as the contact email address for your Example ID. To complete the process, we just need to verify that this email address belongs to you. Simply enter the code below on the email verification page: / 290761 / Wondering why you got this email? / It's sent when someone adds or changes a contact email address for an Example ID account. If you didn't do this, don't worry. / Example Support
+558310 | Verify your new Example account | Verify your email address / To verify your email address, please use the following One Time Password (OTP): / 558310 / Do not share this OTP with anyone. Example takes your account security very seriously. Example Customer Service will never ask you to disclose or verify your password, OTP, credit card, or banking account number. / Thank you for shopping with us!
+902846 | Example: Sign-in attempt | Someone who knows your password is attempting to sign-in to your account. / When: Dec 28, 2026 09:14 AM Central European Time / Device: Safari on Mac OS X (Desktop) / Near: Warsaw, Poland / If this was you, your verification code is: / 902846 / Don't share it with others. / If this wasn't you: please deny this sign-in attempt.
+K4P-T7Z | Example confirmation code: K4P-T7Z | Confirm your email address / There’s one quick step you need to complete before creating your Example account. Let’s make sure this is the right email address for you — please confirm that this is the right address to use for your new account. / Please enter this verification code to get started on Example: / K4P-T7Z / Verification codes expire after two hours. / Thanks, / Example
+163905 | Your temporary Example login code | Login code for Example / Copy and paste this temporary login code: / 163905 / If you didn't try to login, you can safely ignore this email. / Example.example, the connected workspace / for your docs, projects, and knowledge base.
+871426 | Your Example verification code is 871426 | Hey annak, / Someone tried to log into your Example account but we need to make sure it's you. / Your verification code: 871426 / If this wasn't you, please reset your password.
+HF6T9 | Your Example account: Access from new computer | annak, / Here is the Example Guard code you need to login to account annak: / HF6T9 / This email was generated because of a login attempt from a web or mobile device located at 192.0.2.44 (PL). The login attempt included your correct account name and password. / The Example Guard code is required to complete the login. No one can access your account without also accessing this email.
+346018 | 346018 is your Example security code | Hello, Anna / Your security code is 346018. / It expires in 10 minutes. Don't share this code with anyone. / Didn't request this? Call us at 1-888-555-0123.
+5527 | Your Example verification code | Welcome to Example / Enter this code to verify your account / 5527 / This code will expire in 10 minutes. / If you didn't make this request, you can ignore this email.
+620983 | Your security code is 620983 | Hi Anna, / Here is the security code you asked for: 620983 / If you didn’t request this, someone may be trying to get into your account. / The Example Team / Example Ireland UC, 8 Sample Quay Road, Dublin 4
+417350 | 417350 is your Example code | Hi, / Someone tried to sign up for an Example account with anna@pulse.example. If it was you, enter this confirmation code in the app: / 417350 / from / EXAMPLE / © Example. Example Platforms, Inc., 1601 Sample Road, Springfield, CA 94025
+98351204 | 98351204 is your account recovery code | Hi Anna, / We received a request to reset your Example password. / Enter the following password reset code: / 98351204 / Alternatively, you can directly change your password. / Didn't request this change? / If you didn't request a new password, let us know.
+731648 | Anna, here's your PIN 731648 | Hi Anna, / Someone is trying to sign in to your account from Warsaw. / Please use this verification code to complete your sign in: / 731648 / This code will only be valid for the next 15 minutes. / Learn why we included this.
+208874 | Your code is 208874 | Enter this temporary verification code to continue: / 208874 / If you were not trying to log in to Example, please reset your password. / Best, / The Example team
+493062 | Code for signing in to Example | Hello, / Your one-time passcode is / 493062 / The code expires in 10 minutes. Please do not share it with anyone. / Copyright ©2026 Example Video Communications, Inc.
+7318 | 7318 is your Example code | Welcome back to Example / 7318 is your verification code. Please do not share it with anyone. / Example Technologies Inc. / 1725 Sample Street / San Fictional, CA 94158
+119427 | Your login code for Example | Your login code / 119427 / This code can be used to log in to your Example account anna@pulse.example and will expire in 20 minutes. / Questions? Contact help@example.example
+385529 | Log in to Example with this code | Hello! / 385529 / Enter this 6-digit code on the login screen. It is valid for 10 minutes. / You received this email because someone asked to sign in with your address.
+674401 | Confirm your email address on Example | Confirm your email address / Your confirmation code is below — enter it in your open browser window and we'll help you get signed in. / 674401 / If you didn’t request this email, there’s nothing to worry about — you can safely ignore it.
+830175 | Example email verification | Thanks for creating an account. / Please enter the following code in the app to verify your email: 830175 / Cheers, / Example
+256690 | Your Example one-time code | Your one-time code is 256690. / Use it to sign in to Example. It can only be used once and expires in 5 minutes. / Sent to anna@pulse.example. Unsubscribe is not possible for service messages.
+947213 | Two-factor authentication code | A request to log in to your Example Cloud account was made on December 28, 2026 at 14:02 UTC from 198.51.100.7. / Two-factor code: 947213 / If you don't recognise this activity, change your password immediately.
+512908 | Your code | Your Example Bank code is 512 908. Never share this code, not even with our staff.
+301866 | Security code for your Example account | Dear Ms Novak, / To log in to online banking, please enter the security code 301866. / The code is valid for 5 minutes. / Kind regards, / Example Bank AG, 60311 Frankfurt
+- | Your access code | Use 440187 as your access code for Example. / This code is valid for 30 minutes.
+68125 | Example login | Login code: 68125. Do not give this code to anyone, even if they say they are from Example! / This code can be used to log in to your Example account. We never ask it for anything else.
+728351 | Reset your Example password | Hi Anna, / Forgot your password? No problem. Enter this code to reset it: / 728351 / Example GmbH, Musterstrasse 12, 10115 Berlin, HRB 482211
+595070 | Код подтверждения | Здравствуйте! / Ваш код подтверждения: 595070 / Введите его на странице регистрации. Если вы не регистрировались в Примере, просто удалите это письмо. / С уважением, / команда Примера
+214837 | Код для входа в Пример ID | Здравствуйте, Анна! / Код для входа в аккаунт: / 214837 / Никому не сообщайте этот код, даже сотрудникам Примера. / Если вы не запрашивали код, смените пароль.
+906154 | Подтвердите адрес электронной почты | Здравствуйте, Анна Новак! / Чтобы подтвердить адрес электронной почты, введите код: / 906154 / Код действует 30 минут. / Служба поддержки: 8 800 555-01-15
+4082 | Вход в личный кабинет | Код для входа: 4082 / Действителен 5 минут. / ООО «Пример», 125167, г. Москва, Ленинградский пр-т, д. 39
+371946 | 371946 — ваш код для входа в Пример | Вы запросили код для входа. / 371946 / Он действует 10 минут и подойдёт только один раз.
+683520 | Новый вход в аккаунт | Здравствуйте! / Мы заметили попытку входа с нового устройства. / Устройство: Chrome, Windows 10 / Место: Минск, Беларусь / Время: 28.12.2026 14:05 / Если это вы, введите код подтверждения 683520. / Если это не вы, срочно смените пароль.
+150872 | Восстановление пароля | Вы запросили восстановление пароля на сайте primer.example. / Ваш код: 150872 / Если вы этого не делали, проигнорируйте письмо.
+829143 | Одноразовый код | Ваш одноразовый код — 829143. / Он нужен для входа в Пример. Не передавайте его никому.
+7756 | Код подтверждения регистрации | Анна, добро пожаловать! / Для завершения регистрации введите код 7756 в приложении. / Команда сервиса «Пример»
+466209 | Пример: код подтверждения | Код подтверждения: 466209. Никому его не сообщайте. / Если вы не совершали это действие, позвоните по номеру 900.
+538717 | Проверочный код | Ваш проверочный код / 538717 / Введите его в окне входа. Код действителен в течение 15 минут.
+290415 | Вход в Пример | Привет! / Вот код для входа в твой аккаунт: / 290 415 / Не ты? Тогда просто ничего не делай.
+612098 | Подтверждение входа | Для входа в систему используйте код 612098 / Время запроса: 28.12.2026 09:41 / IP-адрес: 203.0.113.18
+874036 | Смена пароля | Для смены пароля введите код подтверждения: 874036. Срок действия кода — 10 минут.
+345781 | Регистрация на портале | Уважаемый пользователь! / Для подтверждения адреса электронной почты введите на портале следующий код: / 345781 / Данное письмо сформировано автоматически, отвечать на него не нужно.
+58204 | Код авторизации | Здравствуйте, Анна Сергеевна! / Код авторизации 58204. / С уважением, АО «Пример Банк»
+781530 | Ваш пароль для входа | Одноразовый пароль для входа: 781530 / Пароль действует 3 минуты.
+063914 | Example: finish signing up | Almost there! / Your verification code is: 063914 / Type it in the window where you started signing up. / P.S. Reply to this email if you need a hand.
+- | Email verification | Dear customer, / Your verification code for order tracking at Example Shop is 227405. / Valid for 10 minutes.
+991208 | Sign in to Example Shop | Your sign-in code / 991208 / Sign in to see your orders, save addresses and check out faster. / Example Shop, 200 Sample Ave, Suite 400, Springfield, IL 62701
+- | Your Example order #40718823 has shipped | Hi Anna, / Good news! Your order 40718823 is on its way. / Tracking number: 5512 7730 / Estimated delivery: Wednesday, December 30 / Delivery address: 1 Sample Street, Springfield 94104 / Log in to your account to track your parcel. / Thanks for shopping with us!
+- | Order confirmation 88213405 | Thank you for your order! / Order number: 88213405 / 1 x Wool scarf, grey — 49.00 EUR / Shipping: 4.90 EUR / Total: 53.90 EUR / You can view your order after signing in to your account. / Customer number 551930
+- | Your parcel is ready for pickup | Your parcel is waiting at the parcel locker WAW117, Sample Street 4. / Pickup code: 482170 / You have 48 hours to collect it. / Don't share this code with anyone.
+- | Your delivery is arriving today | Your courier Marek will arrive between 14:00 and 16:00. / Please give the driver this code: 7702 / Code is needed to confirm the delivery.
+- | Receipt from Example Store | Receipt #1184-2207 / Amount paid: $24.00 / Date paid: Dec 27, 2026 / Payment method: Visa - 4242 / If you have any questions, contact us at support@example.example.
+- | Your invoice 20261184 is available | Hello, / Your invoice no. 20261184 for December is ready. / Amount due: 1249 PLN / Due date: 10 January 2027 / Bank account: 12 3456 0000 / Please log in to your customer area to download it.
+- | Payment received | We've received your payment of 1500 USD. / Reference: 77120934 / It may take up to 2 business days for your balance to update. / Example Bank will never ask for your password or security codes.
+- | You sent a transfer | You sent 3200 PLN to Karol Example. / From: account ending 4821 / Transaction ID 90817263 / Wasn't you? Block your card in the app and change your password.
+- | Your statement is ready | Your statement for the account ending in 7731 is ready. Sign in to online banking to view it. / For your security, never share your PIN, password or one-time codes. / Example Bank, 1000 Sample Plaza, Springfield 10001
+- | New sign-in to your account | We noticed a new sign-in to your Example Account on a Mac device. If this was you, you don’t need to do anything. If not, we’ll help you secure your account. / December 28, 2026, 10:14 / Example LLC, 1600 Sample Parkway, Springfield, CA 94043, USA
+- | Your password was changed | Hi Anna, / The password for your Example account was changed on 28 December 2026 at 09:12. / If you did this, you can disregard this email. / If you didn't, please contact support, case 5540912.
+- | Two-factor authentication is now on | You turned on two-factor authentication. From now on we'll ask for a code from your authenticator app when you sign in. / Keep your recovery codes in a safe place. / 1601 Sample Road, Springfield
+- | Your backup codes | Here are your backup codes. Each can be used once. / 4821 7730 / 9914 0052 / 3387 6120 / Store them somewhere safe.
+- | Your card was used | Card *7731: purchase 1840 RUB, EXAMPLE MARKET. Balance 25310 RUB. / If this wasn't you, call 900.
+- | Booking confirmed: Example Hotel Oslo | Your booking is confirmed! / Confirmation number: 3317.402.118 / PIN code: 5540 / Check-in: Friday, January 15, 2027 (from 15:00) / Check-out: Sunday, January 17, 2027 / Price: NOK 2890 / You can make changes with your confirmation number and PIN.
+- | Your itinerary: WAW - OSL | Booking reference: X7K29Q / Flight EX 1482, 15 January, 07:35 / Seat 14C / Online check-in opens 24 hours before departure. Log in with your booking code and last name.
+- | Reservation at Trattoria Example | Hi Anna, your table for 4 is confirmed. / Thursday, December 31 at 19:30 / Confirmation code: 118420 / Need to change it? Call +1 555 010 0142.
+- | Your appointment on 12 January | Dear Anna Novak, / we confirm your appointment with Dr. Sample on 12 January at 10:20, room 2114. / Your appointment number is 660218. / Please bring your insurance card.
+- | Your stay starts tomorrow | Hi Anna! / Check-in is from 3 pm. The building entrance code is 2580, and the key box code is 7714. / Wi-Fi: Sample_Guest, password 90210777 / Have a lovely stay! Marta
+- | Weekly digest: 5 things to read | 1. How 12000 people learned to bake bread / 2. The code that runs the city / 3. Why passwords are dying / Read online. You're receiving this because you signed up at example.example. / Example Media, 350 Sample Ave, New York 10118
+- | Extra 25% off ends tonight | Use code WINTER25 at checkout. / Or show 60417 in store. / Sign in to see your points: 1240. / Terms apply. Unsubscribe.
+- | Your December rewards | Anna, you have 4820 points! / Your member number: 70015528 / Log in to spend them before 31 January.
+- | A gift card for you | Karol sent you a gift card worth $50. / Gift card code: 6612 9043 / PIN: 7718 / Redeem it by signing in to your account.
+- | You're registered: Rust meetup, January 14 | Thanks for registering! / When: Thursday, January 14, 2027 18:30 / Where: Sample Street 12, 00-950 Warsaw / Your ticket number is 330912. Show the QR code at the entrance.
+- | Reminder: webinar starts in 1 hour | Hi Anna, the webinar you registered for starts at 17:00. / Meeting ID: 829 1140 7735 / Join from your browser. The recording will be sent to everyone who registered.
+- | [northfold/pulse] Fix login redirect (PR #48213) | @karol commented on this pull request. / In src/auth/session.rs: / The code on line 1204 returns before the token is verified. / Reply to this email directly or view it on Northfold.
+- | [northfold/pulse] Run failed: CI - main (4829135) | CI: All jobs have failed / Test / ubuntu-latest: Failed in 4 minutes and 12 seconds / Process completed with exit code 1010. / View workflow run
+- | Security alert: 3 vulnerabilities in your dependencies | northfold/pulse has 3 open alerts. / CVE-2026-31337 in session-auth, high severity: authentication bypass. / Affected code: versions before 20260. / Update to patch it.
+- | Your API key will expire | The API key ending in 9f21 for project 77120 expires on January 5, 2027. / Log in to the console to rotate it. / Requests with an expired key get error code 4010.
+- | Monitor is DOWN: login.example.example | Monitor login page is DOWN. / Reason: HTTP status code 5030 / Incident started at 2026-12-28 04:11:20 / Duration so far: 1240 seconds
+- | Your electricity bill for December | Customer number: 40028817 / Meter reading: 48213 kWh / Amount to pay: 186.40 EUR by 15 January 2027 / Pay online: sign in to My Example.
+- | Lunch on Thursday? | Hi Anna, / are you still coming on Thursday? The door code is 4417, third floor. / Call me if you get lost, 0555 0142. / Karol
+- | Re: the lock at the office | Hey, they changed the alarm. The new code is 9035, please don't share it with the cleaners yet. / Bob
+- | Draft of the report | Hi, / attached is the draft, about 12000 words. The part on security is still missing, I'll add it on Monday. Could you confirm the numbers in table 3? We had 48213 visitors, I think. / Thanks, Marta
+- | Wi-Fi at the cabin | The network is Cabin_5G and the password is 83920174. The key is under the mat. See you Friday!
+- | Your Example Mobile plan | Your plan renews on 1 January. / Phone number: 555 010 0142 / PUK code: 48217730 / Keep this code in a safe place. / Log in to My Example to manage your plan.
+- | Ваш заказ № 40718823 собран | Анна, здравствуйте! / Заказ 40718823 ждёт вас в пункте выдачи: ул. Примерная, 12. / Код получения: 4471 / Срок хранения — до 5 января. / Состав заказа можно посмотреть в личном кабинете.
+- | Заказ передан в доставку | Ваш заказ 77120934 передан курьеру. / Ожидаемая дата: 30 декабря, с 14 до 18. / Назовите курьеру код 6620, чтобы получить заказ. / Сумма к оплате: 3490 ₽
+- | Чек от ООО «Пример» | Кассовый чек № 11842 / Приход 28.12.2026 13:45 / Шарф шерстяной 1 x 2490.00 / ИТОГ 2490.00 / ФН 7284440500 ФД 48213 ФП 1938472650 / ИНН 7701234567
+- | Счёт на оплату № 20261184 | Добрый день! / Направляем счёт № 20261184 от 28.12.2026 на сумму 15000 руб. / Просим подтвердить получение письма. / Код ОКПО 48213377 / С уважением, бухгалтерия ООО «Пример»
+- | Операция по карте *7731 | Покупка 1840 ₽, ПРИМЕР МАРКЕТ. Доступно 25310 ₽. / 28.12.2026 13:45 / Никому не сообщайте код из СМС и пароль от приложения. / Пример Банк, 900
+- | Выписка по счёту | Выписка по счёту ·4821 за декабрь готова. / Войдите в приложение, чтобы её посмотреть. / Банк никогда не спрашивает коды из СМС. / Лицензия Банка № 1481 / 117997, Москва, ул. Примерная, 19
+- | Вход в аккаунт с нового устройства | В ваш аккаунт вошли с нового устройства. / 28 декабря 2026, 14:05 / Chrome, Windows 10, Минск / Если это были не вы, смените пароль и включите вход по коду. / Команда Примера
+- | Бронирование подтверждено | Номер бронирования: 90817263 / Гостиница «Пример», Казань / Заезд: 15 января 2027, после 14:00 / Стоимость: 8400 руб. / PIN-код: 5540 / PIN-код понадобится для изменения бронирования.
+- | Вы записаны к врачу | Анна Сергеевна, вы записаны на приём 12 января в 10:20. / Кабинет 2114, врач Примеров П. П. / Номер талона: 6602 / Код отделения 7712
+- | Скидка 20% до конца недели | Введите промокод ЗИМА20 или код 60417 в корзине. / Войдите в личный кабинет, чтобы увидеть бонусы: 1240. / Отписаться
+- | Квитанция за декабрь | Лицевой счёт: 40028817 / Показания счётчика: 48213 / К оплате: 4210,55 руб. до 10.01.2027 / Код плательщика 77120 / Оплатить можно в личном кабинете после входа.
+- | Билеты на поезд | Заказ оформлен. / Поезд 0752, вагон 7, место 21 / Номер электронного билета: 7012 3345 / Возврат возможен в личном кабинете.
+- | Запись на вебинар | Анна, вы зарегистрированы! / 14 января 2027, 18:30 / Напишем за час до начала. / Участников уже 4820, присоединяйтесь к чату.
+- | Привет | Анна, привет! Код от подъезда 4417, квартира 86. Если что, звони 8 029 555 01 42. / Ключи я оставлю соседке. / Лена
+- | Дача | Привет! Пароль от вайфая 83920174, код от ворот поменяли, теперь 9035. Никому не говори :) / Папа
+- | Re: договор | Добрый день, Анна! / Договор 48213 подписан, оригинал отправлен вчера. / Почтовый индекс уточните, пожалуйста: 220030 или 220050? / С уважением, Пётр
+- | Your Example Pay code | Your code is 650124. It’s valid for 10 minutes. / Example Pay will never call you to ask for this code.
+318206 | Confirm your sign-up | Hi there, / Thanks for signing up! Here's your code: 318206 / Enter it to finish creating your account.
+904417 | New device login | Hi Anna, we've detected a login from a new device. / Enter the code below to authorize it. / 904417 / Location: Gdansk, Poland / IP: 203.0.113.9
+287733 | Action required: verify your email | Verify your email / Use the code below to verify your email address and activate your account. / 287733 / Need help? Visit our help center.
+561902 | Your Example Card login | Your verification code: 561902 / For your security this code expires in 10 minutes. / Example Card, PO Box 6000, Springfield 57117
+7204 | Verify it's you | Hi Anna, / To verify it's really you, enter this code: / 7204 / Thanks for being a member!
+413658 | Example Account Verification | An attempt to sign in to your Example account was made. / If you're trying to sign in, enter this code when prompted: / 413658 / The code will expire in 30 minutes or if you request a new one.
+895310 | Your OTP for Example | Dear Customer, 895310 is the OTP for logging in to Example Net Banking. Do not share it with anyone.
+640992 | Подтверждение почты | Привет, Анна! / Подтвердите, что это ваш email. / Код: 640992 / Команда Примера
+17285 | Вход по коду | Ваш код для входа — 17285. / Если вы не пытались войти, ничего делать не нужно.
+552031 | Код для смены номера телефона | Здравствуйте! / Код для подтверждения смены номера: 552031 / Никому его не показывайте.
+908713 | Безопасность аккаунта | Кто-то пытается войти в ваш аккаунт. / Если это вы, введите в приложении код / 908713 / Если нет — смените пароль.
+433870 | Пример Банк: код для входа | Код 433870 для входа в Пример Онлайн. Никому не сообщайте.
+126548 | Электронная подпись | Одноразовый пароль для подписания документов: 126548. Никому не сообщайте его.
+- | Order received | We've received order 5520193. We'll email you when it ships. / Password-free checkout is on: next time just sign in with your email.
+- | Your refund is on its way | We've refunded 1290 USD to your card ending in 4242. / Refund reference 88120773 / It can take 5 to 10 days.
+- | Domain renewal | Your domain pulse.example renews on 2027-01-14. / Authorization code for transfers is available in your account. / Invoice 55012 will follow.
+- | Your example.example certificate expires in 14 days | Serial 48213377. / Log in to renew it.
+- | Your weekly activity | You walked 48213 steps this week! / Log in to compare with friends.
+- | Card activated | Your card ending in 7731 is active. / Set your PIN in the app. / Support: 1800 1234
+- | Parking session started | Zone code 40217 / Plate AB 1234 / Until 16:30 / Log in to extend.
+- | Your exam results | Candidate number 40217 / Result: 86 of 100 / Log in with your candidate number to download the certificate.
+- | Pet insurance | Policy number 77281934 / Please quote it when you call. / Sign in to My Example to change your details.
+- | Beta access | Hi, your invite code is 48213377. It lets you register one account.
+- | Доставка завтра | Привезём заказ завтра с 10 до 14. / Код для курьера 6620 / Изменить время можно после входа в приложение.
+- | Ваша посылка прибыла | Отправление 80091234 ждёт в отделении 220030. / Для получения нужен код из приложения и паспорт.
+- | Перевод зачислен | Зачисление 12500 ₽ от Петра П. / Карта ·7731 / Никому не сообщайте коды и пароли.
+- | Показания приняты | Показания 48213 приняты. / Код услуги 7712 / Следующая передача с 20 по 25 января.
+- | Запись в салон | Ждём вас 30 декабря в 1430! / Адрес: Примерная 12, код домофона 4417.
+482913 | Verify your email | Use this code to verify your email address: 482913
+482913 | Verify your email | Use this code to verify your email address: / 482913
+482913 | Verify your account | Enter the following code to verify your account: 482913
+482913 | Verify your number | Your code to verify your phone number: 482913
+482913 | Verify your number | Enter the code below to verify your phone number: / 482913
+482913 | Security check | Use this code to confirm your identity: / 482913
+482913 | Confirm your email | Your confirmation code is 482913. / Questions? Contact support at help@example.example.
+482913 | Confirm your email | Your confirmation code: / 482913 / You're receiving this because you're a member of Example.
+- | Подтвердите почту | Ваш код подтверждения: 482913 / Служба поддержки покупателей. Доставка по всей стране.
+482913 | Вход | Код для входа в личный кабинет клиента: 482913
+482913 | Код для входа | Введите код для подтверждения номера телефона: / 482913
+482913 | Код подтверждения | Код для подтверждения адреса электронной почты: 482913
+482913 | Your Salesforge login | Your Salesforge verification code is 482913.
+482913 | Your tablet login | Enter this code on your tablet to sign in: 482913
+482913 | Your DoorExample login | Your DoorExample verification code is 482913.
+482913 | Login code | Dear customer, your login code is 482913.
+482913 | Login code | Dear customer, 482913 is your login code.
+482913 | Login code | Enter this code in the portal: 482913
+482913 | Login code | Your login code is 482913. Contact support if you need help.
+- | Your Example login | Your login code was sent to your phone. The code is valid until 1430.
+- | Login help | Your login code is wrong: attempt 48213 was blocked.
+- | Account locked | Too many wrong login codes: 48213 in one day.
+- | Security notice | Your security code is safe - 48213 users checked it.
+- | Password expired | Your temporary password: see ticket 48213.
+- | Your account | Sign in with your ID / 77281934 / and the code we text you.
+- | Your account | User name / 77281934 / Your code is the one you chose when you signed up.
+- | Your account | Your user name for signing in: / 77281934 / Your PIN arrives by post.
+- | Online banking access | Your login: 77281934 / Your PIN comes in a separate letter.
+- | Online banking access | Enter 77281934 as your user name to log in.
+- | Вход в кабинет | Введите 77281934 и пароль для входа.
+- | Вход в кабинет | Ваш логин для входа: 77281934 / Пароль пришлём отдельно.
+- | Доступ к порталу | Логин: / 77281934 / Код для входа придёт в приложение.
+482913 | Remote session | To start the security check, log in and enter 482913 in the support tool.
+- | Meter reading | Log in and enter 48213 as your last meter reading.
+- | Your card PIN | Your card's PIN is 4821. Never share it.
+4821 | SIM | PIN: 4821 / Security: keep it safe.
+4821 | Your alarm | Security system installed. The code is 4821.
+- | Office | New alarm code is 4821, security will show you.
+4821 | Office | Hi, the security code is 4821 for the garage.
+4821 | Офис | Привет, код 4821, никому не говори.
+- | Домофон | Код 4821. Вход со двора.
+4821 | Подъезд | Вход со двора, код 4821
+- | Камера хранения | Код для входа в ячейку 4821
+- | Парковка | Код для въезда 4821. Безопасность у входа.
+2580 | Квартира посуточно | Вход самостоятельный. Код 2580, ключи внутри.
+2580 | Your apartment | Self check-in. Log in to the app if you need help. Your code is 2580.
+2580 | Your apartment | Your access code is 2580. Password for the Wi-Fi is on the fridge.
+- | Gym | Your access code is 77120. Use it at the turnstile. Register at the desk.
+- | Printer | Your print PIN is 4821. Log on at any printer.
+- | Insurance | Security question answered. Your code is A48213, your policy 77281934.
+- | Tournament registration | Registration is open. Your code is 48213, show it to the judge.
+4821 | Library | Your PIN is 4821 and your card number is 77281934. Log in to renew.
+48213 | Survey | Use the code 48213 to log in to the survey.
+- | School portal | Parents: log in with the code 48213-A.
+- | Tax office | Your activation code comes by post. File number / 48213377
+48291357 | Activation | Activation code for your software: 48291357
+48291357 | Software | Your activation code is 48291357.
+- | Refund | Verified: refund code 48213.
+- | Diagnosis | Security module: fault code 1042.
+- | Login error | Login failed with code 1042.
+- | Login error | Code: 1042 / Message: login failed
+- | Ошибка входа | Код: 1042 / Не удалось войти
+- | Ошибка входа | Вход не выполнен, код 1042.
+- | Incident: login unavailable | Error / Code: 5030 / Login service is down
+- | Password hashing | The code is 48213 characters, says Bob. Login next.
+60417 | Coupon | Your code is 60417. Log in to use it. Valid on all shoes.
+60417 | Black Friday | Your code: 60417 / Log in and save big
+- | Чёрная пятница | Ваш код: 60417 / Войдите и экономьте
+- | Course | Your class code is 48213. Sign in with your school account.
+48213377 | Your ballot | Your code is 48213377. Log in to choose the board.
+- | Contest | Your registration code is 48213. Bring it to the start.
+- | Loan | Confirm with the code. The sum is 15000.
+- | Loan | Code to confirm / 15000 / PLN
+- | Перевод | Код для подтверждения / Сумма / 15000
+- | Перевод | Сумма: / 15000 / Введите код для подтверждения.
+- | Transfer | Confirm the transfer to / Karol Example / 77281934 / with the code from the app.
+- | Weird | Your login code is: / 4821 Sample Street
+- | Your sign-in code | Your sign-in code is in the app. / Regards / 94104
+- | Your sign-in code | Your sign-in code: open the app, / Example Inc / 94104
+- | Your sign-in code | Open the app to see your sign-in code. / Example Inc / 94104 Springfield
+- | Your sign-in code is ready | Example GmbH: / 10115
+482913 | Sign in | Your code is 482913 (482-913).
+482913 | Sign in | Код: 482913 / Code: 482913
+482913 | Sign in | Hi Anna, your code: 482913 / Ref 77281934
+482913 | Example | Your sign-in code is 482913. / Your account number is 77281934.
+482913 | Код для входа | Код для входа в личный кабинет: 482913
+482913 | Код для входа | Введите код в приложении: / 482913
+482913 | Your login code | Your login code is 482913. / Best, / Example Bank, 1000 Sample Plaza
+482913 | Your verification code | Hi, / Your verification code is / 482913 / and is valid for 1440 minutes.
+482913 | Bestätigungscode | Your verification code: 482913 / Ihr Code lautet 482913.
+482913 | Your Example verification code | Hi Mara, / Use the code below to finish signing in to your Example account. / 482913 / This code expires in 10 minutes. / If you didn't try to sign in, you can safely ignore this email. / © 2026 Example Inc. All rights reserved. / 1200 Harbor Street, Suite 400, Fairview 90417
+730518 | 730518 is your Northfold code | 730518 / Enter this in the app to log in. Don't share it with anyone, even if they say they work for Northfold.
+61274 | Login code: 61274 | Login code: 61274. Do not give this code to anyone, even if they say they are from Chatterly! / This code can be used to log in to your Chatterly account. We never ask it for anything else. / If you didn't request this code by trying to log in on another device, simply ignore this message.
+904166 | Confirm your email address | Welcome to Pinegrove! / Before we create your account, please confirm that this is the right address. Enter this verification code to get started: / 904166 / Verification codes expire after two hours. / Thanks, / The Pinegrove Team
+HX7K2M | Your Lanternfall Guard code | Dear marrow_fox, / Here is the Lanternfall Guard code you need to log in to your account: / HX7K2M / This email was generated because of a login attempt from a computer located at 198.51.100.24 (NL). / The login attempt included your correct account name and password. / If you are not attempting to log in, please change your password. / The Lanternfall Support Team
+205837 | Your one-time passcode | NORTHFOLD BANK / Online Banking / Dear Customer, / Your one-time passcode is 205837. It is valid for 5 minutes. / We will never call you and ask for this code. If someone has asked you for it, hang up and call us on 555 01 42. / Northfold Bank plc. Registered in Exampleland No. 1048823. Registered office: 25 Mill Lane, Fairview FV1 4NB.
+318452 | [Forgeline] Please verify your device | Hey tomasz-k! / A sign in attempt requires further verification because we did not recognize your device. To complete the sign in, enter the verification code on the unrecognized device. / Device: Firefox on Linux / Verification code: 318452 / If you did not attempt to sign in to your account, your password may be compromised. Visit https://forgeline.example/settings/security to create a new, strong password. / Thanks, / The Forgeline Team
+7741 | Your PIN for Kettle & Crumb | Hi there! / Your sign-in PIN is 7741 / Pop it into the app and we'll get the kettle on. / Kettle & Crumb, 8 Station Road, Millbrook
+559023 | Reset your password | Hi Daniel, / We received a request to reset your Brightcart password. / Enter the following password reset code: / 559023 / Alternatively, you can directly change your password. / Change password / Didn't request this change? / If you didn't request a new password, let us know. / This message was sent to daniel@home.example. / Brightcart, 415 Commerce Way, Fairview 94025
+83920146 | Security code for your Municipal Services account | Your security code / Please use the following security code for the Municipal Services account da**l@home.example. / Security code: 83920146 / If you don't recognize this account, you can remove your email address from it. / Thanks, / The Municipal Services accounts team
+146802 | Sign-in attempt from a new device | We noticed a sign-in to your Vaultly account from a device we don't recognise. / Date: 14 March 2026, 18:42 UTC / Device: Chrome on Windows 11 / Location: Lisbon, Portugal (approximate) / If this was you, enter this code to approve the device: / 146802 / If this wasn't you, change your password right away.
+662904 | Your temporary Loopnote login code | Login code for Loopnote / This link and code will only be valid for the next 5 minutes. If the link does not work, you can use the login verification code directly: / 662904
+QTR-48W | Loomwork confirmation code: QTR-48W | Confirm your email address / Your confirmation code is below. Enter it in your open browser window and we'll help you get signed in. / QTR-48W / If you didn't request this email, there's nothing to worry about, you can safely ignore it. / Our Blog  Policies  Help Center / ©2026 Loomwork Technologies, 500 Elm Street, Fairview 94105 / All rights reserved.
+390275 | Authenticate your purchase account | To verify it's you, please enter this one-time password (OTP): / 390 275 / Don't share this OTP with anyone. Brightcart takes your account security very seriously. Our Customer Service will never ask you to disclose or verify your password, OTP, credit card, or banking account number. / Thank you for shopping with us!
+- | your code | your code is 0394
+871530 | Two-factor authentication code | Hello Priya Raman, / Someone (hopefully you) is logging in to the Hostberry control panel. / Your two-factor authentication code: 871530 / IP address: 203.0.113.77 / Time: 2026-05-02 09:14:55 / Codes can be used once. Need help? Open a ticket at https://hostberry.example/support or call 555 01 77.
+245609 | Verify your new email | Hi Jo, / You asked to change the email on your Fernway account to jo.new@mail.example. To confirm the new address, type in this code: / 245609 / The code works for 30 minutes. After that you'll need to ask for a new one from Settings > Account > Email. / Didn't ask for this? Contact support@fernway.example and we'll look into it.
+518847 | Your Northfold ID code | Dear Elena Brandt, / Your Northfold ID (elena@post.example) is being used to sign in on a web browser. / Enter the following code to complete sign-in: / 518847 / Copyright © 2026 Northfold Ltd. 1 Orchard Park Way, Fairview 95014. All rights reserved. / Northfold ID   Support   Privacy Policy
+9062 | Welcome aboard - activate your rider account | Welcome to Zipwheel, Omar! / Your activation code: 9062 / Enter it in the app and you're ready to ride. Your first 15 minutes are on us. / See you on the road, / Team Zipwheel
+437196 | Your sign-in code for the Tax Portal | Department of Revenue of Exampleland / This is an automated message. Do not reply. / You are signing in to the Tax Portal. Use this 6-digit code to continue: / 437196 / The code will expire at 11:35. / The Department will never contact you to ask for this code. To report suspicious messages write to phishing@revenue.example. / Department of Revenue, PO Box 2210, Capital City 10010
+682315 | 682315 - verification code for StreamHarbor | StreamHarbor / Enter this code to sign in / 682315 / Hi Lucas, enter the code above on your TV to sign in to StreamHarbor. This code will expire in 15 minutes. / Questions? Visit the Help Center / This message was mailed to lucas@home.example by StreamHarbor. / SRC: 0F31B2_en_NL
+174460 | Confirm it's you | Hi Beatriz, / We need to make sure it's really you before we show your payslips. / One-time code: 174460 / Valid until 16:20 today. / PayrollPal for Meadow Catering Ltd
+- | Your recovery code | You asked to recover access to your Cloudmoor workspace "atlas-dev". / Copy this code into the recovery page: / B4N9TX2A / It can be used once and stops working in one hour. / Requested from 192.0.2.140, Oslo, Norway. / Cloudmoor AS, Havnegata 12, 0150 Oslo
+50931 | 50931 is your Pictogram confirmation code | Hi, / Someone tried to sign up for a Pictogram account with nina@mail.example. If it was you, enter this confirmation code in the app: / 50931 / from / PICTOGRAM / © Pictogram, 1 Quarry Road, Fairview 94025 / This message was sent to nina@mail.example and intended for you. Not your account? Remove your email from this account.
+926078 | Your Ledgerly login | Use 926078 to log in to Ledgerly. / Requested at 08:03 from Safari on macOS. / Never forward this email.
+351482 | OTP for online transaction login | Dear Mr. Okafor, / 351482 is the OTP to log in to Coastline NetBanking for Customer ID ending 4471. OTP is valid for 3 mins. / Please do not disclose your OTP, PIN or CVV to anyone. For any concerns call 555 01 18. / Warm regards, / Coastline Bank
+708264 | Finish creating your account | Almost there! / Thanks for joining Threadbare. Here's your code: / 708264 / Just paste it in the window where you started signing up. / P.S. Follow us for 10% off your first order. / Threadbare Vintage, 77 Canal St, Fairview / Unsubscribe
+493157 | Your Riftborne account security code | Greetings, summoner Skarnhold! / We've received a request to log in to your Riftborne account from a new location. / Your login code is: / 493157 / If you didn't make this request, we recommend you change your password immediately. / GL HF, / Player Support / 12333 Olympic Avenue, Fairview 90064
+- | Verification code from Dr. Lind's practice | Dear patient, / to open your appointment page please enter the verification code 6358. / Your appointment: Tuesday, 9 June 2026 at 10:40. / Practice Dr. Lind, Gartenweg 5, phone 555 01 63
+817043 | Your access code for the shared document | Meridian Sign / Hannah Osei sent you a document to review: "Lease 2026.pdf". / To open it, please verify your identity with this one-time access code: / 817043 / Do not share this email. It contains a secure code that is only meant for you.
+264791 | Email verification | Email Verification / Hello, / You are registering an account on CoinMeadow. Your verification code is: / 264791 / The code is valid for 10 minutes. Please do not share it with anyone, including CoinMeadow staff. / Anti-phishing tip: always check that you are visiting https://coinmeadow.example / This is an automated message, please do not reply.
+590318 | Secure link and code for jenkins@lab.example | Click the link below to sign in to Buildnest: / https://buildnest.example/auth/magic?token=Zk81hfQp / Or enter this code manually: / 590318 / This sign-in was requested from Berlin, Germany at 13:07:22 CET.
+338906 | Unlock your account | Your Skyhopper frequent flyer account 60418827 was locked after too many wrong passwords. / To unlock it, enter this code on the sign-in page: / 338906 / The code can be used until 23:59 today. / Skyhopper Airlines, Terminal 2, Fairview International Airport
+4826 | Magic number inside | Hey friend, / no passwords here. Type 4826 on the login screen and you're in. / x, the Plantpal gang
+075213 | Your University account: multi-factor code | Your verification code for University of Millbrook Single Sign-On is / 075213 / You are receiving this message because you chose email as your second factor. To set up an authenticator app instead, visit https://id.millbrook.example/mfa. / IT Service Desk, Room B1204, ext. 5510
+612480 | Confirm your new phone for Tidepay | Hi Sam, / You're setting up Tidepay on a new phone (Pixelon 9, Android 16). / Your confirmation code / 612480 / Until you enter it, Tidepay will stay active on your old phone only. / Wasn't you? Freeze your card in the app or call us 24/7: 555 01 09. / Tidepay Ltd is authorised by the Financial Authority of Exampleland under reference 900562.
+749905 | Your code to delete your account | We're sorry to see you go. / To confirm you want to permanently delete your Snaplog account, enter this verification code: 749905 / Your 1284 photos will be removed 30 days from now. / Changed your mind? Do nothing.
+285163 | New sign-in request | Example Workspace / Verify your identity / Example Workspace received a request to use rosa@studio.example to sign in to Quillpad. / Use this code to finish signing in: / 285163 / This code will expire in 24 hours. / If you don't recognize rosa@studio.example, you can safely ignore this email.
+PW83KD | Library card login | Millbrook Public Library / Hello Agnes, / a new password was requested for card number 20048813. / Reset code: / PW83KD / Type it on the "Forgot password" page within 20 minutes. / Opening hours: Mon-Fri 10-19, Sat 10-15
+160742 | Your verification code is 160742 | Hi, / Your verification code is 160742. / Thanks, / Parcelwise
+739154 | Ваш код подтверждения | Здравствуйте, Марина! / Ваш код подтверждения: 739154 / Введите его на странице входа. Код действует 10 минут. / Если вы не запрашивали код, просто проигнорируйте это письмо. / С уважением, команда Пример
+204817 | 204817 — код для входа в Лавандер | Лавандер / Код для входа / 204817 / Никому не сообщайте его, даже сотрудникам Лавандера. / © 2026 ООО «Лавандер», 115035, г. Примерск, ул. Садовая, д. 12
+5830 | Код для входа | 5830 — ваш код для входа в приложение «Самокатик».
+417609 | Подтверждение входа с нового устройства | Здравствуйте, Андрей Викторович! / Выполняется вход в интернет-банк «Северный Мост» с нового устройства. / Устройство: Windows 11, Chrome / IP-адрес: 198.51.100.61 / Дата и время: 12.04.2026 14:22 (МСК) / Одноразовый код: 417609 / Никому не сообщайте код. Сотрудники банка никогда его не спрашивают. / Если это не вы, позвоните нам: 555 01 42. / АО «Северный Мост», лицензия № 3481
+880253 | Восстановление пароля | Вы запросили восстановление пароля на сайте knigolub.example. / Для смены пароля введите код: / 880253 / Срок действия кода — 1 час. / Если вы не запрашивали смену пароля, ничего делать не нужно: ваш пароль останется прежним.
+36791 | Подтвердите адрес электронной почты | Добро пожаловать в «Говорун»! / Чтобы завершить регистрацию, подтвердите свою почту. / Ваш код: 36791 / Скопируйте его и вставьте в окно регистрации. / Команда «Говоруна»
+F7RM4 | Код доступа к аккаунту Дракмир | Здравствуйте, SeverniyVolk! / Код доступа, необходимый для входа в аккаунт: / F7RM4 / Письмо отправлено, потому что кто-то попытался войти в ваш аккаунт с компьютера с адресом 203.0.113.18 (RU). / При входе были указаны верные логин и пароль. / Если это были не вы, срочно смените пароль. / Служба поддержки Дракмира
+651382 | Код подтверждения Госпортал | Уважаемый пользователь! / Для подтверждения адреса электронной почты в личном кабинете портала государственных услуг введите код: / 651382 / Код действителен в течение 15 минут. / Это письмо сформировано автоматически, отвечать на него не нужно. / Телефон поддержки: 555 01 00
+092746 | Вход в личный кабинет | Код для входа в личный кабинет: 092 746. / Действует до 18:45. / Интернет-магазин «Домовёнок»
+1948 | Ваш пин-код | Привет! / Вот код, чтобы войти в «Кофе рядом»: / 1948 / Ждём вас за чашкой капучино
+573420 | Безопасность аккаунта: код проверки | Здравствуйте! / Мы заметили попытку входа в ваш аккаунт igor***@mail.example. / Место: Казань, Россия (примерно) / Чтобы подтвердить, что это вы, введите код проверки: / 573420 / Не пересылайте это письмо. / Если вы не входили в аккаунт, смените пароль: https://id.primer.example/security
+- | Код для смены почты | Олег, вы меняете почту в профиле «Доставка Тук-Тук». / Чтобы привязать новый адрес oleg@novaya.example, введите в приложении код 346078. / Старый адрес перестанет работать сразу после подтверждения.
+719263 | Двухфакторная аутентификация | Панель управления хостингом «Гнездо» / Логин: client48210 / Код двухфакторной аутентификации: 719263 / Запрос с IP 192.0.2.33, 03.02.2026 11:08:41 / Если вход выполняете не вы, обратитесь в поддержку: help@gnezdo.example, 555 01 27 (круглосуточно).
+80416 | Код: 80416 | Код для входа в Почтограм: 80416. Не давайте код никому, даже если его требуют от имени Почтограма! / Этот код используется для входа в ваш аккаунт. Он никогда не нужен для чего-то ещё. / Если вы не запрашивали код для входа, проигнорируйте это сообщение.
+295531 | Активация учётной записи | Здравствуйте, Екатерина Сергеевна! / Для вас создана учётная запись в электронном журнале школы № 1514. / Код активации: 295531 / Введите его при первом входе на сайте journal.shkola.example, затем придумайте пароль. / С уважением, администрация школы
+468107 | Регистрация на сайте | Спасибо за регистрацию на сайте «Рукоделочка»! / код подтверждения / 468107 / если вы не регистрировались, удалите это письмо
+937024 | Подтвердите вход | Пример ID / Кто-то входит в ваш аккаунт / Если это вы, введите код / 937024 / Код одноразовый и скоро перестанет действовать. / Вы получили это письмо, потому что адрес svetlana@pochta.example привязан к Пример ID. / Справка   Политика конфиденциальности
+61820497 | Одноразовый пароль | Уважаемый клиент! / Ваш одноразовый пароль для входа в систему «Бизнес-Онлайн»: 61820497 / Пароль действует 5 минут и может быть использован только один раз. / Банк «Кедр», 630099, г. Примерск, пр. Мира, 45
+526390 | Вход без пароля | Привет, Даша! / Нажмите кнопку, чтобы войти в «Списочек»: / Войти / Или введите код вручную: 526390 / Ссылка и код работают 15 минут.
+2075 | Код для записи к врачу | Клиника «Здравица» / Для входа в личный кабинет пациента используйте код 2075. / Напоминаем: вы записаны на 21.05.2026 в 09:30, кабинет 214. / Регистратура: 555 01 36
+184659 | Новое устройство в «Копилке» | Здравствуйте, Тимур! / Вы подключаете приложение «Копилка» на новом телефоне. Чтобы подтвердить устройство, введите код: / 184659 / Если вы ничего не подключали, заблокируйте доступ в приложении или позвоните на 555 01 81. / ООО «Копилка», ИНН 7701234567
+K3V8PZ | Сброс пароля от рабочей почты | Коллеги из техподдержки получили запрос на сброс вашего пароля. / Код сброса: / K3V8PZ / Введите его на странице https://pass.zavod.example. Код действует до конца рабочего дня. / Отдел ИТ, вн. 4417
+703185 | Проверочный код | Ваш проверочный код 703185. Никому его не сообщайте. Билетная касса «Афишка»
+- | Подтверждение адреса для рассылки счетов | Здравствуйте! / Вы указали этот адрес для получения электронных квитанций по лицевому счёту 30481527. / Чтобы подтвердить адрес, введите в личном кабинете код: 412976 / АО «ПримерЭнерго»
+858214 | Вход в аккаунт продавца | Маркетплейс «Ярмарка» / Здравствуйте, ИП Соколова! / Вы входите в кабинет продавца. Код для входа: / 858 214 / Он действует 3 минуты. Служба поддержки никогда не просит назвать код по телефону.
+- | Ваш код для «Мимоходом» | Хей! Твой код — 33068 / Введи его в приложении, и погнали. / Не просил код? Значит, кто-то ошибся адресом, ничего страшного.
+649571 | Код для подписания входа в систему Учёт.Онлайн | Добрый день! / Для входа в сервис Учёт.Онлайн под пользователем buh@romashka.example введите код из этого письма. / 649571 / Количество попыток ввода: 3. / Если вы не пытались войти, сообщите администратору вашей организации.
+120783 | Удаление аккаунта | Вы решили удалить аккаунт в «Фотокарточке». Нам жаль. / Чтобы подтвердить удаление, введите код 120783. / Аккаунт и 2316 фотографий будут удалены через 14 дней. Передумали? Просто войдите снова.
+- | Код подтверждения для maria@dom.example | Код подтверждения / 976042 / Используйте его, чтобы подтвердить свою почту в «Путёвке». / Путёвка — билеты, отели, туры / Поддержка: 555 01 54
+507936 | Вход в игру «Звёздный порт» | Капитан, на связи диспетчерская! / Чтобы войти в игру с нового компьютера, введите код: / 507936 / Код действует 20 минут. / Если это не вы, смените пароль и включите двухэтапную проверку. / «Звёздный порт», 2026. Возрастное ограничение 12+
+- | Your Brightcart order #58201437 has shipped | Hi Daniel, / Good news! Your order is on its way. / Order number: 58201437 / Carrier: Swiftpost / Tracking number: 40229817 / Estimated delivery: Thursday, 12 March / 1 x Desk lamp, brass — $48.00 / Track your package / Brightcart, 415 Commerce Way, Fairview 94025
+- | Your parcel is ready for pickup | Your parcel is waiting for you at Locker 14, Station Road. / Pickup code: 482913 / Enter the code on the locker screen or scan the barcode. / Please collect it by 18 April, after which it will be returned to the sender. / Swiftpost
+- | Invoice 20260418 from Hostberry | Hello Priya, / Your invoice is ready. / Invoice number: 20260418 / Amount due: €24.90 / Due date: 30 April 2026 / Your card ending in 4471 will be charged automatically. / Hostberry GmbH, 10115 Berlin
+- | Build #48213 failed on main | Pipeline #48213 has failed! / Project: atlas-api-gateway / Branch: main / Commit: 7f31c09a / Commit message: Retry on 5030 from upstream / Job #129847 (test:integration) failed with exit code 1. / View the job log
+- | Re: [forgeline/atlas] Fix panic on empty header (PR #4182) | @tomasz-k commented on this pull request. / In src/parser.rs: / > return Err(Error::Code(10054)); / I think this should be 10061, 10054 is for resets. Otherwise LGTM. / Reply to this email directly or view it on Forgeline.
+- | Your statement is ready | Dear Mr. Okafor, / Your June statement for account ending 7715 is now available in Coastline NetBanking. / Closing balance: 3482.19 / Minimum payment due: 125.00 by 14 July 2026 / For your security, we never include your full account number in emails. / Coastline Bank, 555 01 18
+- | New sign-in to your Northfold account | Hi Elena, / Your account was just signed in to from a new device. / Safari on macOS / Lisbon, Portugal / 12 May 2026 at 08:31 / If this was you, you don't need to do anything. / If not, review your activity and change your password. / © 2026 Northfold Ltd, 1 Orchard Park Way, Fairview 95014
+- | 20% off everything, this weekend only | The Spring Sale is here! / Use code SPRING20 at checkout. / Over 1500 styles reduced. Ends Sunday at midnight. / Shop now / Threadbare Vintage, 77 Canal St, Fairview 10013 / Unsubscribe
+- | Booking confirmed: Hotel Meridian, 2 nights | Thank you, Beatriz! Your booking in Porto is confirmed. / Confirmation number: 73920518 / PIN code: 4406 (you will need it to change or cancel the booking) / Check-in: Friday 6 March 2026 from 15:00 / Check-out: Sunday 8 March 2026 until 11:00 / Price: €214.00 / Property phone: 555 01 90
+- | dinner saturday? | Hey! We're at 1482 Willow Lane now, the blue house. The gate code is 5519, just push hard. / Come around 7, bring nothing. / Kat
+- | Your boarding pass: SH 2281 Oslo - Lisbon | Skyhopper Airlines / Booking reference: 7KQ2RM / Passenger: BRANDT/ELENA / Flight SH2281, 3 June 2026 / Gate closes 17:25 / Seat 14C / Please be at the airport at least 90 minutes before departure.
+- | Payment received - thank you | Hi Jo, / We've received your payment of $1249.00. / Receipt no. 660218 / Payment method: Visa ending 6411 / Date: 2 February 2026 / Thanks for your business! / Fernway Interiors
+- | Your password was changed | Hi Lucas, / The password for your StreamHarbor account was changed on 4 April 2026 at 21:17. / If you made this change, you're all set. / If you didn't, reset your password now or call 555 01 45. / StreamHarbor B.V., PO Box 5820, 1012 Example City
+- | Your electricity bill for May | Account number: 30718842 / Bill date: 3 June 2026 / Previous reading: 48213 / Current reading: 48519 / Units used: 306 kWh / Total due: £87.42 / We'll collect this by Direct Debit on or after 17 June. / Brightwell Energy
+- | Ticket #914402: Cannot connect to VPN | Your request (914402) has been updated. / Agent: Femi / Hi Hannah, could you try again and send me a screenshot? If you still see error code 80070, please also tell me which version of the client you have. / To add comments, reply to this email.
+- | Sprint review notes + room change | Hi all, / Tomorrow's review moves to room 3204. Dial-in for remote folks: 555 01 71, conference ID 8840217. / Agenda: / 1. Import of the 12500 legacy contacts / 2. Ticket 4471 / 3. Demo / Thanks, / Ingrid
+731904 | Meeting invitation: Quarterly planning | Tom Adeyemi is inviting you to a scheduled Meetly meeting. / Time: 14 Jan 2026 10:00 AM / Join: https://meetly.example/j/88214075 / Meeting ID: 8821 4075 / Passcode: 731904
+- | Your e-tickets for The Paper Moons | You're going! / The Paper Moons — Riverside Hall / Saturday 19 September 2026, doors 19:00 / Order 48820193 / 2 x Standing, €38.50 each / Show the QR code in the app at the entrance. Screenshots may not be accepted.
+- | Production incident INC-20417 resolved | Severity: SEV2 / Status: Resolved / Between 02:14 and 03:01 UTC around 4300 requests returned HTTP 503 with internal code 11001. / Root cause: expired certificate on the edge proxy. / A postmortem will follow by Friday.
+- | Reminder: your appointment on 9 June | Dear Ms. Lang, / this is a reminder of your appointment on 9 June 2026 at 10:40 with Dr. Lind. / Patient number: 118203 / Please bring your insurance card. If you cannot come, let us know at least 24 hours before: 555 01 63.
+- | Your table is booked | Hi Marcus, / Your table for 4 at Osteria Finta is confirmed for Friday 20 November at 19:30. / Reservation number 65120 / 24 Mill Lane, Fairview 90210 / Need to change it? Call 555 01 26. / See you soon!
+- | Weekly digest: 10000 stars and counting | This week in Rustling / Ferrous 0.9 passes 10000 stars / How we cut memory use from 2048 MB to 310 MB / Error handling in 2026: a survey of 1382 developers / Read online / You're receiving this because you subscribed at rustling.example.
+- | Your return has been received | Hello Agnes, / We've received your return RMA 3390217 and are checking it now. / Your refund of $64.99 will reach your card ending 1183 within 5-10 business days. / Order: 5820991 / Thank you for your patience.
+- | Gift card from Omar | Omar sent you a $50 Kettle & Crumb gift card! / "Happy birthday, have a cake on me" / Card number: 60391482 / PIN: 7720 / Use it in any shop or online. Valid until 31.12.2028.
+- | Suspicious activity on your card | Coastline Bank Fraud Alert / Did you attempt this transaction? / Merchant: GADGETBARN / Amount: $1310.55 / Card ending: 4471 / Date: 08/11/2026 / The payment has been declined. If it was you, reply YES. If not, call us at 555 01 19. / We will never ask for your PIN or passcode.
+- | Re: spare keys | It's in the lockbox by the back door, 7294 opens it. Water the ferns please!! Back on the 14th. / mum
+- | Your Zipwheel ride receipt | Thanks for riding, Omar / Total €6.40 / 28 March 2026, 22:18 / Bike 40417 / From Harbour Square to 1190 Linden Avenue / 5.2 km, 21 min / Paid with card ending 9034
+- | Domain renewal notice: papermoon.example | Your domain papermoon.example will expire on 15 August 2026. / Customer number: 204419 / Renewal price: $14.99 per year / Auto-renew is OFF. / Renew now to avoid losing your domain. / Hostberry
+- | API v1 will be retired on 1 October 2026 | Hello, / You are receiving this because your app (client 77120934) called the v1 API in the last 30 days. / After 1 October 2026 v1 requests will fail with error code 41001. / Please move to v2 before then. The migration guide takes about 20 minutes. / Cloudmoor Developer Relations
+- | Two-step verification is now on | Hi Sam, / You've turned on two-step verification for your Tidepay account. / From now on we'll ask for a code each time you sign in on a new device. / Changed at 14:05 on 11 July 2026. / Didn't do this? Contact us on 555 01 09. / Tidepay Ltd, reference 900562
+- | Application 2026-58813 received | Department of Transport of Exampleland / We have received your application to renew your driving licence. / Application number: 58813 / Fee paid: 34.00 / Processing usually takes 3 weeks. You do not need to contact us. / PO Box 4400, Capital City 10012
+- | Lease renewal, unit 1207 | Dear Ms. Osei, / The lease on unit 1207 ends on 31 August 2026. We'd like to offer you another year at $1850 per month, up from $1790. / Please let me know by the 15th. / Best, / Greg Halloran / Halloran Property, 555 01 33
+- | Your refund is on its way | We've refunded $132.40 to your Visa ending 6411. / Refund reference 77340182 / It can take 3 to 5 days to appear. / Brightcart Customer Service
+- | Riftborne: season 12 rewards | Summoner, season 12 is over and your rewards are here! / Final rank: Gold II / You earned 13500 essence and the Tidecaller icon. / Redeem code: TIDE2026 / Log in before 31 January to claim. / © 2026 Riftborne Games
+- | Nightly backup report | Host: nas01 / Started: 2026-02-18 01:00:03 / Finished: 2026-02-18 01:47:55 / Files checked: 482913 / Files copied: 1207 / Errors: 0 / Free space: 3182 GB
+- | Your insurance policy documents | Dear Mr. Lindqvist, / Thank you for insuring your car with Harborline. / Policy number: 80461725 / Start date: 1 May 2026 / Annual premium: 4210.00 / Registration: EXA 4821 / In case of an accident call our claims line, 555 01 60, day or night.
+- | Your homework group & the wifi | Hi parents, / the class meets on Tuesday at 16:30 in room 1108. Guest wifi is "school-guest", password sunflower4482. / Please bring 2 photos each. / Ms. Adler
+- | Security alert: 3 vulnerable dependencies in atlas | Forgeline found 3 known vulnerabilities in your repository. / yamlish < 2.4.1 — CVE-2026-20418 (high) / tinyhttp < 0.12 — CVE-2026-11873 (moderate) / padleft < 1.3 — CVE-2025-90211 (low) / Review the alerts / You can manage notifications in your settings.
+- | Payslip for October 2026 | Hi Beatriz, / your payslip for October 2026 is ready. / Employee no. 10482 / Net pay: 2917.36 / Payment date: 30.10.2026 / Sign in to PayrollPal to download the PDF. / PayrollPal for Meadow Catering Ltd
+- | Race day info: Fairview Half Marathon | Hi Nina, / only 5 days to go! / Your bib number: 6128 / Start wave: C, 09:20 / Collect your bib on Saturday from 10:00 to 18:00 at 300 River Road. Bring photo ID. / 8500 runners, 1 beautiful course. Good luck!
+- | Заказ № 48210376 передан в доставку | Здравствуйте, Марина! / Ваш заказ № 48210376 уже в пути. / Дата доставки: 14 апреля, с 10:00 до 14:00 / Сумма к оплате: 3 490 ₽ / Курьер позвонит за час до приезда. / Интернет-магазин «Домовёнок», 555 01 12
+- | Заказ ждёт вас в пункте выдачи | Заказ 7718204 можно забрать! / Код получения: 5830 / Адрес: г. Примерск, ул. Лесная, д. 8 / Часы работы: 9:00–21:00 / Хранение до 22.04.2026. Назовите код сотруднику пункта. / Маркетплейс «Ярмарка»
+- | Чек по операции | Банк «Кедр» / Перевод выполнен / Сумма: 15000,00 ₽ / Карта списания: *4471 / Получатель: Ольга П. / Номер операции: 90281736 / Дата: 03.02.2026 11:14 / Комиссия: 0 ₽
+- | Квитанция за март 2026 | Лицевой счёт: 30481527 / Период: март 2026 / Предыдущие показания: 12806 / Текущие показания: 13044 / К оплате: 1428,50 ₽ / Оплатите до 10 апреля, чтобы не начислялись пени. / АО «ПримерЭнерго»
+- | Скидка 30% по промокоду | Весна пришла! / Дарим скидку 30% на всё по промокоду VESNA30. / Более 2500 товаров уже в каталоге. / Акция действует до 31 марта 2026 года. / Отписаться от рассылки / ООО «Лавандер», 115035, г. Примерск
+- | Выполнен вход в ваш аккаунт | Здравствуйте, Игорь! / 12.05.2026 в 08:31 выполнен вход в ваш аккаунт с нового устройства. / Браузер: Firefox, Windows / Город: Казань / Если это были вы, ничего делать не нужно. Если нет, срочно смените пароль и завершите все сеансы. / Пример ID
+- | Электронный билет № 70418826 | Путёвка / Маршрут: Примерск — Северогорск / Поезд 0124, вагон 07, место 18 / Отправление: 21.07.2026 23:40 / Пассажир: Соколова Анна / Номер заказа: 70418826 / Стоимость: 4872 ₽ / При посадке предъявите паспорт.
+- | Бронирование подтверждено | Гостиница «Приморская» / Здравствуйте, Олег! Ваша бронь № 65203 подтверждена. / Заезд: 1 августа 2026, после 14:00 / Выезд: 8 августа 2026, до 12:00 / Стоимость: 38500 ₽ / Предоплата 5000 ₽ получена. / Телефон: 555 01 65
+- | как доехать | Привет! Дом 14, подъезд 3, домофон 1482, этаж шестой. / Если не откроется, набирай меня: 555 01 73. / Торт уже в холодильнике :) / Лена
+- | Сборка #20417 завершилась с ошибкой | Проект: sklad-api / Ветка: main / Сборка: #20417 / Коммит: a91f04c7 «Правка округления» / Этап «Тесты» завершился с кодом 1. / Упало тестов: 3 из 1862. / Открыть журнал сборки
+- | Счёт на оплату № 1184 от 02.03.2026 | Добрый день! / Направляем счёт № 1184 на сумму 46200,00 ₽ за обслуживание оргтехники в феврале. / Просим оплатить до 15.03.2026. / Оригиналы документов отправим почтой. / С уважением, / Ирина Белова, бухгалтерия ООО «ТехПример», тел. 555 01 48, доб. 2204
+- | Напоминание о приёме | Клиника «Здравица» / Уважаемая Анна Сергеевна! / Напоминаем, что вы записаны на приём 21.05.2026 в 09:30 к врачу Орлову П. И. / Кабинет 2114. Номер карты: 508812. / Если не сможете прийти, позвоните: 555 01 36.
+- | Пароль изменён | Здравствуйте! / Пароль от вашего аккаунта в «Фотокарточке» был изменён 04.04.2026 в 21:17. / Если это сделали не вы, восстановите доступ на странице https://fotokartochka.example/help или напишите в поддержку. / Обращению присвоен номер 330418.
+- | Обращение № 914402 зарегистрировано | Уважаемый заявитель! / Ваше обращение зарегистрировано. / Номер: 914402 / Дата: 17.06.2026 / Срок рассмотрения: 30 дней / Статус можно посмотреть в личном кабинете портала государственных услуг.
+- | Re: Акт сверки | Наталья, добрый день! / Посмотрела акт, у нас расхождение на 12480 рублей: не вижу платёжку 5571 от 28 января. Пришлите, пожалуйста, копию. / Спасибо! / Светлана
+- | Показания счётчиков приняты | Спасибо! Показания приняты. / Холодная вода: 00482 / Горячая вода: 00317 / Лицевой счёт 11820345 / Следующая передача показаний: с 15 по 25 июня. / Управляющая компания «Уютный дом»
+- | Кешбэк за май: 1240 баллов | Тимур, начислили вам 1240 баллов за покупки в мае. / 1 балл = 1 рубль. / Больше всего баллов вы получили за категорию «Кафе». / Баллы сгорят 31.12.2026, успейте потратить. / «Копилка»
+- | Ваши билеты на концерт | Билетная касса «Афишка» / Группа «Бумажные луны», 19 сентября 2026, 19:00 / Заказ 4820193 / Танцпол, 2 билета / Сумма: 7000 ₽ / Покажите QR-код из вложения на входе. / Возврат возможен не позднее чем за 10 дней до концерта.
+- | Собрание в четверг | Уважаемые родители! / Собрание состоится в четверг, 15 октября, в 18:30, кабинет 3012. / На экскурсию сдаём по 1200 рублей, деньги собирает Марина Олеговна (карта, последние цифры 7715). / Классный руководитель 5 «Б»
+- | Чек от «Кофе рядом» | Кассовый чек № 20418 / 11.02.2026 08:52 / Капучино 0,3 — 240,00 / Круассан — 180,00 / ИТОГО: 420,00 / Безналичными: 420,00 / ФД 48291 / ФП 3301827 / Спасибо, что зашли!
+- | Подозрительная операция по карте | Банк «Северный Мост» / Мы приостановили операцию по карте *9034: / 18700 ₽, магазин GADZHET / 08.11.2026 03:12 / Если операцию совершаете вы, подтвердите её в приложении. Если нет, заблокируйте карту или позвоните 555 01 42. / Никому не сообщайте коды и пароли.
+- | Дайджест: 5 статей недели | Привет! Вот что читали на этой неделе. / Как мы ускорили поиск по 10000 писем / Ошибка 1067: что делать, если база не стартует / Зарплаты разработчиков в 2026 году / 1500 вакансий на удалёнке / Вы подписаны на рассылку blog.kodeks.example. Отписаться
+- | Посылка прибыла в отделение | Посылка 80112934 прибыла в отделение 630099. / Срок хранения: до 28.03.2026 / Возьмите паспорт или настройте получение по коду в приложении. / Режим работы: пн–пт 8:00–20:00 / Пример Почта
+- | Оплата за интернет | Уважаемый абонент! / Договор № 448210. На балансе 112 ₽. / 1 июля спишется абонентская плата 650 ₽. / Пополните счёт заранее, чтобы не остаться без интернета. / Поддержка 24/7: 555 01 99 / «ПримерТелеком»
+- | дача, ключи | Сань, ключ в ящике у калитки, там кодовый замок 7294. Воду откроешь в подвале, вентиль слева. / Счётчик сфоткай, прошлый раз было 20836. / Батя
+- | Подписка продлена | Подписка «Кинозал Плюс» продлена до 14.08.2026. / Списано: 399 ₽ с карты *6411 / Номер платежа: 57730184 / Управлять подпиской можно в настройках профиля.
+- | Плановые работы 24 октября | Коллеги, / в субботу 24.10.2026 с 01:00 до 05:00 будет недоступна система учёта. / Заявка на изменение: 118204. / Если после работ увидите ошибку 5003, перезапустите программу, а если не поможет, звоните на вн. 4417. / Отдел ИТ
+- | Полис ОСАГО оформлен | Здравствуйте, Андрей Викторович! / Ваш полис оформлен и вложен в письмо. / Номер полиса: 80461725 / Срок действия: 01.05.2026 — 30.04.2027 / Стоимость: 8214 ₽ / При ДТП звоните: 555 01 60. / Страховая компания «Гавань»
+- | Вам одобрена заявка на кредит | Андрей, вам предварительно одобрен кредит до 750000 ₽. / Ставка от 14,9% годовых, срок до 5 лет. / Номер предложения: 6620417 / Предложение действует до 30.09.2026. Оформить можно в приложении за 5 минут. / Банк «Кедр», лицензия № 2208
+- | Регистрация на забег | Вы участвуете! / Примерский полумарафон, 6 сентября 2026 / Стартовый номер: 6128 / Кластер: C, старт в 09:20 / Выдача номеров: 5 сентября с 10:00 до 18:00, набережная, 30 / С собой: паспорт и медицинская справка. / До встречи на старте!
+- | Your table reservation at Sample Bistro | Dear Ms Novak, / we look forward to welcoming you on 2 January at 19:00, party of 6. / Reservation no. 440318. / To cancel, call 0555 014277 before noon. / Sample Bistro, 12 Harbour Road, Bristol BS1 5TT
+- | Library notice: items due soon | Items due on 5 January 2027: / The Sample Garden, barcode 30114482 / Renew online with your library card and PIN. / Fines are 0.20 per day.
+- | School newsletter, week 52 | Dear parents, / term starts on Monday 11 January at 0830. / Please confirm your child's lunch choice by Friday. / The office number is 555 0142, extension 4417.
+- | Your train tickets | Outward: 2 Jan, 10:04, coach 7, seat 42 / Collect your tickets at any machine. Collection reference: 66120934 / You will need the bank card you booked with.
+- | Example Water: your meter reading | Thanks, we've got your reading of 48213. / Account number 40028817 / Your next bill will be about 62.40 GBP. / Sign in to your account to see your usage.
+- | Statement of account | Dear customer, / outstanding balance on 28 December: 2310.00 EUR. / Invoices 55012, 55019 and 55107 are overdue. / IBAN and BIC are on the invoice.
+- | Your claim has been registered | We have registered your claim under number 77310285. / An adviser will contact you within 3 working days. / Please keep receipts over 1000 EUR.
+- | npm package published | sample-login 4.12.0 was published by annak. / Unpacked size 48213 bytes, 12 files. / If you did not publish it, revoke your tokens and change your password.
+- | Disk space warning on db-02 | Volume /var is 91% full (18204 MB free). / Alert 550912 opened at 03:14 UTC. / Runbook: restart the session service if login latency is above 2000 ms.
+- | Release notes 2026.12 | New: sign in with a passkey. / Fixed: error code 1207 when the token expired. / Changed: minimum password length is 12. / Build 20418
+- | Your running club | Saturday's run starts at 0900 at the lake. / Bring 5 pounds for coffee. The car park costs 2 more. / See you, Tom
+- | Tenancy renewal | Hi Anna, / the new rent is 1450 from 1 February. Could you confirm by email? / The lock on the front door has been replaced, please collect the key from flat 12. / Marta
+- | Photos from the wedding | Hi! 1204 photos are in the folder now. The link works until 2027-02-01. / Let me know if it asks you to log in, it shouldn't. / Karol
+- | Your vote matters | The members' meeting takes place on 20 January. / Agenda: budget of 125000, election of the board. / Members can register at the door from 1800.
+- | Parking fine reminder | Notice 88104417 / Vehicle AB12 CDE / Amount: 35 GBP if paid within 14 days, 70 GBP after. / Pay online with the notice number and your vehicle registration.
+- | You have a new voicemail | From: +44 555 014 2277 / Length: 0:42 / Received: 28 Dec 2026 16:20 / Dial 1571 to listen, or log in to the web portal.
+- | Conference badge | Your badge ID is 40217. Doors open at 0800. / Security staff may ask for a photo ID. / Wi-Fi details are on the back of the badge.
+- | Job alert: 12 new jobs near you | Rust engineer, Berlin, 85000 EUR / Security analyst, Warsaw, 18000 PLN a month / Sign in to apply.
+- | Your warranty | Product: Sample Kettle K200 / Serial number: 20264418 / Your warranty runs until 28 December 2028. / Register your product to get one more year.
+- | Tax documents ready | Your annual statement for 2026 is ready. / Document 1099 is in your online account. / For security reasons we do not attach it to this email.
+- | Напоминание о записи | Анна Сергеевна, напоминаем: 5 января в 09:40 вас ждёт стоматолог. / Клиника «Пример», ул. Примерная, 14, кабинет 208. / Подтвердите визит звонком: 555-01-42.
+- | Заявка принята | Ваша заявка № 550912 зарегистрирована. / Мастер придёт 30 декабря с 10 до 13. / Стоимость выезда 1500 рублей. / Телефон диспетчерской 555-01-15.
+- | Кредитный платёж | Напоминаем: 5 января спишем 12480 ₽ по договору 77310285. / Пополните счёт заранее. / Не сообщайте коды и пароли посторонним.
+- | Отчёт о доставке писем | Отправлено 18204, доставлено 17950, открыто 6120. / Войдите в кабинет, чтобы посмотреть подробности.
+- | Приглашение на собрание жильцов | Уважаемые соседи! / Собрание 12 января в 19:00 в холле. / Смета ремонта: 480000 руб. / Код от новой двери раздадим на собрании.
+- | Ваш полис оформлен | Полис № 40217733 действует с 01.01.2027. / Страховая сумма 500000 руб. / Полис доступен в личном кабинете после авторизации.
+- | Возврат товара | Возврат по заказу 88104417 одобрен. / Деньги, 2990 ₽, вернутся на карту в течение 10 дней. / Код возврата 6120 покажите сотруднику пункта.
+- | Расписание занятий | Анна, занятия по английскому: вторник и четверг, 1900. / Аудитория 2114. / Пропуск действует при предъявлении паспорта.
+- | Налоговое уведомление | Уведомление 48104417 за 2026 год. / Сумма к уплате 7215 руб., срок до 1 декабря. / КБК и код ОКТМО 45382000 указаны в квитанции. / Подробности после входа в личный кабинет.
+- | Тариф изменён | С 1 января абонентская плата 690 руб. в месяц. / Чтобы отказаться, наберите *111*4417# / Лицевой счёт 40028817.
+- | Сервер обновлён | Обновили login-сервис до сборки 20418. / Ошибка с кодом 1207 больше не повторяется. / Перезапуск занял 1240 мс.
+- | [сайт] Новый комментарий к задаче 48213 | Пётр написал: / Код на строке 1204 падает, если пароль пустой. / Поправлю завтра.
+- | Билет в театр | Спектакль 9 января, 19:00, ряд 7, место 21. / Заказ 550934, штрихкод на входе показывать не нужно, хватит номера. / Гардероб открыт с 18:15.
+- | Поздравляем с праздником! | Дарим 2027 бонусов к Новому году! / Они сгорят 31 января. / Чтобы потратить, войдите в приложение.
+- | Мама | Анечка, перевела тебе 15000, проверь. / Код от нашего подъезда теперь 3108, запиши. / Целую
+- | Re: поездка | Привет! Поезд 0752, приезжаем в 1140. Такси до дома около 1200. / Пароль от ноутбука я тебе скажу лично. / Лена
+- | Ключи от офиса | Коллеги, с понедельника на входе новый замок, код 7315. / Пропуска остаются прежними. / Администрация
+- | Гарантийный талон | Чайник К200, серийный номер 20264418. / Гарантия 24 месяца. / Зарегистрируйте изделие на сайте, чтобы продлить её.
+- | Итоги опроса | В опросе участвовали 6120 человек. / 48% считают, что пароли пора заменить. / Полный отчёт по ссылке.
+- | Счёт за интернет | Договор 77120, к оплате 750 руб. до 10 января. / Оплатите по коду 40028817 в любом терминале. / Вход в кабинет: логин указан в договоре.
+482913 | Вход | Код для входа 482913 работает 10 минут.
+482913 | Вход | Ваш код 482913 разовый, никому его не говорите.
+482913 | Вход | Ваш код 482913 действует 10 минут.
+482913 | Вход | Ваш код 482913 (разовый).
+- | Вход в кабинет | Логин: / 77281934 / Ваш код придёт в приложение.
+- | Вход в кабинет | Ваш логин / 77281934 / Ваш код для входа придёт в СМС.
+- | Login code sent | Your login code was sent to the phone number: 5550142
+- | Login code sent | We sent your login code to the number: 5550142
+- | Login code sent | Your login code was sent to phone number 5550142.
+- | Код отправлен | Код для входа отправлен на номер: 5550142
+- | Код отправлен | Код для входа отправлен на номер 5550142
+- | Login | Your login code for account: 77281934 / is in the app.
+- | Login | Your login code: 482913 days of rain

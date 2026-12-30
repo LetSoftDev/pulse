@@ -10,6 +10,7 @@ pub mod chat_search;
 pub mod chats;
 pub mod composer;
 pub mod conversation;
+pub mod copy_code;
 pub mod data;
 mod default_mail;
 pub mod drafts;
@@ -60,6 +61,8 @@ mod chat_actions_tests;
 mod chat_keys_tests;
 #[cfg(test)]
 mod chat_search_tests;
+#[cfg(test)]
+mod copy_code_tests;
 #[cfg(test)]
 mod data_tests;
 #[cfg(test)]

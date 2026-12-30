@@ -12,6 +12,7 @@ use super::gallery::list;
 use super::newsletter::{newsletter_header, newsletter_timeline};
 use super::photos::{draft_files, files_timeline, table};
 use super::send_later::later_timeline;
+use super::sign_in_code::{codes_header, codes_timeline};
 use super::threads::{thread_header, thread_recipients, thread_timeline};
 use crate::components::{Composer, ConfirmDialog};
 use crate::context::use_strings;
@@ -44,6 +45,8 @@ enum Shown {
     Drop,
     /// The chat of a newsletter instead.
     Newsletter,
+    /// The sign-in codes of a site instead.
+    Codes,
     /// Messages for later instead.
     Later,
     /// Encrypted messages instead, the lock closed.
@@ -84,6 +87,10 @@ pub(super) fn conversation_thread() -> Element {
 
 pub(super) fn newsletter_screen() -> Element {
     conversation_screen(Shown::Newsletter)
+}
+
+pub(super) fn conversation_codes() -> Element {
+    conversation_screen(Shown::Codes)
 }
 
 pub(super) fn conversation_later() -> Element {
@@ -168,11 +175,13 @@ pub(super) fn conversation_delete_chat() -> Element {
 fn conversation_screen(shown: Shown) -> Element {
     let s = use_strings();
     let rows = chat_rows(s);
+    let (codes, copied) = codes_timeline(s);
     let items = match shown {
         Shown::Forwarded => forwarded_timeline(s),
         Shown::Files => files_timeline(s),
         Shown::Thread => thread_timeline(s),
         Shown::Newsletter => newsletter_timeline(s),
+        Shown::Codes => codes,
         Shown::Later => later_timeline(s),
         Shown::Encrypted | Shown::LockOpen | Shown::LockHeld | Shown::KeyChanged => {
             encrypted_timeline(s)
@@ -192,11 +201,13 @@ fn conversation_screen(shown: Shown) -> Element {
     });
     let thread = shown == Shown::Thread;
     let lock = sample_lock(shown, s);
-    let annas = lock.is_none() && !matches!(shown, Shown::Thread | Shown::Newsletter);
+    let annas =
+        lock.is_none() && !matches!(shown, Shown::Thread | Shown::Newsletter | Shown::Codes);
     let (replying_to, quote) = anna_quote(&items).filter(|_| annas).unzip();
     let header = match shown {
         Shown::Thread => thread_header(s),
         Shown::Newsletter => newsletter_header(s),
+        Shown::Codes => codes_header(s),
         _ => rows[0].clone(),
     };
     let mut chat_actions = vec![
@@ -224,6 +235,7 @@ fn conversation_screen(shown: Shown) -> Element {
                     highlighted,
                     replying_to,
                     items,
+                    code_copied: copied,
                     has_more: true,
                     notice: Some((s.saved_to)("Contract.pdf")),
                     composer: rsx! {
@@ -250,6 +262,7 @@ fn conversation_screen(shown: Shown) -> Element {
                     onchat: |_| {},
                     onsearch: |_| {},
                     onmore: |()| {},
+                    oncopy_code: |_| {},
                     onreply: |_| {},
                     onforward: |_| {},
                     onshow_original: |_| {},

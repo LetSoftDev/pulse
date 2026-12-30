@@ -14,6 +14,7 @@ use super::attach::attach;
 use super::chat_actions::{DeleteTarget, ask_delete, chat_handler};
 use super::chat_search;
 use super::composer::{self, ComposerContainer};
+use super::copy_code::{Copied, copy_code};
 use super::encryption;
 use super::env::{AppEnv, SaveDownload};
 use super::files;
@@ -31,6 +32,7 @@ use crate::view::authors;
 use crate::view::chat_menu::{ChatAction, chat_actions};
 use crate::view::chat_rows::row;
 use crate::view::chat_search::ChatSearchEvent;
+use crate::view::codes;
 use crate::view::encryption::{answers_encrypted, fill as fill_encryption, mark_clear};
 use crate::view::files::eml_name;
 use crate::view::pages::{PAGE_SIZE, has_more, merge_older, refresh_newest};
@@ -80,6 +82,8 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
     let photos = use_photos(env.pulse.clone(), pages.messages);
     let hits = chat_search::use_hits(env.pulse.clone(), id, state, s);
     chat_search::use_jump(env.pulse.clone(), id, pages, state, s);
+    let codes = use_memo(move || codes::codes(&pages.messages.read()));
+    let code_copied = use_signal(Copied::default);
     let reply_to = use_memo(move || state.composer.read().reply_to);
     let item = match &*header.read() {
         Some(Ok(item)) => item.clone(),
@@ -103,6 +107,7 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
         let title = item.title.as_deref().unwrap_or_default();
         subjects::fill(&mut items, &messages, title, locked);
         fill(&mut items, &photos.read());
+        codes::fill(&mut items, &codes.read());
         if thread {
             authors::fill(&mut items, &messages);
         }
@@ -135,12 +140,14 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
             loading_more: (pages.loading)(),
             notice: (state.notice)(),
             file_states: (state.files)(),
+            code_copied: code_copied().message,
             composer: rsx! {
                 ComposerContainer { conversation: id, account: item.account_id, own, thread, reply, answers_encrypted: open_answer }
             },
             onchat: on.chat,
             onsearch: on.search,
             onmore: on.more,
+            oncopy_code: move |code| copy_code(&env.platform.copy_text, state, code, code_copied, s),
             onreply: on.reply,
             onforward: on.forward,
             onshow_original: on.show_original,

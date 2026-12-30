@@ -64,6 +64,13 @@ fn html_only_mail_gets_text_and_its_quote_split() {
 }
 
 #[test]
+fn the_sign_in_code_is_found_in_a_page_of_tables() {
+    let message = parse("sign_in_code.eml");
+    let code = pulse_core::rules::sign_in_code(message.subject.as_deref(), &message.body_text);
+    assert_eq!(code.as_deref(), Some("482913"), "{}", message.body_text);
+}
+
+#[test]
 fn attachments_are_listed_with_imap_part_numbers() {
     let raw = fixture("attachments.eml");
     let message = parse_message(&raw, FALLBACK).unwrap();

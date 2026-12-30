@@ -1,0 +1,14 @@
+From: Example <no-reply@accounts.example>
+To: me@pulse.example
+Subject: Finish signing in
+Date: Wed, 30 Dec 2026 10:00:00 +0100
+Message-ID: <code-1@accounts.example>
+MIME-Version: 1.0
+Content-Type: text/html; charset=utf-8
+
+<html><head><style>.code { font-size: 32px }</style><title>Example</title></head>
+<body><table width="600"><tr><td><img src="https://accounts.example/logo.png" alt="Example"></td></tr>
+<tr><td><h1>Finish signing in</h1><p>Hello Anna, enter this verification code in the browser:</p></td></tr>
+<tr><td align="center"><table><tr><td class="code"><strong>482&nbsp;913</strong></td></tr></table></td></tr>
+<tr><td><p>It expires in 15 minutes. If you did not try to sign in, <a href="https://accounts.example/help?case=77281934">tell us</a>.</p></td></tr>
+<tr><td><small>&copy; 2026 Example Inc.<br>1 Sample Street, Springfield 94104</small></td></tr></table></body></html>

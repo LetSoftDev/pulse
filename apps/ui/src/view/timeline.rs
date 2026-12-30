@@ -41,6 +41,8 @@ pub struct BubbleView {
     /// The new text of the message: what the sender typed above a
     /// forward, when it holds one.
     pub text: String,
+    /// The sign-in code in it, to be copied ([`codes::fill`](crate::view::codes::fill)).
+    pub code: Option<String>,
     /// The line under the bubble: `14:31`, or `14:31, sent` for the user's
     /// messages, or when one goes out.
     pub time_line: String,
@@ -203,6 +205,7 @@ fn bubble(
         outgoing,
         author: None,
         text,
+        code: None,
         time_line,
         status,
         cancel: view

@@ -335,9 +335,9 @@ strings! {
         email_label,
         /// Button: copy the address.
         copy_address,
-        /// The address was copied.
+        /// The address, or the code of a message, was copied.
         copied,
-        /// The clipboard did not take the address.
+        /// The clipboard did not take it.
         copy_failed,
         /// The files a person and the user sent each other; the *Files* tab.
         files,
@@ -1145,6 +1145,8 @@ strings! {
         open_file: fn(&str) -> String,
         /// "Remove Contract.pdf".
         remove_file: fn(&str) -> String,
+        /// "Copy code 482913": the button under a message with a sign-in code.
+        copy_code: fn(&str) -> String,
         /// "Saved to Downloads as Contract.pdf".
         saved_to: fn(&str) -> String,
         /// "Subject: Invoice": the line over a message, for screen readers.

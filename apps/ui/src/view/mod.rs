@@ -8,6 +8,7 @@ pub mod authors;
 pub mod chat_menu;
 pub mod chat_rows;
 pub mod chat_search;
+pub mod codes;
 pub mod colour_picker;
 pub mod composer;
 pub mod encryption;

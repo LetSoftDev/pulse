@@ -9,6 +9,7 @@ use pulse_core::model::MessageStatus;
 use pulse_core::{AttachmentId, OutboxJobId};
 
 use super::bubble_files::BubbleFiles;
+use super::copy_code::CopyCode;
 use super::file_card::{FileRequest, FileState};
 use super::icon::{Icon, IconName};
 use super::menu::{Menu, MenuItem};
@@ -24,13 +25,16 @@ use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 /// files (`onedit` too: the message goes back to the composer), an uncertain one *Send again* after a
 /// warning, and *It arrived*. A `highlighted` bubble (a chosen search hit) is marked and scrolls
 /// itself into view; a `replying` one (the composer answers it) is marked. An encrypted message says
-/// so; one that could not be read offers *Decrypt* (`ondecrypt`).
+/// so; one that could not be read offers *Decrypt* (`ondecrypt`). One with a sign-in code offers
+/// *Copy code* (`oncopy_code`; `code_copied`: it just was).
 #[component]
 pub fn Bubble(
     bubble: BubbleView,
     #[props(default)] highlighted: Option<u64>,
     #[props(default)] replying: bool,
     #[props(default)] file_states: HashMap<AttachmentId, FileState>,
+    #[props(default)] code_copied: bool,
+    #[props(default)] oncopy_code: EventHandler<String>,
     onreply: EventHandler<()>,
     onforward: EventHandler<()>,
     onshow_original: EventHandler<()>,
@@ -85,6 +89,9 @@ pub fn Bubble(
                     LockedMessage { reason, decrypt, ondecrypt }
                 }
                 MessageActions { can_reply: bubble.can_reply, can_forward: bubble.can_forward, can_show_original: bubble.encryption.is_none_or(EncryptionView::is_read), onreply, onforward, onshow_original, onsave_original, ondelete }
+            }
+            if let Some(code) = bubble.code.clone() {
+                CopyCode { code, copied: code_copied, oncopy: oncopy_code }
             }
             if let Some(EncryptionView::Clear { mark }) = bubble.encryption {
                 p { class: "encryption-line",

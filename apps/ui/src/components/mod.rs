@@ -11,6 +11,7 @@ pub mod chat_menu;
 pub mod chat_row;
 pub mod chat_search;
 pub mod composer;
+mod copy_code;
 pub mod day_separator;
 pub mod dialog;
 pub mod fields;
@@ -62,6 +63,6 @@ mod control_tests;
 #[cfg(test)]
 mod file_card_tests;
 #[cfg(test)]
-mod menu_tests;
+pub(crate) mod menu_tests;
 #[cfg(test)]
 mod tests;

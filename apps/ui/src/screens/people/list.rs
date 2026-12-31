@@ -56,8 +56,8 @@ pub(super) fn ServicesSection(services: Vec<PersonRowView>, count: usize) -> Ele
                     li { key: "{service.address}", class: "service-row",
                         span { class: "service-tile", Icon { name: IconName::Service, size: 22 } }
                         span { class: "person-text",
-                            span { class: "service-name", {service.title} }
-                            if service.name.is_some() {
+                            span { class: "service-name", {service.title.clone()} }
+                            if service.title != service.address {
                                 span { class: "person-address", {service.address} }
                             }
                         }

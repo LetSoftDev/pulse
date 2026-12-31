@@ -13,8 +13,8 @@ use pulse_core::model::{Endpoint, ProviderKind, SecretRef, Security};
 use pulse_core::ports::SecretStore;
 use pulse_core::services::SendRequest;
 use pulse_core::testing::{
-    FakeAuthenticator, FakeServerFinder, FakeUnsubscriber, InMemoryMailServer, InMemorySecretStore,
-    RecordingNotifier,
+    FakeAddressBook, FakeAuthenticator, FakeServerFinder, FakeUnsubscriber, InMemoryMailServer,
+    InMemorySecretStore, RecordingNotifier,
 };
 use pulse_core::{AccountId, Secret};
 use pulse_runtime::{Adapters, PulseRuntime, WipeError, WipeScope};
@@ -46,6 +46,7 @@ impl World {
             unsubscriber: Arc::new(FakeUnsubscriber::new()),
             authenticator: Arc::new(FakeAuthenticator::new()),
             notifier: self.notifier.clone(),
+            address_book: Arc::new(FakeAddressBook::new()),
         };
         PulseRuntime::start(dir, adapters).unwrap()
     }

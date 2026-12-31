@@ -12,8 +12,8 @@ use pulse_core::facade::{NewAccount, Pulse, SignIn};
 use pulse_core::model::{Draft, Endpoint, ProviderKind, SecretRef, Security, Settings, Theme};
 use pulse_core::ports::SecretStore;
 use pulse_core::testing::{
-    FakeAuthenticator, FakeServerFinder, FakeUnsubscriber, InMemoryMailServer, InMemorySecretStore,
-    RecordingNotifier,
+    FakeAddressBook, FakeAuthenticator, FakeServerFinder, FakeUnsubscriber, InMemoryMailServer,
+    InMemorySecretStore, RecordingNotifier,
 };
 use pulse_core::{AccountId, Secret, Timestamp};
 use pulse_runtime::{Adapters, PulseRuntime};
@@ -34,6 +34,7 @@ fn adapters(secrets: &Arc<InMemorySecretStore>, server: &Arc<InMemoryMailServer>
         unsubscriber: Arc::new(FakeUnsubscriber::new()),
         authenticator: Arc::new(FakeAuthenticator::new()),
         notifier: Arc::new(RecordingNotifier::new()),
+        address_book: Arc::new(FakeAddressBook::new()),
     }
 }
 

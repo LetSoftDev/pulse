@@ -5,6 +5,7 @@ use pulse_core::CoreResult;
 use pulse_core::model::{LanguageSetting, Settings};
 
 use super::add_account::AddAccountContainer;
+use super::address_book::use_address_book;
 use super::blocked::BlockingDialog;
 use super::chat_actions::DeleteQuestionDialog;
 use super::chats::ChatsContainer;
@@ -78,6 +79,7 @@ fn Running() -> Element {
     use_notice_clicks(&env, state);
     use_mail_links(&env, state);
     use_unread(&env, state);
+    use_address_book(&env, state);
     let pulse = env.pulse.clone();
     let settings = use_resource(move || {
         let _ = (state.settings)();

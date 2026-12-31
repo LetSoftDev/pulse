@@ -63,3 +63,8 @@ Option 1, kept as small as it can be:
 
 Notices have buttons now ([0032](0032-notification-buttons.md)). `OnNoticeClick` became
 `OnNoticeResponse`; clicks take the path described above.
+
+## Update (2026-12-31)
+
+There is a second `unsafe` file, for reading the address book
+([0037](0037-names-from-the-address-book.md)). The test names both.

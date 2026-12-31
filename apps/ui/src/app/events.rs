@@ -16,9 +16,15 @@ pub fn use_core_events(env: &AppEnv, state: AppState) {
     let pulse = env.pulse.clone();
     use_hook(move || {
         let mut events = pulse.subscribe();
+        // The core may have read it before this window was there.
+        let mut book = state.book;
+        book.set(pulse.address_book());
         spawn(async move {
             while let Some(event) = events.recv().await {
                 track(event, state);
+                if matches!(event, CoreEvent::AddressBookChanged | CoreEvent::Resynced) {
+                    book.set(pulse.address_book());
+                }
                 state.refresh(refresh_for(event, state.open_conversation()));
             }
         })

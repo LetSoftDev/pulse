@@ -194,7 +194,7 @@ async fn a_forward_from_the_chat_that_went_away_goes_back_to_the_other() {
     open_with_composer(&mut app, home).await;
     let page = ok(fake.core.conversation_page(home, None, 1).await);
     let account = fake.world.account.clone();
-    app.act(|state| forward::open(state, &page, page[0].message.id, &account, &EN));
+    app.act(|state| forward::open(state, &page, page[0].message.id, &account));
     ask(&mut app, work.0).await;
     agree(&app);
     app.until_state("the chat to go back to", |state: AppState| {

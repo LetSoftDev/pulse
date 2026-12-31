@@ -13,6 +13,7 @@ use super::state::AppState;
 use crate::context::use_strings;
 use crate::i18n::{Strings, error_text};
 use crate::screens::WhenDialog;
+use crate::view::chat_rows::title_of;
 use crate::view::remind::remind_view;
 
 /// The open dialog. No `Debug`: it holds a chat's title.
@@ -37,7 +38,7 @@ pub async fn ask(
     state: AppState,
     s: &Strings,
 ) -> CoreResult<()> {
-    let title = pulse.chat(chat).await?.title;
+    let title = title_of(&pulse.chat(chat).await?, &state.book.peek());
     let mut open = state.reminding;
     open.set(Some(Reminding {
         chat,

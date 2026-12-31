@@ -5,9 +5,10 @@ use std::sync::Arc;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
-use pulse_core::model::{ImageSender, Settings};
+use pulse_core::model::{BookAccess, ImageSender, Settings};
 use pulse_core::views::AccountView;
 
+use super::address_book;
 use super::blocked::{unblock_in_settings, use_blocked};
 use super::data;
 use super::default_mail::{self, use_is_default_mail};
@@ -59,7 +60,7 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
         .unwrap_or_default();
     let blocked = use_blocked(env.pulse.clone(), state);
     let unblock_pulse = env.pulse.clone();
-    let (remove_pulse, change_pulse) = (env.pulse.clone(), env.pulse.clone());
+    let (remove_pulse, change_env) = (env.pulse.clone(), env.clone());
     let forget_pulse = env.pulse.clone();
     let key_env = env.clone();
     let export = use_signal(ExportForm::default);
@@ -78,6 +79,7 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
             settings: current,
             picking_accent: (state.picking_accent)(),
             onpicking_accent: move |open| picking_accent.set(open),
+            contacts_refused: (state.book_access)() == Some(BookAccess::Refused),
             is_default_mail,
             ondefaultmail: move |()| {
                 if let Some(default_mail) = default_mail.clone() {
@@ -117,7 +119,10 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
                     }
                 }
             },
-            onchange: move |change: SettingChange| save(change_pulse.clone(), state, change),
+            onchange: move |change: SettingChange| match change {
+                SettingChange::ShowContacts(on) => address_book::switch(change_env.clone(), state, on),
+                change => save(change_env.pulse.clone(), state, change),
+            },
             onforget: move |sender| forget_sender(forget_pulse.clone(), state, sender, s),
             export: export(),
             onexport: move |input| data::on_export(&env, export, input, s),

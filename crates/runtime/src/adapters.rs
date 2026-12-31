@@ -3,8 +3,9 @@
 use std::sync::Arc;
 
 use pulse_auth::OAuthAuthenticator;
+use pulse_contacts::SystemAddressBook;
 use pulse_core::ports::{
-    Authenticator, MailTransport, Notifier, SecretStore, ServerFinder, Unsubscriber,
+    AddressBook, Authenticator, MailTransport, Notifier, SecretStore, ServerFinder, Unsubscriber,
 };
 use pulse_email::{EmailTransport, ServerDiscovery, TransportConfig, UnsubscribeClient};
 use pulse_notifications::{DesktopNotifier, OnNoticeResponse, SharedNoticeTexts};
@@ -26,6 +27,8 @@ pub struct Adapters {
     pub authenticator: Arc<dyn Authenticator>,
     /// Desktop notifications.
     pub notifier: Arc<dyn Notifier>,
+    /// The user's contacts.
+    pub address_book: Arc<dyn AddressBook>,
 }
 
 impl Adapters {
@@ -37,6 +40,8 @@ impl Adapters {
     /// the notifier asks the user for permission inside an app bundle;
     /// call this before the app's event loop starts, or the click or
     /// button that started the app is lost.
+    ///
+    /// The contacts are not touched before the user turns them on.
     ///
     /// `KeychainUnavailable` where Pulse has no keychain adapter yet (not
     /// macOS); `Core` if the OAuth client cannot be set up.
@@ -52,6 +57,7 @@ impl Adapters {
             unsubscriber: Arc::new(UnsubscribeClient::new(TransportConfig::default())),
             authenticator: Arc::new(authenticator),
             notifier: Arc::new(DesktopNotifier::new(texts, on_response)),
+            address_book: Arc::new(SystemAddressBook),
         })
     }
 }

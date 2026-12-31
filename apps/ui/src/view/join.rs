@@ -2,6 +2,7 @@
 //! (ADR 0036): whom to pick from, and the question.
 
 use pulse_core::EmailAddress;
+use pulse_core::model::PeopleBook;
 use pulse_core::views::PersonView;
 
 use super::people::{PersonRowView, listed_person};
@@ -12,18 +13,23 @@ pub const SHOWN: usize = 50;
 
 /// Whom `person` can be joined with, of the `people` found: not themselves,
 /// and not the user's `own` addresses. The first [`SHOWN`], and whether that
-/// left somebody out.
+/// left somebody out. The `book` names them.
 #[must_use]
 pub fn candidates(
     people: &[PersonView],
     person: &PersonRowView,
     own: &[EmailAddress],
+    book: &PeopleBook,
 ) -> (Vec<PersonRowView>, bool) {
     let mut others = people.iter().filter(|other| {
         let address = &other.contact.address;
         address.as_str() != person.address && !own.contains(address)
     });
-    let shown = others.by_ref().take(SHOWN).map(listed_person).collect();
+    let shown = others
+        .by_ref()
+        .take(SHOWN)
+        .map(|who| listed_person(who, book))
+        .collect();
     (shown, others.next().is_some())
 }
 
@@ -78,15 +84,15 @@ mod tests {
     #[test]
     fn nobody_is_joined_with_themselves_or_with_the_user() {
         let people = people_views();
-        let anna = listed_person(&people[0]);
-        let (all, more) = candidates(&people, &anna, &[]);
+        let anna = listed_person(&people[0], &PeopleBook::default());
+        let (all, more) = candidates(&people, &anna, &[], &PeopleBook::default());
         assert!(all.len() == people.len() - 1 && !more);
         assert!(all.iter().all(|other| other.address != anna.address));
         let own = people[1].contact.address.clone();
-        let (others, _) = candidates(&people, &anna, &[own]);
+        let (others, _) = candidates(&people, &anna, &[own], &PeopleBook::default());
         assert_eq!(others.len(), people.len() - 2);
         let many = vec![people[1].clone(); SHOWN + 1];
-        let (first, more) = candidates(&many, &anna, &[]);
+        let (first, more) = candidates(&many, &anna, &[], &PeopleBook::default());
         assert!(first.len() == SHOWN && more);
     }
 

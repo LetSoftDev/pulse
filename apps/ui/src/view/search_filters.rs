@@ -4,6 +4,7 @@
 use jiff::civil::Time;
 use jiff::tz::TimeZone;
 use jiff::{Span, ToSpan};
+use pulse_core::model::PeopleBook;
 use pulse_core::ports::{SearchFrom, SearchQuery};
 use pulse_core::{Mailbox, Timestamp};
 
@@ -157,6 +158,7 @@ pub struct SearchFiltersView {
 pub fn search_filters_view(
     filters: &SearchFilters,
     senders: &[Mailbox],
+    book: &PeopleBook,
     s: &Strings,
 ) -> SearchFiltersView {
     let mut people = senders.to_vec();
@@ -166,7 +168,7 @@ pub fn search_filters_view(
         people.push(chosen.clone());
     }
     let mut from = vec![s.from_anyone.to_owned(), s.from_me.to_owned()];
-    from.extend(people.iter().map(|person| label(person, &people)));
+    from.extend(people.iter().map(|person| label(person, &people, book)));
     let mut from_values = vec![FromFilter::Anyone, FromFilter::Me];
     from_values.extend(people.into_iter().map(FromFilter::Sender));
     let is_chosen = |value: &FromFilter| match (value, &filters.from) {
@@ -198,17 +200,18 @@ pub fn search_filters_view(
 
 /// The name of `person`, with the address if another of `people` goes by
 /// the same one.
-fn label(person: &Mailbox, people: &[Mailbox]) -> String {
-    let name = person.name.as_deref().map(str::trim).unwrap_or_default();
+fn label(person: &Mailbox, people: &[Mailbox], book: &PeopleBook) -> String {
+    let name_of = |who: &Mailbox| {
+        let name = book.name(&who.address).or(who.name.as_deref());
+        name.map(|name| name.trim().to_owned()).unwrap_or_default()
+    };
+    let name = name_of(person);
     let address = person.address.as_str();
-    let namesakes = people
-        .iter()
-        .filter(|one| one.name.as_deref().map(str::trim) == Some(name))
-        .count();
+    let namesakes = people.iter().filter(|one| name_of(one) == name).count();
     match (name.is_empty(), namesakes > 1) {
         (true, _) => address.to_owned(),
         (false, true) => format!("{name}, {address}"),
-        (false, false) => name.to_owned(),
+        (false, false) => name,
     }
 }
 
@@ -272,7 +275,7 @@ mod tests {
             from: FromFilter::Sender(boris),
             ..SearchFilters::default()
         };
-        let view = search_filters_view(&filters, &[anna, other], &EN);
+        let view = search_filters_view(&filters, &[anna, other], &PeopleBook::default(), &EN);
         assert_eq!(
             view.from[2..],
             [

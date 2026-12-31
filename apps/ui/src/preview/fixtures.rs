@@ -4,8 +4,8 @@
 use jiff::tz::{Offset, TimeZone};
 use pulse_core::model::{
     Account, AccountActivity, Attachment, AttachmentMeta, AuthMethod, Category, Contact, Direction,
-    Endpoint, Message, MessageKind, MessageStatus, OutboxJob, OutboxState, ProviderKind, SecretRef,
-    Security, SendingState,
+    Endpoint, Message, MessageKind, MessageStatus, OutboxJob, OutboxState, PeopleBook,
+    ProviderKind, SecretRef, Security, SendingState,
 };
 use pulse_core::views::{
     AccountView, ChatListItem, ContactKind, Correspondence, FileItem, MessageView, PersonView,
@@ -18,7 +18,7 @@ use pulse_core::{
 
 use crate::i18n::Strings;
 use crate::view::chat_rows::{ChatRowView, row};
-use crate::view::people::{PersonRowView, person_row};
+use crate::view::people::{PersonRowView, listed_person};
 use crate::view::subjects;
 use crate::view::timeline::{TimelineItem, build, first_unread};
 
@@ -38,7 +38,9 @@ pub const fn at(day: i64, hh: i64, mm: i64) -> Timestamp {
     Timestamp::from_millis((1_797_379_200 + day * 86_400 + hh * 3_600 + mm * 60 - 3_600) * 1_000)
 }
 
-pub(super) fn address(text: &str) -> EmailAddress {
+/// `text` as an address.
+#[must_use]
+pub fn address(text: &str) -> EmailAddress {
     // The fixtures' addresses are constants; a typo is a bug in this file.
     EmailAddress::parse(text).unwrap_or_else(|_| panic!("bad fixture address {text}"))
 }
@@ -285,6 +287,11 @@ fn peer_address(name: &str) -> String {
 /// The chat list of the reference.
 #[must_use]
 pub fn chat_rows(s: &Strings) -> Vec<ChatRowView> {
+    chat_rows_in(&PeopleBook::default(), s)
+}
+
+/// The same with the names and photos of `book`.
+pub(super) fn chat_rows_in(book: &PeopleBook, s: &Strings) -> Vec<ChatRowView> {
     let received = (Direction::Incoming, MessageStatus::Received);
     let sent = (Direction::Outgoing, MessageStatus::Sent);
     let mut items = [
@@ -330,7 +337,7 @@ pub fn chat_rows(s: &Strings) -> Vec<ChatRowView> {
     items[2].remind_at = Some(at(0, 13, 0));
     items
         .iter()
-        .map(|item| row(item, NOW, &zone(), s))
+        .map(|item| row(item, book, NOW, &zone(), s))
         .collect()
 }
 
@@ -394,7 +401,11 @@ pub fn people_views() -> Vec<PersonView> {
 /// The same people, as New chat suggests them.
 pub fn people() -> Vec<PersonRowView> {
     let views = people_views();
-    views.iter().map(|view| person_row(&view.contact)).collect()
+    let book = PeopleBook::default();
+    views
+        .iter()
+        .map(|view| listed_person(view, &book))
+        .collect()
 }
 
 /// A file of 184 KB in a message of its own; `from` nobody named when it is

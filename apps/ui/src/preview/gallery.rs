@@ -12,6 +12,7 @@ use super::accounts::{
     add_account_refused, add_account_second, add_account_servers, add_account_waiting,
     edit_account, edit_account_browser,
 };
+use super::address_book::{chats_contacts, people_contacts};
 use super::conversations::{
     conversation, conversation_block, conversation_blocked, conversation_codes,
     conversation_delete, conversation_delete_chat, conversation_drop, conversation_encrypted,
@@ -50,6 +51,7 @@ use crate::screens::{
 };
 use crate::view::accounts::{account_banner, account_row};
 use crate::view::chat_menu::ChatAction;
+use crate::view::chat_rows::ChatRowView;
 use crate::view::encryption::encryption_row;
 use crate::view::export::{ExportForm, ImportForm, PassphraseProblem};
 use crate::view::image_senders::image_sender_rows;
@@ -86,6 +88,8 @@ pub const SCREENS: &[Screen] = &[
     ("people", people_tab),
     ("people-card", people_card),
     ("people-joined", people_joined),
+    ("people-contacts", people_contacts),
+    ("chats-contacts", chats_contacts),
     ("key-unknown", key_unknown),
     ("key-compare", key_compare),
     ("key-changed", key_changed),
@@ -182,17 +186,12 @@ fn welcome_import() -> Element {
 
 /// The chat list, `selected` with its first row open.
 pub(super) fn list(selected: bool, tab: Tab) -> Element {
-    list_of(selected, tab, false)
+    list_of(chat_rows(use_strings()), selected, tab, false)
 }
 
-/// The chat list; with `archive`, the archive of one chat.
-fn list_of(selected: bool, tab: Tab, archive: bool) -> Element {
+/// The chat list with `rows`; with `archive`, it is the archive.
+pub(super) fn list_of(rows: Vec<ChatRowView>, selected: bool, tab: Tab, archive: bool) -> Element {
     let s = use_strings();
-    let rows = if archive {
-        archived_rows(s)
-    } else {
-        chat_rows(s)
-    };
     let selected = selected.then(|| rows[0].id);
     let offline = account("me@pulse.example", AccountActivity::NeedsSignIn);
     let banner = account_banner(&offline, s);
@@ -232,8 +231,9 @@ pub(super) fn chats() -> Element {
 
 /// The archive of the Chats category.
 fn chats_archive() -> Element {
+    let rows = archived_rows(use_strings());
     rsx! {
-        DesktopLayout { list: list_of(false, Tab::Chats, true), pane: rsx! { EmptyPane {} } }
+        DesktopLayout { list: list_of(rows, false, Tab::Chats, true), pane: rsx! { EmptyPane {} } }
     }
 }
 
@@ -380,6 +380,7 @@ fn settings_screen(removing: bool, export: ExportForm) -> Element {
                     removals,
                     encryption: accounts.iter().map(encryption_row).collect::<Vec<_>>(),
                     settings: use_context::<Settings>(),
+                    contacts_refused: false,
                     is_default_mail: Some(removing),
                     ondefaultmail: |()| {},
                     blocked: vec![address("win@casino.example")],

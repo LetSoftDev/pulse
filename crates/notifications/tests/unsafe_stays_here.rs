@@ -1,14 +1,17 @@
-//! `unsafe` lives in one file (docs/ENGINEERING.md §5, ADR 0015).
+//! `unsafe` lives in two files (docs/ENGINEERING.md §5, ADR 0015 and 0037).
 //!
 //! The workspace forbids `unsafe_code`, but the compiler does not apply
 //! that lint to `unsafe` written inside another crate's macro
-//! (`objc2::define_class!`). This test covers that gap.
+//! (`objc2::define_class!`, `objc2::extern_methods!`). This test covers that gap.
 
 #![allow(clippy::unwrap_used)]
 
 use std::path::{Path, PathBuf};
 
-const ALLOWED: &str = "crates/notifications/src/macos/delegate.rs";
+const ALLOWED: [&str; 2] = [
+    "crates/contacts/src/macos/framework.rs",
+    "crates/notifications/src/macos/delegate.rs",
+];
 
 fn rust_files(dir: &Path, found: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).unwrap() {
@@ -47,7 +50,7 @@ fn without_comment(line: &str) -> &str {
 }
 
 #[test]
-fn only_the_notification_delegate_uses_unsafe() {
+fn only_the_two_macos_files_use_unsafe() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut files = Vec::new();
     for dir in ["apps", "crates", "xtask"] {
@@ -55,13 +58,14 @@ fn only_the_notification_delegate_uses_unsafe() {
     }
     let this = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/unsafe_stays_here.rs");
     let this = this.canonicalize().unwrap();
-    let with_unsafe: Vec<String> = files
+    let mut with_unsafe: Vec<String> = files
         .iter()
         .filter(|path| path.canonicalize().unwrap() != this)
         .filter(|path| uses_unsafe(&std::fs::read_to_string(path).unwrap()))
         .map(|path| path.strip_prefix(&root).unwrap().display().to_string())
         .collect();
-    assert_eq!(with_unsafe, [ALLOWED]);
+    with_unsafe.sort();
+    assert_eq!(with_unsafe, ALLOWED);
 }
 
 #[test]

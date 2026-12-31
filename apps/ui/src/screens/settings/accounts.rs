@@ -61,7 +61,7 @@ fn AccountRow(
     let danger = account.tone == StateTone::Attention;
     rsx! {
         li { class: "setting-row",
-            Avatar { initial: account.initial, tone: account.avatar, size: AvatarSize::Small }
+            Avatar { initial: account.initial, tone: account.avatar, photo: None, size: AvatarSize::Small }
             div { class: "setting-text",
                 span { class: "setting-title address", {account.address.clone()} }
                 span { class: "setting-about account-state", class: if danger { "danger" },

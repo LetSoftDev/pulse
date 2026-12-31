@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Names and photos from macOS Contacts: *Settings → General*, off until you turn it on, and
+  then macOS asks for the permission. People have the names you gave them, in the chat list,
+  the chat, *People* and notifications; the address stays next to the name. *New chat* also
+  finds contacts who never wrote. Pulse only reads the contacts, keeps them in memory and
+  never puts these names into mail.
 - One chat for a person with several addresses: *Merge with…* in the chat's menu or on the
   person's card. The mail of both addresses is then in one chat, old mail too, and a line
   shows where the address changes. *To* above the message says which address the answer

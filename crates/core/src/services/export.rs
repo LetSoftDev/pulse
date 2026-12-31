@@ -95,7 +95,10 @@ impl ExportService {
                 "an export can only be imported while Pulse has no account".into(),
             ));
         }
-        let archive = self.archives.open(file, passphrase).await?;
+        let mut archive = self.archives.open(file, passphrase).await?;
+        // Whether Pulse may read the contacts is a matter of this Mac
+        // (ADR 0037).
+        archive.settings.show_contacts = self.store.settings().await?.show_contacts;
         archive.settings.validate()?;
         let now = self.clock.now();
         let Restored {

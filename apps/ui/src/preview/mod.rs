@@ -4,6 +4,7 @@
 //! `*.example` addresses.
 
 mod accounts;
+pub(crate) mod address_book;
 mod conversations;
 mod dom;
 mod encryption;

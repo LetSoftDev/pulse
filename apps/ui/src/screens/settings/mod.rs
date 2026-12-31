@@ -37,7 +37,8 @@ pub use own_accent::OwnAccentDialog;
 /// The settings pane. `removals` are accounts being removed (they have
 /// left `accounts`); `encryption` are the keys, and `onkey` makes, replaces or
 /// saves one; `picking_accent` is whether the dialog of the user's own accent
-/// is open; `is_default_mail` is `None` if this Pulse cannot be, and
+/// is open; `contacts_refused` is whether macOS keeps the contacts from Pulse;
+/// `is_default_mail` is `None` if this Pulse cannot be, and
 /// `ondefaultmail` asks macOS for it; `blocked` are the blocked senders, and
 /// `onunblock` takes one off; `image_senders` are those whose remote images load,
 /// and `onforget` takes one off; `notice` is the pane's notice line; `export` is the
@@ -50,6 +51,7 @@ pub fn SettingsPane(
     settings: Settings,
     #[props(default)] picking_accent: bool,
     #[props(default)] onpicking_accent: EventHandler<bool>,
+    contacts_refused: bool,
     is_default_mail: Option<bool>,
     ondefaultmail: EventHandler<()>,
     blocked: Vec<EmailAddress>,
@@ -82,7 +84,14 @@ pub fn SettingsPane(
                     onkey,
                     oncopy: move |()| onexport.call(ExportInput::Open),
                 }
-                GeneralGroup { open_at_login: settings.open_at_login, is_default_mail, onchange, ondefaultmail }
+                GeneralGroup {
+                    open_at_login: settings.open_at_login,
+                    show_contacts: settings.show_contacts,
+                    contacts_refused,
+                    is_default_mail,
+                    onchange,
+                    ondefaultmail,
+                }
                 MessagesGroup { undo_send: settings.undo_send, onchange }
                 NotificationsGroup { notifications: settings.notifications, onchange }
                 StorageGroup { cache_bytes: settings.attachment_cache_bytes, onchange }

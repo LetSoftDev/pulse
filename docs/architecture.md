@@ -48,6 +48,7 @@ adapters ───────────────────────�
   openpgp
   sync-engine
   notifications
+  contacts
 
 crates/e2e-tests (tests only) ──► every adapter
 ```
@@ -70,6 +71,7 @@ dev-dependency.
 | `pulse-openpgp` | OpenPGP keys and encrypted messages over rPGP, with Pulse's own rules on what is accepted (`policy.rs`). ADR 0024. `PgpEngine` implements the `OpenPgp` port. |
 | `pulse-sync` (`crates/sync-engine`) | Background work through `pulse-core` ports only: one sync worker per account, the outbox worker, the reminder task (ADR 0021), and the `Supervisor` that implements `WorkerControl` and restarts a worker that panicked. |
 | `pulse-notifications` | `DesktopNotifier`: the `Notifier` port. Words a `Notice` with the current `SharedNoticeTexts` and hands it to macOS UserNotifications, only inside an app bundle (ADR 0010). Gives notices of new messages their buttons and reports what the user did, with the notice's conversation if it has one, through `OnNoticeResponse` (ADR 0015 and 0032). |
+| `pulse-contacts` | `SystemAddressBook`: the `AddressBook` port. Reads names, email addresses and photos from macOS Contacts, only inside an app bundle and only with the user's permission (ADR 0037). |
 | `pulse-runtime` | The composition root: `PulseRuntime::start`/`shutdown`/`wipe`, `Adapters` (the real ones from `Adapters::system`), `SystemClock`, the tokio runtime (8 MiB worker stacks, 16 blocking threads), `init_logging`, `install_panic_hook`. |
 | `pulse-e2e` (`crates/e2e-tests`) | Tests only: sync and send end to end against GreenMail with the real adapters, by hand and through `PulseRuntime` and the facade. |
 | `pulse-ui` (`apps/ui`) | The desktop UI without a renderer (ADR 0012): design tokens (`assets/tokens.css`), typed English and Russian strings, view logic as plain functions (dates, chat rows, the timeline, the add-account form, the composer), components, screens, and the containers in `src/app/` that call the facade. Tested headless with `dioxus-ssr` over `FakeCore`. |
@@ -85,7 +87,7 @@ Each crate's `README.md` says what it may depend on and what it must not do.
 | `model/` | Entities (`Account`, `Contact`, `Conversation`, `Message`, `Attachment`, `OutboxJob`, `FolderCursor`, `Folder`), the ingest types (`IncomingMessage`, `FiledMessage`, `IngestBatch`) and `OutgoingMessage` (new mail, reply or forward). |
 | `rules/` | Pure functions: message kind, conversation key, category, which of the user's addresses a message goes out from (`sender`) and where it belongs when those change (`refile`, ADR 0031), which addresses are one person's and which of them an answer goes to (`person`, ADR 0036), Message-ID normalization and the fallback id (ADR 0003), reply threading and subjects, what a mail is about (`topic`, for the line in a chat where that changes), the lock (`LockState`, ADR 0027), search folding (ADR 0005), inline forwards (`FORWARD_MARKERS`, `split_forward`, shared by the quote splitter and the UI's forward card). |
 | `ports/` | Traits adapters implement: the store repos (one `Store`, the outbox, drafts, settings and `ArchiveRepo` included), `BlobStore`, `SearchIndex`, `MimeCodec`, `OpenPgp`, `ArchiveCodec` (export files), `MailTransport`/`MailSession`, `ServerFinder`, `Unsubscriber`, `Clock`, `Notifier`, and `WorkerControl` (start, stop and nudge the background workers; implemented by `pulse-sync`). |
-| `services/` | `IngestService` (files and stores a batch), `ConversationService` (chat list, paging, read, archive, classify, new chat), `SendService` (send now or at a chosen time (ADR 0022), reply from a notification (ADR 0032), retry, cancel), `DraftService`, `AccountService` (add after a checked sign-in, change, remove), `NoticeService` (what a notification may say), `OriginalService` (*Save original*, *Show original*), `UnsubscribeService` (how to leave a newsletter, and the request), `MailReader` and `MailWriter` (decrypt and encrypt around the codec, ADR 0025 and 0027), `KeyService` (the user's own key in `keys.rs`, other people's in `peer_keys.rs`, ADR 0028), `BlockService` (blocks senders, ADR 0034), `JoinService` (joins the addresses of one person, ADR 0036), `ReminderService` (puts a chat away until a time and brings it back, ADR 0021) and `ExportService` (export and import). |
+| `services/` | `IngestService` (files and stores a batch), `ConversationService` (chat list, paging, read, archive, classify, new chat), `SendService` (send now or at a chosen time (ADR 0022), reply from a notification (ADR 0032), retry, cancel), `DraftService`, `AccountService` (add after a checked sign-in, change, remove), `NoticeService` (what a notification may say), `OriginalService` (*Save original*, *Show original*), `UnsubscribeService` (how to leave a newsletter, and the request), `MailReader` and `MailWriter` (decrypt and encrypt around the codec, ADR 0025 and 0027), `KeyService` (the user's own key in `keys.rs`, other people's in `peer_keys.rs`, ADR 0028), `BlockService` (blocks senders, ADR 0034), `JoinService` (joins the addresses of one person, ADR 0036), `AddressBookService` (holds what was read of the user's address book, ADR 0037), `ReminderService` (puts a chat away until a time and brings it back, ADR 0021) and `ExportService` (export and import). |
 | `facade.rs`, `pulse_core.rs` | The `Pulse` trait (spec §2.3), the core as the UI sees it, and `PulseCore`, which implements it over the services from `CorePorts`. |
 | `views/` | Read models for screens (`ChatListQuery`, `ChatListItem` with its archived and sorted-by-hand flags and its reminder, `AccountView`, `MessageView` with its outbox job, `OriginalView`, `ImportReport`). |
 | `events.rs` | `EventBus` and `CoreEvent`: refetch hints for the UI. |
@@ -256,6 +258,12 @@ mail un-archives.
 conversation is quiet: only blocked senders write in it. Every write that stores a message
 or makes a conversation keeps quiet ones in the archive (`store/blocked_senders.rs` in both
 stores); `NoticeService` leaves their mail out.
+
+**Names from the address book (ADR 0037).** `AddressBookService` keeps the last `PeopleBook`
+in memory. The facade's views keep the names from mail; the UI takes the book
+(`Pulse::address_book`, again on `AddressBookChanged`) and puts its names and photos over
+them while it draws (`view/names.rs` for the timeline, the `book` parameter elsewhere). So a
+name from the book is never stored or sent. `app/address_book.rs` says when to read it.
 
 **One person, several addresses (ADR 0036).** `JoinedAddressRepo` keeps which addresses the
 user joined. A direct chat has the key of the person's main address, so every lookup and

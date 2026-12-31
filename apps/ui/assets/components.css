@@ -92,6 +92,13 @@ textarea::placeholder {
   font-weight: 600;
 }
 
+.avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
 .avatar.row {
   width: var(--avatar-row);
   height: var(--avatar-row);

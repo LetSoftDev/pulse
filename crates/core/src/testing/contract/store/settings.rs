@@ -27,6 +27,7 @@ pub async fn settings_default_then_roundtrip(store: &dyn Store) {
         own_messages: OwnMessages::Gradient(Rgb::new(1, 2, 3), Rgb::new(4, 5, 6)),
         language: LanguageSetting::Russian,
         open_at_login: false,
+        show_contacts: true,
     };
     store.save_settings(&changed).await.unwrap();
     assert_eq!(store.settings().await.unwrap(), changed);
@@ -47,6 +48,7 @@ pub async fn settings_default_then_roundtrip(store: &dyn Store) {
         own_messages: OwnMessages::Plain(Rgb::new(7, 8, 9)),
         language: LanguageSetting::English,
         open_at_login: true,
+        show_contacts: false,
     };
     store.save_settings(&again).await.unwrap();
     assert_eq!(store.settings().await.unwrap(), again);

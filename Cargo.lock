@@ -4843,6 +4843,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pulse-contacts"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "block2",
+ "objc2",
+ "objc2-foundation",
+ "pulse-core",
+ "tokio",
+]
+
+[[package]]
 name = "pulse-core"
 version = "0.1.0"
 dependencies = [
@@ -4960,6 +4972,7 @@ version = "0.1.0"
 dependencies = [
  "log",
  "pulse-auth",
+ "pulse-contacts",
  "pulse-core",
  "pulse-email",
  "pulse-mime",

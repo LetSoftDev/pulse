@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 pulse-auth.workspace = true
+pulse-contacts.workspace = true
 pulse-core.workspace = true
 pulse-email.workspace = true
 pulse-mime.workspace = true

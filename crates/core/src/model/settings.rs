@@ -169,6 +169,9 @@ pub struct Settings {
     pub language: LanguageSetting,
     /// Whether Pulse starts, without its window, when the user logs in.
     pub open_at_login: bool,
+    /// Whether people have the names and photos of the user's address book
+    /// (ADR 0037). The system asks the user too.
+    pub show_contacts: bool,
 }
 
 impl Settings {
@@ -207,6 +210,7 @@ impl Default for Settings {
             own_messages: OwnMessages::Accent,
             language: LanguageSetting::System,
             open_at_login: true,
+            show_contacts: false,
         }
     }
 }

@@ -11,8 +11,8 @@ use pulse_core::facade::{NewAccount, Pulse, SignIn};
 use pulse_core::model::{AccountActivity, Category, Endpoint, Notice, ProviderKind, Security};
 use pulse_core::services::SendRequest;
 use pulse_core::testing::{
-    FakeAuthenticator, FakeServerFinder, FakeUnsubscriber, InMemoryMailServer, InMemorySecretStore,
-    RecordingNotifier,
+    FakeAddressBook, FakeAuthenticator, FakeServerFinder, FakeUnsubscriber, InMemoryMailServer,
+    InMemorySecretStore, RecordingNotifier,
 };
 use pulse_core::views::{ChatListItem, ChatListQuery};
 use pulse_core::{AccountId, ConversationId, OutboxJobId, Secret, Timestamp};
@@ -47,6 +47,7 @@ impl World {
             unsubscriber: Arc::new(FakeUnsubscriber::new()),
             authenticator: Arc::new(FakeAuthenticator::new()),
             notifier: self.notices.clone(),
+            address_book: Arc::new(FakeAddressBook::new()),
         }
     }
 

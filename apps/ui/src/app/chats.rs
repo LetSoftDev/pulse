@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
-use pulse_core::model::Category;
+use pulse_core::model::{Category, PeopleBook};
 use pulse_core::ports::{SearchHit, SearchQuery};
 use pulse_core::views::{AccountView, ChatListItem, ChatListQuery};
 use pulse_core::{ConversationId, CoreResult};
@@ -50,7 +50,7 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
     let neighbours = use_neighbours(items, state);
     use_menu_commands(&env, state, neighbours);
     let rows = match &*items.read() {
-        Some((_, Ok(listed))) => listed.rows(&env, s),
+        Some((_, Ok(listed))) => listed.rows(&env, &state.book.read(), s),
         _ => Vec::new(),
     };
     let pane = (state.pane)();
@@ -193,14 +193,17 @@ impl Listed {
         }
     }
 
-    /// The rows as they show now.
-    fn rows(&self, env: &AppEnv, s: &'static Strings) -> Vec<ChatRowView> {
+    /// The rows as they show now, with the names of `book`.
+    fn rows(&self, env: &AppEnv, book: &PeopleBook, s: &'static Strings) -> Vec<ChatRowView> {
         let (now, tz) = (env.clock.now(), &env.time_zone);
         match self {
-            Self::Chats(items) => items.iter().map(|item| row(item, now, tz, s)).collect(),
+            Self::Chats(items) => items
+                .iter()
+                .map(|item| row(item, book, now, tz, s))
+                .collect(),
             Self::Found(found) => found
                 .iter()
-                .map(|(item, hit)| found_row(item, hit, now, tz, s))
+                .map(|(item, hit)| found_row(item, hit, book, now, tz, s))
                 .collect(),
         }
     }

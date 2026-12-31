@@ -8,9 +8,9 @@ use async_trait::async_trait;
 use crate::events::{CoreEvent, EventBus, EventStream};
 use crate::facade::{AccountChange, NewAccount, Pulse};
 use crate::model::{
-    Attachment, Category, Contact, ConversationDeletion, Direction, Draft, DraftAttachment,
+    Attachment, BookAccess, Category, ConversationDeletion, Direction, Draft, DraftAttachment,
     EmbeddedImages, Encryption, FoundServers, ImageSender, Invitation, KeyDecision, Lock,
-    OutboxJob, PhotoPreview, ProviderKind, RemoteImages, Settings, UnreadableMessage,
+    OutboxJob, PeopleBook, PhotoPreview, ProviderKind, RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{
     ArchiveCodec, BlobStore, Clock, MailSessions, MailTransport, MimeCodec, Notifier, SearchHit,
@@ -18,10 +18,10 @@ use crate::ports::{
 };
 use crate::rules::LockState;
 use crate::services::{
-    AccountPorts, AccountService, AttachmentService, BlockService, ConversationService,
-    CredentialService, DecryptService, DeleteService, DraftService, ExportService, JoinService,
-    KeyService, MailReader, MailWriter, NoticeService, OriginalService, ReminderService,
-    SendRequest, SendService, UnsubscribeService, find_servers, people,
+    AccountPorts, AccountService, AddressBookService, AttachmentService, BlockService,
+    ConversationService, CredentialService, DecryptService, DeleteService, DraftService,
+    ExportService, JoinService, KeyService, MailReader, MailWriter, NoticeService, OriginalService,
+    ReminderService, SendRequest, SendService, UnsubscribeService, contacts, find_servers, people,
 };
 use crate::views::{
     AccountView, Addressing, ChatListItem, ChatListQuery, Correspondence, ExportFile, FileItem,
@@ -69,6 +69,8 @@ pub struct CorePorts {
     pub events: EventBus,
     /// The desktop notices; shared with the workers.
     pub notifier: Arc<dyn Notifier>,
+    /// The names of the user's address book; shared with the workers.
+    pub address_book: Arc<AddressBookService>,
 }
 
 /// The [`Pulse`] facade over the core's services.
@@ -82,6 +84,7 @@ pub struct PulseCore {
     events: EventBus,
     accounts: AccountService,
     attachments: AttachmentService,
+    address_book: Arc<AddressBookService>,
     keys: Arc<KeyService>,
     decrypts: DecryptService,
     originals: OriginalService,
@@ -136,6 +139,7 @@ impl PulseCore {
             clock,
             events,
             notifier,
+            address_book,
         } = ports;
         Self {
             exports: ExportService::new(
@@ -180,7 +184,7 @@ impl PulseCore {
             blocks: BlockService::new(store.clone(), events.clone()),
             joins: JoinService::new(store.clone(), events.clone(), notifier.clone()),
             conversations: ConversationService::new(store.clone(), clock.clone(), events.clone()),
-            notices: NoticeService::new(store.clone(), notifier.clone()),
+            notices: NoticeService::new(store.clone(), notifier.clone(), address_book.clone()),
             reminders: ReminderService::new(store.clone(), clock.clone(), events.clone()),
             drafts: DraftService::new(store.clone(), blobs.clone(), codec.clone()),
             send: SendService::new(
@@ -202,6 +206,7 @@ impl PulseCore {
                 events: events.clone(),
                 notifier,
             }),
+            address_book,
             keys,
             store,
             search,
@@ -417,12 +422,21 @@ impl Pulse for PulseCore {
         self.conversations.classify(conversation, category).await
     }
 
-    async fn contacts(&self, query: String) -> CoreResult<Vec<Contact>> {
-        self.store.contacts(&query, CONTACTS_LIMIT).await
+    async fn contacts(&self, query: String) -> CoreResult<Vec<Mailbox>> {
+        let book = self.address_book.book();
+        contacts(&*self.store, &book, &query, CONTACTS_LIMIT).await
+    }
+
+    fn address_book(&self) -> Arc<PeopleBook> {
+        self.address_book.book()
+    }
+
+    async fn read_address_book(&self) -> CoreResult<BookAccess> {
+        self.address_book.read().await
     }
 
     async fn people(&self, query: String) -> CoreResult<Vec<PersonView>> {
-        people(&*self.store, &query).await
+        people(&*self.store, &self.address_book.book(), &query).await
     }
 
     async fn correspondence(&self, address: EmailAddress) -> CoreResult<Correspondence> {
@@ -529,7 +543,10 @@ impl Pulse for PulseCore {
     }
 
     async fn import(&self, file: Vec<u8>, passphrase: Secret) -> CoreResult<ImportReport> {
-        self.exports.import(file, passphrase).await
+        let report = self.exports.import(file, passphrase).await?;
+        // The file may join addresses. As in `join_addresses`.
+        let _ = self.address_book.follow_joins().await;
+        Ok(report)
     }
 
     async fn download_attachment(&self, attachment: AttachmentId) -> CoreResult<Attachment> {
@@ -604,11 +621,17 @@ impl Pulse for PulseCore {
     }
 
     async fn join_addresses(&self, address: EmailAddress, other: EmailAddress) -> CoreResult<()> {
-        self.joins.join(&address, &other).await
+        self.joins.join(&address, &other).await?;
+        // It is done; if this fails, the next read of the book follows it.
+        let _ = self.address_book.follow_joins().await;
+        Ok(())
     }
 
     async fn separate_address(&self, address: EmailAddress) -> CoreResult<()> {
-        self.joins.separate(&address).await
+        self.joins.separate(&address).await?;
+        // It is done; if this fails, the next read of the book follows it.
+        let _ = self.address_book.follow_joins().await;
+        Ok(())
     }
 
     async fn embedded_images(&self, message: MessageId) -> CoreResult<EmbeddedImages> {

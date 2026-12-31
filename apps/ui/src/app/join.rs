@@ -51,7 +51,7 @@ pub async fn ask_in_chat(
 ) -> CoreResult<()> {
     let item = pulse.chat(chat).await?;
     // A thread's menu does not offer it.
-    if let Some(person) = chat_person(&item) {
+    if let Some(person) = chat_person(&item, &state.book.peek()) {
         ask(pulse, state, Some(chat), person, s).await;
     }
     Ok(())
@@ -248,6 +248,7 @@ pub fn JoinContainer() -> Element {
     });
     let pulse = env.pulse.clone();
     let people = use_resource(move || {
+        let _ = (state.book)();
         let (pulse, query) = (pulse.clone(), query());
         async move { pulse.people(query?).await.ok() }
     });
@@ -257,7 +258,12 @@ pub fn JoinContainer() -> Element {
     let Some(other) = open.other else {
         let people = people.read();
         let people = people.as_ref().and_then(Option::as_deref);
-        let (people, more) = candidates(people.unwrap_or_default(), &open.person, &open.own);
+        let (people, more) = candidates(
+            people.unwrap_or_default(),
+            &open.person,
+            &open.own,
+            &state.book.read(),
+        );
         return rsx! {
             JoinDialog {
                 name: open.person.title.clone(),

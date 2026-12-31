@@ -3,9 +3,9 @@
 //! with.
 
 use jiff::tz::TimeZone;
-use pulse_core::model::Contact;
+use pulse_core::model::{BookPhoto, PeopleBook};
 use pulse_core::views::{ChatListItem, ContactKind, Correspondence, PersonView};
-use pulse_core::{AttachmentId, EmailAddress, Timestamp};
+use pulse_core::{AttachmentId, EmailAddress, Mailbox, Timestamp};
 
 use crate::i18n::Strings;
 use crate::view::chat_rows::{AvatarTone, initial, tone_for};
@@ -19,14 +19,17 @@ pub struct PersonRowView {
     pub address: String,
     /// The other addresses the user joined to it.
     pub joined: Vec<String>,
-    /// The name seen in their mail, if any.
+    /// The name seen in their mail, if any: the one a new chat starts with.
     pub name: Option<String>,
-    /// What the row shows in bold: the name, else the address.
+    /// What the row shows in bold: their name in the user's address book, else
+    /// in mail, else the address. Only to be shown (ADR 0037).
     pub title: String,
     /// The avatar's letter.
     pub initial: String,
     /// The avatar's tone, the same for them every time.
     pub tone: AvatarTone,
+    /// The photo in its place, from the address book.
+    pub photo: Option<BookPhoto>,
 }
 
 impl PersonRowView {
@@ -43,7 +46,18 @@ impl PersonRowView {
             joined,
             name,
             title,
+            photo: None,
         }
+    }
+
+    /// The person, as `book` knows the one with `address`.
+    fn in_book(mut self, address: &EmailAddress, book: &PeopleBook) -> Self {
+        if let Some(name) = book.name(address) {
+            self.title = name.to_owned();
+            self.initial = initial(name);
+        }
+        self.photo = book.photo(address).cloned();
+        self
     }
 
     /// Every address of theirs, the main one first.
@@ -54,30 +68,30 @@ impl PersonRowView {
     }
 }
 
-/// The row of `contact`.
+/// The row of `person`, as the `book` knows them.
 #[must_use]
-pub fn person_row(contact: &Contact) -> PersonRowView {
-    PersonRowView::new(
-        contact.address.to_string(),
-        contact.name.clone(),
-        Vec::new(),
-    )
+pub fn person_row(person: &Mailbox, book: &PeopleBook) -> PersonRowView {
+    let row = PersonRowView::new(person.address.to_string(), person.name.clone(), Vec::new());
+    row.in_book(&person.address, book)
 }
 
-/// The row of `person`, with every address of theirs.
+/// The row of `person`, with every address of theirs, as the `book` knows them.
 #[must_use]
-pub fn listed_person(person: &PersonView) -> PersonRowView {
+pub fn listed_person(person: &PersonView, book: &PeopleBook) -> PersonRowView {
     let joined = person.joined.iter().map(ToString::to_string).collect();
     let contact = &person.contact;
-    PersonRowView::new(contact.address.to_string(), contact.name.clone(), joined)
+    let row = PersonRowView::new(contact.address.to_string(), contact.name.clone(), joined);
+    row.in_book(&contact.address, book)
 }
 
-/// The person `chat` is with, by the name it has; `None` for a thread.
+/// The person `chat` is with, as the `book` knows them, else by the name the
+/// chat has; `None` for a thread.
 #[must_use]
-pub fn chat_person(chat: &ChatListItem) -> Option<PersonRowView> {
-    let address = chat.peer.as_ref()?.to_string();
+pub fn chat_person(chat: &ChatListItem, book: &PeopleBook) -> Option<PersonRowView> {
+    let peer = chat.peer.as_ref()?;
     let joined = chat.joined.iter().map(ToString::to_string).collect();
-    Some(PersonRowView::new(address, chat.title.clone(), joined))
+    let row = PersonRowView::new(peer.to_string(), chat.title.clone(), joined);
+    Some(row.in_book(peer, book))
 }
 
 /// The most rows the *People* tab shows of a section: a mailbox can hold
@@ -135,10 +149,12 @@ impl PeopleSections {
     }
 }
 
-/// `views` (by name) as the *People* tab lists them.
+/// `views` (by the name to show) as the *People* tab lists them, with the names
+/// of `book`.
 #[must_use]
 pub fn people_sections(
     views: &[PersonView],
+    book: &PeopleBook,
     now: Timestamp,
     tz: &TimeZone,
     s: &Strings,
@@ -149,7 +165,7 @@ pub fn people_sections(
     let mut groups: Vec<LetterGroup> = Vec::new();
     for view in people.iter().take(SHOWN) {
         let listed = ListedPerson {
-            person: listed_person(view),
+            person: listed_person(view, book),
             last: view.last_message_at.map(|at| recent_day(at, now, tz, s)),
         };
         let letter = listed.person.initial.clone();
@@ -167,7 +183,7 @@ pub fn people_sections(
         services: services
             .iter()
             .take(SHOWN)
-            .map(|view| listed_person(view))
+            .map(|view| listed_person(view, book))
             .collect(),
         service_count: services.len(),
     }
@@ -237,12 +253,13 @@ pub fn new_chat_target(text: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use pulse_core::ContactId;
-    use pulse_core::model::AttachmentMeta;
+    use pulse_core::model::{AttachmentMeta, Contact};
     use pulse_core::views::SharedFile;
 
     use super::*;
     use crate::i18n::EN;
-    use crate::preview::fixtures::{NOW, at, zone};
+    use crate::preview::address_book::book;
+    use crate::preview::fixtures::{NOW, address, at, zone};
 
     fn view(address: &str, name: &str, kind: ContactKind) -> PersonView {
         PersonView {
@@ -268,7 +285,7 @@ mod tests {
             view("bank@bank.example", "Bank", Service),
             view("marek@pulse.example", "Marek", Person),
         ];
-        let sections = people_sections(&views, NOW, &zone(), &EN);
+        let sections = people_sections(&views, &PeopleBook::default(), NOW, &zone(), &EN);
         let groups: Vec<_> = sections
             .people
             .iter()
@@ -290,14 +307,17 @@ mod tests {
         let views: Vec<_> = (0..SHOWN + 5)
             .map(|n| view(&format!("p{n}@pulse.example"), "Ann", ContactKind::Person))
             .collect();
-        let sections = people_sections(&views, NOW, &zone(), &EN);
+        let sections = people_sections(&views, &PeopleBook::default(), NOW, &zone(), &EN);
         assert_eq!(sections.people[0].people.len(), SHOWN);
         assert_eq!(sections.people_count, SHOWN + 5);
     }
 
     #[test]
     fn a_card_names_the_first_day_and_the_files() {
-        let person = person_row(&view("anna@pulse.example", "Anna", ContactKind::Person).contact);
+        let person = listed_person(
+            &view("anna@pulse.example", "Anna", ContactKind::Person),
+            &PeopleBook::default(),
+        );
         let letters = Correspondence {
             first_message_at: Some(at(-14, 10, 0)),
             files: vec![SharedFile {
@@ -332,22 +352,31 @@ mod tests {
 
     #[test]
     fn a_person_shows_their_name_else_the_address() {
-        let named = Contact {
-            id: ContactId::new(),
-            address: EmailAddress::parse("anna@northfold.example").unwrap_or_else(|_| panic!()),
-            name: Some(" Anna ".into()),
+        let person = |name: Option<&str>| {
+            let address = "anna@northfold.example".into();
+            PersonRowView::new(address, name.map(str::to_owned), Vec::new())
         };
-        let row = person_row(&named);
+        let row = person(Some(" Anna "));
         assert_eq!(row.title, "Anna");
         assert_eq!(row.initial, "A");
         assert_eq!(row.address, "anna@northfold.example");
-        let unnamed = Contact {
-            name: Some("  ".into()),
-            ..named
-        };
-        let row = person_row(&unnamed);
-        assert_eq!(row.title, "anna@northfold.example");
-        assert_eq!(row.name, None);
-        assert_eq!(person_row(&unnamed).tone, row.tone);
+        let unnamed = person(Some("  "));
+        assert_eq!(unnamed.title, "anna@northfold.example");
+        assert_eq!(unnamed.name, None);
+        assert_eq!(unnamed.tone, row.tone);
+    }
+
+    /// A chat starts with `name`, and then it goes out in `To`.
+    #[test]
+    fn the_name_in_the_address_book_is_only_shown() {
+        let (book, anna) = (book(), "anna@pulse.example");
+        let mailbox = |name: Option<&str>| Mailbox::new(address(anna), name.map(str::to_owned));
+        let row = person_row(&mailbox(Some("A. Weber")), &book);
+        assert_eq!((row.title.as_str(), row.initial.as_str()), ("Mum", "M"));
+        assert_eq!(row.name.as_deref(), Some("A. Weber"));
+        assert!(row.photo.is_some());
+        assert_eq!(person_row(&mailbox(None), &book).name, None);
+        let listed = listed_person(&view(anna, "A. Weber", ContactKind::Person), &book);
+        assert!(listed == row);
     }
 }

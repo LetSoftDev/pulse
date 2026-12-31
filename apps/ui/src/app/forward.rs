@@ -8,7 +8,7 @@ use std::sync::Arc;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
-use pulse_core::model::Account;
+use pulse_core::model::{Account, Message};
 use pulse_core::rules::sender;
 use pulse_core::services::SendRequest;
 use pulse_core::views::{AccountView, MessageView};
@@ -26,7 +26,7 @@ use crate::screens::ForwardPane;
 use crate::view::address_choice::address_choice;
 use crate::view::lock::{ForwardLock, forward_lock};
 use crate::view::people::new_chat_target;
-use crate::view::timeline::{QuoteView, quote};
+use crate::view::timeline::quote;
 
 /// A forward: what the pane opens with, and what is sent. No `Debug`: it
 /// holds an address and text.
@@ -43,8 +43,8 @@ pub struct Forward {
     pub sender: EmailAddress,
     /// Its conversation, where *Cancel* goes back to.
     pub from: ConversationId,
-    /// Its author and first line.
-    pub quote: QuoteView,
+    /// The message itself, to quote it.
+    pub quoted: Arc<Message>,
     /// Its files; they are forwarded too.
     pub files: Vec<AttachmentId>,
     /// Whether it was encrypted.
@@ -82,13 +82,7 @@ impl Forwards {
 
 /// Opens the forward pane for `message` of `account`, if it is among
 /// `messages`, with a fresh notice line.
-pub fn open(
-    state: AppState,
-    messages: &[MessageView],
-    message: MessageId,
-    account: &Account,
-    s: &Strings,
-) {
+pub fn open(state: AppState, messages: &[MessageView], message: MessageId, account: &Account) {
     let Some(found) = messages.iter().find(|view| view.message.id == message) else {
         return;
     };
@@ -98,7 +92,7 @@ pub fn open(
         account: account.id,
         sender: sender(account, Some(&found.message), None),
         from: found.message.conversation_id,
-        quote: quote(&found.message, s),
+        quoted: Arc::new(found.message.clone()),
         files: found
             .message
             .attachments
@@ -182,7 +176,7 @@ pub fn ForwardContainer(forward: Forward, accounts: Vec<AccountView>) -> Element
             addressed: target.is_some(),
             people: people(),
             text: text(),
-            quote: forward.quote.clone(),
+            quote: quote(&forward.quoted, &state.book.read(), s),
             has_files: !forward.files.is_empty(),
             sealed: how == Some(ForwardLock::Sealed),
             reveals: (forward.encrypted && how == Some(ForwardLock::Open)).then_some(agreed),
@@ -366,6 +360,7 @@ mod tests {
     use pulse_core::testing::fixtures::{OWNER, addr};
 
     use super::*;
+    use crate::preview::fixtures::{NOW, message};
 
     fn forward(encrypted: bool) -> Forward {
         Forward {
@@ -374,10 +369,7 @@ mod tests {
             account: AccountId::new(),
             sender: addr(OWNER),
             from: ConversationId::new(),
-            quote: QuoteView {
-                author: "Anna".into(),
-                text: "At noon".into(),
-            },
+            quoted: Arc::new(message("m@pulse.example", "At noon", NOW, false).message),
             files: Vec::new(),
             encrypted,
             sealed: false,

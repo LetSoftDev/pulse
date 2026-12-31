@@ -15,6 +15,7 @@ use super::{chat_actions, chats, original};
 use crate::context::use_strings;
 use crate::i18n::{Strings, error_text};
 use crate::screens::UnsubscribeDialog;
+use crate::view::chat_rows::title_of;
 use crate::view::unsubscribe::{UnsubscribeStep, unsubscribe_view};
 
 /// The open dialog. No `Debug`: it holds a chat's title.
@@ -43,7 +44,7 @@ pub async fn ask(
         title: String::new(),
         step: UnsubscribeStep::Asking,
     }));
-    let found = find_offer(&*pulse, chat).await;
+    let found = find_offer(&*pulse, chat, state).await;
     if !is_at(state, chat, |step| *step == UnsubscribeStep::Asking) {
         // Cancelled meanwhile.
         return;
@@ -69,8 +70,9 @@ pub async fn ask(
 async fn find_offer(
     pulse: &dyn Pulse,
     chat: ConversationId,
+    state: AppState,
 ) -> CoreResult<(Option<String>, UnsubscribeOffer)> {
-    let title = pulse.chat(chat).await?.title;
+    let title = title_of(&pulse.chat(chat).await?, &state.book.peek());
     Ok((title, pulse.unsubscribe_offer(chat).await?))
 }
 

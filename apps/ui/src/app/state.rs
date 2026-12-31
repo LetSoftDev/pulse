@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use dioxus::prelude::*;
-use pulse_core::model::Category;
+use pulse_core::model::{BookAccess, Category, PeopleBook};
 use pulse_core::{AccountId, AttachmentId, ConversationId, MessageId};
 
 use super::blocked::Blocking;
@@ -90,6 +90,13 @@ pub struct AppState {
     pub conversation: Signal<u64>,
     /// Accounts generation.
     pub accounts: Signal<u64>,
+    /// The names and photos of the user's address book; empty while they do
+    /// not want them. Only for what is shown (ADR 0037).
+    pub book: Signal<Arc<PeopleBook>>,
+    /// Whether that book could be read last; `None` until it was tried.
+    pub book_access: Signal<Option<BookAccess>>,
+    /// When it was last asked for, in milliseconds.
+    pub book_asked: Signal<Option<i64>>,
     /// Settings generation.
     pub settings: Signal<u64>,
     /// Held from reading the settings to storing the edited copy, so two
@@ -174,6 +181,9 @@ impl AppState {
             unread: Signal::new(0),
             conversation: Signal::new(0),
             accounts: Signal::new(0),
+            book: Signal::new(Arc::default()),
+            book_access: Signal::new(None),
+            book_asked: Signal::new(None),
             settings: Signal::new(0),
             settings_lock: Signal::new(Arc::new(tokio::sync::Mutex::new(()))),
             composer: Signal::new(Composer::default()),

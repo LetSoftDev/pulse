@@ -14,6 +14,7 @@ use super::state::AppState;
 use crate::components::{ChatContextMenu, MenuPoint};
 use crate::context::use_strings;
 use crate::view::chat_menu::{ChatAction, chat_actions};
+use crate::view::chat_rows::title_of;
 use crate::view::pages::PAGE_SIZE;
 
 /// The open menu.
@@ -68,7 +69,7 @@ fn OpenRowMenu(menu: RowMenu) -> Element {
             at: menu.at,
             onaction: move |action| match action {
                 // The chat may not be the open one: the question names it.
-                ChatAction::Delete => ask_delete_chat(state, &chat, chat.title.clone()),
+                ChatAction::Delete => ask_delete_chat(state, &chat, title_of(&chat, &state.book.peek())),
                 _ => run.call(action),
             },
             onclose: move |()| close(state),

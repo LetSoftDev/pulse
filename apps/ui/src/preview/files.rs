@@ -2,6 +2,7 @@
 
 use dioxus::prelude::*;
 use pulse_core::model::Direction::{Incoming, Outgoing};
+use pulse_core::model::PeopleBook;
 use pulse_core::views::FileItem;
 
 use super::fixtures::{NOW, at, file_item, zone};
@@ -41,7 +42,7 @@ fn screen(files: &[FileItem], more: bool) -> Element {
                 FilesPane {
                     search: "",
                     kind: 0,
-                    months: file_months(files, NOW, &zone(), s),
+                    months: file_months(files, &PeopleBook::default(), NOW, &zone(), s),
                     notice: None,
                     onsearch: |_| {},
                     onkind: |_| {},

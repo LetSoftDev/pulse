@@ -80,6 +80,8 @@ pub enum SettingChange {
     Language(LanguageSetting),
     /// Whether Pulse starts when the user logs in.
     OpenAtLogin(bool),
+    /// Whether people have their names and photos from the address book.
+    ShowContacts(bool),
 }
 
 impl SettingChange {
@@ -104,6 +106,7 @@ impl SettingChange {
             }
             Self::Language(language) => settings.language = language,
             Self::OpenAtLogin(on) => settings.open_at_login = on,
+            Self::ShowContacts(on) => settings.show_contacts = on,
         }
     }
 }

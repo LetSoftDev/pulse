@@ -3,6 +3,7 @@
 
 pub mod accounts;
 pub mod add_account;
+mod address_book;
 mod addressing;
 pub mod attach;
 pub mod blocked;

@@ -107,7 +107,7 @@ pub fn ComposerContainer(
             text: shown.text.clone(),
             files: composer_files(&shown, &photos.read(), s),
             reply: reply.filter(|_| shown.reply_to.is_some()),
-            recipients: addressing.and_then(|found| recipients_view(&found.recipients, thread, s)),
+            recipients: addressing.and_then(|found| recipients_view(&found.recipients, &state.book.read(), thread, s)),
             sender: from.and_then(|from| address_choice(&own, &from)),
             receiver: to.and_then(|to| address_choice(&person, &to)),
             signature: signature.filter(|_| !shown.unsigned),

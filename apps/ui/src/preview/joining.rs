@@ -3,6 +3,7 @@
 
 use dioxus::prelude::*;
 use pulse_core::Mailbox;
+use pulse_core::model::PeopleBook;
 
 use super::conversations::{conversation, joined_screen};
 use super::fixtures::{NOW, address, at, message, people_views, zone};
@@ -62,13 +63,13 @@ pub(super) fn conversation_joined() -> Element {
 /// *Merge with…*: whom.
 pub(super) fn join_choice() -> Element {
     let people = people_views();
-    let anna = listed_person(&people[0]);
+    let anna = listed_person(&people[0], &PeopleBook::default());
     rsx! {
         {conversation()}
         JoinDialog {
             name: anna.title.clone(),
             search: "",
-            people: candidates(&people, &anna, &[]).0,
+            people: candidates(&people, &anna, &[], &PeopleBook::default()).0,
             more: false,
             onsearch: |_| {},
             onchoose: |_| {},
@@ -80,7 +81,7 @@ pub(super) fn join_choice() -> Element {
 /// The question once somebody is picked, who is blocked.
 pub(super) fn join_asked() -> Element {
     let s = use_strings();
-    let anna = listed_person(&people_views()[0]);
+    let anna = listed_person(&people_views()[0], &PeopleBook::default());
     let home = PersonRowView::new(HOME.into(), Some("Anna Weber".into()), Vec::new());
     let asked = join_question(&anna, &home, &[address(HOME)], s);
     rsx! {
@@ -101,5 +102,5 @@ pub(super) fn join_asked() -> Element {
 pub(super) fn people_joined() -> Element {
     let mut people = people_views();
     people[0].joined = vec![address(HOME)];
-    people_pane(&people, true)
+    people_pane(&people, &PeopleBook::default(), true)
 }

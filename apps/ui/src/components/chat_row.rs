@@ -55,7 +55,7 @@ pub fn ChatRow(
                     handler.call(event);
                 }
             },
-            Avatar { initial: row.initial, tone: row.tone, size: AvatarSize::Row }
+            Avatar { initial: row.initial, tone: row.tone, photo: row.photo, size: AvatarSize::Row }
             span { class: "chat-row-text",
                 span { class: "chat-row-top",
                     span { class: "title", {row.title} }

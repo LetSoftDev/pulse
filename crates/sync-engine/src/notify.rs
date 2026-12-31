@@ -33,5 +33,9 @@ pub(crate) async fn send_problem(ctx: &SyncContext, job: &OutboxJob) {
 }
 
 fn service(ctx: &SyncContext) -> NoticeService {
-    NoticeService::new(ctx.store.clone(), ctx.notifier.clone())
+    NoticeService::new(
+        ctx.store.clone(),
+        ctx.notifier.clone(),
+        ctx.address_book.clone(),
+    )
 }

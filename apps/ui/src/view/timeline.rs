@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use jiff::tz::TimeZone;
-use pulse_core::model::{Direction, Encryption, MessageStatus, OutboxState};
+use pulse_core::model::{Direction, Encryption, Message, MessageStatus, OutboxState, PeopleBook};
 use pulse_core::views::{MessageView, preview_of};
 use pulse_core::{AttachmentId, MessageId, OutboxJobId, Timestamp};
 
@@ -223,7 +223,9 @@ fn bubble(
     });
     let (text, forwarded) = forward::split(message.body_text.trim_end(), now, tz, s);
     let forwarded = forwarded.map(Box::new);
-    let quote = quote_of(view, page, s);
+    // Those of the address book come over them (`names::fill`).
+    let mail_names = PeopleBook::default();
+    let quote = quoted(view, page).map(|parent| quote(parent, &mail_names, s));
     let quoted_text = message
         .quoted_text
         .as_deref()
@@ -298,25 +300,23 @@ fn waits(view: &MessageView) -> bool {
         .is_some_and(|job| job.state == OutboxState::Queued && job.last_error.is_some())
 }
 
-/// The message on `page` that `view` replies to, as a quote.
-fn quote_of(view: &MessageView, page: &[MessageView], s: &Strings) -> Option<QuoteView> {
+/// The message `view` replies to, when it is on the `page`.
+pub(super) fn quoted<'a>(view: &MessageView, page: &'a [MessageView]) -> Option<&'a Message> {
     let parent_header = view.message.in_reply_to.as_deref()?;
-    let parent = page
-        .iter()
+    page.iter()
         .map(|candidate| &candidate.message)
-        .find(|candidate| candidate.message_id_header == parent_header)?;
-    Some(quote(parent, s))
+        .find(|candidate| candidate.message_id_header == parent_header)
 }
 
-/// `message` as a quote: its author and first line, or that it could not
+/// `message` as a quote: its author, as the `book` names them, and first line, or that it could not
 /// be read.
 #[must_use]
-pub fn quote(message: &pulse_core::model::Message, s: &Strings) -> QuoteView {
+pub fn quote(message: &Message, book: &PeopleBook, s: &Strings) -> QuoteView {
     QuoteView {
         author: if message.direction == Direction::Outgoing {
             s.you.to_owned()
         } else {
-            message.from.display_name().to_owned()
+            book.display_name(&message.from).to_owned()
         },
         text: if message.encryption.is_none_or(Encryption::is_read) {
             preview_of(&message.body_text)

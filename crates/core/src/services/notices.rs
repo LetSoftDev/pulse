@@ -13,6 +13,7 @@ use crate::model::{
     Direction, Message, Notice, NotificationContent, OutboxJob, OutboxState, Reminder, SendProblem,
 };
 use crate::ports::{Notifier, Store};
+use crate::services::AddressBookService;
 use crate::views::preview_of;
 use crate::{ConversationId, CoreResult, Mailbox, MessageId};
 
@@ -20,6 +21,7 @@ use crate::{ConversationId, CoreResult, Mailbox, MessageId};
 pub struct NoticeService {
     store: Arc<dyn Store>,
     notifier: Arc<dyn Notifier>,
+    address_book: Arc<AddressBookService>,
 }
 
 impl NoticeService {
@@ -27,10 +29,29 @@ impl NoticeService {
     /// make one summary.
     pub const MAX_SINGLE: usize = 3;
 
-    /// A service over `store`, showing notices through `notifier`.
+    /// A service over `store`, showing notices through `notifier`, with the
+    /// names people have in `address_book`.
     #[must_use]
-    pub fn new(store: Arc<dyn Store>, notifier: Arc<dyn Notifier>) -> Self {
-        Self { store, notifier }
+    pub fn new(
+        store: Arc<dyn Store>,
+        notifier: Arc<dyn Notifier>,
+        address_book: Arc<AddressBookService>,
+    ) -> Self {
+        Self {
+            store,
+            notifier,
+            address_book,
+        }
+    }
+
+    /// `mailbox` with the name to show: the one in the user's address book, if
+    /// it is there.
+    fn named(&self, mailbox: &Mailbox) -> Mailbox {
+        let mut named = mailbox.clone();
+        if let Some(name) = self.address_book.book().name(&mailbox.address) {
+            named.name = Some(name.to_owned());
+        }
+        named
     }
 
     /// Notifies for `messages`, just stored from mail that arrived: up to
@@ -84,7 +105,8 @@ impl NoticeService {
             return self.notifier.notify(Notice::NewMessages { count }).await;
         }
         for (message, group) in notable {
-            let (sender, text) = narrow(settings.content, &message.from, &message);
+            let from = self.named(&message.from);
+            let (sender, text) = narrow(settings.content, &from, &message);
             let notice = Notice::NewMessage {
                 conversation: message.conversation_id,
                 group,
@@ -137,7 +159,7 @@ impl NoticeService {
                 Direction::Outgoing => first_recipient(message),
             };
             if let Some(other) = other {
-                (person, text) = narrow(content, other, message);
+                (person, text) = narrow(content, &self.named(other), message);
             }
         }
         let notice = Notice::Reminder {
@@ -161,7 +183,7 @@ impl NoticeService {
         let content = self.store.settings().await?.notifications.content;
         let message = self.store.message(job.message_id).await?;
         let (recipient, text) = match first_recipient(&message) {
-            Some(recipient) => narrow(content, recipient, &message),
+            Some(recipient) => narrow(content, &self.named(recipient), &message),
             None => (None, None),
         };
         let notice = Notice::SendProblem {
@@ -180,13 +202,17 @@ impl NoticeService {
         let content = self.store.settings().await?.notifications.content;
         // The user is told even if the chat is gone.
         let chat = self.store.conversation(conversation).await.ok();
-        let recipient = chat
-            .filter(|_| content != NotificationContent::Nothing)
-            .and_then(|chat| {
-                // The title of a thread is its subject, not a name.
-                let peer = chat.key.peer()?.as_str().to_owned();
-                Some(chat.title.unwrap_or(peer))
-            });
+        let chat = chat.filter(|_| content != NotificationContent::Nothing);
+        // The title of a thread is its subject, not a name.
+        let person = chat.and_then(|chat| Some((chat.key.peer()?.clone(), chat.title)));
+        let recipient = match person {
+            Some((peer, title)) => {
+                let book = self.address_book.book();
+                let name = book.name(&peer).map(str::to_owned).or(title);
+                Some(name.unwrap_or_else(|| peer.to_string()))
+            }
+            None => None,
+        };
         let notice = Notice::SendProblem {
             conversation,
             problem: SendProblem::Failed,

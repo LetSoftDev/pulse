@@ -115,14 +115,21 @@ fn use_sections(env: &AppEnv, state: AppState, search: Signal<String>) -> Memo<P
     let env = env.clone();
     let pulse = env.pulse.clone();
     let people = use_resource(move || {
-        let _ = (state.chats)();
+        // The core sorts and finds people by those names too.
+        let _ = ((state.chats)(), (state.book)());
         let query = search().trim().to_owned();
         let pulse = pulse.clone();
         async move { pulse.people(query).await }
     });
     use_memo(use_reactive!(|language| match &*people.read() {
         Some(Ok(people)) => {
-            people_sections(people, env.clock.now(), &env.time_zone, language.strings())
+            people_sections(
+                people,
+                &state.book.read(),
+                env.clock.now(),
+                &env.time_zone,
+                language.strings(),
+            )
         }
         _ => PeopleSections::default(),
     }))
@@ -188,11 +195,7 @@ pub fn choose(
             state,
             busy,
             (only.account.id, None),
-            Whom {
-                address: person.address,
-                name: person.name,
-                this_address: false,
-            },
+            Whom::of(person, false),
             s,
         ),
         _ => new_chat::open(state, person.address),

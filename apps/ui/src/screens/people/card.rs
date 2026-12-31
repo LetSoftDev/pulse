@@ -47,7 +47,7 @@ pub(super) fn PersonCard(
                 p { class: "notice people-back-notice", role: "status", {notice} }
             }
             div { class: "person-card",
-                Avatar { initial: person.initial.clone(), tone: person.tone, size: AvatarSize::Large }
+                Avatar { initial: person.initial.clone(), tone: person.tone, photo: person.photo.clone(), size: AvatarSize::Large }
                 div { class: "person-who",
                     h3 { {person.title.clone()} }
                     if let Some(since) = card.since {

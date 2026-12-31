@@ -44,7 +44,7 @@ fn shown_images(message: &Message<'_>) -> Vec<EmbeddedImage> {
             continue;
         }
         let bytes = part.decoded();
-        let Some(format) = image_format(&bytes) else {
+        let Some(format) = ImageFormat::of(&bytes) else {
             continue;
         };
         left = left.saturating_sub(bytes.len());
@@ -55,41 +55,4 @@ fn shown_images(message: &Message<'_>) -> Vec<EmbeddedImage> {
         });
     }
     images
-}
-
-/// What a picture's first bytes say it is. The part's declared type is not
-/// asked: mail programs often send `application/octet-stream`, and a wrong
-/// claim must not decide how the frame reads the bytes.
-pub(crate) fn image_format(bytes: &[u8]) -> Option<ImageFormat> {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
-        Some(ImageFormat::Png)
-    } else if bytes.starts_with(b"\xff\xd8\xff") {
-        Some(ImageFormat::Jpeg)
-    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
-        Some(ImageFormat::Gif)
-    } else if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP") {
-        Some(ImageFormat::Webp)
-    } else {
-        None
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn formats_are_read_from_the_bytes() {
-        for (bytes, format) in [
-            (&b"\x89PNG\r\n\x1a\nrest"[..], Some(ImageFormat::Png)),
-            (b"\xff\xd8\xff\xe0", Some(ImageFormat::Jpeg)),
-            (b"GIF89a", Some(ImageFormat::Gif)),
-            (b"RIFF\x00\x00\x00\x00WEBPVP8 ", Some(ImageFormat::Webp)),
-            (b"RIFF\x00\x00\x00\x00WAVE", None),
-            (b"<svg xmlns=\"http://www.w3.org/2000/svg\"/>", None),
-            (b"", None),
-        ] {
-            assert_eq!(image_format(bytes), format, "{bytes:?}");
-        }
-    }
 }

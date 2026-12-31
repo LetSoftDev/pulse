@@ -264,7 +264,7 @@ async fn forwarding(fake: &FakeCore) -> (Harness, Forward) {
         .await;
     let page = ok(fake.core.conversation_page(chat, None, 1).await);
     let filled = app.act(|state| {
-        forward::open(state, &page, message, &fake.world.account, &EN);
+        forward::open(state, &page, message, &fake.world.account);
         let mut pane = state.pane;
         let filled = match &*pane.peek() {
             Pane::Forward(forward) => Forward {

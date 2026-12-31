@@ -942,6 +942,12 @@ strings! {
         open_at_login,
         /// Under it: what is seen of Pulse then.
         open_at_login_about,
+        /// Setting: people have their names and photos from Contacts.
+        show_contacts,
+        /// Under it: what it does.
+        show_contacts_about,
+        /// Under it, when it is on and macOS refuses: where to allow it.
+        show_contacts_refused,
         /// Setting: macOS opens links to email addresses with Pulse.
         default_mail,
         /// Under it, while another app opens them.

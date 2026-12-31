@@ -7,16 +7,17 @@
 
 use std::sync::Arc;
 
+use crate::facade::Pulse;
 use crate::model::IncomingMessage;
 use crate::ports::{MessageRepo, MimeCodec};
-use crate::services::IngestService;
+use crate::services::{AddressBookService, IngestService};
 use crate::testing::fixtures::{OWNER, incoming};
 use crate::testing::server_fixture::{
     ServerFixture, with_file, with_invitation, with_photo, with_photo_and_invitation,
 };
 use crate::testing::{
-    FakeArchiveCodec, FakeMimeCodec, FakeServerFinder, FakeUnsubscriber, RecordingNotifier,
-    RecordingWorkers,
+    FakeAddressBook, FakeArchiveCodec, FakeMimeCodec, FakeServerFinder, FakeUnsubscriber,
+    RecordingNotifier, RecordingWorkers,
 };
 use crate::{AttachmentId, ConversationId, CorePorts, MessageId, PulseCore, Timestamp};
 
@@ -39,6 +40,9 @@ pub struct FakeCore {
     /// The notices the facade showed; not those of new mail, which sync
     /// shows.
     pub notifier: Arc<RecordingNotifier>,
+    /// The user's address book; the facade shows it once the setting is on
+    /// and it was read.
+    pub address_book: Arc<FakeAddressBook>,
     ingest: IngestService,
 }
 
@@ -72,6 +76,7 @@ impl FakeCore {
         let finder = Arc::new(FakeServerFinder::new());
         let unsubscriber = Arc::new(FakeUnsubscriber::new());
         let notifier = Arc::new(RecordingNotifier::new());
+        let address_book = Arc::new(FakeAddressBook::new());
         let core = Arc::new(PulseCore::new(CorePorts {
             store: world.store.clone(),
             blobs: world.blobs.clone(),
@@ -90,6 +95,11 @@ impl FakeCore {
             clock: world.clock.clone(),
             events: world.events.clone(),
             notifier: notifier.clone(),
+            address_book: Arc::new(AddressBookService::new(
+                address_book.clone(),
+                world.store.clone(),
+                world.events.clone(),
+            )),
         }));
         let ingest = IngestService::new(
             world.store.clone(),
@@ -104,8 +114,17 @@ impl FakeCore {
             unsubscriber,
             archives,
             notifier,
+            address_book,
             ingest,
         }
+    }
+
+    /// The user turns the names of the address book on, and it is read.
+    pub async fn show_contacts(&self) {
+        let mut settings = self.core.settings().await.unwrap();
+        settings.show_contacts = true;
+        self.core.update_settings(settings).await.unwrap();
+        self.core.read_address_book().await.unwrap();
     }
 
     /// A message from `from` to the account owner, with `text`, dated
@@ -263,7 +282,6 @@ impl FakeCore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::facade::Pulse;
     use crate::model::Category;
     use crate::views::ChatListQuery;
 

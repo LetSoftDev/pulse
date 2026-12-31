@@ -10,8 +10,6 @@ use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, ImageReader, ImageResult, Limits};
 use pulse_core::model::{ImageFormat, PhotoPreview};
 
-use crate::embedded::image_format;
-
 /// The longer side of a preview, in pixels: a chat's widest photo on a
 /// screen with two pixels per point.
 pub const PREVIEW_EDGE: u32 = 800;
@@ -34,7 +32,7 @@ const JPEG_QUALITY: u8 = 82;
 /// not pixels. `None` if `content` is no picture Pulse can draw.
 #[must_use]
 pub fn photo_preview(content: &[u8]) -> Option<PhotoPreview> {
-    let format = match image_format(content)? {
+    let format = match ImageFormat::of(content)? {
         ImageFormat::Png => image::ImageFormat::Png,
         ImageFormat::Jpeg => image::ImageFormat::Jpeg,
         ImageFormat::Gif => image::ImageFormat::Gif,

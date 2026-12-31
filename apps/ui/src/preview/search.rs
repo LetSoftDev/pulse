@@ -2,7 +2,7 @@
 //! them, and a search that found nothing.
 
 use dioxus::prelude::*;
-use pulse_core::model::{Category, Direction, MessageStatus};
+use pulse_core::model::{Category, Direction, MessageStatus, PeopleBook};
 use pulse_core::ports::SearchHit;
 use pulse_core::{Mailbox, MessageId};
 
@@ -41,7 +41,7 @@ fn found_rows(s: &Strings) -> Vec<ChatRowView> {
                 snippet: snippet.to_owned(),
                 date,
             };
-            found_row(&item, &hit, NOW, &zone(), s)
+            found_row(&item, &hit, &PeopleBook::default(), NOW, &zone(), s)
         })
         .collect()
 }
@@ -52,7 +52,7 @@ fn screen(rows: Vec<ChatRowView>, filters: &SearchFilters, s: &Strings) -> Eleme
         Mailbox::new(address("anna@pulse.example"), Some("Anna".into())),
     ];
     let onreset = filters.is_set().then(|| EventHandler::new(|()| {}));
-    let view = search_filters_view(filters, &senders, s);
+    let view = search_filters_view(filters, &senders, &PeopleBook::default(), s);
     rsx! {
         DesktopLayout {
             list: rsx! {

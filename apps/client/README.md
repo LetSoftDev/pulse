@@ -124,6 +124,11 @@ Pulse quit.
   open a `mailto:` link in a browser with Pulse open, with its window
   closed, and with Pulse quit. Set the mail app you use again afterwards.
 
+- **Contacts** (ADR 0037, `crates/contacts`): in the built app turn on *Names and photos
+  from Contacts* in Settings and answer the question of macOS. Check a name and a photo in
+  the chat list and in a notification, then change the card in Contacts and come back after
+  a minute. Refuse it once too (System Settings, *Privacy & Security*): the switch says so.
+
 - **Signing:** the bundle is signed ad hoc (`codesign -s -`, which comes
   with macOS), so it runs on the Mac that built it and nowhere else.
   Developer ID signing and notarization come later. Without `codesign`,

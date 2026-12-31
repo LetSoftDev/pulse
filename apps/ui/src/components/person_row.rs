@@ -17,7 +17,7 @@ pub fn PersonRow(
     #[props(default)] current: bool,
     onchoose: EventHandler<()>,
 ) -> Element {
-    let named = person.name.is_some() || !person.joined.is_empty();
+    let named = person.title != person.address || !person.joined.is_empty();
     let addresses = person.addresses().join(", ");
     rsx! {
         button {
@@ -25,7 +25,7 @@ pub fn PersonRow(
             class: "person-row",
             "aria-current": if current { "true" },
             onclick: move |_| onchoose.call(()),
-            Avatar { initial: person.initial, tone: person.tone, size: AvatarSize::Header }
+            Avatar { initial: person.initial, tone: person.tone, photo: person.photo, size: AvatarSize::Header }
             span { class: "person-text",
                 span { class: "person-name", {person.title} }
                 if named {

@@ -28,6 +28,7 @@ pub(super) fn row(unread: bool) -> ChatRowView {
         address: Some("lunch@pulse.example".into()),
         initial: "L".into(),
         tone: AvatarTone::Accent,
+        photo: None,
         time: "14:52".into(),
         preview: "See you".into(),
         reminder: None,

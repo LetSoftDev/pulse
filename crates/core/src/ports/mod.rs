@@ -8,10 +8,12 @@
 //! first core service that uses it. [`SecretStore`] and [`MailTransport`]
 //! have a fake and a contract suite; [`Authenticator`] has a scripted fake
 //! (its only real implementation needs a browser), and so has
-//! [`ServerFinder`] and [`Unsubscriber`] (the network at large). [`MailSessions`] has
+//! [`ServerFinder`] and [`Unsubscriber`] (the network at large), and
+//! [`AddressBook`] (the user's own). [`MailSessions`] has
 //! `DirectSessions`, which connects per task. [`ArchiveCodec`] has
 //! `FakeArchiveCodec`, which keeps archives in memory.
 
+mod address_book;
 mod archive;
 mod archive_codec;
 mod auth;
@@ -35,6 +37,7 @@ mod transport;
 mod unsubscriber;
 mod workers;
 
+pub use address_book::AddressBook;
 pub use archive::{ArchiveRepo, ArchiveRows, DraftRow, RestoreRows, RestoredDraft};
 pub use archive_codec::{
     ArchiveCodec, ExportFileError, MAX_EXPORT_FILE_BYTES, MIN_PASSPHRASE_CHARS,

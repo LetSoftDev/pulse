@@ -3,7 +3,7 @@
 //! original shown as HTML and as text.
 
 use dioxus::prelude::*;
-use pulse_core::model::{Category, CleanHtml, RemoteImages};
+use pulse_core::model::{Category, CleanHtml, PeopleBook, RemoteImages};
 use pulse_core::views::{OriginalView, SenderImages};
 
 use super::encryption::encrypted_timeline;
@@ -302,7 +302,7 @@ fn conversation_screen(shown: Shown) -> Element {
                             text: "One month is fine",
                             files,
                             reply: quote,
-                            recipients: recipients_view(&thread_recipients(), thread, s),
+                            recipients: recipients_view(&thread_recipients(), &PeopleBook::default(), thread, s),
                             sender: (shown == Shown::Sender).then(sample_sender),
                             receiver: (shown == Shown::Joined).then(receivers),
                             signature: (shown == Shown::Sender).then(|| "Nina Weber\nStudio North".to_owned()),

@@ -2,14 +2,15 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 
 use crate::events::EventStream;
 use crate::model::{
-    Attachment, Category, Contact, ConversationDeletion, Draft, DraftAttachment, EmbeddedImages,
-    Encryption, Endpoint, FoundServers, ImageSender, Invitation, KeyDecision, Lock, PhotoPreview,
-    ProviderKind, RemoteImages, Settings, UnreadableMessage,
+    Attachment, BookAccess, Category, ConversationDeletion, Draft, DraftAttachment, EmbeddedImages,
+    Encryption, Endpoint, FoundServers, ImageSender, Invitation, KeyDecision, Lock, PeopleBook,
+    PhotoPreview, ProviderKind, RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{SearchHit, SearchQuery};
 use crate::rules::LockState;
@@ -285,10 +286,22 @@ pub trait Pulse: Send + Sync {
         conversation: ConversationId,
         category: Option<Category>,
     ) -> CoreResult<()>;
-    /// Contacts whose name or address contains `query`.
-    async fn contacts(&self, query: String) -> CoreResult<Vec<Contact>>;
-    /// Everyone the user has a direct conversation with whose name or
-    /// address contains `query`, by name; programs that send mail are
+    /// Whom the user can write to: contacts and the people in their address
+    /// book whose name or address contains `query`, by the name to show. Each
+    /// has only the name seen in mail: the one in the address book is for the
+    /// user's eyes ([`address_book`](Self::address_book)).
+    async fn contacts(&self, query: String) -> CoreResult<Vec<Mailbox>>;
+    /// The names and photos of the user's address book, as read last; empty
+    /// while they do not want them (`Settings::show_contacts`). They are only
+    /// for the screen: what goes into a message, a chat or a draft has the
+    /// names seen in mail (ADR 0037).
+    fn address_book(&self) -> Arc<PeopleBook>;
+    /// Reads the address book again. If the user wants it, the system may ask
+    /// them first, and the call takes until they answer. A difference is
+    /// announced ([`CoreEvent::AddressBookChanged`](crate::events::CoreEvent::AddressBookChanged)).
+    async fn read_address_book(&self) -> CoreResult<BookAccess>;
+    /// Everyone the user has a direct conversation with whose name (in mail or
+    /// in the address book) or address contains `query`, by the name to show; programs that send mail are
     /// marked ([`PersonView::kind`]).
     async fn people(&self, query: String) -> CoreResult<Vec<PersonView>>;
     /// Since when Pulse has mail with the person who has `address`, and the newest files in

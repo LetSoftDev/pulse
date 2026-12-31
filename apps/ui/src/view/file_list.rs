@@ -1,7 +1,7 @@
 //! The *Files* tab: files by month, newest first.
 
 use jiff::tz::TimeZone;
-use pulse_core::model::Direction;
+use pulse_core::model::{Direction, PeopleBook};
 use pulse_core::views::{FileItem, FileKind};
 use pulse_core::{AttachmentId, ConversationId, MessageId, Timestamp};
 
@@ -48,6 +48,7 @@ pub struct FileMonth {
 #[must_use]
 pub fn file_months(
     files: &[FileItem],
+    book: &PeopleBook,
     now: Timestamp,
     tz: &TimeZone,
     s: &Strings,
@@ -56,18 +57,25 @@ pub fn file_months(
         .chunk_by(|a, b| month(a.file.date, tz) == month(b.file.date, tz))
         .map(|files| FileMonth {
             title: month_title(files[0].file.date, now, tz, s),
-            files: files.iter().map(|item| row(item, now, tz, s)).collect(),
+            files: files
+                .iter()
+                .map(|item| row(item, book, now, tz, s))
+                .collect(),
         })
         .collect()
 }
 
-fn row(item: &FileItem, now: Timestamp, tz: &TimeZone, s: &Strings) -> FileRowView {
+fn row(
+    item: &FileItem,
+    book: &PeopleBook,
+    now: Timestamp,
+    tz: &TimeZone,
+    s: &Strings,
+) -> FileRowView {
     let meta = &item.file.meta;
-    let name = item.from.name.as_deref().map(str::trim).unwrap_or_default();
     let from = match item.direction {
         Direction::Outgoing => s.you,
-        Direction::Incoming if name.is_empty() => item.from.address.as_str(),
-        Direction::Incoming => name,
+        Direction::Incoming => book.display_name(&item.from),
     };
     let day = recent_day(item.file.date, now, tz, s);
     FileRowView {
@@ -109,7 +117,7 @@ mod tests {
             file_item("old.pdf", "", Direction::Incoming, at(-20, 9, 0)),
             file_item("older.pdf", "Anna", Direction::Incoming, at(-385, 9, 0)),
         ];
-        let months = file_months(&files, NOW, &zone(), &EN);
+        let months = file_months(&files, &PeopleBook::default(), NOW, &zone(), &EN);
         let titles: Vec<_> = months.iter().map(|month| month.title.as_str()).collect();
         assert_eq!(titles, ["December", "November", "November 2025"]);
         let about = |month: usize, file: usize| months[month].files[file].about.as_str();
@@ -117,7 +125,7 @@ mod tests {
         assert_eq!(about(0, 1), "You, 2 Dec, 184 KB");
         assert_eq!(about(1, 0), "sender@pulse.example, 26 Nov, 184 KB");
         assert_eq!(months[0].files[1].badge, "JPG");
-        let russian = file_months(&files, NOW, &zone(), &RU);
+        let russian = file_months(&files, &PeopleBook::default(), NOW, &zone(), &RU);
         assert_eq!(russian[2].title, "Ноябрь 2025");
     }
 }

@@ -60,7 +60,7 @@ pub fn FilesContainer() -> Element {
         FilesPane {
             search: field(),
             kind: kind(),
-            months: files.map(|files| file_months(&files, env.clock.now(), &env.time_zone, s)),
+            months: files.map(|files| file_months(&files, &state.book.read(), env.clock.now(), &env.time_zone, s)),
             file_states: (state.files)(),
             notice: error.or_else(|| (state.notice)()),
             onsearch: move |text| {

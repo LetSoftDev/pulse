@@ -71,7 +71,7 @@ pub(super) fn SearchFilters(query: Resource<String>) -> Element {
     let senders = senders.read().clone().unwrap_or_default();
     rsx! {
         SearchFilterBar {
-            view: search_filters_view(&filters(), &senders, s),
+            view: search_filters_view(&filters(), &senders, &state.book.read(), s),
             onfrom: move |from| filters.write().from = from,
             onperiod: move |period| filters.write().period = period,
             onfiles: move |with_files| filters.write().with_files = with_files,

@@ -394,6 +394,9 @@ impl TryFrom<SettingsV1> for Settings {
             )?,
             language: parsed(LanguageSetting::parse(&settings.language))?,
             open_at_login: settings.open_at_login,
+            // Not in the file: the permission belongs to a Mac, and only the
+            // switch may have macOS ask for it (ADR 0037).
+            show_contacts: default.show_contacts,
         })
     }
 }

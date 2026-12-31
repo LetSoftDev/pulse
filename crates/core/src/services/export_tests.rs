@@ -12,9 +12,10 @@ use crate::model::{
     Settings, Theme,
 };
 use crate::ports::{
-    AccountRepo, ArchiveRepo, ConversationRepo, DraftRepo, ExportFileError, KeyRepo, SettingsRepo,
+    AccountRepo, ArchiveRepo, ConversationRepo, DraftRepo, ExportFileError, JoinedAddressRepo,
+    KeyRepo, SettingsRepo,
 };
-use crate::testing::fixtures::account;
+use crate::testing::fixtures::{account, addr};
 use crate::testing::server_fixture::PASSWORD;
 use crate::testing::{FakeCore, WorkerCall};
 use crate::{ConversationId, CoreError, Timestamp};
@@ -70,7 +71,7 @@ async fn source() -> (FakeCore, ConversationId) {
         unsigned: false,
     };
     fake.core.save_draft(draft).await.unwrap();
-    let spam = crate::testing::fixtures::addr("win@casino.example");
+    let spam = addr("win@casino.example");
     fake.core.block_sender(spam).await.unwrap();
     (fake, anna)
 }
@@ -394,7 +395,7 @@ async fn a_refused_import_stores_no_file() {
     let draft = ArchivedDraft {
         account: owner.address.clone(),
         key: ConversationKey::Direct {
-            peer: crate::testing::fixtures::addr("anna@pulse.example"),
+            peer: addr("anna@pulse.example"),
         },
         title: None,
         body_text: "The plan".into(),
@@ -430,4 +431,30 @@ async fn a_refused_import_stores_no_file() {
     assert!(matches!(error, CoreError::Validation(_)), "{error:?}");
     assert_eq!(target.world.blobs.count(), 0);
     assert!(target.world.store.accounts().await.unwrap().is_empty());
+}
+
+/// The permission to read the contacts belongs to this Mac, not to the file.
+#[tokio::test]
+async fn an_import_leaves_the_address_book_as_it_is_here() {
+    let (source, _) = source().await;
+    source.show_contacts().await;
+    let (target, _) = imported(&source).await;
+    assert!(!target.core.settings().await.unwrap().show_contacts);
+
+    let (home, work) = (addr("mum@home.example"), addr("mum@work.example"));
+    let (source, _) = self::source().await;
+    source
+        .world
+        .store
+        .join_addresses(&work, &home)
+        .await
+        .unwrap();
+    let file = source.core.export(secret(PASSPHRASE)).await.unwrap().bytes;
+    let target = FakeCore::empty_with_archives(source.archives.clone());
+    target.address_book.add("Mum", &[home.as_str()]);
+    target.show_contacts().await;
+    target.core.import(file, secret(PASSPHRASE)).await.unwrap();
+    assert!(target.core.settings().await.unwrap().show_contacts);
+    let book = target.core.address_book();
+    assert_eq!(book.name(&work), Some("Mum"), "joined by the file");
 }

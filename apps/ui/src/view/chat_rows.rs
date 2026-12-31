@@ -1,9 +1,9 @@
 //! A chat-list row as the list shows it.
 
 use jiff::tz::TimeZone;
-use pulse_core::model::{Direction, MessageStatus, Reminder};
+use pulse_core::model::{BookPhoto, Direction, MessageStatus, PeopleBook, Reminder};
 use pulse_core::views::ChatListItem;
-use pulse_core::{ConversationId, Timestamp};
+use pulse_core::{ConversationId, EmailAddress, Timestamp};
 
 use crate::i18n::Strings;
 use crate::view::format::{list_time, moment};
@@ -65,6 +65,8 @@ pub struct ChatRowView {
     pub initial: String,
     /// The avatar color.
     pub tone: AvatarTone,
+    /// The photo in its place, from the user's address book.
+    pub photo: Option<BookPhoto>,
     /// The time of the last message (empty for an empty chat), or until
     /// when the chat is put away.
     pub time: String,
@@ -85,23 +87,34 @@ pub struct ChatRowView {
     pub blocked: bool,
 }
 
-/// Every address of the person the chat is with; `None` for a thread.
-fn addresses(item: &ChatListItem) -> Option<String> {
-    let all = item.peer.iter().chain(&item.joined);
-    let all: Vec<_> = all.map(pulse_core::EmailAddress::as_str).collect();
-    (!all.is_empty()).then(|| all.join(", "))
+/// Every address of the person the chat is with, the main one first; none for
+/// a thread.
+fn addresses(item: &ChatListItem) -> impl Iterator<Item = &EmailAddress> {
+    item.peer.iter().chain(&item.joined)
 }
 
-/// The row of `item`.
+/// What `item` is called: the name of the person in the `book`, else the name
+/// from mail or the subject; `None` without any.
 #[must_use]
-pub fn row(item: &ChatListItem, now: Timestamp, tz: &TimeZone, s: &Strings) -> ChatRowView {
-    let title = item
-        .title
-        .as_deref()
-        .map(str::trim)
-        .filter(|title| !title.is_empty())
-        .unwrap_or(s.no_subject)
-        .to_owned();
+pub fn title_of(item: &ChatListItem, book: &PeopleBook) -> Option<String> {
+    let title = item.title.as_deref().map(str::trim);
+    let title = title.filter(|title| !title.is_empty());
+    let name = item.peer.as_ref().and_then(|peer| book.name(peer));
+    name.or(title).map(str::to_owned)
+}
+
+/// The row of `item`, with the names of `book`.
+#[must_use]
+pub fn row(
+    item: &ChatListItem,
+    book: &PeopleBook,
+    now: Timestamp,
+    tz: &TimeZone,
+    s: &Strings,
+) -> ChatRowView {
+    let title = title_of(item, book).unwrap_or_else(|| s.no_subject.to_owned());
+    let address: Vec<_> = addresses(item).map(EmailAddress::as_str).collect();
+    let address = (!address.is_empty()).then(|| address.join(", "));
     let unread = (item.unread_count > 0).then(|| UnreadBadge {
         count: item.unread_count.to_string(),
         label: (s.unread)(item.unread_count),
@@ -109,9 +122,14 @@ pub fn row(item: &ChatListItem, now: Timestamp, tz: &TimeZone, s: &Strings) -> C
     let (preview, preview_tone) = preview(item, s);
     ChatRowView {
         id: item.conversation_id,
-        address: addresses(item).filter(|address| *address != title),
+        address: address.filter(|address| *address != title),
         initial: initial(&title),
         tone: tone_of(item.conversation_id),
+        photo: item
+            .peer
+            .as_ref()
+            .and_then(|peer| book.photo(peer))
+            .cloned(),
         time: time(item, now, tz, s),
         reminder: reminder(item, s),
         preview,
@@ -203,6 +221,8 @@ mod tests {
 
     use super::*;
     use crate::i18n::{EN, RU};
+    use crate::preview::address_book::book;
+    use crate::preview::fixtures::{NOW, address};
 
     fn item() -> ChatListItem {
         ChatListItem {
@@ -228,7 +248,13 @@ mod tests {
     }
 
     fn render(item: &ChatListItem) -> ChatRowView {
-        row(item, Timestamp::from_millis(60_000), &TimeZone::UTC, &EN)
+        row(
+            item,
+            &PeopleBook::default(),
+            Timestamp::from_millis(60_000),
+            &TimeZone::UTC,
+            &EN,
+        )
     }
 
     /// Two people may call themselves the same (audit 2026-12-23, item 2).
@@ -238,7 +264,14 @@ mod tests {
             let mut item = item();
             item.title = Some(title.to_owned());
             item.peer = pulse_core::EmailAddress::parse("anna@pulse.example").ok();
-            row(&item, Timestamp::from_millis(0), &TimeZone::UTC, &EN).address
+            row(
+                &item,
+                &PeopleBook::default(),
+                Timestamp::from_millis(0),
+                &TimeZone::UTC,
+                &EN,
+            )
+            .address
         };
         assert_eq!(shown("Your bank").as_deref(), Some("anna@pulse.example"));
         assert_eq!(shown("anna@pulse.example"), None, "the title says it");
@@ -247,13 +280,45 @@ mod tests {
         joined.joined = pulse_core::EmailAddress::parse("anna@home.example")
             .into_iter()
             .collect();
-        let joined = row(&joined, Timestamp::from_millis(0), &TimeZone::UTC, &EN);
+        let joined = row(
+            &joined,
+            &PeopleBook::default(),
+            Timestamp::from_millis(0),
+            &TimeZone::UTC,
+            &EN,
+        );
         assert_eq!(
             joined.address.as_deref(),
             Some("anna@pulse.example, anna@home.example")
         );
-        let thread = row(&item(), Timestamp::from_millis(0), &TimeZone::UTC, &EN);
+        let thread = row(
+            &item(),
+            &PeopleBook::default(),
+            Timestamp::from_millis(0),
+            &TimeZone::UTC,
+            &EN,
+        );
         assert_eq!(thread.address, None);
+    }
+
+    /// The address stays: the name is the user's, the mail may not be.
+    #[test]
+    fn a_person_has_the_name_and_photo_of_the_address_book() {
+        let book = book();
+        let shown = |peer: &str| {
+            let mut item = item();
+            item.title = Some("A. Weber".into());
+            item.peer = Some(address(peer));
+            row(&item, &book, NOW, &TimeZone::UTC, &EN)
+        };
+        let anna = shown("anna@pulse.example");
+        assert_eq!((anna.title.as_str(), anna.initial.as_str()), ("Mum", "M"));
+        assert_eq!(anna.address.as_deref(), Some("anna@pulse.example"));
+        assert!(anna.photo.is_some());
+        // The same name from another address is another person.
+        let forged = shown("anna@other.example");
+        assert_eq!(forged.title, "A. Weber");
+        assert!(forged.photo.is_none());
     }
 
     #[test]
@@ -320,7 +385,13 @@ mod tests {
         item.last_status = None;
         item.last_message_at = None;
         item.title = Some("  ".into());
-        let row = row(&item, Timestamp::from_millis(0), &TimeZone::UTC, &RU);
+        let row = row(
+            &item,
+            &PeopleBook::default(),
+            Timestamp::from_millis(0),
+            &TimeZone::UTC,
+            &RU,
+        );
         assert_eq!(row.preview, "Сообщений пока нет");
         assert_eq!(row.title, "Без темы");
         assert_eq!(row.time, "");

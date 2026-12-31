@@ -6,19 +6,21 @@ use crate::model::{
     Category, NotificationContent, NotificationSettings, OutboxState, SendProblem, Settings,
 };
 use crate::ports::{
-    AccountRepo, BlockedSenderRepo, ConversationRepo, MessageRepo, OutboxRepo, SettingsRepo,
+    AccountRepo, BlockedSenderRepo, ConversationRepo, JoinedAddressRepo, MessageRepo, OutboxRepo,
+    SettingsRepo,
 };
 use crate::services::{SendRequest, SendService};
-use crate::testing::fixtures::{OWNER, account, batch, incoming, mailbox};
+use crate::testing::fixtures::{OWNER, account, addr, batch, incoming, mailbox};
 use crate::testing::{
-    FixedClock, InMemoryBlobStore, InMemorySecretStore, InMemoryStore, RecordingNotifier,
-    RecordingWorkers, mail_writer,
+    FakeAddressBook, FixedClock, InMemoryBlobStore, InMemorySecretStore, InMemoryStore,
+    RecordingNotifier, RecordingWorkers, mail_writer,
 };
 use crate::{CoreError, MessageId, Timestamp};
 
 struct Fixture {
     store: Arc<InMemoryStore>,
     notifier: Arc<RecordingNotifier>,
+    address_book: Arc<FakeAddressBook>,
     service: NoticeService,
     account: crate::model::Account,
 }
@@ -28,8 +30,18 @@ async fn fixture() -> Fixture {
     let notifier = Arc::new(RecordingNotifier::new());
     let account = account();
     store.insert_account(&account).await.unwrap();
-    let service = NoticeService::new(store.clone(), notifier.clone());
+    let address_book = Arc::new(FakeAddressBook::new());
+    let service = NoticeService::new(
+        store.clone(),
+        notifier.clone(),
+        Arc::new(AddressBookService::new(
+            address_book.clone(),
+            store.clone(),
+            EventBus::default(),
+        )),
+    );
     Fixture {
+        address_book,
         store,
         notifier,
         service,
@@ -46,6 +58,14 @@ impl Fixture {
         self.store_one(message).await
     }
 
+    /// The user wants the names of the address book.
+    async fn read_book(&self) {
+        let mut settings = self.store.settings().await.unwrap();
+        settings.show_contacts = true;
+        self.store.save_settings(&settings).await.unwrap();
+        self.service.address_book.read().await.unwrap();
+    }
+
     async fn store_one(&self, message: crate::model::IncomingMessage) -> MessageId {
         let outcome = self
             .store
@@ -53,6 +73,10 @@ impl Fixture {
             .await
             .unwrap();
         outcome.inserted[0]
+    }
+
+    async fn chat_of(&self, message: MessageId) -> crate::ConversationId {
+        self.store.message(message).await.unwrap().conversation_id
     }
 
     async fn set_content(&self, content: NotificationContent) {
@@ -458,4 +482,43 @@ async fn a_blocked_sender_is_silent() {
         panic!("{:?}", f.notifier.notices());
     };
     assert_eq!(sender.as_deref(), Some("Anna"));
+}
+
+/// A name in the user's address book goes before the one the sender chose,
+/// for every address of theirs; what the user hides stays hidden.
+#[tokio::test]
+async fn people_have_their_names_from_the_address_book() {
+    let f = fixture().await;
+    f.address_book.add("Mum", &["anna@home.example"]);
+    let (home, work) = (addr("anna@home.example"), addr("anna@work.example"));
+    f.store.join_addresses(&work, &home).await.unwrap();
+    f.read_book().await;
+    let ids = [
+        f.receive("1@x.example", "anna@home.example", Some("A. Weber"), "Hi")
+            .await,
+        f.receive("2@x.example", "anna@work.example", None, "Hi")
+            .await,
+        f.receive("3@x.example", "ben@pulse.example", Some("Ben"), "Hi")
+            .await,
+    ];
+    f.service.new_mail(&ids).await.unwrap();
+    f.service
+        .reminders(&[f.chat_of(ids[0]).await])
+        .await
+        .unwrap();
+    f.service
+        .reply_failed(f.chat_of(ids[1]).await)
+        .await
+        .unwrap();
+    f.set_content(NotificationContent::Nothing).await;
+    f.service.new_mail(&ids[..1]).await.unwrap();
+    let names = f.notifier.notices().into_iter().map(|notice| match notice {
+        Notice::NewMessage { sender, .. } => sender,
+        Notice::Reminder { person, .. } => person,
+        Notice::SendProblem { recipient, .. } => recipient,
+        _ => None,
+    });
+    let mum = || Some("Mum".to_owned());
+    let expected = [mum(), mum(), Some("Ben".to_owned()), mum(), mum(), None];
+    assert_eq!(names.collect::<Vec<_>>(), expected);
 }

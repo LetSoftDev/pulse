@@ -1,6 +1,7 @@
 //! The lock of a message being written (ADR 0027): the button beside the
 //! text, and why nothing can be sent.
 
+use pulse_core::model::PeopleBook;
 use pulse_core::rules::{LockState, OwnKeyUse};
 use pulse_core::views::Addressing;
 use pulse_core::{EmailAddress, Mailbox};
@@ -25,7 +26,12 @@ pub struct LockView {
 /// choose: encryption is off, or somebody has no key and the lock is open. The
 /// reason names the address of a person with `several`: another one may do.
 #[must_use]
-pub fn lock_view(addressing: &Addressing, several: bool, s: &Strings) -> Option<LockView> {
+pub fn lock_view(
+    addressing: &Addressing,
+    book: &PeopleBook,
+    several: bool,
+    s: &Strings,
+) -> Option<LockView> {
     let lock = addressing.lock.as_ref()?;
     let to = &addressing.recipients;
     let everyone = to.to.iter().chain(&to.cc).filter(|_| !several);
@@ -33,7 +39,7 @@ pub fn lock_view(addressing: &Addressing, several: bool, s: &Strings) -> Option<
     // With a changed key too: closing the lock then brings the question.
     (lock.closed || lock.has_keys()).then(|| LockView {
         closed: lock.closed,
-        held: held(lock, &everyone, s),
+        held: held(lock, &everyone, book, s),
         ask_about: lock
             .readers
             .changed
@@ -82,8 +88,9 @@ fn waits_for_user(lock: &LockState) -> bool {
     lock.holds_back() && lock.has_keys()
 }
 
-/// Why `lock` holds the message back; `people` give names to the addresses.
-fn held(lock: &LockState, people: &[&Mailbox], s: &Strings) -> Option<String> {
+/// Why `lock` holds the message back; `people` and the `book` give names to the
+/// addresses.
+fn held(lock: &LockState, people: &[&Mailbox], book: &PeopleBook, s: &Strings) -> Option<String> {
     if !lock.holds_back() {
         return None;
     }
@@ -102,7 +109,7 @@ fn held(lock: &LockState, people: &[&Mailbox], s: &Strings) -> Option<String> {
     }
     let names = without.iter().take(NAMES).map(|address| {
         let person = people.iter().find(|person| person.address == *address);
-        person.map_or(address.as_str(), |person| person.display_name())
+        person.map_or(address.as_str(), |person| book.display_name(person))
     });
     let names = names.collect::<Vec<_>>().join(", ");
     Some(text(&names, without.len().saturating_sub(NAMES)))
@@ -139,7 +146,7 @@ mod tests {
             to: None,
             signature: None,
         };
-        lock_view(&addressing, false, &EN)
+        lock_view(&addressing, &PeopleBook::default(), false, &EN)
     }
 
     #[test]
@@ -177,7 +184,9 @@ mod tests {
             to: Some(addr("anna@pulse.example")),
             signature: None,
         };
-        let held = lock_view(&addressing, true, &EN).unwrap().held;
+        let held = lock_view(&addressing, &PeopleBook::default(), true, &EN)
+            .unwrap()
+            .held;
         assert_eq!(held, Some((EN.lock_no_key)("anna@pulse.example", 0)));
     }
 

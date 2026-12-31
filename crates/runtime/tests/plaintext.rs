@@ -17,8 +17,8 @@ use pulse_core::model::{
 use pulse_core::ports::SearchQuery;
 use pulse_core::services::SendRequest;
 use pulse_core::testing::{
-    FakeAuthenticator, FakeServerFinder, FakeUnsubscriber, InMemoryMailServer, InMemorySecretStore,
-    RecordingNotifier,
+    FakeAddressBook, FakeAuthenticator, FakeServerFinder, FakeUnsubscriber, InMemoryMailServer,
+    InMemorySecretStore, RecordingNotifier,
 };
 use pulse_core::{AccountId, ConversationId, Secret, Timestamp};
 use pulse_runtime::{Adapters, PulseRuntime};
@@ -29,7 +29,7 @@ const PASSWORD: &str = "zqpassword";
 
 /// One word per kind of data, so a failure says what leaked. Lower case:
 /// the search index folds case.
-const MARKERS: [&str; 14] = [
+const MARKERS: [&str; 15] = [
     "zqowner",
     "zqpeer",
     "zqpassword",
@@ -44,6 +44,7 @@ const MARKERS: [&str; 14] = [
     "zqupload",
     "zqdraft",
     "zqreply",
+    "zqbook",
 ];
 
 fn world() -> (Arc<InMemoryMailServer>, Adapters) {
@@ -84,6 +85,8 @@ fn world() -> (Arc<InMemoryMailServer>, Adapters) {
         )
         .unwrap();
     let server = Arc::new(server);
+    let address_book = FakeAddressBook::new();
+    address_book.add("Ben zqbook", &[BEN]);
     let adapters = Adapters {
         secrets: Arc::new(InMemorySecretStore::new()),
         transport: server.clone(),
@@ -91,6 +94,7 @@ fn world() -> (Arc<InMemoryMailServer>, Adapters) {
         unsubscriber: Arc::new(FakeUnsubscriber::new()),
         authenticator: Arc::new(FakeAuthenticator::new()),
         notifier: Arc::new(RecordingNotifier::new()),
+        address_book: Arc::new(address_book),
     };
     (server, adapters)
 }
@@ -178,6 +182,28 @@ async fn send_and_draft(pulse: &dyn Pulse, account: AccountId, chat: Conversatio
         .unwrap();
 }
 
+/// Turns the names of the address book on; Ben has one there.
+async fn show_contacts(pulse: &dyn Pulse) {
+    let mut settings = pulse.settings().await.unwrap();
+    settings.show_contacts = true;
+    pulse.update_settings(settings).await.unwrap();
+    pulse.read_address_book().await.unwrap();
+    assert!(!pulse.address_book().is_empty());
+}
+
+/// Every name of a person that is stored: the database is encrypted, so the
+/// scan of the files cannot tell. An export holds nothing else.
+async fn stored_names(pulse: &dyn Pulse, chat: ConversationId) -> Vec<String> {
+    let people = pulse.people(String::new()).await.unwrap();
+    let mut names: Vec<_> = people.into_iter().map(|who| who.contact.name).collect();
+    names.push(pulse.chat(chat).await.unwrap().title);
+    for view in pulse.conversation_page(chat, None, 50).await.unwrap() {
+        names.push(view.message.from.name);
+        names.extend(view.message.to.into_iter().map(|to| to.name));
+    }
+    names.into_iter().flatten().collect()
+}
+
 /// Downloads every attachment of the conversation into the cache.
 async fn download_all(pulse: &dyn Pulse, chat: ConversationId) -> usize {
     let page = pulse.conversation_page(chat, None, 50).await.unwrap();
@@ -232,12 +258,16 @@ fn nothing_the_user_reads_or_writes_is_on_disk_in_the_clear() {
     let pulse = runtime.pulse();
     let handle = runtime.handle();
 
+    handle.block_on(show_contacts(pulse.as_ref()));
     let account = handle.block_on(pulse.add_account(anna())).unwrap();
     wait_for("the message", || finds(&runtime, "zqincoming"));
     // The server's reply is stored with the job; it can quote anything.
     server.push_send_outcome(SendOutcome::Permanent("550 no, zqreply".into()));
     let chat = handle.block_on(async {
-        let chat = pulse.start_chat(account, BEN.into(), None).await.unwrap();
+        // As *New chat* does it once the user found Ben by that name.
+        let ben = pulse.contacts("zqbook".into()).await.unwrap().remove(0);
+        let chat = pulse.start_chat(account, BEN.into(), ben.name);
+        let chat = chat.await.unwrap();
         send_and_draft(pulse.as_ref(), account, chat).await;
         chat
     });
@@ -260,6 +290,10 @@ fn nothing_the_user_reads_or_writes_is_on_disk_in_the_clear() {
         let accounts = handle.block_on(pulse.accounts()).unwrap();
         accounts[0].activity == AccountActivity::Offline
     });
+
+    let stored = handle.block_on(stored_names(pulse.as_ref(), chat));
+    assert!(stored.iter().any(|name| name.contains("zqname")));
+    assert!(!stored.iter().any(|name| name.contains("zqbook")));
 
     let (leaked, names) = leaks(root.path());
     assert!(leaked.is_empty(), "while running: {leaked:?}");

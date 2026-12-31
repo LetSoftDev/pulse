@@ -63,6 +63,9 @@ pub enum CoreEvent {
     },
     /// The settings were stored, by the user or from an export file.
     SettingsChanged,
+    /// The names and photos of the user's address book are other ones now, or
+    /// gone ([`Pulse::address_book`](crate::facade::Pulse::address_book)).
+    AddressBookChanged,
     /// Some events were missed (the subscriber fell behind); refetch
     /// everything on screen.
     Resynced,

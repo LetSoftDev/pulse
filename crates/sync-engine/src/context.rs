@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use pulse_core::events::EventBus;
 use pulse_core::ports::{BlobStore, Clock, MAX_IDLE_WAIT, MailTransport, Notifier, Store};
-use pulse_core::services::{CredentialService, MailReader, MailWriter};
+use pulse_core::services::{AddressBookService, CredentialService, MailReader, MailWriter};
 
 /// The ports the workers use, built once by the runtime.
 pub struct SyncContext {
@@ -28,6 +28,8 @@ pub struct SyncContext {
     /// Desktop notices for arriving mail and failed sends. A notice that
     /// cannot be shown is logged and dropped: it never holds up the work.
     pub notifier: Arc<dyn Notifier>,
+    /// The names of the user's address book, for the notices.
+    pub address_book: Arc<AddressBookService>,
     /// Batch sizes, limits and delays.
     pub settings: SyncSettings,
 }

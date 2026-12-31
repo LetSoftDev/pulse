@@ -1,7 +1,7 @@
 //! The Objective-C object macOS tells what the user did with
 //! Pulse's notices.
 //!
-//! **The only file in the workspace with `unsafe`** (ADR 0015,
+//! **One of the two files in the workspace with `unsafe`** (ADR 0015,
 //! ENGINEERING §5; `tests/unsafe_stays_here.rs` checks it): a delegate has
 //! to be an Objective-C class, and `objc2` cannot check that a class keeps
 //! the promises written next to each `unsafe` below. Keep the file to the

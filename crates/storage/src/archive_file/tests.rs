@@ -60,6 +60,7 @@ fn archive() -> Archive {
             own_messages: OwnMessages::Plain(Rgb::new(0x3D, 0xF8, 0xF1)),
             language: LanguageSetting::Russian,
             open_at_login: false,
+            show_contacts: false,
         },
         accounts: vec![ArchivedAccount {
             address: addr("anna@corp.example"),
@@ -337,6 +338,17 @@ async fn a_mark_without_a_category_does_not_break_an_older_pulse() {
     assert_eq!(listed.len(), 1);
     assert!(listed.iter().all(|chat| chat["category"].is_string()));
     assert_eq!(file["marked"].as_array().unwrap().len(), 1);
+}
+
+/// Else the next Mac would ask about the contacts though nobody turned it on.
+#[tokio::test]
+async fn the_address_book_is_not_turned_on_by_a_file() {
+    let mut archive = archive();
+    archive.settings.show_contacts = true;
+    let json = sealed_json(archive).await;
+    let file = seal_with_passphrase(PASSPHRASE, &json, FAST).unwrap();
+    let opened = codec().open(file, secret(PASSPHRASE)).await.unwrap();
+    assert!(!opened.settings.show_contacts);
 }
 
 /// Files written before undo send, pins, mutes, reminders, colours,

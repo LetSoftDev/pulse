@@ -68,6 +68,11 @@ const MAILTO: &str = concat!(
     "</dict></array>\n",
 );
 
+/// What macOS shows under its question whether Pulse may read the contacts. It
+/// ends a program that asks without this text (ADR 0037).
+const CONTACTS_USAGE: &str = "Pulse shows the names and photos of your contacts in place of \
+     the names in mail. They stay on this Mac.";
+
 /// The bundle's `Info.plist` for the given version (plan decision U46).
 ///
 /// `LSFileQuarantineEnabled` is left out on purpose: it would quarantine
@@ -91,6 +96,7 @@ pub fn info_plist(version: &str) -> String {
             "LSApplicationCategoryType",
             "public.app-category.productivity",
         ),
+        ("NSContactsUsageDescription", CONTACTS_USAGE),
     ];
     let mut plist = String::from(concat!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n",
@@ -278,6 +284,7 @@ mod tests {
                 "LSApplicationCategoryType",
                 "public.app-category.productivity",
             ),
+            ("NSContactsUsageDescription", CONTACTS_USAGE),
         ];
         for (key, value) in strings {
             let entry = format!("<key>{key}</key><string>{value}</string>");

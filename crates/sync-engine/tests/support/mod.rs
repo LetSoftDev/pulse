@@ -15,7 +15,7 @@ use pulse_core::services::{CredentialService, KeyService, SendRequest, SendServi
 use pulse_core::testing::fixtures::{OWNER, account, mailbox};
 use pulse_core::testing::{
     FakeAuthenticator, FakeMimeCodec, InMemoryBlobStore, InMemoryMailServer, InMemorySecretStore,
-    InMemoryStore, RecordingNotifier, mail_reader, mail_writer,
+    InMemoryStore, RecordingNotifier, mail_reader, mail_writer, no_address_book,
 };
 use pulse_core::{ConversationId, Secret, Timestamp};
 use pulse_sync::{Supervisor, SyncContext, SyncSettings};
@@ -130,6 +130,7 @@ impl Harness {
             clock: clock.clone(),
             events: events.clone(),
             notifier: notices.clone(),
+            address_book: no_address_book(store.clone()),
             settings,
         });
         Self {

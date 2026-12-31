@@ -66,6 +66,19 @@ pub struct Whom {
     pub this_address: bool,
 }
 
+impl Whom {
+    /// The `person` of a list. Their name is the one from mail: it goes out
+    /// with the first message, so the one in the address book must not be here
+    /// (ADR 0037).
+    pub fn of(person: PersonRowView, this_address: bool) -> Self {
+        Self {
+            address: person.address,
+            name: person.name,
+            this_address,
+        }
+    }
+}
+
 /// The new-chat pane, opened with `start`.
 #[component]
 pub fn NewChatContainer(start: NewChat, accounts: Vec<AccountView>) -> Element {
@@ -101,7 +114,7 @@ pub fn NewChatContainer(start: NewChat, accounts: Vec<AccountView>) -> Element {
                onchoose: move |person: PersonRowView| {
                    if let Some(chosen) = choose.clone() {
                        let this_address = chooses.is_picked(&person.address);
-    let whom = Whom { address: person.address, name: person.name, this_address };
+    let whom = Whom::of(person, this_address);
                        self::start(&choose_env, state, busy, chosen, whom, s);
                    }
                },
@@ -132,20 +145,24 @@ fn senders(accounts: &[AccountView]) -> Vec<(AccountId, EmailAddress)> {
 }
 
 /// The people whose name or address contains `query` (the core returns
-/// at most 50), read again as it changes and as new mail brings more people.
+/// at most 50), read again as it changes and as new mail brings more people. Those in
+/// the user's address book are among them.
 pub(super) fn use_people(
     pulse: Arc<dyn Pulse>,
     state: AppState,
     query: Signal<String>,
 ) -> Memo<Vec<PersonRowView>> {
     let contacts = use_resource(move || {
-        let _ = (state.chats)();
+        let _ = ((state.chats)(), (state.book)());
         let query = query().trim().to_owned();
         let pulse = pulse.clone();
         async move { pulse.contacts(query).await }
     });
     use_memo(move || match &*contacts.read() {
-        Some(Ok(contacts)) => contacts.iter().map(person_row).collect(),
+        Some(Ok(contacts)) => {
+            let book = state.book.read();
+            contacts.iter().map(|who| person_row(who, &book)).collect()
+        }
         _ => Vec::new(),
     })
 }

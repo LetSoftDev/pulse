@@ -10,7 +10,7 @@ use pulse_core::ports::{
     BlobStore, Clock, MailSessions, MimeCodec, Notifier, SecretStore, Store, WorkerControl,
 };
 use pulse_core::services::{
-    CredentialService, KeyService, MailReader, MailWriter, collect_orphan_blobs,
+    AddressBookService, CredentialService, KeyService, MailReader, MailWriter, collect_orphan_blobs,
 };
 use pulse_core::{CorePorts, PulseCore};
 use pulse_mime::MailCodec;
@@ -232,6 +232,7 @@ async fn compose(
         unsubscriber,
         authenticator,
         notifier,
+        address_book,
     } = adapters;
     let data = open_storage(data_dir, secrets.as_ref()).await?;
     let search = Arc::new(FtsSearch::new(data.store.database().clone()));
@@ -258,6 +259,9 @@ async fn compose(
         reader,
         writer,
     } = mail_services(&store, &blobs, &secrets, &codec, &clock);
+    // The facade reads it, the notices of both name people from it.
+    let address_book = AddressBookService::new(address_book, store.clone(), events.clone());
+    let address_book = Arc::new(address_book);
     let supervisor = Supervisor::start(Arc::new(SyncContext {
         store: store.clone(),
         blobs: blobs.clone(),
@@ -268,6 +272,7 @@ async fn compose(
         clock: clock.clone(),
         events: events.clone(),
         notifier: notifier.clone(),
+        address_book: address_book.clone(),
         settings: SyncSettings::default(),
     }));
     start_accounts(&supervisor, store.as_ref()).await?;
@@ -291,6 +296,7 @@ async fn compose(
         clock,
         events,
         notifier: notifier.clone(),
+        address_book,
     }));
     let running = Running {
         supervisor,

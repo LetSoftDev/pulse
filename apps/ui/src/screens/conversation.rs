@@ -206,7 +206,7 @@ fn ConversationHeader(
     let s = use_strings();
     rsx! {
         header { class: "conversation-header",
-            Avatar { initial: header.initial, tone: header.tone, size: AvatarSize::Header }
+            Avatar { initial: header.initial, tone: header.tone, photo: header.photo, size: AvatarSize::Header }
             div { class: "conversation-who",
                 h2 { class: "conversation-title", {header.title.clone()} }
                 if let Some(address) = header.address.clone() {

@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use base64::Engine as _;
 use pulse_core::AttachmentId;
-use pulse_core::model::PhotoPreview;
+use pulse_core::model::{ImageFormat, PhotoPreview};
 
 use crate::view::timeline::TimelineItem;
 
@@ -21,11 +21,17 @@ pub struct PhotoView {
     pub height: u32,
 }
 
+/// The picture in `bytes` as a `data:` URL.
+#[must_use]
+pub fn data_url(format: ImageFormat, bytes: &[u8]) -> String {
+    let bytes = base64::engine::general_purpose::STANDARD.encode(bytes);
+    format!("data:{};base64,{bytes}", format.mime_type())
+}
+
 impl From<&PhotoPreview> for PhotoView {
     fn from(preview: &PhotoPreview) -> Self {
-        let bytes = base64::engine::general_purpose::STANDARD.encode(&preview.bytes);
         Self {
-            src: format!("data:{};base64,{bytes}", preview.format.mime_type()).into(),
+            src: data_url(preview.format, &preview.bytes).into(),
             width: preview.width,
             height: preview.height,
         }

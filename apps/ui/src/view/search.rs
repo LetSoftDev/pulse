@@ -2,6 +2,7 @@
 
 use jiff::tz::TimeZone;
 use pulse_core::Timestamp;
+use pulse_core::model::PeopleBook;
 use pulse_core::ports::SearchHit;
 use pulse_core::views::ChatListItem;
 
@@ -16,6 +17,7 @@ use crate::view::format::list_time;
 pub fn found_row(
     item: &ChatListItem,
     hit: &SearchHit,
+    book: &PeopleBook,
     now: Timestamp,
     tz: &TimeZone,
     s: &Strings,
@@ -25,7 +27,7 @@ pub fn found_row(
         reminder: None,
         preview: one_line(&hit.snippet),
         preview_tone: PreviewTone::Muted,
-        ..row(item, now, tz, s)
+        ..row(item, book, now, tz, s)
     }
 }
 
@@ -56,7 +58,14 @@ mod tests {
             snippet: "…the\n  contract…".into(),
             date: at(-2, 9, 0),
         };
-        let row = found_row(&item, &hit, at(0, 14, 55), &zone(), &EN);
+        let row = found_row(
+            &item,
+            &hit,
+            &PeopleBook::default(),
+            at(0, 14, 55),
+            &zone(),
+            &EN,
+        );
         assert_eq!(row.preview, "…the contract…");
         assert_eq!(row.preview_tone, PreviewTone::Muted);
         assert_eq!(row.time, "Mon");

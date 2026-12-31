@@ -27,14 +27,8 @@ impl Contact {
     /// surrounding whitespace. An empty query matches everyone.
     #[must_use]
     pub fn matches(&self, query: &str) -> bool {
-        let query = query.trim().to_lowercase();
-        // The address is already lowercase: `EmailAddress` normalizes it.
-        query.is_empty()
-            || self.address.as_str().contains(&query)
-            || self
-                .name
-                .as_deref()
-                .is_some_and(|name| name.to_lowercase().contains(&query))
+        let name = self.name.as_deref();
+        holds(self.address.as_str(), query) || name.is_some_and(|name| holds(name, query))
     }
 
     /// Ordering for contact lists: display name, then address.
@@ -45,6 +39,12 @@ impl Contact {
             self.address.as_str().to_owned(),
         )
     }
+}
+
+/// Whether `text` contains `query`, ignoring case and the space around it.
+pub(crate) fn holds(text: &str, query: &str) -> bool {
+    let query = query.trim().to_lowercase();
+    text.to_lowercase().contains(&query)
 }
 
 impl fmt::Debug for Contact {

@@ -65,7 +65,9 @@ const fn matters(event: CoreEvent) -> bool {
         CoreEvent::ConversationsChanged { .. }
         | CoreEvent::SettingsChanged
         | CoreEvent::Resynced => true,
-        CoreEvent::MessagesChanged { .. }
+        // Names are in the notices, which the core words.
+        CoreEvent::AddressBookChanged
+        | CoreEvent::MessagesChanged { .. }
         | CoreEvent::OutboxStatusChanged { .. }
         | CoreEvent::OutboxProgress { .. }
         | CoreEvent::SyncProgress { .. }

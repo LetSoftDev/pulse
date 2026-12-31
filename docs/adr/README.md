@@ -42,6 +42,7 @@ the way they are.
 - [0034. Blocking a sender](0034-blocking-a-sender.md)
 - [0035. Meeting invitations](0035-meeting-invitations.md)
 - [0036. One person with several addresses](0036-one-person-several-addresses.md)
+- [0037. Names and photos from the address book](0037-names-from-the-address-book.md)
 
 ## When to write one
 

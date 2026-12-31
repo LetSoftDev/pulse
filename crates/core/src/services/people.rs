@@ -3,27 +3,29 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::model::Conversation;
+use crate::model::{Contact, Conversation, PeopleBook, holds};
 use crate::ports::Store;
 use crate::rules::addresses_of;
 use crate::views::{ContactKind, PersonView};
-use crate::{CoreResult, EmailAddress};
+use crate::{CoreResult, EmailAddress, Mailbox};
 
-/// See [`Pulse::people`](crate::facade::Pulse::people).
+/// See [`Pulse::people`](crate::facade::Pulse::people). `book` names some of
+/// them.
 ///
 /// # Errors
 ///
 /// `Storage` if the store cannot be read.
-pub async fn people(store: &dyn Store, query: &str) -> CoreResult<Vec<PersonView>> {
+pub async fn people(
+    store: &dyn Store,
+    book: &PeopleBook,
+    query: &str,
+) -> CoreResult<Vec<PersonView>> {
     let joined = store.joined_addresses().await?;
-    let found = store.contacts(query, u32::MAX).await?;
-    let matches: HashSet<_> = found.iter().map(|c| c.address.clone()).collect();
-    // One found by another address of theirs is not among the found.
-    let contacts = if joined.is_empty() {
-        found
-    } else {
-        store.contacts("", u32::MAX).await?
-    };
+    // All of them: one found by another address or name of theirs is not among
+    // those the store finds.
+    let contacts = store.contacts("", u32::MAX).await?;
+    let found = contacts.iter().filter(|who| is_found(who, book, query));
+    let found: HashSet<_> = found.map(|contact| contact.address.clone()).collect();
     let conversations = store.direct_conversations().await?;
     let mut by_peer: HashMap<&EmailAddress, Vec<&Conversation>> = HashMap::new();
     for conversation in &conversations {
@@ -31,43 +33,84 @@ pub async fn people(store: &dyn Store, query: &str) -> CoreResult<Vec<PersonView
             by_peer.entry(peer).or_default().push(conversation);
         }
     }
-    Ok(contacts
-        .into_iter()
-        .filter_map(|contact| {
-            let addresses = addresses_of(&joined, &contact.address);
-            // Any of their addresses, or the names it goes by, may match.
-            if !addresses.iter().any(|address| matches.contains(address)) {
-                return None;
-            }
-            // None: only on an account that is being removed, or an address
-            // joined to another.
-            let with_them = by_peer.get(&contact.address)?;
-            let service = with_them.iter().all(|chat| chat.is_with_a_service());
-            Some(PersonView {
-                kind: if service {
-                    ContactKind::Service
-                } else {
-                    ContactKind::Person
-                },
-                last_message_at: with_them.iter().filter_map(|c| c.last_message_at).max(),
-                joined: addresses.into_iter().skip(1).collect(),
-                contact,
-            })
+    let people = contacts.into_iter().filter_map(|contact| {
+        let addresses = addresses_of(&joined, &contact.address);
+        // Any of their addresses, or the names it goes by, may match.
+        if !addresses.iter().any(|address| found.contains(address)) {
+            return None;
+        }
+        // None: only on an account that is being removed, or an address
+        // joined to another.
+        let with_them = by_peer.get(&contact.address)?;
+        let service = with_them.iter().all(|chat| chat.is_with_a_service());
+        Some(PersonView {
+            kind: if service {
+                ContactKind::Service
+            } else {
+                ContactKind::Person
+            },
+            last_message_at: with_them.iter().filter_map(|c| c.last_message_at).max(),
+            joined: addresses.into_iter().skip(1).collect(),
+            contact,
         })
-        .collect())
+    });
+    let mut people: Vec<_> = people.collect();
+    people.sort_by_cached_key(|person| {
+        let name = book.name(&person.contact.address);
+        let name = name.unwrap_or_else(|| person.contact.display_name());
+        (name.to_lowercase(), person.contact.address.clone())
+    });
+    Ok(people)
+}
+
+/// See [`Pulse::contacts`](crate::facade::Pulse::contacts): at most `limit`
+/// of them.
+///
+/// # Errors
+///
+/// `Storage` if the store cannot be read.
+pub async fn contacts(
+    store: &dyn Store,
+    book: &PeopleBook,
+    query: &str,
+    limit: u32,
+) -> CoreResult<Vec<Mailbox>> {
+    let known = store.contacts("", u32::MAX).await?;
+    let accounts = store.accounts().await?;
+    let own = accounts.iter().flat_map(|account| account.own_addresses());
+    let mut skipped: HashSet<EmailAddress> = own.collect();
+    skipped.extend(known.iter().map(|contact| contact.address.clone()));
+    let known = known.into_iter().filter(|who| is_found(who, book, query));
+    let known = known.map(|contact| Mailbox::new(contact.address, contact.name));
+    // Nobody from the book gets the name in it here: this one goes into mail.
+    let others = book.named().filter(|(address, name)| {
+        !skipped.contains(address) && (holds(address.as_str(), query) || holds(name, query))
+    });
+    let others = others.map(|(address, _)| Mailbox::new(address.clone(), None));
+    let mut found: Vec<_> = known.chain(others).collect();
+    found.sort_by_cached_key(|who| (book.display_name(who).to_lowercase(), who.address.clone()));
+    found.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+    Ok(found)
+}
+
+/// Whether `query` is in the address of `contact`, or in a name they have, in
+/// mail or in the `book`.
+fn is_found(contact: &Contact, book: &PeopleBook, query: &str) -> bool {
+    let name = book.name(&contact.address);
+    contact.matches(query) || name.is_some_and(|name| holds(name, query))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::Timestamp;
-    use crate::model::Category;
+    use crate::model::{BookPerson, Category};
     use crate::ports::{AccountRepo, ConversationRepo, JoinedAddressRepo, MessageRepo};
     use crate::testing::InMemoryStore;
     use crate::testing::fixtures::{OWNER, account, account_at, addr, batch, incoming, mailbox};
 
     async fn list(store: &InMemoryStore, query: &str) -> Vec<(String, ContactKind, Option<i64>)> {
-        let people = people(store, query).await.unwrap();
+        let people = people(store, &PeopleBook::default(), query).await.unwrap();
         people
             .into_iter()
             .map(|person| {
@@ -160,7 +203,7 @@ mod tests {
 
         assert_eq!(list(&store, "").await.len(), 2);
         for query in ["anna", "novak"] {
-            let found = people(&store, query).await.unwrap();
+            let found = people(&store, &PeopleBook::default(), query).await.unwrap();
             assert_eq!(found.len(), 1, "{query}");
             assert_eq!(found[0].contact.address, work);
             assert_eq!(found[0].joined, std::slice::from_ref(&home));
@@ -170,5 +213,74 @@ mod tests {
             );
         }
         assert_eq!(list(&store, "nobody").await, []);
+    }
+
+    fn book(cards: &[(&str, &str)]) -> PeopleBook {
+        let cards = cards.iter().map(|(name, address)| BookPerson {
+            name: Some((*name).to_owned()),
+            addresses: vec![addr(address)],
+            photo: None,
+        });
+        PeopleBook::new(cards.collect())
+    }
+
+    /// Anna and Zoe wrote; the address book calls Zoe "Aunt" and knows Karl,
+    /// who never wrote, and the user.
+    async fn with_a_book() -> (InMemoryStore, PeopleBook) {
+        let store = InMemoryStore::new();
+        let me = account();
+        store.insert_account(&me).await.unwrap();
+        let named = |id, address, name| {
+            let mut message = incoming(id, address, &[OWNER], 1_000);
+            message.from = mailbox(address, Some(name));
+            message
+        };
+        let mail = vec![
+            named("1@x.example", "anna@pulse.example", "Bella"),
+            named("2@x.example", "zoe@pulse.example", "Zoe"),
+        ];
+        store.ingest(&batch(&me, mail, None)).await.unwrap();
+        let book = book(&[
+            ("Aunt", "zoe@pulse.example"),
+            ("Karl", "karl@pulse.example"),
+            ("Me", OWNER),
+        ]);
+        (store, book)
+    }
+
+    #[tokio::test]
+    async fn people_are_found_and_sorted_by_the_name_in_the_address_book() {
+        let (store, book) = with_a_book().await;
+        let found = async |query| {
+            let people = people(&store, &book, query).await.unwrap();
+            let addresses = people
+                .into_iter()
+                .map(|who| who.contact.address.to_string());
+            addresses.collect::<Vec<_>>()
+        };
+        // By "Aunt" and "Bella"; Karl never wrote.
+        assert_eq!(found("").await, ["zoe@pulse.example", "anna@pulse.example"]);
+        assert_eq!(found("aunt").await, ["zoe@pulse.example"]);
+        assert_eq!(found("zoe").await, ["zoe@pulse.example"], "in mail");
+        assert!(found("karl").await.is_empty());
+    }
+
+    /// The name goes with the first message, so it must not be the private one.
+    #[tokio::test]
+    async fn a_chat_can_start_with_somebody_from_the_book_without_their_name() {
+        let (store, book) = with_a_book().await;
+        let found = async |query, limit| {
+            let people = contacts(&store, &book, query, limit).await.unwrap();
+            let people = people
+                .into_iter()
+                .map(|who| (who.address.to_string(), who.name));
+            people.collect::<Vec<_>>()
+        };
+        let zoe = ("zoe@pulse.example".to_owned(), Some("Zoe".to_owned()));
+        let anna = ("anna@pulse.example".to_owned(), Some("Bella".to_owned()));
+        let karl = ("karl@pulse.example".to_owned(), None);
+        assert_eq!(found("", 9).await, [zoe.clone(), anna, karl.clone()]);
+        assert_eq!(found("KARL", 9).await, [karl]);
+        assert_eq!(found("", 1).await, [zoe]);
     }
 }

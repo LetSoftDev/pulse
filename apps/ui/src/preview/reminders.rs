@@ -1,7 +1,7 @@
 //! The reminder screens of the gallery (ADR 0021).
 
 use dioxus::prelude::*;
-use pulse_core::model::{Direction, MessageStatus};
+use pulse_core::model::{Direction, MessageStatus, PeopleBook};
 
 use super::fixtures::{NOW, at, item, zone};
 use super::gallery::chats;
@@ -31,7 +31,7 @@ pub fn archived_rows(s: &Strings) -> Vec<ChatRowView> {
         .iter_mut()
         .map(|item| {
             item.archived = true;
-            row(item, NOW, &zone(), s)
+            row(item, &PeopleBook::default(), NOW, &zone(), s)
         })
         .collect()
 }

@@ -28,6 +28,7 @@ const OWN_ACCENT: &str = "appearance.own_accent";
 const OWN_MESSAGES: &str = "appearance.own_messages";
 const LANGUAGE: &str = "appearance.language";
 const OPEN_AT_LOGIN: &str = "system.open_at_login";
+const SHOW_CONTACTS: &str = "system.show_contacts";
 
 #[async_trait]
 impl SettingsRepo for SqliteStore {
@@ -95,13 +96,14 @@ pub(super) fn load_settings(conn: &Connection) -> Result<Settings, StorageError>
             }
             LANGUAGE => settings.language = enum_value(&value, LanguageSetting::parse, LANGUAGE)?,
             OPEN_AT_LOGIN => settings.open_at_login = flag(&value, OPEN_AT_LOGIN)?,
+            SHOW_CONTACTS => settings.show_contacts = flag(&value, SHOW_CONTACTS)?,
             _ => {}
         }
     }
     Ok(settings)
 }
 
-fn rows(settings: &Settings) -> [(&'static str, String); 14] {
+fn rows(settings: &Settings) -> [(&'static str, String); 15] {
     let n = &settings.notifications;
     let flag = |on: bool| if on { "1" } else { "0" }.to_owned();
     [
@@ -119,6 +121,7 @@ fn rows(settings: &Settings) -> [(&'static str, String); 14] {
         (OWN_MESSAGES, settings.own_messages.to_string()),
         (LANGUAGE, settings.language.as_str().to_owned()),
         (OPEN_AT_LOGIN, flag(settings.open_at_login)),
+        (SHOW_CONTACTS, flag(settings.show_contacts)),
     ]
 }
 

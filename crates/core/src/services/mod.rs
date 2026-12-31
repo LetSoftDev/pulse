@@ -2,6 +2,7 @@
 //! objects and publish [`CoreEvent`](crate::events::CoreEvent)s after changes.
 
 mod accounts;
+mod address_book;
 mod attachments;
 mod blocked_senders;
 mod cancel;
@@ -34,6 +35,7 @@ mod server_fetch;
 mod unsubscribe;
 
 pub use accounts::{AccountPorts, AccountService};
+pub use address_book::AddressBookService;
 pub use attachments::AttachmentService;
 pub use blocked_senders::BlockService;
 pub use conversations::ConversationService;
@@ -52,7 +54,7 @@ pub use mail_reader::MailReader;
 pub use mail_writer::MailWriter;
 pub use notices::NoticeService;
 pub use originals::OriginalService;
-pub use people::people;
+pub use people::{contacts, people};
 pub use reminders::ReminderService;
 pub use send::SendService;
 pub use send_request::SendRequest;

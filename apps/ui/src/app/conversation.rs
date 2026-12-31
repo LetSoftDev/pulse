@@ -6,7 +6,7 @@ use std::sync::Arc;
 use dioxus::html::FileData;
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
-use pulse_core::model::{Account, Direction};
+use pulse_core::model::{Account, Direction, PeopleBook};
 use pulse_core::views::{AccountView, ChatListItem, MessageView};
 use pulse_core::{ConversationId, CoreResult, MessageId, OutboxJobId, Timestamp};
 
@@ -39,6 +39,7 @@ use crate::view::codes;
 use crate::view::encryption::{answers_encrypted, fill as fill_encryption, mark_clear};
 use crate::view::files::eml_name;
 use crate::view::meetings;
+use crate::view::names;
 use crate::view::pages::{PAGE_SIZE, has_more, merge_older, refresh_newest};
 use crate::view::photos;
 use crate::view::read_marks::Visit;
@@ -103,6 +104,7 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
     };
     let own = account.own_addresses();
     let (now, tz) = (env.clock.now(), &env.time_zone);
+    let book = (state.book)();
     let thread = item.peer.is_none();
     let person: Vec<_> = item.peer.iter().chain(&item.joined).cloned().collect();
     let (items, reply, open_answer, has_incoming) = {
@@ -122,6 +124,7 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
             let blocked = blocked.as_deref().unwrap_or_default();
             authors::fill(&mut items, &messages, blocked);
         }
+        names::fill(&mut items, &messages, &book, s);
         if item.blocked {
             without_reply(&mut items);
         }
@@ -133,7 +136,7 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
         let has_incoming = messages
             .iter()
             .any(|view| view.message.direction == Direction::Incoming);
-        let reply = reply_quote(&messages, reply_to(), s);
+        let reply = reply_quote(&messages, reply_to(), &book, s);
         let open_answer = answers_encrypted(&messages, reply_to());
         (items, reply, open_answer, has_incoming)
     };
@@ -144,7 +147,7 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
     rsx! {
         ConversationPane {
             hidden: shown,
-            header: row(&item, now, tz, s),
+            header: row(&item, &book, now, tz, s),
             chat_actions: chat_actions(&item, has_incoming),
             search,
             highlighted: (state.highlight)(),
@@ -203,13 +206,14 @@ fn use_header(
 fn reply_quote(
     messages: &[MessageView],
     reply_to: Option<MessageId>,
+    book: &PeopleBook,
     s: &Strings,
 ) -> Option<QuoteView> {
     let reply = reply_to?;
     messages
         .iter()
         .find(|view| view.message.id == reply)
-        .map(|view| quote(&view.message, s))
+        .map(|view| quote(&view.message, book, s))
 }
 
 /// The pane when the conversation cannot be shown: `text` says why.
@@ -272,7 +276,7 @@ impl PaneHandlers {
                 composer::reply_to(&env_reply, owner, state, message);
             }),
             forward: EventHandler::new(move |message| {
-                forward::open(state, &messages.peek(), message, &account, s);
+                forward::open(state, &messages.peek(), message, &account);
             }),
             save_original: EventHandler::new(move |message: MessageId| {
                 let env = &env_original;

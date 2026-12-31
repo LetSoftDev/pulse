@@ -2,12 +2,12 @@
 //! with the account choice, *Forward message* and the *People* tab.
 
 use dioxus::prelude::*;
-use pulse_core::model::AccountActivity;
+use pulse_core::model::{AccountActivity, PeopleBook};
 use pulse_core::views::PersonView;
 
 use super::encryption::annas_key;
-use super::fixtures::{NOW, account, letters_with_anna, people, people_views, zone};
-use super::gallery::list;
+use super::fixtures::{NOW, account, chat_rows_in, letters_with_anna, people, people_views, zone};
+use super::gallery::{list, list_of};
 use crate::context::use_strings;
 use crate::screens::{DesktopLayout, ForwardPane, NewChatPane, PeoplePane, Tab};
 use crate::view::key_check::person_key_rows;
@@ -130,13 +130,13 @@ pub(super) fn people_card() -> Element {
 }
 
 fn people_screen(chosen: bool) -> Element {
-    people_pane(&people_views(), chosen)
+    people_pane(&people_views(), &PeopleBook::default(), chosen)
 }
 
-/// The tab with `people`, the first one's card shown.
-pub(super) fn people_pane(people: &[PersonView], chosen: bool) -> Element {
+/// The tab with `people` as `book` names them, the first one's card shown.
+pub(super) fn people_pane(people: &[PersonView], book: &PeopleBook, chosen: bool) -> Element {
     let s = use_strings();
-    let sections = people_sections(people, NOW, &zone(), s);
+    let sections = people_sections(people, book, NOW, &zone(), s);
     let first = sections.first().map(PersonRowView::addresses);
     let keys = first.unwrap_or_default().into_iter();
     let keys: Vec<_> = keys
@@ -148,7 +148,7 @@ pub(super) fn people_pane(people: &[PersonView], chosen: bool) -> Element {
         .map(|anna| person_card(anna, &letters_with_anna(), NOW, &zone(), s));
     rsx! {
         DesktopLayout {
-            list: list(false, Tab::People),
+            list: list_of(chat_rows_in(book, s), false, Tab::People, false),
             pane: rsx! {
                 PeoplePane {
                     search: "",

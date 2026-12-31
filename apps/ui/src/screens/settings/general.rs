@@ -54,11 +54,14 @@ pub(super) fn NotificationsGroup(
     }
 }
 
-/// How Pulse behaves on this Mac. There is no switch for the default mail
+/// How Pulse behaves on this Mac. `contacts_refused`: macOS does not let it
+/// read the contacts the user wants to see. There is no switch for the default mail
 /// app: macOS knows no "none", only another app.
 #[component]
 pub(super) fn GeneralGroup(
     open_at_login: bool,
+    show_contacts: bool,
+    contacts_refused: bool,
     is_default_mail: Option<bool>,
     onchange: EventHandler<SettingChange>,
     ondefaultmail: EventHandler<()>,
@@ -72,6 +75,12 @@ pub(super) fn GeneralGroup(
                     note: s.open_at_login_about,
                     checked: open_at_login,
                     onchange: move |on: bool| onchange.call(SettingChange::OpenAtLogin(on)),
+                }
+                Switch {
+                    label: s.show_contacts,
+                    note: if show_contacts && contacts_refused { s.show_contacts_refused } else { s.show_contacts_about },
+                    checked: show_contacts,
+                    onchange: move |on: bool| onchange.call(SettingChange::ShowContacts(on)),
                 }
                 match is_default_mail {
                     Some(true) => rsx! {

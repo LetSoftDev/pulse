@@ -32,7 +32,7 @@ async fn open(app: &Harness, fake: &FakeCore, chat: ConversationId) -> Forward {
     let account = fake.world.store.account(fake.world.account.id).await;
     let account = account.unwrap_or_else(|error| panic!("{error:?}"));
     app.act(|state| {
-        forward::open(state, &page, page[0].message.id, &account, &EN);
+        forward::open(state, &page, page[0].message.id, &account);
         shown(state)
     })
 }
@@ -89,7 +89,7 @@ async fn the_pane_says_what_goes_along_and_sends_only_by_its_button() {
     let html = app.until("the quote", |html| html.contains("quote")).await;
     assert!(html.contains(EN.forward_files), "{html}");
     assert!(html.contains(EN.forward_plain), "{html}");
-    assert!(html.contains(&forward.quote.author), "{html}");
+    assert!(html.contains(forward.quoted.from.display_name()), "{html}");
     // Enter in the address field must not send to a half-typed address.
     assert!(!html.contains("type=\"submit\""), "{html}");
 }
@@ -234,7 +234,7 @@ async fn the_same_forward_is_not_sent_twice() {
 async fn a_message_not_on_the_page_opens_nothing() {
     let fake = FakeCore::new().await;
     let mut app = Harness::running(&fake, true);
-    app.act(|state| forward::open(state, &[], MessageId::new(), &fake.world.account, &EN));
+    app.act(|state| forward::open(state, &[], MessageId::new(), &fake.world.account));
     app.until_state("nothing open", |state| *state.pane.peek() == Pane::Empty)
         .await;
 }

@@ -31,7 +31,7 @@ pub fn use_addressing(
     let addressed = use_memo(move || state.composer.read().addressed(conversation));
     let _addressing = use_resource(move || {
         let _ = ((state.conversation)(), (state.chats)());
-        let (pulse, asked) = (pulse.clone(), addressed());
+        let (pulse, asked, book) = (pulse.clone(), addressed(), (state.book)());
         async move {
             let Addressed {
                 reply_to,
@@ -64,7 +64,7 @@ pub fn use_addressing(
                 Ok(found) => {
                     lock.set(Some(ShownLock {
                         chat: conversation,
-                        lock: lock_view(&found, several, s),
+                        lock: lock_view(&found, &book, several, s),
                         from: found.from.clone(),
                         to: found.to.clone(),
                         asked,

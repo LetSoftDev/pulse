@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Templates: texts you send often, made in *Settings → Templates*. Type / in an empty
+  message, or choose *Insert Template…* in the *Chat* menu, find one by its name or text
+  and press Enter: it goes into the message, which you send yourself. They stay on this Mac,
+  in the encrypted database, and are part of an export.
 - Printing: *Print…* in the menu of a message prints its text with who, when and the names
   of its files; in *Show original* (also ⌘P) it prints the message as its sender laid it
   out. macOS's print window saves it as a PDF too. Blind copies are not printed.

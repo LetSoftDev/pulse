@@ -29,6 +29,7 @@ mod read_marks;
 mod reused_ids;
 mod settings;
 mod sync;
+mod templates;
 
 pub use account_deletion::*;
 pub use accounts::*;
@@ -54,6 +55,7 @@ pub use read_marks::*;
 pub use reused_ids::*;
 pub use settings::*;
 pub use sync::*;
+pub use templates::*;
 
 /// Connects a fresh account: the starting point of most cases.
 async fn setup(store: &dyn Store) -> Account {

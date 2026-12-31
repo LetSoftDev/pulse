@@ -82,8 +82,13 @@ impl Commands {
                 let mut focus = state.composer_focus;
                 focus += 1;
             }
+            MenuCommand::InsertTemplate if in_chat => {
+                original::close(state);
+                let mut insert = state.insert_template;
+                insert += 1;
+            }
             MenuCommand::Print if in_chat => print::print_shown(state, s),
-            MenuCommand::Reply | MenuCommand::Print => {}
+            MenuCommand::Reply | MenuCommand::InsertTemplate | MenuCommand::Print => {}
             // The menu may be that of another chat.
             MenuCommand::Archive | MenuCommand::MarkRead if menu_open => {}
             MenuCommand::Archive => {
@@ -132,6 +137,8 @@ pub(super) fn asks_something(state: AppState) -> bool {
         || state.delete_question.peek().is_some()
         || state.removal_question.peek().is_some()
         || *state.picking_accent.peek()
+        || state.picking_template.peek().is_some()
+        || state.editing_template.peek().is_some()
         || state.picking_emoji.peek().is_some()
         || state.making_key.peek().is_some()
         || state.checking_key.peek().is_some()

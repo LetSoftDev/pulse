@@ -71,7 +71,7 @@ Option 3.
   array). The DTOs derive no `Debug`.
 - **What it holds**: settings; accounts (address, name,
   provider, IMAP and SMTP endpoints, login, sign-in kind, history
-  window); contacts; manual categories, pins and mutes; drafts (text, Bcc, files, the
+  window); contacts; the user's templates (an import leaves those that are there already as they are); manual categories, pins and mutes; drafts (text, Bcc, files, the
   conversation's key and title). **No secrets**: no passwords, OAuth
   tokens or master key. Not mail, downloaded attachments, the search
   index or a draft's reply target (that message is not there after an

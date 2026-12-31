@@ -27,6 +27,7 @@ use super::env::AppEnv;
 use super::lock::GoesOut;
 use super::photos::use_draft_photos;
 use super::state::AppState;
+use super::templates::{self, TemplatePickerContainer, use_templates};
 use super::{key_check, lock, send_later};
 use crate::components::{Composer, ComposerFile};
 use crate::context::use_strings;
@@ -70,6 +71,7 @@ pub fn ComposerContainer(
     use_appended_text(&env.drafts, conversation, state);
     use_save_on_leave(env.clone(), owner, state);
     use_pasted_files(env.clone(), owner, state, s);
+    let templates = use_templates(env.pulse.clone(), state);
     let photos = use_draft_photos(env.pulse.clone(), state);
     let addressing = use_addressing(
         env.pulse.clone(),
@@ -89,7 +91,9 @@ pub fn ComposerContainer(
     let ready = current.is_for(conversation);
     let shown = if ready { current } else { Draft::default() };
     let env_edit = env.clone();
-    let edit = move |change: Change| edit_draft(&env_edit, owner, state, change);
+    let edit = move |change: Change| {
+        edit_draft(&env_edit, owner, state, change);
+    };
     let (remove, clear_reply) = (edit.clone(), edit.clone());
     let (change_from, change_to, unsign) = (edit.clone(), edit.clone(), edit.clone());
     let addressing = addressing();
@@ -101,7 +105,8 @@ pub fn ComposerContainer(
     let signature = addressing
         .as_ref()
         .and_then(|found| found.signature.clone());
-    let (env_send, env_files, pulse) = (env.clone(), env.clone(), env.pulse);
+    let (env_send, env_files, env_slash) = (env.clone(), env.clone(), env.clone());
+    let pulse = env.pulse;
     rsx! {
         Composer {
             text: shown.text.clone(),
@@ -116,7 +121,10 @@ pub fn ComposerContainer(
             can_send: ready && lock_known && shown.can_send(),
             busy: !ready || shown.sending,
             focus: (state.composer_focus)(),
-            oninput: move |text| edit(Change::Text(text)),
+            oninput: move |text: String| {
+                templates::typed_beside(state, &text);
+                edit(Change::Text(text));
+            },
             onsend: move |()| {
                 spawn(send(env_send.clone(), conversation, None, state, s));
             },
@@ -139,7 +147,9 @@ pub fn ComposerContainer(
                 }
             },
             onunsign: move |()| unsign(Change::Unsigned),
+            onslash: move |()| templates::slash(&env_slash, owner, state, &templates.peek()),
         }
+        TemplatePickerContainer { owner, templates }
     }
 }
 
@@ -189,16 +199,21 @@ pub enum Change {
 }
 
 /// An edit by the user from the composer or a message (*Reply*): applied
-/// if it may be, then kept as pending and autosaved after the pause.
-pub fn edit_draft(env: &AppEnv, owner: Owner, state: AppState, change: Change) {
-    // It is loaded anew in a moment: the edit would be lost.
-    if env.drafts.is_behind(owner.0) {
-        return;
-    }
-    if apply(state, owner.0, change) {
+/// if it may be, then kept as pending and autosaved after the pause. Returns
+/// whether it was applied.
+pub fn edit_draft(env: &AppEnv, owner: Owner, state: AppState, change: Change) -> bool {
+    let applied = may_edit(env, owner, state) && apply(state, owner.0, change);
+    if applied {
         remember_pending(env, owner, state);
         spawn(autosave(env.clone(), owner, state));
     }
+    applied
+}
+
+/// Whether the message of `owner` takes an edit now. Not while its draft is
+/// about to be loaded anew: the edit would be lost.
+pub(super) fn may_edit(env: &AppEnv, owner: Owner, state: AppState) -> bool {
+    !env.drafts.is_behind(owner.0) && state.composer.peek().may_save(owner.0)
 }
 
 /// Applies `change` to the composer if it holds `conversation`'s draft

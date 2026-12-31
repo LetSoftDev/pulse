@@ -656,6 +656,35 @@ strings! {
         new_address_same,
         /// Button in that warning: do not warn of this address again.
         new_address_fine,
+        /// The user's own texts for messages: a settings group, and the list to
+        /// take one from.
+        templates,
+        /// What the group is about.
+        templates_note,
+        /// Instead of an empty list to take one from.
+        templates_none,
+        /// The message took no text at that moment.
+        template_not_inserted,
+        /// Button, and the title of the form.
+        template_new,
+        /// Title of the form of a stored one.
+        template_edit,
+        /// Field: what the user finds it by.
+        template_name,
+        /// Field: what is inserted.
+        template_text,
+        /// Under the name: it was not stored.
+        template_too_long,
+        /// Button in the form; a question follows.
+        template_delete,
+        /// Below the question's title.
+        template_delete_text,
+        /// Title of the list to take one from.
+        template_insert,
+        /// Its search field.
+        template_search,
+        /// Menu item: the same list.
+        menu_insert_template,
         /// Settings group: the blocked senders.
         blocked_title,
         /// What the group is about.
@@ -1382,6 +1411,10 @@ strings! {
         every_address: fn(&str) -> String,
         /// "Block news@shop.example?": the question's title.
         block_question: fn(&str) -> String,
+        /// "Edit Thanks": the accessible name of the button in Settings.
+        template_edit_named: fn(&str) -> String,
+        /// "Delete Thanks?": the question's title.
+        template_delete_title: fn(&str) -> String,
         /// "Unblock news@shop.example": the accessible name of the button in
         /// Settings.
         unblock_named: fn(&str) -> String,

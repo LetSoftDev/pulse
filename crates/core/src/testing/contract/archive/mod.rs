@@ -5,12 +5,12 @@
 
 use crate::model::{
     Account, ArchivedContact, Category, ConversationKey, DraftAttachment, JoinedAddress,
-    LanguageSetting, PendingChoice, Settings, Theme,
+    LanguageSetting, PendingChoice, Settings, Template, Theme,
 };
 use crate::ports::{RestoreRows, RestoredDraft, Store};
 use crate::testing::fixtures::{account, addr, mailbox};
 use crate::views::ChatListQuery;
-use crate::{AccountId, BlobId, ConversationId, Timestamp};
+use crate::{AccountId, BlobId, ConversationId, TemplateId, Timestamp};
 
 mod pending;
 mod restore;
@@ -22,6 +22,9 @@ pub use rows::*;
 
 /// When the cases restore.
 const RESTORED_AT: Timestamp = Timestamp::from_millis(50_000);
+
+/// The template of the import.
+const THANKS: TemplateId = TemplateId::from_uuid(uuid::Uuid::from_u128(1));
 
 /// The direct conversation with Anna.
 fn anna() -> ConversationKey {
@@ -99,6 +102,11 @@ fn import_of(account: &Account) -> RestoreRows {
         keys: Vec::new(),
         blocked: vec![addr("win@casino.example")],
         confirmed: vec![addr("anna@new.example")],
+        templates: vec![Template {
+            id: THANKS,
+            name: "Thanks".into(),
+            text: "Thank you!".into(),
+        }],
         joined: vec![JoinedAddress {
             address: addr("anna@home.example"),
             main: addr("anna@pulse.example"),

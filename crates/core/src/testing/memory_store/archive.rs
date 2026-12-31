@@ -57,6 +57,7 @@ impl ArchiveRepo for InMemoryStore {
             drafts,
             blocked: state.blocked.iter().cloned().collect(),
             confirmed: state.confirmed.iter().cloned().collect(),
+            templates: state.templates.values().cloned().collect(),
             joined: state.joined.clone(),
         })
     }
@@ -72,6 +73,10 @@ impl ArchiveRepo for InMemoryStore {
         state.settings = Some(rows.settings);
         state.blocked.extend(rows.blocked.iter().cloned());
         state.confirmed.extend(rows.confirmed.iter().cloned());
+        for template in &rows.templates {
+            let stored = state.templates.entry(template.id);
+            stored.or_insert_with(|| template.clone());
+        }
         state.joined.clone_from(&rows.joined);
         for account in &rows.accounts {
             separate_own(&mut state, account)?;

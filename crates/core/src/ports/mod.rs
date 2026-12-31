@@ -34,6 +34,7 @@ mod send_attempt;
 mod server_finder;
 mod sessions;
 mod store;
+mod templates;
 mod transport;
 mod unsubscriber;
 mod workers;
@@ -64,6 +65,7 @@ pub use store::{
     AccountRepo, BlobRefRepo, ContactRepo, ConversationRepo, DraftRepo, FileRepo, ImageSenderRepo,
     MessageRepo, SettingsRepo, Store, SyncStateRepo,
 };
+pub use templates::TemplateRepo;
 pub use transport::{MAX_IDLE_WAIT, MailSession, MailTransport};
 pub use unsubscriber::Unsubscriber;
 pub use workers::WorkerControl;

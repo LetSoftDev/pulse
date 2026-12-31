@@ -10,7 +10,7 @@ use crate::facade::{AccountChange, NewAccount, Pulse};
 use crate::model::{
     Attachment, BookAccess, Category, ConversationDeletion, Draft, DraftAttachment, EmbeddedImages,
     Encryption, FoundServers, ImageSender, Invitation, KeyDecision, Lock, PeopleBook, PhotoPreview,
-    ProviderKind, RemoteImages, Settings, UnreadableMessage,
+    ProviderKind, RemoteImages, Settings, Template, UnreadableMessage,
 };
 use crate::ports::{
     ArchiveCodec, BlobStore, Clock, MailSessions, MailTransport, MimeCodec, Notifier, SearchHit,
@@ -22,6 +22,7 @@ use crate::services::{
     ConversationService, CredentialService, DecryptService, DeleteService, DraftService,
     ExportService, JoinService, KeyService, MailReader, MailWriter, NoticeService, OriginalService,
     ReminderService, SendRequest, SendService, UnsubscribeService, contacts, find_servers, people,
+    templates,
 };
 use crate::views::{
     AccountView, Addressing, ChatListItem, ChatListQuery, Correspondence, ExportFile, FileItem,
@@ -30,7 +31,7 @@ use crate::views::{
 };
 use crate::{
     AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, Mailbox, MessageId,
-    OutboxJobId, Secret, Timestamp,
+    OutboxJobId, Secret, TemplateId, Timestamp,
 };
 
 /// Everything [`PulseCore`] is built from: the runtime fills it once.
@@ -614,6 +615,18 @@ impl Pulse for PulseCore {
 
     async fn confirm_sender(&self, address: EmailAddress) -> CoreResult<()> {
         self.conversations.confirm_sender(&address).await
+    }
+
+    async fn templates(&self) -> CoreResult<Vec<Template>> {
+        templates::templates(&*self.store).await
+    }
+
+    async fn save_template(&self, template: Template) -> CoreResult<()> {
+        templates::save_template(&*self.store, template).await
+    }
+
+    async fn delete_template(&self, id: TemplateId) -> CoreResult<()> {
+        self.store.delete_template(id).await
     }
 
     async fn join_addresses(&self, address: EmailAddress, other: EmailAddress) -> CoreResult<()> {

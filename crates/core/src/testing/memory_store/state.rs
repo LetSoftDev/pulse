@@ -1,18 +1,18 @@
 //! The data behind [`InMemoryStore`](super::InMemoryStore) and the helpers
 //! several ports share.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::model::{
     Account, Attachment, Contact, Conversation, ConversationKey, Draft, Folder, FolderCursor,
     ImageSender, JoinedAddress, Lock, Message, MessageLocation, OutboxJob, OwnKey, PeerKey,
-    PendingChoice, Settings, UnreadableMessage,
+    PendingChoice, Settings, Template, UnreadableMessage,
 };
 use crate::ports::Typed;
 use crate::rules::{main_address, may_stand_on};
 use crate::{
     AccountId, AttachmentId, ContactId, ConversationId, CoreError, CoreResult, EmailAddress,
-    Mailbox, MessageId, OutboxJobId, Timestamp,
+    Mailbox, MessageId, OutboxJobId, TemplateId, Timestamp,
 };
 
 /// Everything the store holds, behind one lock like a SQLite transaction.
@@ -44,6 +44,8 @@ pub(super) struct State {
     pub(super) blocked: BTreeSet<EmailAddress>,
     /// Confirmed senders (the SQLite store's `confirmed_senders`).
     pub(super) confirmed: BTreeSet<EmailAddress>,
+    /// The user's templates (the SQLite store's `templates`).
+    pub(super) templates: BTreeMap<TemplateId, Template>,
     /// Joined addresses (the SQLite store's `joined_addresses`).
     pub(super) joined: Vec<JoinedAddress>,
     /// The user's keys (the SQLite store's `own_keys`).

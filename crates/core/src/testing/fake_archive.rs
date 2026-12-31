@@ -97,6 +97,7 @@ mod tests {
             drafts: Vec::new(),
             blocked: Vec::new(),
             confirmed: Vec::new(),
+            templates: Vec::new(),
             joined: Vec::new(),
         }
     }

@@ -54,6 +54,7 @@ pub mod send_later;
 pub mod settings;
 pub mod shades;
 pub mod subjects;
+pub mod templates;
 pub mod timeline;
 pub mod unsubscribe;
 pub mod uploads;

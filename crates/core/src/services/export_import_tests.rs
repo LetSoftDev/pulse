@@ -5,8 +5,9 @@
 #![allow(clippy::unwrap_used)]
 
 use super::*;
+use crate::TemplateId;
 use crate::facade::Pulse;
-use crate::model::{ArchivedDraft, ConversationKey, Endpoint, ProviderKind, Settings};
+use crate::model::{ArchivedDraft, ConversationKey, Endpoint, ProviderKind, Settings, Template};
 use crate::ports::{AccountRepo, ArchiveRepo};
 use crate::testing::FakeCore;
 use crate::testing::fixtures::{account, addr};
@@ -27,6 +28,7 @@ async fn import(
         drafts,
         blocked: Vec::new(),
         confirmed: Vec::new(),
+        templates: Vec::new(),
         joined: Vec::new(),
     };
     let passphrase = || Secret::from(PASSPHRASE.to_owned());
@@ -132,6 +134,7 @@ async fn a_refused_import_takes_its_keys_back() {
         drafts: Vec::new(),
         blocked: Vec::new(),
         confirmed: Vec::new(),
+        templates: Vec::new(),
         joined: Vec::new(),
     };
     let passphrase = || Secret::from(PASSPHRASE.to_owned());
@@ -157,6 +160,7 @@ async fn blocked_senders_come_along_except_the_users_own() {
         settings: Settings::default(),
         blocked: vec![owner.address.clone(), addr("win@casino.example")],
         confirmed: Vec::new(),
+        templates: Vec::new(),
         joined: Vec::new(),
         accounts: vec![owner],
         contacts: Vec::new(),
@@ -168,4 +172,35 @@ async fn blocked_senders_come_along_except_the_users_own() {
     target.core.import(file, passphrase()).await.unwrap();
     let blocked = target.core.blocked_senders().await.unwrap();
     assert_eq!(blocked, [addr("win@casino.example")]);
+}
+
+/// A template that could not be saved here is left out; the rest come.
+#[tokio::test]
+async fn only_valid_templates_come_along() {
+    let target = FakeCore::empty();
+    let template = |name: &str, text: &str| Template {
+        id: TemplateId::new(),
+        name: name.into(),
+        text: text.into(),
+    };
+    let archive = Archive {
+        settings: Settings::default(),
+        accounts: vec![archived_account(account())],
+        contacts: Vec::new(),
+        conversations: Vec::new(),
+        drafts: Vec::new(),
+        blocked: Vec::new(),
+        confirmed: Vec::new(),
+        templates: vec![
+            template(" ", "Thank you!"),
+            template("Thanks", "Thank you!"),
+        ],
+        joined: Vec::new(),
+    };
+    let passphrase = || Secret::from(PASSPHRASE.to_owned());
+    let file = target.archives.seal(archive, passphrase()).await.unwrap();
+    target.core.import(file, passphrase()).await.unwrap();
+    let templates = target.core.templates().await.unwrap();
+    assert_eq!(templates.len(), 1);
+    assert_eq!(templates[0].name, "Thanks");
 }

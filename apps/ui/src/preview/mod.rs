@@ -21,6 +21,7 @@ mod reminders;
 mod search;
 mod send_later;
 pub(crate) mod sign_in_code;
+mod templates;
 mod threads;
 
 pub use dom::{dom, dom_in_colours};

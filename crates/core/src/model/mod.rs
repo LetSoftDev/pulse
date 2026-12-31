@@ -43,6 +43,7 @@ mod remote;
 mod rgb;
 mod settings;
 mod sync_state;
+mod template;
 mod unreadable;
 mod unsubscribe;
 
@@ -103,6 +104,7 @@ pub use settings::{
     Settings, SkinTone, Theme,
 };
 pub use sync_state::FolderCursor;
+pub use template::Template;
 pub use unreadable::{
     UNAVAILABLE_RETRY_FIRST, UNAVAILABLE_RETRY_MAX, UNREADABLE_RETRY_GAPS, UnreadableMessage,
     UnreadableReason, unavailable_gap,

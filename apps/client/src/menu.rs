@@ -20,13 +20,14 @@ use crate::main_window;
 pub const QUIT: &str = "quit-pulse";
 
 /// The commands for the UI.
-const COMMANDS: [MenuCommand; 10] = [
+const COMMANDS: [MenuCommand; 11] = [
     MenuCommand::NewChat,
     MenuCommand::Search,
     MenuCommand::SearchAll,
     MenuCommand::OpenNeighbour(Step::Next),
     MenuCommand::OpenNeighbour(Step::Previous),
     MenuCommand::Reply,
+    MenuCommand::InsertTemplate,
     MenuCommand::Archive,
     MenuCommand::MarkRead,
     MenuCommand::Print,
@@ -42,6 +43,7 @@ const fn id_of(command: MenuCommand) -> &'static str {
         MenuCommand::OpenNeighbour(Step::Next) => "next-chat",
         MenuCommand::OpenNeighbour(Step::Previous) => "previous-chat",
         MenuCommand::Reply => "reply",
+        MenuCommand::InsertTemplate => "insert-template",
         MenuCommand::Archive => "archive",
         MenuCommand::MarkRead => "mark-read",
         MenuCommand::Print => "print",
@@ -54,6 +56,7 @@ const fn is_for_open_chat(command: MenuCommand) -> bool {
     match command {
         MenuCommand::OpenNeighbour(_)
         | MenuCommand::Reply
+        | MenuCommand::InsertTemplate
         | MenuCommand::Archive
         | MenuCommand::MarkRead
         | MenuCommand::Print => true,
@@ -223,6 +226,13 @@ fn chat_menu(s: &Strings) -> Result<Submenu> {
                 s.reply,
                 Modifiers::SUPER,
                 Code::KeyR,
+            ),
+            // No key of its own: a slash in the empty message does the same.
+            &MenuItem::with_id(
+                id_of(MenuCommand::InsertTemplate),
+                s.menu_insert_template,
+                true,
+                None,
             ),
             &item(
                 id_of(MenuCommand::Archive),

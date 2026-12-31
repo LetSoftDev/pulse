@@ -180,6 +180,7 @@ macro_rules! store_contract_tests {
             an_answer_in_a_quiet_thread_shows_it,
             moved_mail_of_others_is_not_hidden_by_a_block,
             confirmed_senders_go_with_the_last_account,
+            templates_are_kept_without_an_account,
             a_reaction_goes_to_its_message,
             reactions_take_no_place_on_a_page,
             a_reaction_is_no_news,
@@ -247,6 +248,7 @@ macro_rules! archive_contract_tests {
             a_pending_reminder_that_came_only_marks_the_new_chat,
             restored_blocks_hold_for_the_mail_to_come,
             restored_joins_hold_for_the_mail_to_come,
+            restored_templates_replace_none,
         );
     };
 }
@@ -448,6 +450,7 @@ mod tests {
             include_str!("store/reused_ids.rs"),
             include_str!("store/settings.rs"),
             include_str!("store/sync.rs"),
+            include_str!("store/templates.rs"),
         ]);
         assert_eq!(functions, listed_cases("store_contract_tests"));
     }

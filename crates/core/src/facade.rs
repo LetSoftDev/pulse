@@ -10,7 +10,7 @@ use crate::events::EventStream;
 use crate::model::{
     Attachment, BookAccess, Category, ConversationDeletion, Draft, DraftAttachment, EmbeddedImages,
     Encryption, Endpoint, FoundServers, ImageSender, Invitation, KeyDecision, Lock, PeopleBook,
-    PhotoPreview, ProviderKind, RemoteImages, Settings, UnreadableMessage,
+    PhotoPreview, ProviderKind, RemoteImages, Settings, Template, UnreadableMessage,
 };
 use crate::ports::{SearchHit, SearchQuery};
 use crate::rules::LockState;
@@ -22,7 +22,7 @@ use crate::views::{
 };
 use crate::{
     AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, Mailbox, MessageId,
-    OutboxJobId, Secret, Timestamp,
+    OutboxJobId, Secret, TemplateId, Timestamp,
 };
 
 /// How a new account signs in.
@@ -498,6 +498,13 @@ pub trait Pulse: Send + Sync {
     /// knows ([`ChatListItem::namesake`], ADR 0039): no warning of it any
     /// more, on any account.
     async fn confirm_sender(&self, address: EmailAddress) -> CoreResult<()>;
+    /// The texts the user keeps to insert into messages, by name.
+    async fn templates(&self) -> CoreResult<Vec<Template>>;
+    /// Adds `template`, or changes the one with its id. `Validation` if its
+    /// name or its text is blank or too long.
+    async fn save_template(&self, template: Template) -> CoreResult<()>;
+    /// Deletes the template; does nothing if there is none.
+    async fn delete_template(&self, id: TemplateId) -> CoreResult<()>;
     /// Makes the person with `other` the one with `address` (ADR 0036): on
     /// every account their mail is in one chat, which has the name of
     /// `address`. New mail from either goes there. Nothing changes on the

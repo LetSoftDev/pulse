@@ -27,6 +27,7 @@ mod refile;
 mod rows;
 mod settings;
 mod sync_state;
+mod templates;
 
 use std::path::Path;
 

@@ -48,6 +48,7 @@ pub mod send_later;
 pub mod settings;
 pub mod state;
 pub mod take_back;
+pub mod templates;
 pub mod unread;
 pub mod unsubscribe;
 pub mod welcome;
@@ -130,6 +131,8 @@ mod send_later_tests;
 mod sender_tests;
 #[cfg(test)]
 mod settings_tests;
+#[cfg(test)]
+mod templates_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

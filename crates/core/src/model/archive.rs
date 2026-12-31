@@ -15,7 +15,7 @@ use std::fmt;
 
 use crate::model::{
     AuthMethod, Category, CategorySource, Conversation, ConversationKey, Endpoint, JoinedAddress,
-    Lock, ProviderKind, Reminder, SecretRef, Settings,
+    Lock, ProviderKind, Reminder, SecretRef, Settings, Template,
 };
 use crate::{AccountId, EmailAddress, Mailbox, Secret};
 
@@ -67,6 +67,8 @@ pub struct Archive {
     pub blocked: Vec<EmailAddress>,
     /// The confirmed senders.
     pub confirmed: Vec<EmailAddress>,
+    /// The user's templates.
+    pub templates: Vec<Template>,
     /// The addresses joined to others.
     pub joined: Vec<JoinedAddress>,
 }
@@ -252,6 +254,7 @@ impl fmt::Debug for Archive {
             .field("drafts", &self.drafts.len())
             .field("blocked", &self.blocked.len())
             .field("confirmed", &self.confirmed.len())
+            .field("templates", &self.templates.len())
             .field("joined", &self.joined.len())
             .finish_non_exhaustive()
     }
@@ -315,6 +318,7 @@ impl fmt::Debug for PendingChoice {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::TemplateId;
     use crate::model::Security;
     use crate::testing::fixtures::{addr, mailbox};
 
@@ -385,6 +389,11 @@ mod tests {
             }],
             blocked: vec![addr("secret@pulse.example")],
             confirmed: vec![addr("secret@pulse.example")],
+            templates: vec![Template {
+                id: TemplateId::new(),
+                name: "secret name".into(),
+                text: "secret text".into(),
+            }],
             joined: vec![JoinedAddress {
                 address: addr("secret@pulse.example"),
                 main: addr("secret@work.example"),

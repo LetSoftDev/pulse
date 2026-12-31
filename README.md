@@ -20,7 +20,7 @@ your device and with your mail provider — Pulse has no server that sees them.
 - Sending that survives a lost connection, and never sends twice on its own.
 - Offline full-text search over everything on your Mac.
 - Read marks and deletions follow your mailbox, both ways.
-- Export and import of your settings, contacts and drafts, and deleting
+- Export and import of your settings, contacts, templates and drafts, and deleting
   everything.
 
 End-to-end encryption (OpenPGP) is experimental: it is off until you turn it on

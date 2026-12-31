@@ -13,7 +13,7 @@ use super::sender::{AddressPicker, SignatureLine};
 use super::typed::TypedTextArea;
 use crate::context::use_strings;
 use crate::view::address_choice::AddressChoice;
-use crate::view::keys::{ComposerKey, composer_action};
+use crate::view::keys::{ComposerKey, composer_action, is_plain};
 use crate::view::lock::LockView;
 use crate::view::photos::PhotoState;
 use crate::view::picked::{ANY_FILE, in_order};
@@ -40,7 +40,8 @@ pub struct ComposerFile {
 /// `onkey` shows the key of the person it waits for. `sender` is there when
 /// the user has several addresses, `receiver` when the person has; the `signature` shows once there is
 /// something to send, and `onunsign` drops it. Each change of `focus`
-/// moves the keyboard focus to the text.
+/// moves the keyboard focus to the text. A slash calls `onslash`,
+/// and is typed only if that returns false.
 #[component]
 pub fn Composer(
     #[props(into)] text: String,
@@ -66,6 +67,7 @@ pub fn Composer(
     #[props(default)] onfrom: EventHandler<usize>,
     #[props(default)] onto: EventHandler<usize>,
     #[props(default)] onunsign: EventHandler<()>,
+    #[props(default)] onslash: Callback<(), bool>,
 ) -> Element {
     let s = use_strings();
     let signature = signature.filter(|_| !text.trim().is_empty() || !files.is_empty());
@@ -116,7 +118,7 @@ pub fn Composer(
                     }
                     Icon { name: IconName::Plus }
                 }
-                MessageText { text, encrypted: closed, can_send, busy, focus, oninput, onsend, onclear_reply }
+                MessageText { text, encrypted: closed, can_send, busy, focus, oninput, onsend, onclear_reply, onslash }
                 if lock.is_some() {
                     LockButton { closed, busy, onclick: onlock }
                 }
@@ -234,6 +236,7 @@ fn MessageText(
     oninput: EventHandler<String>,
     onsend: EventHandler<()>,
     onclear_reply: EventHandler<()>,
+    onslash: Callback<(), bool>,
 ) -> Element {
     let s = use_strings();
     let mut field = use_focus_on_change(focus);
@@ -261,6 +264,11 @@ fn MessageText(
                         event.prevent_default();
                         if can_send && !busy {
                             onsend.call(());
+                        }
+                    }
+                    ComposerKey::Slash => {
+                        if !busy && is_plain(event.modifiers()) && onslash.call(()) {
+                            event.prevent_default();
                         }
                     }
                     ComposerKey::ClearReply => onclear_reply.call(()),

@@ -27,6 +27,7 @@ use crate::view::composer::Composer;
 use crate::view::refresh::Refresh;
 use crate::view::removal::{Removal, RemovalQuestion};
 use crate::view::search_filters::SearchFilters;
+use crate::view::templates::{TemplateForm, TemplatePick};
 use crate::view::uploads::Uploads;
 
 /// What the right pane shows. No `Debug`: *New chat* holds an address,
@@ -129,6 +130,14 @@ pub struct AppState {
     pub removal_question: Signal<Option<RemovalQuestion>>,
     /// The message all emoji are open for, and where they go.
     pub picking_emoji: Signal<Option<(MessageId, PickerPlace)>>,
+    /// The open list of templates over the message being written.
+    pub picking_template: Signal<Option<TemplatePick>>,
+    /// Bumped to open that list.
+    pub insert_template: Signal<u64>,
+    /// The open form of a template in Settings.
+    pub editing_template: Signal<Option<TemplateForm>>,
+    /// How many of these forms were opened.
+    pub template_forms: Signal<u64>,
     /// Whether the dialog of the user's own accent is open.
     pub picking_accent: Signal<bool>,
     /// The open question before a key is made for an account.
@@ -203,6 +212,10 @@ impl AppState {
             removals: Signal::new(Vec::new()),
             removal_question: Signal::new(None),
             picking_emoji: Signal::new(None),
+            picking_template: Signal::new(None),
+            insert_template: Signal::new(0),
+            editing_template: Signal::new(None),
+            template_forms: Signal::new(0),
             picking_accent: Signal::new(false),
             making_key: Signal::new(None),
             checking_key: Signal::new(None),

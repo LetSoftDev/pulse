@@ -221,6 +221,7 @@ impl ExportService {
             drafts,
             blocked: rows.blocked,
             confirmed: rows.confirmed,
+            templates: rows.templates,
             joined: rows.joined,
         })
     }
@@ -391,6 +392,10 @@ fn restore_rows(archive: Archive, now: Timestamp) -> CoreResult<Restored> {
         keys: Vec::new(),
         blocked: archive.blocked,
         confirmed: archive.confirmed,
+        // Pulse itself exports only valid ones.
+        templates: (archive.templates.into_iter())
+            .filter_map(|template| template.checked().ok())
+            .collect(),
         joined: archive.joined,
     };
     Ok(Restored { rows, files, keys })

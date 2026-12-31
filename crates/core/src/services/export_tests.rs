@@ -9,7 +9,7 @@ use crate::events::CoreEvent;
 use crate::facade::Pulse;
 use crate::model::{
     Archive, ArchivedDraft, AuthMethod, Category, ConversationKey, Draft, Lock, SecretRef,
-    Settings, Theme,
+    Settings, Template, Theme,
 };
 use crate::ports::{
     AccountRepo, ArchiveRepo, ConversationRepo, DraftRepo, ExportFileError, JoinedAddressRepo,
@@ -18,7 +18,7 @@ use crate::ports::{
 use crate::testing::fixtures::{account, addr};
 use crate::testing::server_fixture::PASSWORD;
 use crate::testing::{FakeCore, WorkerCall};
-use crate::{ConversationId, CoreError, Timestamp};
+use crate::{ConversationId, CoreError, TemplateId, Timestamp};
 
 const PASSPHRASE: &str = "correct horse";
 
@@ -73,6 +73,12 @@ async fn source() -> (FakeCore, ConversationId) {
     fake.core.save_draft(draft).await.unwrap();
     let spam = addr("win@casino.example");
     fake.core.block_sender(spam).await.unwrap();
+    let thanks = Template {
+        id: TemplateId::new(),
+        name: "Thanks".into(),
+        text: "Thank you!".into(),
+    };
+    fake.core.save_template(thanks).await.unwrap();
     (fake, anna)
 }
 
@@ -122,6 +128,8 @@ async fn export_then_import_into_an_empty_core_restores_everything() {
     assert_eq!(after.drafts[0].key, before.drafts[0].key);
     assert_eq!(after.drafts[0].draft.body_text, "The plan");
     assert_eq!(after.drafts[0].draft.reply_to, None);
+    assert_eq!(after.templates.len(), 1);
+    assert_eq!(after.templates, before.templates);
     assert_eq!(after.blocked.len(), 1);
     assert_eq!(after.blocked, before.blocked);
 }
@@ -331,6 +339,7 @@ async fn an_export_with_bad_settings_is_not_imported() {
         drafts: Vec::new(),
         blocked: Vec::new(),
         confirmed: Vec::new(),
+        templates: Vec::new(),
         joined: Vec::new(),
     };
     let file = target
@@ -416,6 +425,7 @@ async fn a_refused_import_stores_no_file() {
         drafts: vec![draft],
         blocked: Vec::new(),
         confirmed: Vec::new(),
+        templates: Vec::new(),
         joined: Vec::new(),
     };
     let file = target

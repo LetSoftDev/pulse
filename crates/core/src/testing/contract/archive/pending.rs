@@ -3,10 +3,10 @@
 //! up then.
 
 use super::{RESTORED_AT, anna, choices, import_of, plan, restored};
-use crate::Timestamp;
-use crate::model::{Category, CategorySource, Lock, PendingChoice, Reminder};
-use crate::ports::Store;
+use crate::model::{Category, CategorySource, Lock, PendingChoice, Reminder, Template};
+use crate::ports::{RestoreRows, Store};
 use crate::testing::fixtures::{OWNER, account, addr, batch, incoming, mailbox};
+use crate::{TemplateId, Timestamp};
 
 /// Sync creates Anna's chat: it is a newsletter by the user's hand, stays
 /// one with more mail, and once the user resets it the choice is gone
@@ -233,4 +233,39 @@ pub async fn restored_joins_hold_for_the_mail_to_come(store: &dyn Store) {
     let confirmed = store.confirmed_senders().await.unwrap();
     assert_eq!(confirmed, import_of(&account).confirmed);
     assert_eq!(store.archive_rows().await.unwrap().confirmed, confirmed);
+}
+
+/// Restored templates stand beside those there are; one that is there already
+/// stays as the user left it.
+pub async fn restored_templates_replace_none(store: &dyn Store) {
+    let account = account();
+    let import = import_of(&account);
+    let mine = Template {
+        id: TemplateId::new(),
+        name: "Address".into(),
+        text: "1 Forest Street".into(),
+    };
+    let second = Template {
+        id: TemplateId::new(),
+        ..import.templates[0].clone()
+    };
+    let changed = Template {
+        text: "Changed since".into(),
+        ..second.clone()
+    };
+    store.save_template(&mine).await.unwrap();
+    store.save_template(&changed).await.unwrap();
+    let rows = RestoreRows {
+        templates: vec![import.templates[0].clone(), second],
+        ..import.clone()
+    };
+    store.restore(&rows, RESTORED_AT).await.unwrap();
+    let mut expected = [mine, changed, import.templates[0].clone()];
+    expected.sort_by_key(|template| template.id);
+    let mut stored = store.templates().await.unwrap();
+    stored.sort_by_key(|template| template.id);
+    assert_eq!(stored, expected);
+    let mut read = store.archive_rows().await.unwrap().templates;
+    read.sort_by_key(|template| template.id);
+    assert_eq!(read, expected);
 }

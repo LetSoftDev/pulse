@@ -28,7 +28,9 @@ pub mod testing;
 
 pub use address::{AddressError, EmailAddress, Mailbox};
 pub use error::{CoreError, CoreResult, EncryptionError, ExportFileError};
-pub use ids::{AccountId, AttachmentId, BlobId, ContactId, ConversationId, MessageId, OutboxJobId};
+pub use ids::{
+    AccountId, AttachmentId, BlobId, ContactId, ConversationId, MessageId, OutboxJobId, TemplateId,
+};
 pub use pulse_core::{CorePorts, PulseCore};
 pub use redact::Redacted;
 pub use secret::Secret;

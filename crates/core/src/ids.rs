@@ -28,6 +28,10 @@ define_id!(
     /// Identifies an encrypted blob in the [`BlobStore`](crate::ports::BlobStore).
     BlobId
 );
+define_id!(
+    /// Identifies a [`Template`](crate::model::Template).
+    TemplateId
+);
 
 #[cfg(test)]
 mod tests {

@@ -1,0 +1,41 @@
+/* The user's templates: the list to take one from, and their form. */
+
+.template-list {
+  max-height: 40vh;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.template-list:empty {
+  display: none;
+}
+
+.template-list li {
+  padding: var(--gap-s) var(--gap-m);
+  border-radius: var(--radius-nav-item);
+  cursor: default;
+}
+
+.template-list li:hover,
+.template-list li[aria-selected="true"] {
+  background: var(--surface-2);
+}
+
+/* The name and one line of the text. */
+.template-row .setting-title,
+.template-row .setting-about {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Apart from the buttons that close the form. */
+.dialog-actions .template-delete {
+  margin-right: auto;
+}
+
+#template-text {
+  min-height: 8em;
+}

@@ -18,6 +18,7 @@ use super::joined_addresses;
 use super::keys::insert_own_key;
 use super::rows::{ACCOUNT_COLUMNS, account_from_row, contact_from_row, save_conversation};
 use super::settings::{load_settings, save_settings};
+use super::templates;
 use crate::StorageError;
 
 #[async_trait]
@@ -72,6 +73,7 @@ fn read_rows(conn: &Connection) -> Result<ArchiveRows, StorageError> {
         drafts: draft_rows(conn)?,
         blocked: blocked_senders::all(conn)?,
         confirmed: confirmed_senders::all(conn)?,
+        templates: templates::all(conn)?,
         joined: joined_addresses::all(conn)?,
     })
 }
@@ -120,6 +122,9 @@ fn restore(conn: &Connection, rows: &RestoreRows, now: Timestamp) -> Result<(), 
     }
     for address in &rows.confirmed {
         insert_confirmed(conn, address)?;
+    }
+    for template in &rows.templates {
+        templates::add(conn, template)?;
     }
     joined_addresses::replace_all(conn, &rows.joined)?;
     for account in &rows.accounts {

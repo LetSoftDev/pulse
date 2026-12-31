@@ -107,6 +107,8 @@ pub enum MenuCommand {
     OpenNeighbour(Step),
     /// Write in the open chat.
     Reply,
+    /// Insert a template into the message written in the open chat.
+    InsertTemplate,
     /// Archive the open chat, or bring it back.
     Archive,
     /// Mark the open chat read, or unread.

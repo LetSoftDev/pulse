@@ -26,6 +26,7 @@ mod search;
 mod settings;
 mod state;
 mod sync_state;
+mod templates;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};

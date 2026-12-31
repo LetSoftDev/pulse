@@ -35,6 +35,7 @@ mod reply;
 mod send;
 mod send_request;
 mod server_fetch;
+pub(crate) mod templates;
 mod unsubscribe;
 
 pub use accounts::{AccountPorts, AccountService};

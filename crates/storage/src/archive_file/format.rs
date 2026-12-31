@@ -16,7 +16,7 @@ use pulse_core::model::{
     Accent, Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft,
     ArchivedFile, Category, ConversationKey, DarkTheme, Endpoint, JoinedAddress, LanguageSetting,
     LightTheme, Lock, NotificationContent, NotificationSettings, OwnMessages, ProviderKind,
-    Reminder, Rgb, Security, Settings, SignInKind, SkinTone, Theme,
+    Reminder, Rgb, Security, Settings, SignInKind, SkinTone, Template, Theme,
 };
 use pulse_core::ports::ExportFileError;
 use pulse_core::{EmailAddress, Mailbox, Secret, Timestamp};
@@ -56,9 +56,19 @@ pub(super) struct ExportFileV1 {
     /// The confirmed senders. A Pulse without this list warns of them again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     confirmed: Vec<String>,
+    /// The user's templates. A Pulse without this list leaves them out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    templates: Vec<TemplateV1>,
     /// The joined addresses. A Pulse without this list keeps a chat for each.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     joined: Vec<JoinedV1>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct TemplateV1 {
+    id: String,
+    name: String,
+    text: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -251,6 +261,15 @@ impl ExportFileV1 {
             marked,
             blocked: archive.blocked.iter().map(ToString::to_string).collect(),
             confirmed: archive.confirmed.iter().map(ToString::to_string).collect(),
+            templates: archive
+                .templates
+                .into_iter()
+                .map(|template| TemplateV1 {
+                    id: template.id.to_string(),
+                    name: template.name,
+                    text: template.text,
+                })
+                .collect(),
             joined: archive
                 .joined
                 .iter()
@@ -278,6 +297,13 @@ impl ExportFileV1 {
             drafts: collect(self.drafts, DraftV1::try_into)?,
             blocked: collect(self.blocked, |blocked| address(&blocked))?,
             confirmed: collect(self.confirmed, |confirmed| address(&confirmed))?,
+            templates: collect(self.templates, |template| {
+                Ok(Template {
+                    id: template.id.parse().map_err(|_| ExportFileError::Damaged)?,
+                    name: template.name,
+                    text: template.text,
+                })
+            })?,
             joined: collect(self.joined, |joined| {
                 Ok(JoinedAddress {
                     address: address(&joined.address)?,

@@ -11,7 +11,7 @@ use crate::model::{
 };
 use crate::ports::{
     ArchiveRepo, BlockedSenderRepo, ConfirmedSenderRepo, JoinedAddressRepo, KeyRepo, OutboxRepo,
-    ReadMarkRepo,
+    ReadMarkRepo, TemplateRepo,
 };
 use crate::views::{ChatListItem, ChatListQuery, Correspondence, FileItem, FileQuery};
 use crate::{
@@ -430,6 +430,7 @@ pub trait Store:
     + ReadMarkRepo
     + SettingsRepo
     + SyncStateRepo
+    + TemplateRepo
 {
 }
 
@@ -451,5 +452,6 @@ impl<T> Store for T where
         + ReadMarkRepo
         + SettingsRepo
         + SyncStateRepo
+        + TemplateRepo
 {
 }

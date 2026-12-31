@@ -76,6 +76,8 @@ pub enum ComposerKey {
     Newline,
     /// Escape: drop the reply.
     ClearReply,
+    /// A slash: the templates, while the text is empty.
+    Slash,
     /// Anything else, or any key while an input method is composing.
     None,
 }
@@ -90,6 +92,7 @@ pub fn composer_action(key: &str, shift: bool, composing: bool) -> ComposerKey {
         ("Enter", false) => ComposerKey::Send,
         ("Enter", true) => ComposerKey::Newline,
         ("Escape", _) => ComposerKey::ClearReply,
+        ("/", _) => ComposerKey::Slash,
         _ => ComposerKey::None,
     }
 }

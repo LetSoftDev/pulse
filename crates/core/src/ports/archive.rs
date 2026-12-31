@@ -9,7 +9,7 @@ use async_trait::async_trait;
 
 use crate::model::{
     Account, ArchivedContact, Contact, ConversationKey, Draft, DraftAttachment, JoinedAddress,
-    OwnKey, PendingChoice, Settings,
+    OwnKey, PendingChoice, Settings, Template,
 };
 use crate::{AccountId, CoreError, CoreResult, EmailAddress, Mailbox, Timestamp};
 
@@ -21,15 +21,17 @@ pub trait ArchiveRepo: Send + Sync {
     /// [`Contact::sort_key`]; for those accounts, what the user
     /// set for each conversation ([`PendingChoice::of`]) and the pending
     /// choices not used yet; and their drafts with the key and
-    /// title of their conversation; the blocked and the confirmed senders; and the joined
-    /// addresses. Choices and
-    /// drafts come in no particular order.
+    /// title of their conversation; the blocked and the confirmed senders;
+    /// the templates; and the joined addresses. Choices, drafts and
+    /// templates come in no particular order.
     async fn archive_rows(&self) -> CoreResult<ArchiveRows>;
 
     /// Writes `rows` in one transaction: the settings are replaced; the
     /// accounts and contacts inserted (an address listed twice keeps the
-    /// first name given); the senders blocked or confirmed and the addresses
-    /// joined, but for those of the accounts; the choices stored as pending (one per account and key, the
+    /// first name given); the templates added, but for those there are
+    /// already (by id: the user may have changed one since); the senders
+    /// blocked or confirmed and the addresses joined, but for those of the
+    /// accounts; the choices stored as pending (one per account and key, the
     /// last wins); and for every non-empty draft its
     /// conversation is created (title from the draft, created at `now`,
     /// taking a pending choice for its key) and the draft saved with no
@@ -58,6 +60,8 @@ pub struct ArchiveRows {
     pub blocked: Vec<EmailAddress>,
     /// The confirmed senders.
     pub confirmed: Vec<EmailAddress>,
+    /// The user's templates.
+    pub templates: Vec<Template>,
     /// The addresses joined to others, in the order they were joined.
     pub joined: Vec<JoinedAddress>,
 }
@@ -92,6 +96,8 @@ pub struct RestoreRows {
     pub blocked: Vec<EmailAddress>,
     /// The confirmed senders.
     pub confirmed: Vec<EmailAddress>,
+    /// The user's templates.
+    pub templates: Vec<Template>,
     /// The addresses joined to others, in the order they were joined.
     pub joined: Vec<JoinedAddress>,
 }
@@ -185,6 +191,7 @@ impl fmt::Debug for ArchiveRows {
             .field("drafts", &self.drafts.len())
             .field("blocked", &self.blocked.len())
             .field("confirmed", &self.confirmed.len())
+            .field("templates", &self.templates.len())
             .field("joined", &self.joined.len())
             .finish_non_exhaustive()
     }
@@ -208,6 +215,7 @@ impl fmt::Debug for RestoreRows {
             .field("drafts", &self.drafts.len())
             .field("blocked", &self.blocked.len())
             .field("confirmed", &self.confirmed.len())
+            .field("templates", &self.templates.len())
             .field("joined", &self.joined.len())
             .finish_non_exhaustive()
     }
@@ -298,6 +306,7 @@ mod tests {
             }],
             blocked: vec![addr("secret@pulse.example")],
             confirmed: vec![addr("secret@pulse.example")],
+            templates: Vec::new(),
             joined: Vec::new(),
         };
         let restored = RestoreRows {
@@ -319,6 +328,7 @@ mod tests {
             keys: Vec::new(),
             blocked: vec![addr("secret@pulse.example")],
             confirmed: vec![addr("secret@pulse.example")],
+            templates: Vec::new(),
             joined: Vec::new(),
         };
         let debugs = [

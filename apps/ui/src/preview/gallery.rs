@@ -40,6 +40,7 @@ use super::reactions::quick_reactions;
 use super::reminders::{archived_rows, remind};
 use super::search::{search_nothing, search_results};
 use super::send_later::send_later;
+use super::templates::{template_delete, template_form, template_picker, templates};
 use crate::app::wipe::failed_text;
 use crate::components::{
     Banner, BannerTone, ChatContextMenu, ConfirmDialog, InfoDialog, MenuPoint, TextButton,
@@ -57,6 +58,7 @@ use crate::view::encryption::encryption_row;
 use crate::view::export::{ExportForm, ImportForm, PassphraseProblem};
 use crate::view::image_senders::image_sender_rows;
 use crate::view::removal::Removal;
+use crate::view::templates::template_rows;
 
 /// A screen of the gallery: its file name and its body.
 pub type Screen = (&'static str, fn() -> Element);
@@ -121,6 +123,9 @@ pub const SCREENS: &[Screen] = &[
     ("conversation-new-address", conversation_new_address),
     ("conversation-meetings", conversation_meetings),
     ("conversation-joined", conversation_joined),
+    ("template-picker", template_picker),
+    ("template-form", template_form),
+    ("template-delete", template_delete),
     ("join", join_choice),
     ("join-question", join_asked),
     ("search", search_results),
@@ -388,6 +393,8 @@ fn settings_screen(removing: bool, export: ExportForm) -> Element {
                     contacts_refused: false,
                     is_default_mail: Some(removing),
                     ondefaultmail: |()| {},
+                    templates: template_rows(&templates()),
+                    onedit_template: |_| {},
                     blocked: vec![address("win@casino.example")],
                     onunblock: |_| {},
                     image_senders: image_sender_rows(&senders, &accounts),

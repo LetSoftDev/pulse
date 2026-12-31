@@ -232,7 +232,7 @@ bumps a generation signal that reloads the affected view
 the passphrase twice → `Pulse::export(passphrase)` → `ExportService`
 reads the rows in one store read (`ArchiveRepo::archive_rows`: settings,
 accounts not being deleted, contacts, manual categories and pending
-choices, drafts with their conversation keys, blocked, confirmed senders, joined addresses), refuses an export whose
+choices, drafts with their conversation keys, blocked, confirmed senders, templates, joined addresses), refuses an export whose
 draft files would pass 256 MiB, reads the draft files from the blob
 store, and seals the `Archive` through the `ArchiveCodec` port
 (`PassphraseArchiveCodec`: NFC passphrase, JSON, `pulse-crypto`'s `PLSP`
@@ -282,6 +282,11 @@ the composer asks for it, shows it and sends with it.
 knows (`rules::KnownPeople`) at every read; `ConversationService` puts the result into
 `ChatListItem::namesake`, `NoticeService` the address into the notice. Only *It's fine* is
 stored (`ConfirmedSenderRepo`). In the UI: `app/namesakes.rs`.
+
+**Templates.** The user's own texts for messages (`Template`, `TemplateRepo`), which belong
+to no account. In the UI, `app/templates.rs` has both sides: the form in Settings, and the list
+over the message, which a slash in the empty text or the menu bar opens. A template becomes text of the
+draft like anything typed, so nothing about it is known to sending.
 
 **Previews in the chat (ADR 0017, 0035).** `app/previews.rs` asks for the photos and the
 invitations of the loaded messages, newest first, one message after another:

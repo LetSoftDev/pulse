@@ -18,6 +18,7 @@ mod other_addresses;
 pub mod people;
 pub mod settings;
 pub mod start_error;
+pub mod templates;
 pub mod unsubscribe;
 pub mod welcome;
 pub mod when;
@@ -37,11 +38,14 @@ pub use original::OriginalPane;
 pub use people::PeoplePane;
 pub use settings::{ExportInput, OwnAccentDialog, SettingsPane};
 pub use start_error::{StartErrorScreen, StartProblem};
+pub use templates::{TemplateDialog, TemplatePicker, TemplateText};
 pub use unsubscribe::UnsubscribeDialog;
 pub use welcome::WelcomeScreen;
 pub use when::WhenDialog;
 
 #[cfg(test)]
 mod appearance_tests;
+#[cfg(test)]
+mod templates_tests;
 #[cfg(test)]
 mod tests;

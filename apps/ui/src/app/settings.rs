@@ -16,6 +16,7 @@ use super::encryption::{self, MakingKeyDialog};
 use super::env::AppEnv;
 use super::removal;
 use super::state::{AppState, Pane};
+use super::templates::{self, TemplateDialogContainer, use_templates};
 use super::wipe;
 use crate::components::ConfirmDialog;
 use crate::context::use_strings;
@@ -27,6 +28,7 @@ use crate::view::export::ExportForm;
 use crate::view::image_senders::image_sender_rows;
 use crate::view::removal::removal_warning;
 use crate::view::settings::SettingChange;
+use crate::view::templates::template_rows;
 
 /// The settings pane.
 #[component]
@@ -58,6 +60,7 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
         .as_ref()
         .map(|senders| image_sender_rows(senders, &accounts))
         .unwrap_or_default();
+    let templates = use_templates(env.pulse.clone(), state);
     let blocked = use_blocked(env.pulse.clone(), state);
     let unblock_pulse = env.pulse.clone();
     let (remove_pulse, change_env) = (env.pulse.clone(), env.clone());
@@ -85,6 +88,12 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
                 if let Some(default_mail) = default_mail.clone() {
                     default_mail::make(default_mail, state, asking, s);
                 }
+            },
+            templates: template_rows(templates.read().iter().flatten().flatten()),
+            onedit_template: move |id| {
+                let all = templates.peek();
+                let mut all = all.iter().flatten().flatten();
+                templates::edit(state, all.find(|template| Some(template.id) == id));
             },
             blocked: blocked.read().clone().unwrap_or_default(),
             onunblock: move |sender| unblock_in_settings(unblock_pulse.clone(), state, sender, s),
@@ -130,6 +139,7 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
         }
         RemovalDialog {}
         MakingKeyDialog {}
+        TemplateDialogContainer {}
     }
 }
 

@@ -4,7 +4,7 @@ use pulse_core::model::{
     Accent, Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft,
     ArchivedFile, Category, ConversationKey, DarkTheme, Endpoint, JoinedAddress, LanguageSetting,
     LightTheme, Lock, NotificationContent, NotificationSettings, OwnMessages, ProviderKind,
-    Reminder, Rgb, Security, Settings, SignInKind, SkinTone, Theme,
+    Reminder, Rgb, Security, Settings, SignInKind, SkinTone, Template, Theme,
 };
 use pulse_core::ports::{ArchiveCodec, ExportFileError};
 use pulse_core::testing::fixtures::{addr, mailbox};
@@ -134,6 +134,11 @@ fn archive() -> Archive {
         }],
         blocked: vec![addr("win@casino.example")],
         confirmed: vec![addr("anna@new.example")],
+        templates: vec![Template {
+            id: "00000000-0000-0000-0000-000000000001".parse().unwrap(),
+            name: "Thanks".into(),
+            text: "Thank you!\n".into(),
+        }],
         joined: vec![JoinedAddress {
             address: addr("anna@home.example"),
             main: addr("anna@corp.example"),
@@ -172,6 +177,7 @@ async fn a_tampered_file_fails() {
         drafts: Vec::new(),
         blocked: Vec::new(),
         confirmed: Vec::new(),
+        templates: Vec::new(),
         joined: Vec::new(),
     };
     let sealed = codec().seal(empty, secret(PASSPHRASE)).await.unwrap();
@@ -399,7 +405,7 @@ async fn a_file_without_the_later_fields_opens() {
     assert!(!conversation.pinned && !conversation.muted);
     assert_eq!((conversation.reminder, conversation.lock), (None, None));
     assert!(opened.blocked.is_empty() && opened.joined.is_empty());
-    assert!(opened.confirmed.is_empty());
+    assert!(opened.confirmed.is_empty() && opened.templates.is_empty());
 }
 
 #[tokio::test]

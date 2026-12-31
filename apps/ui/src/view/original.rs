@@ -6,7 +6,7 @@
 //! images and inline styles unless the user loads remote images for this
 //! message, or for everything its sender sends (plan U30).
 
-use pulse_core::model::RemoteImages;
+use pulse_core::model::{CleanHtml, RemoteImages};
 use pulse_core::views::{OriginalView, SenderImages};
 use pulse_core::{CoreError, CoreResult};
 
@@ -30,20 +30,32 @@ pub struct OriginalScreen {
 /// `Debug`: it holds an address.
 #[derive(Clone, PartialEq, Eq)]
 pub enum RemoteNote {
-    /// `count` were left out: *Load remote images*, *Always from …*.
+    /// Some were left out that can load: *Load remote images*, *Always
+    /// from …*.
     Blocked {
-        /// How many.
+        /// How many were left out, the trackers included.
         count: u32,
+        /// How many of them are tracking images, which never load.
+        trackers: u32,
         /// Who sent the message.
         sender: Option<String>,
     },
+    /// Only tracking images were left out, and there is no choice to offer.
+    Trackers {
+        /// How many.
+        count: u32,
+    },
     /// Loaded for this message, this time: *Always from …*.
     Loaded {
+        /// How many tracking images were left out all the same.
+        trackers: u32,
         /// Who sent the message.
         sender: String,
     },
     /// Loaded because the user chose so for the sender: *Stop loading*.
     Remembered {
+        /// How many tracking images were left out all the same.
+        trackers: u32,
         /// Who sent the message.
         sender: String,
     },
@@ -117,7 +129,7 @@ pub fn original_screen(
         Err(error) => return noted(error_text(s, error).headline),
     };
     let remote = match view {
-        OriginalView::Html(clean) => remote_note(clean.remote_images_removed(), images, sender),
+        OriginalView::Html(clean) => remote_note(clean, images, sender),
         OriginalView::Text(_) | OriginalView::Omitted => None,
     };
     match frame_document(view, images) {
@@ -131,27 +143,31 @@ pub fn original_screen(
     }
 }
 
-/// The line about remote images, `removed` of which were left out.
+/// The line about the remote images of `clean`.
 fn remote_note(
-    removed: u32,
+    clean: &CleanHtml,
     images: RemoteImages,
     sender: Option<&SenderImages>,
 ) -> Option<RemoteNote> {
     let address = |choice: &SenderImages| choice.sender.as_str().to_owned();
-    match images {
-        RemoteImages::Blocked if removed == 0 => None,
-        RemoteImages::Blocked => Some(RemoteNote::Blocked {
-            count: removed,
+    let (removed, trackers) = (clean.remote_images_removed(), clean.trackers_removed());
+    match (images, sender) {
+        (RemoteImages::Blocked, _) if removed > 0 => Some(RemoteNote::Blocked {
+            count: removed + trackers,
+            trackers,
             sender: sender.map(address),
         }),
-        RemoteImages::Allowed => sender.map(|choice| match choice.images {
+        (RemoteImages::Allowed, Some(choice)) => Some(match choice.images {
             RemoteImages::Allowed => RemoteNote::Remembered {
+                trackers,
                 sender: address(choice),
             },
             RemoteImages::Blocked => RemoteNote::Loaded {
+                trackers,
                 sender: address(choice),
             },
         }),
+        _ => (trackers > 0).then_some(RemoteNote::Trackers { count: trackers }),
     }
 }
 

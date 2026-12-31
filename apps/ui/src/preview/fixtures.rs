@@ -279,6 +279,7 @@ pub(crate) fn item(
         peer: Some(address(&peer_address(title))),
         joined: Vec::new(),
         blocked: false,
+        namesake: None,
         category: Category::Chat,
         last_message_at: Some(at),
         unread_count: unread,
@@ -350,10 +351,12 @@ pub(super) fn chat_rows_in(book: &PeopleBook, s: &Strings) -> Vec<ChatRowView> {
             received,
         ),
     ];
-    // Anna is pinned, Marek muted; Elena did not answer in time.
+    // Anna is pinned, Marek muted; Elena did not answer in time;
+    // Julia writes from a new address.
     items[0].pinned = true;
     items[1].muted = true;
     items[2].remind_at = Some(at(0, 13, 0));
+    items[4].namesake = Some(address("julia@nowak.example"));
     items
         .iter()
         .map(|item| row(item, book, NOW, &zone(), s))

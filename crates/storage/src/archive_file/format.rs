@@ -53,6 +53,9 @@ pub(super) struct ExportFileV1 {
     /// The blocked senders. A Pulse without this list leaves them unblocked.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     blocked: Vec<String>,
+    /// The confirmed senders. A Pulse without this list warns of them again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    confirmed: Vec<String>,
     /// The joined addresses. A Pulse without this list keeps a chat for each.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     joined: Vec<JoinedV1>,
@@ -247,6 +250,7 @@ impl ExportFileV1 {
             drafts: archive.drafts.into_iter().map(DraftV1::from).collect(),
             marked,
             blocked: archive.blocked.iter().map(ToString::to_string).collect(),
+            confirmed: archive.confirmed.iter().map(ToString::to_string).collect(),
             joined: archive
                 .joined
                 .iter()
@@ -273,6 +277,7 @@ impl ExportFileV1 {
             conversations: conversations_from_file(self.conversations, self.marked)?,
             drafts: collect(self.drafts, DraftV1::try_into)?,
             blocked: collect(self.blocked, |blocked| address(&blocked))?,
+            confirmed: collect(self.confirmed, |confirmed| address(&confirmed))?,
             joined: collect(self.joined, |joined| {
                 Ok(JoinedAddress {
                     address: address(&joined.address)?,

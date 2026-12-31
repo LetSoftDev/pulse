@@ -10,7 +10,8 @@ use crate::model::{
     Message, MessageContent, MessageLocation, Reaction, Reminder, Settings, UnreadableMessage,
 };
 use crate::ports::{
-    ArchiveRepo, BlockedSenderRepo, JoinedAddressRepo, KeyRepo, OutboxRepo, ReadMarkRepo,
+    ArchiveRepo, BlockedSenderRepo, ConfirmedSenderRepo, JoinedAddressRepo, KeyRepo, OutboxRepo,
+    ReadMarkRepo,
 };
 use crate::views::{ChatListItem, ChatListQuery, Correspondence, FileItem, FileQuery};
 use crate::{
@@ -69,7 +70,8 @@ pub trait AccountRepo: Send + Sync {
     /// everything that hangs off them, in one transaction. When none are
     /// left, the same call deletes the rest: conversations, drafts,
     /// folders, cursors, the account row, contacts no remaining
-    /// conversation refers to, and with the last account the joined addresses. Returns the blobs of the deleted rows
+    /// conversation refers to, and with the last account the joined addresses and the
+    /// confirmed senders. Returns the blobs of the deleted rows
     /// (downloaded attachments, outbox MIME, and with the last step draft
     /// files): the caller deletes them from the
     /// [`BlobStore`](crate::ports::BlobStore) after this call, so a crash
@@ -415,6 +417,7 @@ pub trait Store:
     + ArchiveRepo
     + BlobRefRepo
     + BlockedSenderRepo
+    + ConfirmedSenderRepo
     + ContactRepo
     + ConversationRepo
     + DraftRepo
@@ -435,6 +438,7 @@ impl<T> Store for T where
         + ArchiveRepo
         + BlobRefRepo
         + BlockedSenderRepo
+        + ConfirmedSenderRepo
         + ContactRepo
         + ConversationRepo
         + DraftRepo

@@ -271,11 +271,14 @@ fn typed(conn: &Connection, job: &OutboxJob) -> Result<Option<Typed>, StorageErr
     )
 }
 
-/// A conversation's counters after one of its messages was deleted.
-/// `has_direct` and `user_sent` stay: they only ever decide the category
-/// towards "Chat", which writing to someone asked for anyway.
+/// A conversation's counters after a send in it was cancelled. Without another
+/// message of the user's they have not written there: whom they wrote to is
+/// known to Pulse (ADR 0039). `has_direct` stays: it only ever decides the
+/// category towards "Chat".
 const FORGET_MESSAGE_SQL: &str = "\
     UPDATE conversations SET message_count = message_count - 1,
+        user_sent = EXISTS (SELECT 1 FROM messages
+                            WHERE conversation_id = ?1 AND direction = 'out'),
         last_message_at = (SELECT max(date) FROM messages WHERE conversation_id = ?1)
     WHERE id = ?1";
 

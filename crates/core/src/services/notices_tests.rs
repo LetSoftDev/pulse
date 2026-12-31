@@ -522,3 +522,24 @@ async fn people_have_their_names_from_the_address_book() {
     let expected = [mum(), mum(), Some("Ben".to_owned()), mum(), mum(), None];
     assert_eq!(names.collect::<Vec<_>>(), expected);
 }
+
+/// The notice is all that is seen of a forged sender, so it has the address.
+#[tokio::test]
+async fn a_known_name_on_a_new_address_comes_with_the_address() {
+    let f = fixture().await;
+    let anna = ("anna@work.example", Some("Anna Novak"));
+    f.receive("a1@x.example", anna.0, anna.1, "Hi").await;
+    let answer = incoming("a2@x.example", OWNER, &[anna.0], 2_000);
+    f.store_one(answer).await;
+    let known = f.receive("a3@x.example", anna.0, anna.1, "Hi").await;
+    let new = f
+        .receive("s1@x.example", "x@other.example", anna.1, "Pay")
+        .await;
+    f.service.new_mail(&[known, new]).await.unwrap();
+    let senders = f.notifier.notices().into_iter().map(|notice| match notice {
+        Notice::NewMessage { sender, .. } => sender.unwrap(),
+        other => panic!("{other:?}"),
+    });
+    let senders: Vec<_> = senders.collect();
+    assert_eq!(senders, ["Anna Novak", "x@other.example (Anna Novak)"]);
+}

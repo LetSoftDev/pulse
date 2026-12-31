@@ -9,6 +9,7 @@ use rusqlite::{Connection, params};
 use super::SqliteStore;
 use super::blocked_senders::unblock_own;
 use super::codec::{address, decode_addresses, encode_addresses, first_row, parse, text};
+use super::confirmed_senders::prune_confirmed;
 use super::contacts::prune_contacts;
 use super::deletion::remove_messages;
 use super::joined_addresses::{prune_joined, separate_own};
@@ -152,6 +153,7 @@ fn delete_account_batch(
         conn.execute("DELETE FROM accounts WHERE id = ?1", [id.to_string()])?;
         prune_contacts(conn)?;
         prune_joined(conn)?;
+        prune_confirmed(conn)?;
     }
     Ok(DeletionStep {
         blobs,

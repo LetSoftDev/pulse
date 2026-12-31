@@ -42,6 +42,8 @@ pub(super) struct State {
     pub(super) image_senders: Vec<ImageSender>,
     /// Blocked senders (the SQLite store's `blocked_senders`).
     pub(super) blocked: BTreeSet<EmailAddress>,
+    /// Confirmed senders (the SQLite store's `confirmed_senders`).
+    pub(super) confirmed: BTreeSet<EmailAddress>,
     /// Joined addresses (the SQLite store's `joined_addresses`).
     pub(super) joined: Vec<JoinedAddress>,
     /// The user's keys (the SQLite store's `own_keys`).

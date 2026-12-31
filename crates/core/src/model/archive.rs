@@ -65,6 +65,8 @@ pub struct Archive {
     pub drafts: Vec<ArchivedDraft>,
     /// The blocked senders.
     pub blocked: Vec<EmailAddress>,
+    /// The confirmed senders.
+    pub confirmed: Vec<EmailAddress>,
     /// The addresses joined to others.
     pub joined: Vec<JoinedAddress>,
 }
@@ -249,6 +251,7 @@ impl fmt::Debug for Archive {
             .field("conversations", &self.conversations.len())
             .field("drafts", &self.drafts.len())
             .field("blocked", &self.blocked.len())
+            .field("confirmed", &self.confirmed.len())
             .field("joined", &self.joined.len())
             .finish_non_exhaustive()
     }
@@ -381,6 +384,7 @@ mod tests {
                 }],
             }],
             blocked: vec![addr("secret@pulse.example")],
+            confirmed: vec![addr("secret@pulse.example")],
             joined: vec![JoinedAddress {
                 address: addr("secret@pulse.example"),
                 main: addr("secret@work.example"),

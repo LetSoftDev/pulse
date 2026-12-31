@@ -21,14 +21,14 @@ pub trait ArchiveRepo: Send + Sync {
     /// [`Contact::sort_key`]; for those accounts, what the user
     /// set for each conversation ([`PendingChoice::of`]) and the pending
     /// choices not used yet; and their drafts with the key and
-    /// title of their conversation; the blocked senders; and the joined
+    /// title of their conversation; the blocked and the confirmed senders; and the joined
     /// addresses. Choices and
     /// drafts come in no particular order.
     async fn archive_rows(&self) -> CoreResult<ArchiveRows>;
 
     /// Writes `rows` in one transaction: the settings are replaced; the
     /// accounts and contacts inserted (an address listed twice keeps the
-    /// first name given); the senders blocked and the addresses
+    /// first name given); the senders blocked or confirmed and the addresses
     /// joined, but for those of the accounts; the choices stored as pending (one per account and key, the
     /// last wins); and for every non-empty draft its
     /// conversation is created (title from the draft, created at `now`,
@@ -56,6 +56,8 @@ pub struct ArchiveRows {
     pub drafts: Vec<DraftRow>,
     /// The blocked senders.
     pub blocked: Vec<EmailAddress>,
+    /// The confirmed senders.
+    pub confirmed: Vec<EmailAddress>,
     /// The addresses joined to others, in the order they were joined.
     pub joined: Vec<JoinedAddress>,
 }
@@ -88,6 +90,8 @@ pub struct RestoreRows {
     pub keys: Vec<OwnKey>,
     /// The blocked senders.
     pub blocked: Vec<EmailAddress>,
+    /// The confirmed senders.
+    pub confirmed: Vec<EmailAddress>,
     /// The addresses joined to others, in the order they were joined.
     pub joined: Vec<JoinedAddress>,
 }
@@ -180,6 +184,7 @@ impl fmt::Debug for ArchiveRows {
             .field("choices", &self.choices.len())
             .field("drafts", &self.drafts.len())
             .field("blocked", &self.blocked.len())
+            .field("confirmed", &self.confirmed.len())
             .field("joined", &self.joined.len())
             .finish_non_exhaustive()
     }
@@ -202,6 +207,7 @@ impl fmt::Debug for RestoreRows {
             .field("choices", &self.choices.len())
             .field("drafts", &self.drafts.len())
             .field("blocked", &self.blocked.len())
+            .field("confirmed", &self.confirmed.len())
             .field("joined", &self.joined.len())
             .finish_non_exhaustive()
     }
@@ -291,6 +297,7 @@ mod tests {
                 draft,
             }],
             blocked: vec![addr("secret@pulse.example")],
+            confirmed: vec![addr("secret@pulse.example")],
             joined: Vec::new(),
         };
         let restored = RestoreRows {
@@ -311,6 +318,7 @@ mod tests {
             }],
             keys: Vec::new(),
             blocked: vec![addr("secret@pulse.example")],
+            confirmed: vec![addr("secret@pulse.example")],
             joined: Vec::new(),
         };
         let debugs = [

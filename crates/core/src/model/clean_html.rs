@@ -11,7 +11,7 @@ pub enum RemoteImages {
     /// Remote images are left out, and counted.
     #[default]
     Blocked,
-    /// `http` and `https` images stay.
+    /// `http` and `https` images stay, but for tracking pictures.
     Allowed,
 }
 
@@ -24,6 +24,7 @@ pub enum RemoteImages {
 pub struct CleanHtml {
     html: String,
     remote_images_removed: u32,
+    trackers_removed: u32,
     embedded_images_missing: u32,
 }
 
@@ -36,7 +37,17 @@ impl CleanHtml {
         Self {
             html,
             remote_images_removed,
+            trackers_removed: 0,
             embedded_images_missing: 0,
+        }
+    }
+
+    /// The same HTML, without the `removed` tracking pictures it had.
+    #[must_use]
+    pub fn with_trackers_removed(self, removed: u32) -> Self {
+        Self {
+            trackers_removed: removed,
+            ..self
         }
     }
 
@@ -63,6 +74,15 @@ impl CleanHtml {
         self.remote_images_removed
     }
 
+    /// How many tracking pictures were left out: remote images a pixel or two
+    /// large, or hidden. They never load, and are not among
+    /// [`Self::remote_images_removed`]. None found does not mean that nothing
+    /// tracks: any remote image can.
+    #[must_use]
+    pub fn trackers_removed(&self) -> u32 {
+        self.trackers_removed
+    }
+
     /// In how many places a picture the message carries inside itself
     /// (`cid:`) is left out: it was not given to the codec, or cannot be
     /// shown. A picture used twice counts twice, like a remote one.
@@ -77,6 +97,7 @@ impl fmt::Debug for CleanHtml {
         f.debug_struct("CleanHtml")
             .field("bytes", &self.html.len())
             .field("remote_images_removed", &self.remote_images_removed)
+            .field("trackers_removed", &self.trackers_removed)
             .field("embedded_images_missing", &self.embedded_images_missing)
             .finish()
     }
@@ -92,7 +113,7 @@ mod tests {
         let shown = format!("{clean:?}");
         assert_eq!(
             shown,
-            "CleanHtml { bytes: 22, remote_images_removed: 2, embedded_images_missing: 1 }"
+            "CleanHtml { bytes: 22, remote_images_removed: 2, trackers_removed: 0, embedded_images_missing: 1 }"
         );
         assert!(!shown.contains("Anna"));
     }

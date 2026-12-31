@@ -133,6 +133,7 @@ fn archive() -> Archive {
             }],
         }],
         blocked: vec![addr("win@casino.example")],
+        confirmed: vec![addr("anna@new.example")],
         joined: vec![JoinedAddress {
             address: addr("anna@home.example"),
             main: addr("anna@corp.example"),
@@ -170,6 +171,7 @@ async fn a_tampered_file_fails() {
         conversations: Vec::new(),
         drafts: Vec::new(),
         blocked: Vec::new(),
+        confirmed: Vec::new(),
         joined: Vec::new(),
     };
     let sealed = codec().seal(empty, secret(PASSPHRASE)).await.unwrap();
@@ -397,6 +399,7 @@ async fn a_file_without_the_later_fields_opens() {
     assert!(!conversation.pinned && !conversation.muted);
     assert_eq!((conversation.reminder, conversation.lock), (None, None));
     assert!(opened.blocked.is_empty() && opened.joined.is_empty());
+    assert!(opened.confirmed.is_empty());
 }
 
 #[tokio::test]

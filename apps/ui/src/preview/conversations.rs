@@ -17,7 +17,7 @@ use super::reactions::{emoji_picker, reactions_timeline, undo_pill};
 use super::send_later::later_timeline;
 use super::sign_in_code::{codes_header, codes_timeline};
 use super::threads::{thread_header, thread_recipients, thread_timeline};
-use crate::components::{BlockedLine, Composer, ConfirmDialog};
+use crate::components::{BlockedLine, Composer, ConfirmDialog, NewAddressLine};
 use crate::context::{use_language, use_strings};
 use crate::i18n::Strings;
 use crate::screens::{ConversationPane, DesktopLayout, OriginalPane, Tab};
@@ -70,11 +70,16 @@ enum Shown {
     Sender,
     /// Anna's conversation once she is blocked.
     Blocked,
+    /// Somebody else who calls themselves Anna.
+    NewAddress,
     /// Invitations from Anna instead.
     Meetings,
     /// Mail with two addresses of Anna instead.
     Joined,
 }
+
+/// The address of somebody who calls themselves Anna.
+const NEW_ADDRESS: &str = "anna.novak@letters.example";
 
 pub(super) fn conversation() -> Element {
     conversation_screen(Shown::Plain)
@@ -174,6 +179,10 @@ pub(super) fn conversation_block() -> Element {
 
 pub(super) fn conversation_blocked() -> Element {
     conversation_screen(Shown::Blocked)
+}
+
+pub(super) fn conversation_new_address() -> Element {
+    conversation_screen(Shown::NewAddress)
 }
 
 pub(super) fn conversation_meetings() -> Element {
@@ -277,6 +286,11 @@ fn conversation_screen(shown: Shown) -> Element {
             blocked: true,
             ..rows[0].clone()
         },
+        Shown::NewAddress => ChatRowView {
+            title: "Anna Novak".to_owned(),
+            address: Some(NEW_ADDRESS.to_owned()),
+            ..rows[0].clone()
+        },
         Shown::Joined => ChatRowView {
             address: Some(receivers().options.join(", ")),
             ..rows[0].clone()
@@ -320,6 +334,15 @@ fn conversation_screen(shown: Shown) -> Element {
                         if blocked {
                             BlockedLine { onunblock: |()| {} }
                         } else {
+                        if shown == Shown::NewAddress {
+                            NewAddressLine {
+                                known: "anna@northfold.example",
+                                address: NEW_ADDRESS,
+                                onsame: |()| {},
+                                onfine: |()| {},
+                                onblock: |()| {},
+                            }
+                        }
                         Composer {
                             text: "One month is fine",
                             files,
@@ -429,14 +452,16 @@ fn friday_search(items: &[TimelineItem]) -> ChatSearchView {
     }
 }
 
-/// An HTML original, as the core cleaned it, with two remote images left
-/// out and a picture of its own that could not be fetched.
+/// An HTML original, as the core cleaned it, with remote images left out,
+/// some of them trackers, and a picture of its own that could not be fetched.
 pub(super) fn conversation_original() -> Element {
     let html = "<h2 style=\"font-family:Georgia,serif\">Moving day</h2>\
         <p>Hi Anna,</p><p>The van is booked for <b>Saturday at 9</b>. \
         Bring the keys and the blue boxes.</p>\
         <p><a href=\"https://moving.pulse.example/plan\">The plan</a></p>";
-    let clean = CleanHtml::new(html.into(), 2).with_embedded_missing(1);
+    let clean = CleanHtml::new(html.into(), 9)
+        .with_trackers_removed(3)
+        .with_embedded_missing(1);
     original_of(
         OriginalView::Html(clean),
         Pictures::Failed,
@@ -447,7 +472,7 @@ pub(super) fn conversation_original() -> Element {
 /// An original whose sender's remote images load without asking.
 pub(super) fn conversation_original_remembered() -> Element {
     let html = "<p>Hi Anna,</p><p>The photos of the flat are below.</p>";
-    let clean = CleanHtml::new(html.into(), 0);
+    let clean = CleanHtml::new(html.into(), 0).with_trackers_removed(1);
     original_of(
         OriginalView::Html(clean),
         Pictures::NotAsked,

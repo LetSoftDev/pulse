@@ -335,7 +335,7 @@ pub(crate) mod tests {
     }
 
     fn html(tree: &Tree) -> String {
-        crate::html_write::to_html(tree, usize::MAX).unwrap()
+        crate::html_write::to_html(tree, usize::MAX).unwrap().html
     }
 
     #[test]

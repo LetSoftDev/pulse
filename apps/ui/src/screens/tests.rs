@@ -438,7 +438,7 @@ fn original(remote: u32) -> String {
                 OriginalPane {
                     document: Some("<p>Hi</p>".to_owned()),
                     note: None,
-                    remote: Some(RemoteNote::Blocked { count: 2, sender: Some("news@shop.example".into()) }),
+                    remote: Some(RemoteNote::Blocked { count: 2, trackers: 0, sender: Some("news@shop.example".into()) }),
                     pictures: None,
                     notice: None,
                     onback: |()| {},
@@ -514,7 +514,10 @@ fn an_original_that_cannot_be_shown_says_why() {
 #[test]
 fn the_gallery_shows_html_and_text_originals() {
     let html = gallery("conversation-original");
-    assert!(html.contains("2 remote images aren’t shown."), "{html}");
+    assert!(
+        html.contains("12 remote images aren’t shown, 3 of them trackers."),
+        "{html}"
+    );
     assert!(html.contains("Saturday at 9"), "{html}");
     let text = gallery("conversation-original-text");
     assert!(text.contains("&#60;pre style="), "{text}");

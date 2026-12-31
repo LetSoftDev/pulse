@@ -1,17 +1,30 @@
 //! Writes the budgeted tree (`html_tree.rs`) back out as HTML, with
 //! `html5ever`'s serializer: well-formed, escaped, and at most a given
 //! length, so `ammonia` only ever parses bounded, well-formed HTML.
+//! Tracking pictures (`trackers.rs`) are left out here: only the tree shows
+//! all attributes of an element, and what is around it, at once.
 
+use std::cell::RefCell;
 use std::io;
 
 use html5ever::serialize::{Serialize, SerializeOpts, Serializer, TraversalScope, serialize};
 
 use crate::html_tree::{Tree, Visit};
+use crate::trackers::Trackers;
+
+/// HTML written from a tree.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Written {
+    /// The HTML.
+    pub html: String,
+    /// How many tracking pictures were left out.
+    pub trackers: u32,
+}
 
 /// The HTML of what the parser put in the root `<html>` element (a
 /// fragment, as `ammonia` parses it), or `None` if it is over
 /// `max_bytes`.
-pub(crate) fn to_html(tree: &Tree, max_bytes: usize) -> Option<String> {
+pub(crate) fn to_html(tree: &Tree, max_bytes: usize) -> Option<Written> {
     let mut out = Bounded {
         bytes: Vec::new(),
         max: max_bytes,
@@ -23,22 +36,46 @@ pub(crate) fn to_html(tree: &Tree, max_bytes: usize) -> Option<String> {
         scripting_enabled: false,
         ..SerializeOpts::default()
     };
-    serialize(&mut out, &Html(tree), opts).ok()?;
-    String::from_utf8(out.bytes).ok()
+    let html = Html {
+        tree,
+        trackers: RefCell::default(),
+    };
+    serialize(&mut out, &html, opts).ok()?;
+    Some(Written {
+        html: String::from_utf8(out.bytes).ok()?,
+        trackers: html.trackers.into_inner().found(),
+    })
 }
 
 /// The tree's HTML fragment, for `html5ever`'s serializer.
-struct Html<'a>(&'a Tree);
+struct Html<'a> {
+    tree: &'a Tree,
+    /// In a cell, as the serializer only lends the document.
+    trackers: RefCell<Trackers>,
+}
 
 impl Serialize for Html<'_> {
     fn serialize<S: Serializer>(&self, out: &mut S, _: TraversalScope) -> io::Result<()> {
-        self.0.walk(|visit| match visit {
+        let mut trackers = self.trackers.borrow_mut();
+        // A picture has nothing in it: its end comes next.
+        let mut left_out = false;
+        self.tree.walk(|visit| match visit {
             Visit::Start(name, attrs) => {
+                left_out = trackers.starts(name, attrs);
+                if left_out {
+                    return Ok(());
+                }
                 let attrs = attrs.iter().map(|attr| (&attr.name, &attr.value[..]));
                 out.start_elem(name.clone(), attrs)
             }
             Visit::Text(text) => out.write_text(text),
-            Visit::End(name) => out.end_elem(name.clone()),
+            Visit::End(name) => {
+                trackers.ends();
+                if std::mem::take(&mut left_out) {
+                    return Ok(());
+                }
+                out.end_elem(name.clone())
+            }
         })
     }
 }
@@ -67,6 +104,10 @@ impl io::Write for Bounded {
 mod tests {
     use super::*;
     use crate::html_tree::tests::{element, rooted};
+
+    fn to_html(tree: &Tree, max_bytes: usize) -> Option<String> {
+        super::to_html(tree, max_bytes).map(|written| written.html)
+    }
 
     #[test]
     fn deep_trees_need_no_recursion_and_long_html_is_refused() {

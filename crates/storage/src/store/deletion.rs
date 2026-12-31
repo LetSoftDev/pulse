@@ -38,7 +38,7 @@ const CONVERSATIONS_SQL: &str = "\
 const DELETE_SQL: &str = "DELETE FROM messages WHERE id IN (SELECT value FROM json_each(?1))";
 
 /// A conversation's counters from its remaining messages. `has_direct`,
-/// `user_sent` and the category stay, as after a cancelled send.
+/// `user_sent` and the category stay: the user did write there.
 const RECOUNT_SQL: &str = "\
     UPDATE conversations SET
         message_count = (SELECT count(*) FROM messages WHERE conversation_id = ?1),

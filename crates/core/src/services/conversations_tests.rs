@@ -2,14 +2,19 @@
 
 use super::*;
 // Repo traits must be in scope to call their methods on a concrete store.
-use crate::model::Account;
-use crate::ports::{AccountRepo, ConversationRepo, MessageRepo};
-use crate::testing::fixtures::{OWNER, account, addr, batch, incoming};
-use crate::testing::{FixedClock, InMemoryStore};
-use crate::{CoreError, Timestamp};
+use crate::model::{Account, FiledMessage};
+use crate::ports::{
+    AccountRepo, BlockedSenderRepo, ConversationRepo, JoinedAddressRepo, MessageRepo, OutboxRepo,
+    QueuedSend, SettingsRepo,
+};
+use crate::testing::fixtures::{OWNER, account, addr, batch, incoming, mailbox};
+use crate::testing::{FakeAddressBook, FixedClock, InMemoryStore};
+use crate::{BlobId, Timestamp};
 
 struct Setup {
     store: Arc<InMemoryStore>,
+    system_book: Arc<FakeAddressBook>,
+    book: Arc<AddressBookService>,
     service: ConversationService,
     receiver: crate::events::EventStream,
     account: crate::model::Account,
@@ -22,9 +27,14 @@ async fn setup() -> Setup {
     let events = EventBus::default();
     let receiver = events.subscribe();
     let clock = Arc::new(FixedClock::new(Timestamp::from_millis(77)));
-    let service = ConversationService::new(store.clone(), clock, events);
+    let address_book = Arc::new(FakeAddressBook::new());
+    let book = AddressBookService::new(address_book.clone(), store.clone(), EventBus::default());
+    let book = Arc::new(book);
+    let service = ConversationService::new(store.clone(), clock, events, book.clone());
     Setup {
         store,
+        system_book: address_book,
+        book,
         service,
         receiver,
         account,
@@ -411,4 +421,158 @@ async fn a_chat_of_an_account_being_removed_is_not_found() {
     s.store.begin_account_deletion(s.account.id).await.unwrap();
     let error = s.service.chat(id).await.unwrap_err();
     assert!(matches!(error, CoreError::NotFound(_)), "{error:?}");
+}
+
+const ANNA: &str = "anna@work.example";
+const STRANGER: &str = "x@other.example";
+
+impl Setup {
+    /// Stores a letter from `from`, who calls themselves Anna Novak; its chat.
+    async fn letter(&self, id: &str, from: &str) -> ConversationId {
+        let mut message = incoming(id, from, &[OWNER], 1_000);
+        message.from = mailbox(from, Some("Anna Novak"));
+        self.stored(message).await
+    }
+
+    /// Stores what the user wrote to `to`; its chat.
+    async fn answer(&self, id: &str, to: &str) -> ConversationId {
+        self.stored(incoming(id, OWNER, &[to], 2_000)).await
+    }
+
+    async fn stored(&self, message: crate::model::IncomingMessage) -> ConversationId {
+        let mail = batch(&self.account, vec![message], None);
+        self.store.ingest(&mail).await.unwrap().conversations[0]
+    }
+
+    async fn namesake(&self, chat: ConversationId) -> Option<String> {
+        let row = self.service.chat(chat).await.unwrap();
+        let query = ChatListQuery::new(row.category);
+        let query = if row.archived {
+            query.archived()
+        } else {
+            query
+        };
+        let listed = self.service.chat_list(&query).await.unwrap();
+        let mut listed = listed.into_iter();
+        let listed = listed.find(|one| one.conversation_id == chat).unwrap();
+        assert!(listed == row, "the list and the chat say the same");
+        row.namesake.map(|address| address.to_string())
+    }
+}
+
+/// Somebody else's name on a new address is noticed until the user answers.
+#[tokio::test]
+async fn a_known_name_on_a_new_address_is_noticed_until_the_user_answers() {
+    let s = setup().await;
+    let anna = s.letter("a1@x.example", ANNA).await;
+    let stranger = s.letter("s1@x.example", STRANGER).await;
+    assert_eq!(s.namesake(stranger).await, None, "the user knows neither");
+    s.answer("a2@x.example", ANNA).await;
+    assert_eq!(s.namesake(stranger).await.as_deref(), Some(ANNA));
+    assert_eq!(s.namesake(anna).await, None);
+    s.answer("s2@x.example", STRANGER).await;
+    assert_eq!(s.namesake(stranger).await, None);
+}
+
+#[tokio::test]
+async fn a_confirmed_joined_or_blocked_sender_is_not_warned_of() {
+    let mut s = setup().await;
+    s.letter("a1@x.example", ANNA).await;
+    s.answer("a2@x.example", ANNA).await;
+    let fine = s.letter("f1@x.example", "f@other.example").await;
+    let spam = s.letter("b1@x.example", "b@other.example").await;
+    let same = s.letter("h1@x.example", "anna@home.example").await;
+    for chat in [fine, spam, same] {
+        assert_eq!(s.namesake(chat).await.as_deref(), Some(ANNA));
+    }
+
+    s.service
+        .confirm_sender(&addr("f@other.example"))
+        .await
+        .unwrap();
+    let account = s.account.id;
+    assert_eq!(
+        s.receiver.recv().await,
+        Some(CoreEvent::ConversationsChanged { account })
+    );
+    assert_eq!(s.namesake(fine).await, None);
+    s.store
+        .block_sender(&addr("b@other.example"))
+        .await
+        .unwrap();
+    assert_eq!(s.namesake(spam).await, None);
+    let (work, home) = (addr(ANNA), addr("anna@home.example"));
+    s.store.join_addresses(&work, &home).await.unwrap();
+    let next = s.letter("h2@x.example", "anna@home.example").await;
+    assert_eq!(s.namesake(next).await, None);
+}
+
+/// Lists send in many names from one address, and in one name from many.
+#[tokio::test]
+async fn newsletters_and_threads_are_not_warned_of() {
+    let s = setup().await;
+    s.letter("a1@x.example", ANNA).await;
+    s.answer("a2@x.example", ANNA).await;
+    let from_list = s.letter("n1@x.example", "no-reply@list.example").await;
+    let row = s.service.chat(from_list).await.unwrap();
+    assert_eq!(row.category, Category::Newsletter);
+    assert_eq!(s.namesake(from_list).await, None);
+    let mut thread = incoming("t1@x.example", STRANGER, &[OWNER, "ben@x.example"], 1_000);
+    thread.from = mailbox(STRANGER, Some("Anna Novak"));
+    thread.subject = Some("Anna Novak".into());
+    let thread = s.stored(thread).await;
+    assert_eq!(s.namesake(thread).await, None);
+}
+
+#[tokio::test]
+async fn the_address_book_knows_names_while_it_is_shown() {
+    let s = setup().await;
+    s.system_book.add("Anna Novak", &[ANNA]);
+    let stranger = s.letter("s1@x.example", STRANGER).await;
+    assert_eq!(s.namesake(stranger).await, None);
+    let mut settings = s.store.settings().await.unwrap();
+    settings.show_contacts = true;
+    s.store.save_settings(&settings).await.unwrap();
+    s.book.read().await.unwrap();
+    assert_eq!(s.namesake(stranger).await.as_deref(), Some(ANNA));
+}
+
+/// Nothing went out, so the address is as new as before.
+#[tokio::test]
+async fn an_answer_that_was_cancelled_does_not_end_the_warning() {
+    let s = setup().await;
+    s.letter("a1@x.example", ANNA).await;
+    s.answer("a2@x.example", ANNA).await;
+    let stranger = s.letter("s1@x.example", STRANGER).await;
+    let own = s.account.own_addresses();
+    let now = Timestamp::from_millis(2_000);
+    let answer = QueuedSend {
+        account_id: s.account.id,
+        message: FiledMessage::new(&own, incoming("s2@x.example", OWNER, &[STRANGER], 2_000)),
+        mime_blob: BlobId::new(),
+        now,
+        due: now,
+        send_at: None,
+        clears_draft: None,
+        typed: None,
+    };
+    let job = s.store.enqueue(&answer).await.unwrap();
+    assert_eq!(s.namesake(stranger).await, None);
+    s.store.cancel_job(job.id, None).await.unwrap();
+    assert_eq!(s.namesake(stranger).await.as_deref(), Some(ANNA));
+}
+
+/// What search asks for its hits, some of which may be gone.
+#[tokio::test]
+async fn several_chats_come_in_the_order_asked_for_without_those_gone() {
+    let s = setup().await;
+    let anna = s.letter("a1@x.example", ANNA).await;
+    s.answer("a2@x.example", ANNA).await;
+    let stranger = s.letter("s1@x.example", STRANGER).await;
+    let asked = [stranger, ConversationId::new(), anna];
+    let chats = s.service.chats(&asked).await.unwrap();
+    let ids: Vec<_> = chats.iter().map(|chat| chat.conversation_id).collect();
+    assert_eq!(ids, [stranger, anna]);
+    assert_eq!(chats[0].namesake, Some(addr(ANNA)));
+    assert_eq!(chats[1].namesake, None);
 }

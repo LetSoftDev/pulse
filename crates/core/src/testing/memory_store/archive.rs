@@ -56,6 +56,7 @@ impl ArchiveRepo for InMemoryStore {
             choices: set.chain(pending).collect(),
             drafts,
             blocked: state.blocked.iter().cloned().collect(),
+            confirmed: state.confirmed.iter().cloned().collect(),
             joined: state.joined.clone(),
         })
     }
@@ -70,6 +71,7 @@ impl ArchiveRepo for InMemoryStore {
         rows.check()?;
         state.settings = Some(rows.settings);
         state.blocked.extend(rows.blocked.iter().cloned());
+        state.confirmed.extend(rows.confirmed.iter().cloned());
         state.joined.clone_from(&rows.joined);
         for account in &rows.accounts {
             separate_own(&mut state, account)?;

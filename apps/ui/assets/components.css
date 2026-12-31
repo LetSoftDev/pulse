@@ -559,7 +559,7 @@ a.btn-primary {
   color: var(--muted);
 }
 
-/* Why a chat came back: its reminder. */
+/* What is special about a chat: a new address, or its reminder came. */
 .chat-tag {
   flex: none;
   font: var(--text-meta-strong);
@@ -1388,6 +1388,40 @@ a.btn-primary {
   min-width: 0;
   margin: 0;
   text-wrap: pretty;
+}
+
+/* Somebody writes from a new address under a known name. */
+.new-address {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--gap-s);
+  margin-bottom: var(--gap-s);
+  padding: 10px 10px 10px 14px;
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+}
+
+.new-address p {
+  flex: 1 1 260px;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap-s);
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+.new-address p svg {
+  flex: none;
+}
+
+.new-address-answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-s);
 }
 
 /* The composer. */

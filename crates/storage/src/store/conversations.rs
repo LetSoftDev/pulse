@@ -302,6 +302,7 @@ fn chat_list_item(row: &Row<'_>) -> Result<ChatListItem, StorageError> {
             .and_then(|key| key.peer().cloned()),
         joined: decode_addresses(joined.as_deref().unwrap_or_default())?,
         blocked: row.get(17)?,
+        namesake: None,
         category: enum_value(&text(row, 3)?, Category::parse, "category")?,
         last_message_at: row.get::<_, Option<i64>>(4)?.map(Timestamp::from_millis),
         unread_count: row.get(5)?,

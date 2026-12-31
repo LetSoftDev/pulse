@@ -5,28 +5,35 @@ use std::sync::Arc;
 use crate::events::{CoreEvent, EventBus};
 use crate::model::Category;
 use crate::ports::{Clock, Store};
-use crate::services::message_views;
+use crate::services::{AddressBookService, fill_namesakes, message_views};
 use crate::views::{ChatListItem, ChatListQuery, MessageView};
-use crate::{AccountId, ConversationId, CoreResult, EmailAddress, Mailbox, MessageId};
+use crate::{AccountId, ConversationId, CoreError, CoreResult, EmailAddress, Mailbox, MessageId};
 
 /// What the chat list and conversation screens call.
 pub struct ConversationService {
     store: Arc<dyn Store>,
     clock: Arc<dyn Clock>,
     events: EventBus,
+    address_book: Arc<AddressBookService>,
 }
 
 impl ConversationService {
     /// Largest page of messages returned at once.
     pub const MAX_PAGE: u32 = 200;
 
-    /// Creates the service.
+    /// Creates the service; `address_book` knows some of the people.
     #[must_use]
-    pub fn new(store: Arc<dyn Store>, clock: Arc<dyn Clock>, events: EventBus) -> Self {
+    pub fn new(
+        store: Arc<dyn Store>,
+        clock: Arc<dyn Clock>,
+        events: EventBus,
+        address_book: Arc<AddressBookService>,
+    ) -> Self {
         Self {
             store,
             clock,
             events,
+            address_book,
         }
     }
 
@@ -58,15 +65,43 @@ impl ConversationService {
             limit: query.limit.min(ChatListQuery::MAX_LIMIT),
             ..query.clone()
         };
-        self.store.chat_list(&query).await
+        let mut chats = self.store.chat_list(&query).await?;
+        fill_namesakes(&*self.store, &self.address_book.book(), &mut chats).await?;
+        Ok(chats)
     }
 
     /// The chat-list row of one conversation, as [`Self::chat_list`]
-    /// fills it: for the conversation header and for search hits, which
-    /// carry only ids. `NotFound` if it is missing, or its account is being
-    /// removed (the chat lists already leave those out).
+    /// fills it: for the conversation header. `NotFound` if it is missing, or
+    /// its account is being removed (the chat lists already leave those out).
     pub async fn chat(&self, id: ConversationId) -> CoreResult<ChatListItem> {
-        self.store.chat_row(id).await
+        let chat = self.chats(&[id]).await?.pop();
+        chat.ok_or_else(|| CoreError::NotFound("conversation".into()))
+    }
+
+    /// The rows of the conversations `ids`, in this order, without those that
+    /// are gone or whose account is being removed.
+    pub async fn chats(&self, ids: &[ConversationId]) -> CoreResult<Vec<ChatListItem>> {
+        let mut chats = Vec::with_capacity(ids.len());
+        for id in ids {
+            match self.store.chat_row(*id).await {
+                Ok(chat) => chats.push(chat),
+                Err(CoreError::NotFound(_)) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        fill_namesakes(&*self.store, &self.address_book.book(), &mut chats).await?;
+        Ok(chats)
+    }
+
+    /// See [`Pulse::confirm_sender`](crate::facade::Pulse::confirm_sender).
+    pub async fn confirm_sender(&self, address: &EmailAddress) -> CoreResult<()> {
+        self.store.confirm_sender(address).await?;
+        for account in self.store.accounts().await? {
+            self.events.publish(CoreEvent::ConversationsChanged {
+                account: account.id,
+            });
+        }
+        Ok(())
     }
 
     /// Messages of a conversation, oldest first; `limit` is clamped to

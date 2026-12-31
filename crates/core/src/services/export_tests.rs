@@ -330,6 +330,7 @@ async fn an_export_with_bad_settings_is_not_imported() {
         conversations: Vec::new(),
         drafts: Vec::new(),
         blocked: Vec::new(),
+        confirmed: Vec::new(),
         joined: Vec::new(),
     };
     let file = target
@@ -414,6 +415,7 @@ async fn a_refused_import_stores_no_file() {
         conversations: Vec::new(),
         drafts: vec![draft],
         blocked: Vec::new(),
+        confirmed: Vec::new(),
         joined: Vec::new(),
     };
     let file = target

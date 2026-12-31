@@ -70,8 +70,8 @@ pub fn ChatRow(
                     span { class: "time", {row.time} }
                 }
                 span { class: "chat-row-bottom",
-                    if let Some(reminder) = row.reminder {
-                        span { class: "chat-tag", {reminder} }
+                    if let Some(tag) = row.tag {
+                        span { class: "chat-tag", {tag} }
                     }
                     span { class: preview_class, {row.preview} }
                     if let Some(badge) = row.unread {

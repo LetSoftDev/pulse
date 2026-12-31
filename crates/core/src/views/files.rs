@@ -2,10 +2,9 @@
 
 use std::fmt;
 
-use icu_normalizer::DecomposingNormalizerBorrowed;
-
 use super::SharedFile;
 use crate::model::{AttachmentMeta, Direction};
+use crate::rules::fold_accents;
 use crate::{ConversationId, Mailbox, MessageId};
 
 /// Which files.
@@ -49,24 +48,13 @@ impl FileQuery {
             Some(FileKind::Photos) => file.is_photo(),
             Some(FileKind::Documents) => !file.is_photo(),
         };
-        let text = fold(self.text.trim());
-        let has = |value: &str| fold(value).contains(&text);
+        let text = fold_accents(self.text.trim());
+        let has = |value: &str| fold_accents(value).contains(&text);
         fits && (text.is_empty()
             || has(&file.file_name)
             || has(from.address.as_str())
             || from.name.as_deref().is_some_and(has))
     }
-}
-
-/// Lowercase letters without their accents. Macs write `й` in a file name as
-/// two characters, a keyboard types one: taken apart, both read the same.
-fn fold(text: &str) -> String {
-    DecomposingNormalizerBorrowed::new_nfd()
-        .normalize(text)
-        .chars()
-        .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
-        .flat_map(char::to_lowercase)
-        .collect()
 }
 
 /// A file someone sent the user, or the user sent.

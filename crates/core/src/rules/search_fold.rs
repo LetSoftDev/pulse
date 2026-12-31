@@ -2,6 +2,8 @@
 //! (ADR 0005). The store indexes folded text and the search adapters fold
 //! the query with the same table, so `отчет` finds `Отчёт`.
 
+use icu_normalizer::DecomposingNormalizerBorrowed;
+
 /// Pairs `(letter, replacement)` applied by [`fold_for_search`].
 ///
 /// SQLite's `unicode61 remove_diacritics 2` already ignores case and Latin
@@ -70,6 +72,18 @@ pub fn fold_search_char(c: char) -> char {
         .iter()
         .find(|(letter, _)| *letter == c)
         .map_or(c, |(_, replacement)| *replacement)
+}
+
+/// Lowercase letters without their accents, to compare names in memory. Macs
+/// write `й` in a file name as two characters, a keyboard types one: taken
+/// apart, both read the same.
+pub(crate) fn fold_accents(text: &str) -> String {
+    DecomposingNormalizerBorrowed::new_nfd()
+        .normalize(text)
+        .chars()
+        .filter(|c| !('\u{300}'..='\u{36f}').contains(c))
+        .flat_map(char::to_lowercase)
+        .collect()
 }
 
 #[cfg(test)]

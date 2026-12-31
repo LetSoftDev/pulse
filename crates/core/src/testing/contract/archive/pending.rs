@@ -230,4 +230,7 @@ pub async fn restored_joins_hold_for_the_mail_to_come(store: &dyn Store) {
     assert_eq!(chat.title.as_deref(), Some("Anna"));
     let joined = store.archive_rows().await.unwrap().joined;
     assert_eq!(joined, import_of(&account).joined);
+    let confirmed = store.confirmed_senders().await.unwrap();
+    assert_eq!(confirmed, import_of(&account).confirmed);
+    assert_eq!(store.archive_rows().await.unwrap().confirmed, confirmed);
 }

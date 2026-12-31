@@ -149,6 +149,26 @@ Option 3.
     when Pulse quits (until 2026-12-28 when the window closed, ADR 0030). The bundle does not set
     `LSFileQuarantineEnabled` (it would tag Pulse's database and logs).
 
+## Tracking pictures (added 2026-12-31)
+
+Newsletters carry pictures that nobody is meant to see: they tell the sender that, when and
+from where the mail was opened. **They are never loaded**, not after *Load remote images* and
+not for a remembered sender. The pane counts them: "12 remote images aren't shown, 3 of them
+trackers."
+
+`pulse-mime` (`trackers.rs`) finds them while it writes the cleaned tree: an `img` from
+`http(s)` that is one or two pixels large, or that is hidden, itself or inside something
+not displayed. It looks at the attributes and at `style`; stylesheets are removed anyway.
+
+- **No list of tracking hosts**: it would be out of date from the first day, and has to come
+  from somewhere.
+- **Pulse never says that a message has no trackers.** An ordinary picture with an address of
+  its own tells the sender as much. That is why images stay blocked until the user asks.
+- A picture that a newsletter hides on wide screens, to show it on phones, counts as one
+  too. Nothing is lost, as it would not be seen.
+- Not recognised, so loaded with the others: the `background` picture of a tiny table, a
+  picture in a box without a size, and one whose `style` is written to mislead.
+
 ## Remembered senders (added 2026-12-22)
 
 *Always load from …* remembers the choice for one sender address in one

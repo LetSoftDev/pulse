@@ -21,6 +21,7 @@ use super::env::{AppEnv, SaveDownload};
 use super::files;
 use super::forward;
 use super::lock;
+use super::namesakes::NewAddressContainer;
 use super::original::{self, OriginalContainer};
 use super::pages::{Pages, load_older, use_pages};
 use super::previews::use_previews;
@@ -160,6 +161,7 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
                 if item.blocked {
                     BlockedLine { onunblock: move |()| on.chat.call(ChatAction::Unblock) }
                 } else {
+                    NewAddressContainer { item: item.clone(), onblock: move |()| on.chat.call(ChatAction::Block) }
                     ComposerContainer { conversation: id, account: item.account_id, own, person, thread, reply, answers_encrypted: open_answer }
                 }
             },

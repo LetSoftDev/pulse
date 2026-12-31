@@ -8,6 +8,7 @@ mod accounts;
 mod archive;
 mod blob_refs;
 mod blocked_senders;
+mod confirmed_senders;
 mod contacts;
 mod conversations;
 mod deletion;

@@ -85,7 +85,7 @@ Each crate's `README.md` says what it may depend on and what it must not do.
 | Module | What lives there |
 |---|---|
 | `model/` | Entities (`Account`, `Contact`, `Conversation`, `Message`, `Attachment`, `OutboxJob`, `FolderCursor`, `Folder`), the ingest types (`IncomingMessage`, `FiledMessage`, `IngestBatch`) and `OutgoingMessage` (new mail, reply or forward). |
-| `rules/` | Pure functions: message kind, conversation key, category, which of the user's addresses a message goes out from (`sender`) and where it belongs when those change (`refile`, ADR 0031), which addresses are one person's and which of them an answer goes to (`person`, ADR 0036), Message-ID normalization and the fallback id (ADR 0003), reply threading and subjects, what a mail is about (`topic`, for the line in a chat where that changes), the lock (`LockState`, ADR 0027), search folding (ADR 0005), inline forwards (`FORWARD_MARKERS`, `split_forward`, shared by the quote splitter and the UI's forward card). |
+| `rules/` | Pure functions: message kind, conversation key, category, which of the user's addresses a message goes out from (`sender`) and where it belongs when those change (`refile`, ADR 0031), which addresses are one person's and which of them an answer goes to (`person`, ADR 0036), who goes by the name of somebody the user knows (`namesake`, ADR 0039), Message-ID normalization and the fallback id (ADR 0003), reply threading and subjects, what a mail is about (`topic`, for the line in a chat where that changes), the lock (`LockState`, ADR 0027), search folding (ADR 0005), inline forwards (`FORWARD_MARKERS`, `split_forward`, shared by the quote splitter and the UI's forward card). |
 | `ports/` | Traits adapters implement: the store repos (one `Store`, the outbox, drafts, settings and `ArchiveRepo` included), `BlobStore`, `SearchIndex`, `MimeCodec`, `OpenPgp`, `ArchiveCodec` (export files), `MailTransport`/`MailSession`, `ServerFinder`, `Unsubscriber`, `Clock`, `Notifier`, and `WorkerControl` (start, stop and nudge the background workers; implemented by `pulse-sync`). |
 | `services/` | `IngestService` (files and stores a batch), `ConversationService` (chat list, paging, read, archive, classify, new chat), `SendService` (send now or at a chosen time (ADR 0022), reply from a notification (ADR 0032), retry, cancel), `DraftService`, `AccountService` (add after a checked sign-in, change, remove), `NoticeService` (what a notification may say), `OriginalService` (*Save original*, *Show original*), `UnsubscribeService` (how to leave a newsletter, and the request), `MailReader` and `MailWriter` (decrypt and encrypt around the codec, ADR 0025 and 0027), `KeyService` (the user's own key in `keys.rs`, other people's in `peer_keys.rs`, ADR 0028), `BlockService` (blocks senders, ADR 0034), `JoinService` (joins the addresses of one person, ADR 0036), `AddressBookService` (holds what was read of the user's address book, ADR 0037), `ReminderService` (puts a chat away until a time and brings it back, ADR 0021) and `ExportService` (export and import). |
 | `facade.rs`, `pulse_core.rs` | The `Pulse` trait (spec §2.3), the core as the UI sees it, and `PulseCore`, which implements it over the services from `CorePorts`. |
@@ -232,7 +232,7 @@ bumps a generation signal that reloads the affected view
 the passphrase twice → `Pulse::export(passphrase)` → `ExportService`
 reads the rows in one store read (`ArchiveRepo::archive_rows`: settings,
 accounts not being deleted, contacts, manual categories and pending
-choices, drafts with their conversation keys, blocked senders, joined addresses), refuses an export whose
+choices, drafts with their conversation keys, blocked, confirmed senders, joined addresses), refuses an export whose
 draft files would pass 256 MiB, reads the draft files from the blob
 store, and seals the `Archive` through the `ArchiveCodec` port
 (`PassphraseArchiveCodec`: NFC passphrase, JSON, `pulse-crypto`'s `PLSP`
@@ -278,6 +278,11 @@ filing by address goes through it (`store/joined_addresses.rs` in both stores), 
 that reads a chat knows about it. `rules::receiver` says which address a message goes to;
 the composer asks for it, shows it and sends with it.
 
+**A known name on a new address (ADR 0039).** `services/namesakes.rs` gathers whom the user
+knows (`rules::KnownPeople`) at every read; `ConversationService` puts the result into
+`ChatListItem::namesake`, `NoticeService` the address into the notice. Only *It's fine* is
+stored (`ConfirmedSenderRepo`). In the UI: `app/namesakes.rs`.
+
 **Previews in the chat (ADR 0017, 0035).** `app/previews.rs` asks for the photos and the
 invitations of the loaded messages, newest first, one message after another:
 `Pulse::photo_previews` and `Pulse::invitations` → `AttachmentService` takes the files from
@@ -294,7 +299,7 @@ quote; HTML too large to store gives `Omitted`. The UI wraps it in a
 document with a CSP `<meta>` (`view::original::frame_document`) and
 shows it in an `iframe` with an empty `sandbox` over the conversation,
 which stays mounted. *Load remote images* asks again with `Allowed` for
-this message only; *Always load from …* remembers it for the sender
+this message only, tracking pictures never (`trackers.rs`); *Always load from …* remembers it for the sender
 (`Pulse::remember_sender_images`, `ImageSenderRepo`), and the pane asks
 `Pulse::sender_images` before each cleaning. Settings lists the
 remembered senders (`Pulse::image_senders`). Pictures the message carries itself (`cid:`) are

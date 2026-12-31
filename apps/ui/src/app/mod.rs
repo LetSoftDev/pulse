@@ -28,6 +28,7 @@ pub mod key_check;
 pub mod lock;
 mod mail_links;
 pub mod menu_commands;
+pub mod namesakes;
 mod neighbours;
 pub mod new_chat;
 pub mod notice_clicks;
@@ -94,6 +95,8 @@ mod lock_tests;
 mod mail_links_tests;
 #[cfg(test)]
 mod menu_commands_tests;
+#[cfg(test)]
+mod namesakes_tests;
 #[cfg(test)]
 mod notice_clicks_tests;
 #[cfg(test)]

@@ -86,15 +86,14 @@ pub(super) async fn find(
     query: SearchQuery,
 ) -> CoreResult<Vec<(ChatListItem, SearchHit)>> {
     let hits = pulse.search(query).await?;
-    let mut found = Vec::new();
-    for hit in hits {
-        // A hit in a conversation that is gone (or whose account is being
-        // removed) is skipped.
-        if let Ok(item) = pulse.chat(hit.conversation_id).await {
-            found.push((item, hit));
-        }
-    }
-    Ok(found)
+    let ids = hits.iter().map(|hit| hit.conversation_id).collect();
+    // Without those that are gone, or whose account is being removed.
+    let mut chats = pulse.chats(ids).await?.into_iter().peekable();
+    let found = hits.into_iter().filter_map(|hit| {
+        let item = chats.next_if(|item| item.conversation_id == hit.conversation_id)?;
+        Some((item, hit))
+    });
+    Ok(found.collect())
 }
 
 /// Opens `chat` at `message`, highlighted.

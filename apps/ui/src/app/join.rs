@@ -20,7 +20,7 @@ use crate::context::use_strings;
 use crate::i18n::{Strings, error_text};
 use crate::screens::JoinDialog;
 use crate::view::join::{candidates, join_question};
-use crate::view::people::{PersonRowView, chat_person};
+use crate::view::people::{PersonRowView, chat_person, listed_person};
 
 /// The open dialog. No `Debug`: it holds names and addresses.
 #[derive(Clone, PartialEq, Eq)]
@@ -54,6 +54,42 @@ pub async fn ask_in_chat(
     if let Some(person) = chat_person(&item, &state.book.peek()) {
         ask(pulse, state, Some(chat), person, s).await;
     }
+    Ok(())
+}
+
+/// Asks at once whether to merge `chat` into the one of the person with the
+/// address `known`.
+///
+/// # Errors
+///
+/// As the facade's `chat` and `people`.
+pub async fn ask_into(
+    pulse: Arc<dyn Pulse>,
+    state: AppState,
+    chat: ConversationId,
+    known: EmailAddress,
+) -> CoreResult<()> {
+    let item = pulse.chat(chat).await?;
+    let found = pulse.people(known.as_str().to_owned()).await?;
+    let book = state.book.peek().clone();
+    let Some(other) = chat_person(&item, &book) else {
+        return Ok(());
+    };
+    let mut found = found.iter();
+    let person = found.find(|who| who.contact.address == known || who.joined.contains(&known));
+    // Somebody in the address book may never have written.
+    let person = person.map_or_else(
+        || PersonRowView::new(known.to_string(), item.title.clone(), Vec::new()),
+        |who| listed_person(who, &book),
+    );
+    let mut joining = state.joining;
+    joining.set(Some(Joining {
+        chat: Some(chat),
+        person,
+        own: Vec::new(),
+        search: String::new(),
+        other: Some(other),
+    }));
     Ok(())
 }
 

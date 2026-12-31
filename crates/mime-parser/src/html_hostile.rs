@@ -155,7 +155,7 @@ fn hostile_nesting_is_written_or_refused_in_bounded_time() {
     for (name, html) in nesting(MAX_HTML_BYTES) {
         let started = Instant::now();
         match bounded_html(&html) {
-            Ok(written) => assert!(written.len() <= MAX_HTML_MARKUP_BYTES, "{name}"),
+            Ok(written) => assert!(written.html.len() <= MAX_HTML_MARKUP_BYTES, "{name}"),
             Err(refused) => assert_eq!(refused, HtmlRefused::TooComplex, "{name}"),
         }
         let elapsed = started.elapsed();
@@ -180,7 +180,7 @@ fn deep_nesting_is_written_without_recursion() {
         .unwrap()
         .unwrap();
     let expected = format!("{}x{}", "<span>".repeat(depth), "</span>".repeat(depth));
-    assert_eq!(written, expected);
+    assert_eq!(written.html, expected);
 }
 
 /// The whole clean, `ammonia` included, uses no recursion either.
@@ -208,8 +208,8 @@ fn comments_and_templates_are_dropped() {
     let html = "<p>a<!-- note --><template><b>hidden</b></template><?pi x?>b</p>\
                 <template shadowrootmode=open><i>shadow</i></template>";
     assert_eq!(
-        bounded_html(html).as_deref(),
-        Ok("<p>a<template></template>b</p><template shadowrootmode=\"open\"></template>")
+        bounded_html(html).unwrap().html,
+        "<p>a<template></template>b</p><template shadowrootmode=\"open\"></template>"
     );
 }
 
@@ -218,12 +218,12 @@ fn comments_and_templates_are_dropped() {
 #[test]
 fn ordinary_mail_passes_unchanged_in_meaning() {
     let html = include_str!("../tests/fixtures/newsletter.html");
-    let written = bounded_html_within(html, Limits::UNTIMED).unwrap();
+    let written = bounded_html_within(html, Limits::UNTIMED).unwrap().html;
     assert_eq!(html_to_text(&written), html_to_text(html));
     assert!(written.contains("<td style=\"padding:8px\">"));
     assert_eq!(
-        bounded_html_within(&written, Limits::UNTIMED).as_deref(),
-        Ok(written.as_str())
+        bounded_html_within(&written, Limits::UNTIMED).unwrap().html,
+        written
     );
 }
 
@@ -267,7 +267,7 @@ fn cleaning_costs_a_small_multiple_of_building() {
         let Ok((written, building)) = charged_within(&html, Limits::UNTIMED) else {
             continue;
         };
-        let (again, reparsing) = charged_within(&written, Limits::UNLIMITED).unwrap();
+        let (again, reparsing) = charged_within(&written.html, Limits::UNLIMITED).unwrap();
         assert!(again == written, "{name}: parsed again, the HTML changed");
         assert!(
             reparsing <= 2 * building,

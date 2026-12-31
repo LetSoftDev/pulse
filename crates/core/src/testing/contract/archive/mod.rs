@@ -98,6 +98,7 @@ fn import_of(account: &Account) -> RestoreRows {
         drafts: vec![restored_draft(account.id, plan(), "Draft of the plan")],
         keys: Vec::new(),
         blocked: vec![addr("win@casino.example")],
+        confirmed: vec![addr("anna@new.example")],
         joined: vec![JoinedAddress {
             address: addr("anna@home.example"),
             main: addr("anna@pulse.example"),

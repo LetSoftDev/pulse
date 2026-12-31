@@ -331,6 +331,9 @@ pub const EN: Strings = Strings {
     block_own_address: "This is one of your own addresses, so it can’t be blocked.",
     blocked: "Blocked",
     blocked_line: "You blocked this address",
+    new_address: "New address",
+    new_address_same: "It’s the same person",
+    new_address_fine: "It’s fine",
     blocked_title: "Blocked senders",
     blocked_note: "New messages from these addresses go straight to the archive, without notifications.",
     delete_chat: "Delete chat from server…",
@@ -731,6 +734,9 @@ pub const EN: Strings = Strings {
     copy_named: |address| format!("Copy {address}"),
     key_open_named: |address| format!("Show the key of {address}"),
     separate_named: |address| format!("Separate {address}"),
+    new_address_line: |known, new| {
+        format!("You know someone with this name at {known}. This address is new: {new}")
+    },
     every_address: |addresses| format!("This applies to every address of this person: {addresses}"),
     block_question: |address| format!("Block {address}?"),
     unblock_named: |address| format!("Unblock {address}"),
@@ -768,11 +774,23 @@ pub const EN: Strings = Strings {
     },
     part_of: |part, whole| format!("{part} of {whole}"),
     removing_progress: |deleted, total| format!("Removing… {deleted} of {total}"),
-    remote_images_blocked: |n| {
+    remote_images_blocked: |n, trackers| {
+        let of_them = match trackers {
+            0 => String::new(),
+            1 => ", 1 of them a tracker".to_owned(),
+            _ => format!(", {trackers} of them trackers"),
+        };
         if n == 1 {
-            "1 remote image isn’t shown.".to_owned()
+            format!("1 remote image isn’t shown{of_them}.")
         } else {
-            format!("{n} remote images aren’t shown.")
+            format!("{n} remote images aren’t shown{of_them}.")
+        }
+    },
+    trackers_removed: |n| {
+        if n == 1 {
+            "1 tracking image isn’t shown.".to_owned()
+        } else {
+            format!("{n} tracking images aren’t shown.")
         }
     },
     always_load_images_from: |address| format!("Always load from {address}"),

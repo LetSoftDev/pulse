@@ -79,6 +79,7 @@ mod tests {
             peer: None,
             joined: Vec::new(),
             blocked: false,
+            namesake: None,
             category: Category::Chat,
             last_message_at: None,
             unread_count,

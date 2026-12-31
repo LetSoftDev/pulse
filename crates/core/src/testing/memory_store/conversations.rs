@@ -181,6 +181,7 @@ fn row(state: &State, c: &Conversation) -> ChatListItem {
         peer: peer.cloned(),
         joined: peer.map_or_else(Vec::new, |peer| joined_to(&state.joined, peer)),
         blocked: peer.is_some_and(|peer| state.blocked.contains(peer)),
+        namesake: None,
         category: c.category,
         last_message_at: c.last_message_at,
         unread_count: c.unread_count,

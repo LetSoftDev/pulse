@@ -11,6 +11,7 @@ mod known_servers;
 mod lock;
 mod mailto;
 mod message_id;
+mod namesake;
 mod parties;
 mod person;
 mod reactions;
@@ -34,6 +35,7 @@ pub use message_id::{
     fallback_message_id, is_fallback_message_id, is_searchable_message_id, normalize_message_id,
     resolve_message_id,
 };
+pub use namesake::KnownPeople;
 pub use parties::Parties;
 pub use person::{
     addresses_of, correspondent, join_addresses, joined_to, main_address, receiver,
@@ -46,6 +48,7 @@ pub use reply::{
     opening_subject, reply_references, reply_subject,
 };
 pub use same_message::{StoredCopy, apart_from};
+pub(crate) use search_fold::fold_accents;
 pub use search_fold::{SEARCH_FOLDS, fold_for_search, fold_search_char};
 pub use sender::sender;
 pub use sign_in_code::sign_in_code;

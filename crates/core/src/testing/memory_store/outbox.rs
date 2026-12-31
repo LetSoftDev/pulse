@@ -227,8 +227,13 @@ impl OutboxRepo for InMemoryStore {
         state
             .locations
             .retain(|(_, _, message)| *message != job.message_id);
+        let mut left = state.messages.iter();
+        let user_sent = left.any(|m| {
+            m.conversation_id == job.conversation_id && m.direction == Direction::Outgoing
+        });
         let conversation = state.conversation_mut(job.conversation_id)?;
         conversation.stats.message_count = conversation.stats.message_count.saturating_sub(1);
+        conversation.stats.user_sent = user_sent;
         refresh_last_message(&mut state, job.conversation_id)?;
         Ok(job.mime_blob)
     }

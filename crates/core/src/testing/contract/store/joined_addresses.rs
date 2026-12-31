@@ -317,7 +317,7 @@ pub async fn joined_addresses_go_with_the_last_account(store: &dyn Store) {
     assert!(store.joined_addresses().await.unwrap().is_empty());
 }
 
-async fn delete_account(store: &dyn Store, account: &Account) {
+pub(super) async fn delete_account(store: &dyn Store, account: &Account) {
     store.begin_account_deletion(account.id).await.unwrap();
     while !store
         .delete_account_batch(account.id, 10)

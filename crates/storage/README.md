@@ -30,7 +30,8 @@ The encrypted local store (spec §2.2, §6).
   are in `blocked_senders`; `store/blocked_senders.rs` keeps their mail in
   the archive (ADR 0034). Addresses joined to one person are in
   `joined_addresses`: look up a direct conversation by the main address
-  (`store/joined_addresses.rs`, ADR 0036). An emoji on a message is a
+  (`store/joined_addresses.rs`, ADR 0036). New addresses the user said are
+  fine are in `confirmed_senders` (ADR 0039). An emoji on a message is a
   message with `reaction` set; `store/reactions.rs` says on which one it
   stands, and every query that shows or counts messages has to ask
   (ADR 0038). Public keys of

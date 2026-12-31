@@ -18,7 +18,7 @@ use super::conversations::{
     conversation_delete, conversation_delete_chat, conversation_drop, conversation_emoji,
     conversation_encrypted, conversation_files, conversation_forwarded, conversation_key_changed,
     conversation_later, conversation_lock_held, conversation_lock_open, conversation_lock_question,
-    conversation_meetings, conversation_menu, conversation_original,
+    conversation_meetings, conversation_menu, conversation_new_address, conversation_original,
     conversation_original_remembered, conversation_original_text, conversation_reactions,
     conversation_search, conversation_sender, conversation_thread,
 };
@@ -118,6 +118,7 @@ pub const SCREENS: &[Screen] = &[
     ("quick-reactions", quick_reactions),
     ("conversation-block", conversation_block),
     ("conversation-blocked", conversation_blocked),
+    ("conversation-new-address", conversation_new_address),
     ("conversation-meetings", conversation_meetings),
     ("conversation-joined", conversation_joined),
     ("join", join_choice),

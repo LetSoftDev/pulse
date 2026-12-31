@@ -159,6 +159,11 @@ pub async fn cancel_turns_a_queued_send_into_a_draft(store: &dyn Store) {
         store.message(earlier.message_id).await.unwrap().status,
         MessageStatus::Sending
     );
+    // The user has written there until the last of it is cancelled too.
+    assert!(conversation.stats.user_sent);
+    store.cancel_job(earlier.id, None).await.unwrap();
+    let conversation = store.conversation(job.conversation_id).await.unwrap();
+    assert!(!conversation.stats.user_sent);
 }
 
 /// Only `Queued` and `Failed` jobs can be cancelled: while `Sending` or

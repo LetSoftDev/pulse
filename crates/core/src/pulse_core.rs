@@ -183,7 +183,12 @@ impl PulseCore {
             deletes: DeleteService::new(store.clone(), blobs.clone(), sessions, events.clone()),
             blocks: BlockService::new(store.clone(), events.clone()),
             joins: JoinService::new(store.clone(), events.clone(), notifier.clone()),
-            conversations: ConversationService::new(store.clone(), clock.clone(), events.clone()),
+            conversations: ConversationService::new(
+                store.clone(),
+                clock.clone(),
+                events.clone(),
+                address_book.clone(),
+            ),
             notices: NoticeService::new(store.clone(), notifier.clone(), address_book.clone()),
             reminders: ReminderService::new(store.clone(), clock.clone(), events.clone()),
             drafts: DraftService::new(store.clone(), blobs.clone(), codec.clone()),
@@ -333,6 +338,10 @@ impl Pulse for PulseCore {
 
     async fn chat(&self, conversation: ConversationId) -> CoreResult<ChatListItem> {
         self.conversations.chat(conversation).await
+    }
+
+    async fn chats(&self, conversations: Vec<ConversationId>) -> CoreResult<Vec<ChatListItem>> {
+        self.conversations.chats(&conversations).await
     }
 
     async fn conversation_page(
@@ -601,6 +610,10 @@ impl Pulse for PulseCore {
 
     async fn unblock_sender(&self, address: EmailAddress) -> CoreResult<()> {
         self.blocks.unblock(&address).await
+    }
+
+    async fn confirm_sender(&self, address: EmailAddress) -> CoreResult<()> {
+        self.conversations.confirm_sender(&address).await
     }
 
     async fn join_addresses(&self, address: EmailAddress, other: EmailAddress) -> CoreResult<()> {

@@ -70,8 +70,9 @@ pub struct ChatRowView {
     /// The time of the last message (empty for an empty chat), or until
     /// when the chat is put away.
     pub time: String,
-    /// Why it stands above newer chats: its reminder came.
-    pub reminder: Option<&'static str>,
+    /// What is special about it: somebody writes from a new address under a
+    /// known name, or why it stands above newer chats: its reminder came.
+    pub tag: Option<&'static str>,
     /// The preview line.
     pub preview: String,
     /// How the preview reads.
@@ -131,7 +132,7 @@ pub fn row(
             .and_then(|peer| book.photo(peer))
             .cloned(),
         time: time(item, now, tz, s),
-        reminder: reminder(item, s),
+        tag: new_address(item, s).or_else(|| reminder(item, s)),
         preview,
         preview_tone,
         title,
@@ -149,6 +150,12 @@ fn time(item: &ChatListItem, now: Timestamp, tz: &TimeZone, s: &Strings) -> Stri
         (_, Some(at)) => list_time(at, now, tz, s),
         (_, None) => String::new(),
     }
+}
+
+/// The mark of a chat with somebody who writes from a new address under the
+/// name of a person the user knows (ADR 0039).
+pub(super) fn new_address(item: &ChatListItem, s: &Strings) -> Option<&'static str> {
+    item.namesake.as_ref().map(|_| s.new_address)
 }
 
 /// The mark of a chat whose reminder came: nobody answered the user's last
@@ -253,6 +260,7 @@ mod tests {
             peer: None,
             joined: Vec::new(),
             blocked: false,
+            namesake: None,
             category: Category::Chat,
             last_message_at: Some(Timestamp::from_millis(0)),
             unread_count: 0,
@@ -350,21 +358,23 @@ mod tests {
         item.remind_at = Some(Timestamp::from_millis(2 * 86_400_000));
         item.archived = true;
         assert_eq!(render(&item).time, "until 3 Jan, 00:00");
-        assert_eq!(render(&item).reminder, None);
+        assert_eq!(render(&item).tag, None);
         item.archived = false;
         assert_eq!(render(&item).time, "00:00");
-        assert_eq!(render(&item).reminder, Some("Reminder"));
+        assert_eq!(render(&item).tag, Some("Reminder"));
         item.last_direction = Some(Direction::Outgoing);
         item.last_status = Some(MessageStatus::Failed);
-        assert_eq!(render(&item).reminder, Some("Reminder"), "never went out");
+        assert_eq!(render(&item).tag, Some("Reminder"), "never went out");
         item.last_status = Some(MessageStatus::Sent);
-        assert_eq!(render(&item).reminder, Some("No reply"));
+        assert_eq!(render(&item).tag, Some("No reply"));
         item.last_message_at = Some(Timestamp::from_millis(3 * 86_400_000));
-        assert_eq!(render(&item).reminder, Some("No reply"), "only a reaction");
+        assert_eq!(render(&item).tag, Some("No reply"), "only a reaction");
         item.remind_at = item.last_written_at;
-        assert_eq!(render(&item).reminder, Some("Reminder"), "sent just then");
+        assert_eq!(render(&item).tag, Some("Reminder"), "sent just then");
         item.remind_at = None;
-        assert_eq!(render(&item).reminder, None);
+        assert_eq!(render(&item).tag, None);
+        item.namesake = Some(address("anna@pulse.example"));
+        assert_eq!(render(&item).tag, Some("New address"));
     }
 
     #[test]

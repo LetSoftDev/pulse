@@ -12,6 +12,7 @@ use super::accounts::insert_account;
 use super::blocked_senders::{self, insert_blocked};
 use super::choices::{exported_choices, new_conversation, save_pending_choice};
 use super::codec::{parse, text};
+use super::confirmed_senders::{self, insert_confirmed};
 use super::drafts::{load_draft, replace_draft};
 use super::joined_addresses;
 use super::keys::insert_own_key;
@@ -70,6 +71,7 @@ fn read_rows(conn: &Connection) -> Result<ArchiveRows, StorageError> {
         choices: exported_choices(conn)?,
         drafts: draft_rows(conn)?,
         blocked: blocked_senders::all(conn)?,
+        confirmed: confirmed_senders::all(conn)?,
         joined: joined_addresses::all(conn)?,
     })
 }
@@ -115,6 +117,9 @@ fn restore(conn: &Connection, rows: &RestoreRows, now: Timestamp) -> Result<(), 
     // Before the accounts, which unblock and separate their own addresses.
     for sender in &rows.blocked {
         insert_blocked(conn, sender)?;
+    }
+    for address in &rows.confirmed {
+        insert_confirmed(conn, address)?;
     }
     joined_addresses::replace_all(conn, &rows.joined)?;
     for account in &rows.accounts {

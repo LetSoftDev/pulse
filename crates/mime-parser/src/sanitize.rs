@@ -24,7 +24,8 @@
 //!   and `https` only with [`RemoteImages::Allowed`], and `cid:` as a
 //!   `data:` URL of the message's own picture when it was given
 //!   (`image_urls.rs`); otherwise they are removed and counted. The mail's
-//!   own `data:` images were never stored.
+//!   own `data:` images were never stored. Tracking pictures are gone
+//!   before, even with [`RemoteImages::Allowed`] (`trackers.rs`).
 
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -36,6 +37,7 @@ use pulse_core::model::{CleanHtml, EmbeddedImages, RemoteImages};
 use crate::MimeError;
 use crate::html_budget::{HtmlRefused, bounded_html};
 use crate::html_limits::within_size;
+use crate::html_write::Written;
 use crate::image_urls::ImageUrls;
 
 /// Tags added to `ammonia`'s defaults.
@@ -161,7 +163,7 @@ pub fn clean_html(
 pub(crate) fn clean_with(
     html: &str,
     images: ImageUrls,
-    bound: impl FnOnce(&str) -> Result<String, HtmlRefused>,
+    bound: impl FnOnce(&str) -> Result<Written, HtmlRefused>,
 ) -> Result<CleanHtml, MimeError> {
     let html = within_size(html).ok_or(MimeError::HtmlTooComplex)?;
     let written = bound(&html).map_err(|HtmlRefused::TooComplex| MimeError::HtmlTooComplex)?;
@@ -169,10 +171,12 @@ pub(crate) fn clean_with(
 }
 
 /// `ammonia` with Pulse's policy over HTML the budget wrote out.
-pub(crate) fn clean_written(written: &str, images: ImageUrls) -> CleanHtml {
+pub(crate) fn clean_written(written: &Written, images: ImageUrls) -> CleanHtml {
     let images = Arc::new(images);
-    let html = policy(Arc::clone(&images)).clean(written).to_string();
-    CleanHtml::new(html, images.remote_removed()).with_embedded_missing(images.embedded_missing())
+    let html = policy(Arc::clone(&images)).clean(&written.html).to_string();
+    CleanHtml::new(html, images.remote_removed())
+        .with_trackers_removed(written.trackers)
+        .with_embedded_missing(images.embedded_missing())
 }
 
 /// The `ammonia` policy; `images` decides about each image.

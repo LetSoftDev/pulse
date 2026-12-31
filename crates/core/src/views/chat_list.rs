@@ -66,6 +66,12 @@ pub struct ChatListItem {
     pub joined: Vec<EmailAddress>,
     /// Whether [`Self::peer`] is blocked.
     pub blocked: bool,
+    /// Under which address the user knows a person with the name
+    /// [`Self::peer`] goes by, while they never wrote to `peer` and did not
+    /// say it is fine (ADR 0039). The core fills it in
+    /// ([`Pulse::chat_list`](crate::facade::Pulse::chat_list),
+    /// [`Pulse::chat`](crate::facade::Pulse::chat)); a store leaves it out.
+    pub namesake: Option<EmailAddress>,
     /// Its category.
     pub category: Category,
     /// Date of the newest message, or of the newest reaction if that is later.
@@ -128,6 +134,7 @@ impl fmt::Debug for ChatListItem {
         f.debug_struct("ChatListItem")
             .field("conversation_id", &self.conversation_id)
             .field("blocked", &self.blocked)
+            .field("has_namesake", &self.namesake.is_some())
             .field("category", &self.category)
             .field("unread_count", &self.unread_count)
             .field("archived", &self.archived)

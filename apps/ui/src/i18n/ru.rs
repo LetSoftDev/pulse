@@ -332,6 +332,9 @@ pub const RU: Strings = Strings {
     block_own_address: "Это один из ваших адресов, его нельзя заблокировать.",
     blocked: "Заблокирован",
     blocked_line: "Вы заблокировали этот адрес",
+    new_address: "Новый адрес",
+    new_address_same: "Это тот же человек",
+    new_address_fine: "Всё в порядке",
     blocked_title: "Заблокированные",
     blocked_note: "Новые письма с этих адресов сразу уходят в архив, без уведомлений.",
     delete_chat: "Удалить чат с сервера…",
@@ -737,6 +740,9 @@ pub const RU: Strings = Strings {
     copy_named: |address| format!("Скопировать {address}"),
     key_open_named: |address| format!("Показать ключ {address}"),
     separate_named: |address| format!("Отделить {address}"),
+    new_address_line: |known, new| {
+        format!("Вы знаете человека с таким именем по адресу {known}. Этот адрес новый: {new}")
+    },
     every_address: |addresses| format!("Это относится ко всем адресам этого человека: {addresses}"),
     block_question: |address| format!("Заблокировать {address}?"),
     unblock_named: |address| format!("Разблокировать {address}"),
@@ -784,10 +790,22 @@ pub const RU: Strings = Strings {
     },
     part_of: |part, whole| format!("{part} из {whole}"),
     removing_progress: |deleted, total| format!("Удаление… {deleted} из {total}"),
-    remote_images_blocked: |n| match russian_plural(n) {
-        RussianPlural::One => format!("{n} внешнее изображение не показано."),
-        RussianPlural::Few => format!("{n} внешних изображения не показаны."),
-        RussianPlural::Many => format!("{n} внешних изображений не показано."),
+    remote_images_blocked: |n, trackers| {
+        let shown = match russian_plural(n) {
+            RussianPlural::One => format!("{n} внешнее изображение не показано"),
+            RussianPlural::Few => format!("{n} внешних изображения не показаны"),
+            RussianPlural::Many => format!("{n} внешних изображений не показано"),
+        };
+        match (trackers, russian_plural(trackers)) {
+            (0, _) => format!("{shown}."),
+            (_, RussianPlural::One) => format!("{shown}, из них {trackers} следящее."),
+            _ => format!("{shown}, из них {trackers} следящих."),
+        }
+    },
+    trackers_removed: |n| match russian_plural(n) {
+        RussianPlural::One => format!("{n} следящее изображение не показано."),
+        RussianPlural::Few => format!("{n} следящих изображения не показаны."),
+        RussianPlural::Many => format!("{n} следящих изображений не показано."),
     },
     always_load_images_from: |address| format!("Всегда загружать от {address}"),
     remote_images_remembered: |address| {

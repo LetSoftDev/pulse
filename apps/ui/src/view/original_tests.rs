@@ -208,19 +208,59 @@ fn the_remote_line_follows_the_choice_for_the_sender() {
     let blocked = line(2, RemoteImages::Blocked, Some(&ask));
     let expected = RemoteNote::Blocked {
         count: 2,
+        trackers: 0,
         sender: Some(sender()),
     };
     assert!(blocked == Some(expected));
     let own = line(2, RemoteImages::Blocked, None);
     let expected = RemoteNote::Blocked {
         count: 2,
+        trackers: 0,
         sender: None,
     };
     assert!(own == Some(expected));
     assert!(line(0, RemoteImages::Blocked, Some(&ask)).is_none());
     let loaded = line(0, RemoteImages::Allowed, Some(&ask));
-    assert!(loaded == Some(RemoteNote::Loaded { sender: sender() }));
+    let expected = RemoteNote::Loaded {
+        trackers: 0,
+        sender: sender(),
+    };
+    assert!(loaded == Some(expected));
     let remembered = line(0, RemoteImages::Allowed, Some(&always));
-    assert!(remembered == Some(RemoteNote::Remembered { sender: sender() }));
+    let expected = RemoteNote::Remembered {
+        trackers: 0,
+        sender: sender(),
+    };
+    assert!(remembered == Some(expected));
     assert!(line(0, RemoteImages::Allowed, None).is_none());
+}
+
+/// Trackers are counted among what is not shown, and nothing offers to load
+/// them.
+#[test]
+fn trackers_are_counted_and_never_offered() {
+    let choice = SenderImages {
+        sender: EmailAddress::parse("news@shop.example").unwrap(),
+        images: RemoteImages::Blocked,
+    };
+    let line = |removed, trackers, images, sender| {
+        let clean = CleanHtml::new("<p>Hi</p>".into(), removed).with_trackers_removed(trackers);
+        let view = Ok(OriginalView::Html(clean));
+        original_screen(&view, images, sender, Pictures::NotAsked, &EN).remote
+    };
+    let some = line(9, 3, RemoteImages::Blocked, None);
+    let expected = RemoteNote::Blocked {
+        count: 12,
+        trackers: 3,
+        sender: None,
+    };
+    assert!(some == Some(expected));
+    let only = || Some(RemoteNote::Trackers { count: 3 });
+    assert!(line(0, 3, RemoteImages::Blocked, Some(&choice)) == only());
+    assert!(line(0, 3, RemoteImages::Allowed, None) == only());
+    let loaded = line(0, 3, RemoteImages::Allowed, Some(&choice));
+    assert!(matches!(
+        loaded,
+        Some(RemoteNote::Loaded { trackers: 3, .. })
+    ));
 }

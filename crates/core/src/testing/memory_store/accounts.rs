@@ -4,6 +4,7 @@ use async_trait::async_trait;
 
 use super::InMemoryStore;
 use super::blocked_senders::unblock_own;
+use super::confirmed_senders::prune_confirmed;
 use super::deletion::remove_messages;
 use super::joined_addresses::{prune_joined, separate_own};
 use super::refile::refile_account;
@@ -184,5 +185,6 @@ fn remove_account(state: &mut State, id: AccountId) -> Vec<BlobId> {
     state.peer_keys.retain(|key| key.account_id != id);
     state.prune_contacts();
     prune_joined(state);
+    prune_confirmed(state);
     drafts
 }

@@ -7,6 +7,7 @@ mod blob_refs;
 mod blocked_senders;
 mod choices;
 mod codec;
+mod confirmed_senders;
 mod contacts;
 mod conversations;
 mod deletion;

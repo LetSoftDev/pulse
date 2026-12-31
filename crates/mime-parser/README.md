@@ -44,7 +44,8 @@ The MIME codec of Pulse (spec §3, §5). The crate directory is
   properties that cannot load anything; links only to `http`, `https`
   and `mailto` (with `rel="noopener noreferrer"`); images (`img src` and
   table `background`) only from `http` and `https`, and only when the
-  user allowed remote images, otherwise removed and counted; `cid:`
+  user allowed remote images, otherwise removed and counted; tiny and
+  hidden ones are trackers (`src/trackers.rs`): never kept, counted; `cid:`
   images as `data:` URLs of the pictures given (`src/image_urls.rs`),
   otherwise removed and counted apart. HTML too complex for the budget
   is refused (`Validation`).

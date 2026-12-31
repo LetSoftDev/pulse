@@ -136,22 +136,41 @@ mod tests {
         assert_eq!((EN.reply_to)("Anna"), "Reply to Anna");
         assert_eq!(EN.weekdays[0], "Mon");
         assert_eq!(RU.months[4], "мая");
-        assert_eq!((EN.remote_images_blocked)(1), "1 remote image isn’t shown.");
         assert_eq!(
-            (EN.remote_images_blocked)(3),
+            (EN.remote_images_blocked)(1, 0),
+            "1 remote image isn’t shown."
+        );
+        assert_eq!(
+            (EN.remote_images_blocked)(3, 0),
             "3 remote images aren’t shown."
         );
         assert_eq!(
-            (RU.remote_images_blocked)(21),
+            (RU.remote_images_blocked)(21, 0),
             "21 внешнее изображение не показано."
         );
         assert_eq!(
-            (RU.remote_images_blocked)(2),
+            (RU.remote_images_blocked)(2, 0),
             "2 внешних изображения не показаны."
         );
         assert_eq!(
-            (RU.remote_images_blocked)(5),
+            (RU.remote_images_blocked)(5, 0),
             "5 внешних изображений не показано."
+        );
+        assert_eq!(
+            (EN.remote_images_blocked)(12, 3),
+            "12 remote images aren’t shown, 3 of them trackers."
+        );
+        assert_eq!(
+            (RU.remote_images_blocked)(12, 3),
+            "12 внешних изображений не показано, из них 3 следящих."
+        );
+        assert_eq!(
+            (RU.remote_images_blocked)(22, 21),
+            "22 внешних изображения не показаны, из них 21 следящее."
+        );
+        assert_eq!(
+            (RU.trackers_removed)(2),
+            "2 следящих изображения не показаны."
         );
         assert!((RU.pictures_missing)(1).starts_with("1 картинку из письма"));
         assert!((RU.pictures_missing)(5).starts_with("5 картинок из письма"));

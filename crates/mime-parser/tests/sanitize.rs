@@ -324,3 +324,23 @@ fn ordinary_newsletter_keeps_its_layout() {
     let allowed = clean_html(&html, Allowed, EmbeddedImages::default()).unwrap();
     assert_eq!(urls(allowed.html())[0], "https://news.example/logo.png");
 }
+
+/// Loading the images is a wish to see them, not to be seen.
+#[test]
+fn tracking_pictures_never_load() {
+    let html = "<p>Hi<img src=\"https://img.example/photo.png\" width=600>\
+                <img src=\"https://t.example/open?id=7\" width=1 height=1>\
+                <img src=\"https://t.example/seen\" style=\"display:none\"></p>";
+    let blocked = clean(html, Blocked);
+    assert_eq!(urls(blocked.html()), Vec::<String>::new());
+    assert_eq!(
+        (blocked.remote_images_removed(), blocked.trackers_removed()),
+        (1, 2)
+    );
+    let allowed = clean(html, Allowed);
+    assert_eq!(urls(allowed.html()), ["https://img.example/photo.png"]);
+    assert_eq!(
+        (allowed.remote_images_removed(), allowed.trackers_removed()),
+        (0, 2)
+    );
+}

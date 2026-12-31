@@ -639,6 +639,13 @@ strings! {
         blocked,
         /// In place of the composer in such a chat.
         blocked_line,
+        /// Mark of a chat with somebody who writes from a new address under a
+        /// name the user knows, and the name of the warning in it.
+        new_address,
+        /// Button in that warning: the person has one more address.
+        new_address_same,
+        /// Button in that warning: do not warn of this address again.
+        new_address_fine,
         /// Settings group: the blocked senders.
         blocked_title,
         /// What the group is about.
@@ -1358,6 +1365,9 @@ strings! {
         key_open_named: fn(&str) -> String,
         /// "Separate anna@home.example": the accessible name of the button.
         separate_named: fn(&str) -> String,
+        /// The warning about a new address: the address of the person with that
+        /// name whom the user knows, then the new one.
+        new_address_line: fn(&str, &str) -> String,
         /// In a question about a person: the addresses it goes for.
         every_address: fn(&str) -> String,
         /// "Block news@shop.example?": the question's title.
@@ -1383,8 +1393,11 @@ strings! {
         removing_progress: fn(u32, u32) -> String,
         /// How much of a file is sent: `2`, `3.4 MB`.
         part_of: fn(&str, &str) -> String,
-        /// "2 remote images aren't shown": above an original.
-        remote_images_blocked: fn(u32) -> String,
+        /// "12 remote images aren't shown, 3 of them trackers": above an
+        /// original. All of them, then the trackers.
+        remote_images_blocked: fn(u32, u32) -> String,
+        /// "3 tracking images aren't shown", which nothing loads.
+        trackers_removed: fn(u32) -> String,
         /// Button: "Always load from news@example.com".
         always_load_images_from: fn(&str) -> String,
         /// "Remote images from news@example.com load automatically."

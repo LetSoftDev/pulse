@@ -48,8 +48,9 @@ pub fn refresh_for(event: CoreEvent, open: Option<ConversationId>) -> Refresh {
         },
         // Shown as it comes (`view::uploads`).
         CoreEvent::OutboxProgress { .. } => Refresh::default(),
-        // Read at once, and drawn over what is there (`app::events`).
-        CoreEvent::AddressBookChanged => Refresh::default(),
+        // The names are read at once (`app::events`); who is known by them is
+        // in the chat list.
+        CoreEvent::AddressBookChanged => chats,
         // For the client: the UI reads them again when it changes them.
         CoreEvent::SettingsChanged => Refresh::default(),
         CoreEvent::Resynced => Refresh::ALL,
@@ -97,6 +98,7 @@ mod tests {
                 },
                 (no, no, no),
             ),
+            (CoreEvent::AddressBookChanged, (yes, no, no)),
             (CoreEvent::SettingsChanged, (no, no, no)),
             (CoreEvent::Resynced, (yes, yes, yes)),
         ];

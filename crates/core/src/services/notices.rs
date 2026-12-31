@@ -10,10 +10,12 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::model::{
-    Direction, Message, Notice, NotificationContent, OutboxJob, OutboxState, Reminder, SendProblem,
+    Category, Conversation, Direction, Message, Notice, NotificationContent, OutboxJob,
+    OutboxState, Reminder, SendProblem,
 };
 use crate::ports::{Notifier, Store};
-use crate::services::AddressBookService;
+use crate::rules::KnownPeople;
+use crate::services::{AddressBookService, known_people};
 use crate::views::preview_of;
 use crate::{ConversationId, CoreResult, Mailbox, MessageId};
 
@@ -71,8 +73,8 @@ impl NoticeService {
             .collect();
         let blocked = self.store.blocked_senders().await?;
         // Each conversation is read once, however many messages it got.
-        // `None` for one that shows no notices, else whether it is a group.
-        let mut chats: HashMap<ConversationId, Option<bool>> = HashMap::new();
+        // `None` for one that shows no notices.
+        let mut chats: HashMap<ConversationId, Option<Arc<Conversation>>> = HashMap::new();
         let mut notable = Vec::new();
         // In the caller's order: it decides which messages are shown one by
         // one.
@@ -86,30 +88,38 @@ impl NoticeService {
             {
                 continue;
             }
-            let group = match chats.get(&message.conversation_id) {
-                Some(group) => *group,
+            let chat = match chats.get(&message.conversation_id) {
+                Some(chat) => chat.clone(),
                 None => {
                     let chat = self.store.conversation(message.conversation_id).await?;
                     let wanted = !chat.muted && settings.notifies(chat.category);
-                    let group = wanted.then(|| chat.key.peer().is_none());
-                    chats.insert(message.conversation_id, group);
-                    group
+                    let chat = wanted.then(|| Arc::new(chat));
+                    chats.insert(message.conversation_id, chat.clone());
+                    chat
                 }
             };
-            if let Some(group) = group {
-                notable.push((message, group));
+            if let Some(chat) = chat {
+                notable.push((message, chat));
             }
         }
         if notable.len() > Self::MAX_SINGLE {
             let count = u32::try_from(notable.len()).unwrap_or(u32::MAX);
             return self.notifier.notify(Notice::NewMessages { count }).await;
         }
-        for (message, group) in notable {
-            let from = self.named(&message.from);
+        if notable.is_empty() {
+            return Ok(());
+        }
+        let known = known_people(&*self.store, &self.address_book.book()).await?;
+        for (message, chat) in notable {
+            let mut from = self.named(&message.from);
+            if has_namesake(&message, &chat, &known) {
+                // The address first: a long name could push it out of sight.
+                from.name = from.name.map(|name| format!("{} ({name})", from.address));
+            }
             let (sender, text) = narrow(settings.content, &from, &message);
             let notice = Notice::NewMessage {
                 conversation: message.conversation_id,
-                group,
+                group: chat.key.peer().is_none(),
                 sender,
                 text,
             };
@@ -221,6 +231,14 @@ impl NoticeService {
         };
         self.notifier.notify(notice).await
     }
+}
+
+/// Whether `message` came from a new address under the name of somebody the
+/// user knows (ADR 0039). In the window the chat says so.
+fn has_namesake(message: &Message, chat: &Conversation, known: &KnownPeople) -> bool {
+    let sender = chat.key.peer().zip(message.from.name.as_deref());
+    chat.category != Category::Newsletter
+        && sender.is_some_and(|(peer, name)| known.namesake(peer, name).is_some())
 }
 
 fn first_recipient(message: &Message) -> Option<&Mailbox> {

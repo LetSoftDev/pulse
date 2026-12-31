@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- A warning if somebody writes from a new address under the name of a person you know: one you
+  wrote to, or have in macOS Contacts. The chat shows both addresses and asks who it is:
+  *It's the same person* merges them, *It's fine* ends the warning, and so does an answer. The
+  chat list says *New address*, and the notification starts with the address. Names of
+  one word are not checked.
+- *Show original* counts tracking pictures (tiny or hidden ones) and never loads them, also
+  after *Load remote images* and for senders whose images you always load.
 - Reactions: an emoji somebody puts on a message in Gmail, Fastmail or another program that
   follows RFC 9078 stands on the message instead of coming as a mail of its own. It moves
   the chat up, but is nothing unread. Put your own from the row that appears over a message;

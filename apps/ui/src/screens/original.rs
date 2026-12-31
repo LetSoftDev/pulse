@@ -77,18 +77,28 @@ fn RemoteLine(
     onremember: EventHandler<bool>,
 ) -> Element {
     let s = use_strings();
+    // The images are shown, and these are not.
+    let and_trackers = |text: String, trackers| match trackers {
+        0 => text,
+        _ => format!("{text} {}", (s.trackers_removed)(trackers)),
+    };
     let (text, load, always, stop) = match remote {
-        RemoteNote::Blocked { count, sender } => {
-            ((s.remote_images_blocked)(count), true, sender, false)
+        RemoteNote::Blocked {
+            count,
+            trackers,
+            sender,
+        } => {
+            let text = (s.remote_images_blocked)(count, trackers);
+            (text, true, sender, false)
         }
-        RemoteNote::Loaded { sender } => (
-            s.remote_images_loaded.to_owned(),
-            false,
-            Some(sender),
-            false,
-        ),
-        RemoteNote::Remembered { sender } => {
-            ((s.remote_images_remembered)(&sender), false, None, true)
+        RemoteNote::Trackers { count } => ((s.trackers_removed)(count), false, None, false),
+        RemoteNote::Loaded { trackers, sender } => {
+            let text = and_trackers(s.remote_images_loaded.to_owned(), trackers);
+            (text, false, Some(sender), false)
+        }
+        RemoteNote::Remembered { trackers, sender } => {
+            let text = and_trackers((s.remote_images_remembered)(&sender), trackers);
+            (text, false, None, true)
         }
     };
     rsx! {

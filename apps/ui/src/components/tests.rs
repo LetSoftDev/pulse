@@ -32,7 +32,7 @@ pub(super) fn row(unread: bool) -> ChatRowView {
         photo: None,
         time: "14:52".into(),
         preview: "See you".into(),
-        reminder: None,
+        tag: None,
         preview_tone: PreviewTone::Normal,
         unread: unread.then(|| UnreadBadge {
             count: "2".into(),

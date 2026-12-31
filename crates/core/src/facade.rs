@@ -241,10 +241,12 @@ pub trait Pulse: Send + Sync {
     /// How many unread messages the chats have (category `Chat`, neither
     /// archived nor muted), however long the list is.
     async fn unread_in_chats(&self) -> CoreResult<u32>;
-    /// The chat-list row of one conversation: the conversation header, a
-    /// search hit. `NotFound` if it is missing or its account is being
-    /// removed.
+    /// The chat-list row of one conversation: the conversation header.
+    /// `NotFound` if it is missing or its account is being removed.
     async fn chat(&self, conversation: ConversationId) -> CoreResult<ChatListItem>;
+    /// The rows of several conversations, in the order asked for: the chats
+    /// search found. Those that [`Self::chat`] does not find are left out.
+    async fn chats(&self, conversations: Vec<ConversationId>) -> CoreResult<Vec<ChatListItem>>;
     /// Up to `limit` messages (never more than
     /// [`ConversationService::MAX_PAGE`](crate::services::ConversationService::MAX_PAGE))
     /// before `before` (newest page when `None`), oldest first, each with its outbox job while it has one.
@@ -492,6 +494,10 @@ pub trait Pulse: Send + Sync {
     /// Takes it back: the conversations return from the archive. Does nothing
     /// if the address is not blocked.
     async fn unblock_sender(&self, address: EmailAddress) -> CoreResult<()>;
+    /// Notes that `address` may write under the name of somebody the user
+    /// knows ([`ChatListItem::namesake`], ADR 0039): no warning of it any
+    /// more, on any account.
+    async fn confirm_sender(&self, address: EmailAddress) -> CoreResult<()>;
     /// Makes the person with `other` the one with `address` (ADR 0036): on
     /// every account their mail is in one chat, which has the name of
     /// `address`. New mail from either goes there. Nothing changes on the

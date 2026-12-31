@@ -33,7 +33,7 @@ use html5ever::{ParseOpts, QualName, local_name, ns, parse_fragment};
 use crate::html_reparse::reparse_work;
 use crate::html_sink::BudgetedSink;
 use crate::html_tree::Tree;
-use crate::html_write::to_html;
+use crate::html_write::{Written, to_html};
 
 /// The most elements the tree may get, copies included. A 300 KiB
 /// newsletter has about 6,000; at this limit cleaning takes about 50 MB.
@@ -172,25 +172,26 @@ impl Budget {
 /// soon as building the tree passes [`MAX_HTML_ELEMENTS`],
 /// [`MAX_HTML_MARKUP_BYTES`], [`MAX_HTML_TREE_WORK`] or
 /// [`MAX_HTML_PARSE_TIME`]. Comments, processing instructions and
-/// `<template>` contents are left out, as `ammonia` leaves them out.
-pub(crate) fn bounded_html(html: &str) -> Result<String, HtmlRefused> {
+/// `<template>` contents are left out, as `ammonia` leaves them out, and so
+/// are tracking pictures, which are counted.
+pub(crate) fn bounded_html(html: &str) -> Result<Written, HtmlRefused> {
     bounded_html_within(html, Limits::DEFAULT)
 }
 
 /// [`bounded_html`] within `limits`.
-pub(crate) fn bounded_html_within(html: &str, limits: Limits) -> Result<String, HtmlRefused> {
+pub(crate) fn bounded_html_within(html: &str, limits: Limits) -> Result<Written, HtmlRefused> {
     write_within(html, &Rc::new(Budget::new(limits)))
 }
 
 /// [`bounded_html_within`], and everything its budget was charged.
 #[cfg(test)]
-pub(crate) fn charged_within(html: &str, limits: Limits) -> Result<(String, usize), HtmlRefused> {
+pub(crate) fn charged_within(html: &str, limits: Limits) -> Result<(Written, usize), HtmlRefused> {
     let budget = Rc::new(Budget::new(limits));
     let html = write_within(html, &budget)?;
     Ok((html, budget.charged()))
 }
 
-fn write_within(html: &str, budget: &Rc<Budget>) -> Result<String, HtmlRefused> {
+fn write_within(html: &str, budget: &Rc<Budget>) -> Result<Written, HtmlRefused> {
     let tree = build(html, budget)?;
     if !budget.charge_work(reparse_work(&tree)) {
         return Err(HtmlRefused::TooComplex);
@@ -238,6 +239,10 @@ mod tests {
 
     const UNLIMITED: Limits = Limits::UNLIMITED;
 
+    fn written(result: Result<Written, HtmlRefused>) -> Result<String, HtmlRefused> {
+        result.map(|written| written.html)
+    }
+
     /// Formatting elements left open are made again after every closed
     /// block: `k` of them and `c` blocks make `k × c` elements.
     fn reopened(k: usize, c: usize) -> String {
@@ -249,7 +254,7 @@ mod tests {
     fn html_is_written_back_well_formed() {
         let html = "<p>a<b>b<i>c</p>d<!-- note --><table><td>e</table><br>";
         assert_eq!(
-            bounded_html(html).as_deref(),
+            written(bounded_html(html)).as_deref(),
             Ok(
                 "<p>a<b>b<i>c</i></b></p><b><i>d<table><tbody><tr><td>e</td></tr></tbody></table><br></i></b>"
             )
@@ -358,7 +363,7 @@ mod tests {
             Err(HtmlRefused::TooComplex)
         );
         assert_eq!(
-            bounded_html_within(&html, limit(5_000)),
+            written(bounded_html_within(&html, limit(5_000))),
             Ok("&amp;".repeat(1_000))
         );
     }

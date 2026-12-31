@@ -373,7 +373,7 @@ fn conversation_screen(shown: Shown) -> Element {
                     onpickemoji: |_| {},
                     onreply: |_| {},
                     onforward: |_| {},
-                    onshow_original: |_| {},
+                    onshow_original: |_| {}, onprint: |_| {},
                     onsave_original: |_| {},
                     onblock: |_| {},
                     ondelete: |_| {},
@@ -514,7 +514,7 @@ fn original_of(view: OriginalView, pictures: Pictures, remembered: RemoteImages)
                     onload_images: |()| {},
                     onremember: |_| {},
                     onload_pictures: |()| {},
-                    onsave: |()| {},
+                    onprint: |()| {}, onsave: |()| {},
                 }
             },
         }

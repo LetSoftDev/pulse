@@ -76,6 +76,10 @@ const EMBEDDED_SCHEME: &str = "cid";
 /// `border-image*` are left out (`background-color` is the safe part of
 /// `background`). Names are compared as written, after CSS escapes:
 /// `BACKGROUND` or `back\ground` is not on the list either way.
+///
+/// Nothing that lays a box over others (`position`, `z-index`, `transform`,
+/// `opacity`, `float`): on paper, Pulse's lines about the sender stand above
+/// the mail in one document (ADR 0014, "Printing").
 const STYLE_PROPERTIES: [&str; 64] = [
     "color",
     "background-color",

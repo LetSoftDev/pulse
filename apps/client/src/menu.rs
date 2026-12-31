@@ -20,7 +20,7 @@ use crate::main_window;
 pub const QUIT: &str = "quit-pulse";
 
 /// The commands for the UI.
-const COMMANDS: [MenuCommand; 9] = [
+const COMMANDS: [MenuCommand; 10] = [
     MenuCommand::NewChat,
     MenuCommand::Search,
     MenuCommand::SearchAll,
@@ -29,6 +29,7 @@ const COMMANDS: [MenuCommand; 9] = [
     MenuCommand::Reply,
     MenuCommand::Archive,
     MenuCommand::MarkRead,
+    MenuCommand::Print,
     MenuCommand::Settings,
 ];
 
@@ -43,6 +44,7 @@ const fn id_of(command: MenuCommand) -> &'static str {
         MenuCommand::Reply => "reply",
         MenuCommand::Archive => "archive",
         MenuCommand::MarkRead => "mark-read",
+        MenuCommand::Print => "print",
         MenuCommand::Settings => "settings",
     }
 }
@@ -53,7 +55,8 @@ const fn is_for_open_chat(command: MenuCommand) -> bool {
         MenuCommand::OpenNeighbour(_)
         | MenuCommand::Reply
         | MenuCommand::Archive
-        | MenuCommand::MarkRead => true,
+        | MenuCommand::MarkRead
+        | MenuCommand::Print => true,
         MenuCommand::NewChat
         | MenuCommand::Search
         | MenuCommand::SearchAll
@@ -142,6 +145,13 @@ fn menu_bar(s: &Strings) -> Result<Menu> {
             ),
             &System::separator(),
             &System::close_window(Some(s.menu_close_window)),
+            &System::separator(),
+            &item(
+                id_of(MenuCommand::Print),
+                s.print,
+                Modifiers::SUPER,
+                Code::KeyP,
+            ),
         ],
     )?;
     let everywhere = Modifiers::SUPER | Modifiers::SHIFT;

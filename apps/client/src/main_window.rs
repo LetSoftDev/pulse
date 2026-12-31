@@ -34,7 +34,7 @@ pub fn on_main(work: impl FnOnce() + Send + 'static) {
 }
 
 /// The window, on the main thread while it exists.
-fn window() -> Option<DesktopContext> {
+pub fn window() -> Option<DesktopContext> {
     WINDOW.with_borrow(|window| window.as_ref()?.upgrade())
 }
 

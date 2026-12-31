@@ -37,7 +37,7 @@ use crate::paste::use_pasted_files;
 use crate::start::problem_of;
 use crate::system_side::{SystemSide, use_system_side};
 use crate::wipe::{Extras, Live, SharedLive, lock};
-use crate::{default_mail, main_window, menu, notice_responses, paths, platform, wipe};
+use crate::{default_mail, main_window, menu, notice_responses, paths, platform, print, wipe};
 
 /// How long quitting waits for the unsaved draft (plan U45).
 const DRAFT_SAVE_LIMIT: Duration = Duration::from_secs(2);
@@ -167,6 +167,7 @@ fn started(
             open_file: platform::open_file(open_files.clone(), clock.clone()),
             open_meeting: platform::open_meeting(open_files.clone(), clock),
             copy_text: platform::copy_text(),
+            print: print::print(),
             wipe: wipe::wipe(live.clone(), extras, scope()),
             quit: Arc::new(main_window::quit),
             notice_clicks: side.notice_clicks.clone(),
@@ -369,6 +370,7 @@ fn config(closing: Closing, follow_links: FollowLinks, hides: Hides) -> Config {
                     follow_links.follow(urls.iter().map(|url| url.as_str()));
                 }
                 Event::LoopDestroyed => {
+                    print::forget_pages();
                     if let Some(closing) = running.take() {
                         closing.close();
                     }

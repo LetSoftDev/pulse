@@ -25,6 +25,7 @@ fn message() -> Element {
             onreply: |()| {},
             onforward: |()| {},
             onshow_original: |()| {},
+            onprint: |()| {},
             onsave_original: |()| {},
             onblock: |_| {},
             ondelete: |()| {},
@@ -74,9 +75,9 @@ fn the_menu_of_a_message_stays_inside_the_window() {
     let html = dioxus_ssr::render(&dom);
     let menu = html.split("context-menu").nth(1).unwrap_or_default();
     let items = menu.matches("<button").count();
-    assert_eq!(items, 5, "{html}");
+    assert_eq!(items, 6, "{html}");
     assert!(
-        menu.contains("--menu-x: 850px; --menu-y: 590px; --menu-items: 5"),
+        menu.contains("--menu-x: 850px; --menu-y: 590px; --menu-items: 6"),
         "{menu}"
     );
 }
@@ -123,6 +124,7 @@ fn thread_messages() -> Element {
                 onreply: |()| {},
                 onforward: |()| {},
                 onshow_original: |()| {},
+                onprint: move |()| asked.push("asked to print".into()),
                 onsave_original: |()| {},
                 onblock: move |offer: BlockOffer| {
                     asked.push(format!("asked {} {}", offer.sender.as_str(), offer.blocked));
@@ -142,7 +144,7 @@ fn thread_messages() -> Element {
 }
 
 /// Clicks every button `page` made.
-pub(super) fn click_new(dom: &VirtualDom, page: &Mutations) {
+pub(crate) fn click_new(dom: &VirtualDom, page: &Mutations) {
     for edit in &page.edits {
         if let Mutation::NewEventListener { name, id } = edit
             && name == "click"
@@ -153,7 +155,7 @@ pub(super) fn click_new(dom: &VirtualDom, page: &Mutations) {
 }
 
 #[test]
-fn a_message_of_a_thread_offers_to_block_its_sender() {
+fn the_menu_of_a_message_blocks_its_sender_and_prints_it() {
     test_events::install();
     let mut dom = VirtualDom::new(thread_messages);
     let mut page = Mutations::default();
@@ -170,4 +172,5 @@ fn a_message_of_a_thread_offers_to_block_its_sender() {
     let html = dioxus_ssr::render(&dom);
     assert!(html.contains("asked ben@pulse.example true"), "{html}");
     assert!(html.contains("asked win@casino.example false"), "{html}");
+    assert_eq!(html.matches("asked to print").count(), 2, "{html}");
 }

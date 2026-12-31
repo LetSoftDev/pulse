@@ -8,6 +8,9 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Printing: *Print…* in the menu of a message prints its text with who, when and the names
+  of its files; in *Show original* (also ⌘P) it prints the message as its sender laid it
+  out. macOS's print window saves it as a PDF too. Blind copies are not printed.
 - A warning if somebody writes from a new address under the name of a person you know: one you
   wrote to, or have in macOS Contacts. The chat shows both addresses and asks who it is:
   *It's the same person* merges them, *It's fine* ends the warning, and so does an answer. The

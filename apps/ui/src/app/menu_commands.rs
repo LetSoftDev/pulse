@@ -12,7 +12,7 @@ use tokio::sync::broadcast::error::RecvError;
 use super::env::{AppEnv, MenuCommand};
 use super::neighbours::Neighbours;
 use super::state::{AppState, Pane};
-use super::{chat_actions, chat_search, chats, new_chat, original, row_menu};
+use super::{chat_actions, chat_search, chats, new_chat, original, print, row_menu};
 use crate::context::use_strings;
 use crate::i18n::Strings;
 use crate::screens::Tab;
@@ -82,7 +82,8 @@ impl Commands {
                 let mut focus = state.composer_focus;
                 focus += 1;
             }
-            MenuCommand::Reply => {}
+            MenuCommand::Print if in_chat => print::print_shown(state, s),
+            MenuCommand::Reply | MenuCommand::Print => {}
             // The menu may be that of another chat.
             MenuCommand::Archive | MenuCommand::MarkRead if menu_open => {}
             MenuCommand::Archive => {

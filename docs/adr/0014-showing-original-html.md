@@ -222,6 +222,38 @@ Rejected: a custom protocol serving the parts (the frame's unique origin
 and the CSP would have to let it in), and storing the pictures with the
 message (a migration, and disk space for every signature logo).
 
+## Printing (added 2026-12-31)
+
+*Print…* in a message's menu prints its text; in the original's pane (also
+⌘P) it prints the layout that is shown. The sandboxed frame cannot be printed:
+printing the page around it would show only the part of the frame that is on
+the screen, and printing the frame's own document would take `allow-same-origin` or a script
+in it. So the frame stays as it is, and the client prints a document of its
+own (`apps/client/src/print.rs`) from a second web view, hidden in the
+window:
+
+- scripts are off in that view (`with_javascript_disabled`), it has no IPC
+  handler, and it may navigate only to `about:blank`, its own document;
+- the document has the frame's policy (`view::original::csp`) and the HTML the
+  core cleaned: remote images are in it only if the user loaded them, trackers
+  never;
+- its data store is in memory: remote pictures are fetched once more, and
+  neither they nor cookies reach the disk;
+- the lines Pulse writes over the message (subject, people, date, files) are
+  opaque and above it, and the sanitizer keeps no style that lays a box over
+  others, so that its markup cannot be moved onto them. People
+  are named as the message names them, not as the address book does
+  (ADR 0037). Blind copies are not printed: paper is given to others.
+
+macOS shows the print sheet and saves the PDF. `wry` does not say when the
+sheet closes, and it may print on after that, so the last two documents stay in
+memory until others take their place or until Pulse quits. A layout wider than about 1000 pixels is cut off on the
+right: WebKit shrinks a page only that far.
+
+This is the second web view that option 4 found missing. The pane keeps the
+frame, whose three layers are enough, and which scrolls and resizes with the
+window.
+
 ## Consequences
 
 - **WebKit caches remote images.** `dioxus-desktop` uses WebKit's

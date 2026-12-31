@@ -7,21 +7,22 @@ use crate::context::use_strings;
 use crate::view::blocked::BlockOffer;
 
 /// The actions button and its menu: *React…*, *Reply*, *Forward…* and *Delete from
-/// server…* (once the message is sent or received), *Show original*, *Save
-/// original*, and in a thread *Block sender…* or *Unblock sender*. One that could not be decrypted can be neither forwarded nor
-/// shown; its original is saved as it came.
+/// server…* (once the message is sent or received), *Show original*, *Print…*, *Save
+/// original*, and in a thread *Block sender…* or *Unblock sender*. One that could not be decrypted can be neither forwarded,
+/// shown nor printed; its original is saved as it came.
 #[component]
 pub(super) fn MessageActions(
     can_react: bool,
     onreact: EventHandler<()>,
     can_reply: bool,
     can_forward: bool,
-    can_show_original: bool,
+    is_readable: bool,
     can_delete: bool,
     block: Option<BlockOffer>,
     onreply: EventHandler<()>,
     onforward: EventHandler<()>,
     onshow_original: EventHandler<()>,
+    onprint: EventHandler<()>,
     onsave_original: EventHandler<()>,
     onblock: EventHandler<BlockOffer>,
     ondelete: EventHandler<()>,
@@ -31,7 +32,8 @@ pub(super) fn MessageActions(
         can_react,
         can_reply,
         can_forward,
-        can_show_original,
+        is_readable,
+        is_readable,
         true,
         block.is_some(),
         can_delete,
@@ -48,8 +50,9 @@ pub(super) fn MessageActions(
             if can_forward {
                 MenuItem { onclick: onforward, {s.forward} }
             }
-            if can_show_original {
+            if is_readable {
                 MenuItem { onclick: onshow_original, {s.show_original} }
+                MenuItem { onclick: onprint, {s.print} }
             }
             MenuItem { onclick: onsave_original, {s.save_original} }
             if let Some(offer) = block {

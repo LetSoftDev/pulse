@@ -26,6 +26,11 @@ closed, and stops the runtime when Pulse quits.
   covers the system clipboard: after changing it, paste a screenshot, a
   file copied in Finder, plain text, a few cells of a table and a picture
   copied from a web page.
+- **Printing:** `src/print.rs` loads the document into a web view of its own,
+  hidden in the window, without scripts, and shows macOS's print sheet
+  (ADR 0014). No test covers it: after changing it, print a long message, a
+  newsletter with a dark background and one with remote pictures, and save
+  each as a PDF.
 - **Menu bar and Dock:** `src/menu.rs` builds the menu bar in the
   system's language and again whenever the app's language changes; its own
   commands (*New Chat* ⌘N, *Search* ⌘F, the *Chat* menu, …) go to the

@@ -124,6 +124,7 @@ pub(super) fn quick_reactions() -> Element {
                     onreply: |()| {},
                     onforward: |()| {},
                     onshow_original: |()| {},
+                    onprint: |()| {},
                     onsave_original: |()| {},
                     onblock: |_| {},
                     ondelete: |()| {},

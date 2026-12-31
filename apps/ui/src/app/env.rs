@@ -35,6 +35,11 @@ pub type OpenMeeting = Arc<dyn Fn(Vec<u8>) -> BoxFuture<'static, io::Result<()>>
 /// Puts text on the clipboard.
 pub type CopyText = Arc<dyn Fn(String) -> BoxFuture<'static, io::Result<()>> + Send + Sync>;
 
+/// Prints an HTML document: macOS shows its print sheet, which also saves a
+/// PDF. Ready once the sheet is there. The document may come from mail, so
+/// it must run no scripts.
+pub type Print = Arc<dyn Fn(String) -> BoxFuture<'static, io::Result<()>> + Send + Sync>;
+
 /// Closes the app.
 pub type Quit = Arc<dyn Fn() + Send + Sync>;
 
@@ -106,6 +111,8 @@ pub enum MenuCommand {
     Archive,
     /// Mark the open chat read, or unread.
     MarkRead,
+    /// Print the original that is shown.
+    Print,
     /// Open the settings.
     Settings,
 }
@@ -135,6 +142,8 @@ pub struct Platform {
     pub open_meeting: OpenMeeting,
     /// Copying an address or a sign-in code.
     pub copy_text: CopyText,
+    /// Printing a message.
+    pub print: Print,
     /// Deleting all local data.
     pub wipe: Wipe,
     /// Quitting Pulse (after a wipe).

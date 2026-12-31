@@ -40,6 +40,7 @@ pub mod pages;
 pub mod people;
 pub mod photos;
 pub mod picked;
+pub mod print;
 pub mod reactions;
 pub mod read_marks;
 pub mod recipients;

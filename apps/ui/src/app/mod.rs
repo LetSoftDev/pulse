@@ -37,6 +37,7 @@ mod pages;
 pub mod people;
 mod photos;
 mod previews;
+mod print;
 mod reactions;
 pub mod remind;
 pub mod removal;
@@ -55,8 +56,8 @@ pub mod wipe;
 pub use drafts::DraftKeeper;
 pub use env::{
     AppEnv, CopyText, DefaultMail, Launch, MailLinks, MenuCommand, MenuCommands, NoticeClicks,
-    OpenFile, OpenMeeting, Paste, PastedFile, PastedFiles, Platform, Quit, SaveDownload, Wipe,
-    WipeOutcome,
+    OpenFile, OpenMeeting, Paste, PastedFile, PastedFiles, Platform, Print, Quit, SaveDownload,
+    Wipe, WipeOutcome,
 };
 pub use root::App;
 pub use state::{AppState, Pane};
@@ -109,6 +110,8 @@ mod people_tests;
 mod photos_tests;
 #[cfg(test)]
 mod previews_tests;
+#[cfg(test)]
+mod print_tests;
 #[cfg(test)]
 mod reactions_tests;
 #[cfg(test)]

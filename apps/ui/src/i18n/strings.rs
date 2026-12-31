@@ -506,6 +506,16 @@ strings! {
         dismiss,
         /// Action: save the original message.
         save_original,
+        /// Action: print the message, or save it as a PDF; also in the menu bar.
+        print,
+        /// Printed: who got a copy.
+        print_copies,
+        /// Printed: when the message was sent.
+        print_date,
+        /// The message could not be printed.
+        print_failed,
+        /// Its key was pressed in a chat: where a message is printed.
+        print_hint,
         /// Action: delete the message on the server (asks first).
         delete_from_server,
         /// Title of the question before deleting a message.

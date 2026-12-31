@@ -461,6 +461,7 @@ Outside the data directory the client uses, per OS user:
 | change which HTML is kept | `crates/mime-parser/src/html_limits.rs` (size, `data:` URLs) |
 | change what *Show original* keeps or loads | `crates/mime-parser/src/sanitize.rs` (the `ammonia` policy), `html_budget.rs` (the tree budget), `apps/ui/src/view/original.rs` (the frame's CSP), `apps/client/src/navigation.rs`; ADR 0014 |
 | change what an export holds | `crates/core/src/model/archive.rs`, `ports/archive.rs`, `services/export.rs`, and a new `ExportFileV2` in `crates/storage/src/archive_file/format.rs` (version 1 files must still open); ADR 0013 |
+| change what a printed message looks like | `apps/ui/src/view/print.rs` (the document), `apps/client/src/print.rs` (the web view it is printed from); ADR 0014 |
 | change which attachments *Open* | `apps/ui/src/view/files.rs` (`opens_safely`), `apps/client/src/open_files.rs`, `quarantine.rs` |
 | change key derivation or file formats | `pulse-crypto` and ADR 0002; these are on-disk formats, so plan a migration |
 | add a theme or an accent | ADR 0026, last section |

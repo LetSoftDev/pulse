@@ -175,6 +175,17 @@ fn css_url_properties_are_removed() {
     }
 }
 
+/// On paper the mail stands under Pulse's own lines about its sender, in one
+/// document: no style may lay it over them.
+#[test]
+fn css_that_lays_a_box_over_others_is_removed() {
+    let html = "<div style=\"position:absolute;top:0;inset:0;z-index:9;transform:none;\
+                translate:0 -9px;opacity:.9;filter:none;isolation:isolate;float:left;\
+                will-change:transform;mix-blend-mode:normal;color:red\">x</div>";
+    let clean = clean(html, Blocked);
+    assert_eq!(clean.html(), "<div style=\"color:red\">x</div>");
+}
+
 #[test]
 fn only_safe_link_schemes_stay() {
     let clean = clean(&fixture("hostile_links.html"), Allowed);

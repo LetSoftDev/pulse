@@ -25,6 +25,7 @@ use super::namesakes::NewAddressContainer;
 use super::original::{self, OriginalContainer};
 use super::pages::{Pages, load_older, use_pages};
 use super::previews::use_previews;
+use super::print::{self, PrintRequest};
 use super::reactions::{self, EmojiPickerContainer, HeldReactionContainer, use_emoji_picking};
 use super::state::AppState;
 use super::take_back::take_back;
@@ -174,6 +175,7 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
             onreply: on.reply,
             onforward: on.forward,
             onshow_original: on.show_original,
+            onprint: move |message| on.print.call(PrintRequest { message, original: None }),
             onsave_original: on.save_original,
             onblock: on.block,
             ondelete: on.delete,
@@ -193,7 +195,7 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
             }
         }
         if shown {
-            OriginalContainer { onsave: on.save_original }
+            OriginalContainer { onsave: on.save_original, onprint: on.print }
         }
     }
 }
@@ -245,6 +247,7 @@ struct PaneHandlers {
     reply: EventHandler<MessageId>,
     forward: EventHandler<MessageId>,
     show_original: EventHandler<MessageId>,
+    print: EventHandler<PrintRequest>,
     save_original: EventHandler<MessageId>,
     block: EventHandler<BlockOffer>,
     delete: EventHandler<MessageId>,
@@ -282,6 +285,7 @@ impl PaneHandlers {
                 encryption::decrypt(env_decrypt.pulse.clone(), state, (id, message), s);
             }),
             show_original: EventHandler::new(move |message| original::show(state, message)),
+            print: print::handler(env, state, messages, s),
             more: EventHandler::new(move |()| {
                 spawn(load_older(env_more.pulse.clone(), id, pages));
             }),

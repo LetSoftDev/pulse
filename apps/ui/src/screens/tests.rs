@@ -1,12 +1,15 @@
 //! The screens rendered to HTML.
 
+use dioxus::dioxus_core::Mutations;
 use dioxus::prelude::*;
 use pulse_core::model::Theme;
 
 use super::*;
+use crate::components::menu_tests::click_new;
 use crate::i18n::{EN, Language};
 use crate::preview::dom;
 use crate::preview::gallery::SCREENS;
+use crate::test_events;
 use crate::view::original::{PicturesNote, RemoteNote};
 
 fn render(body: fn() -> Element) -> String {
@@ -429,7 +432,7 @@ fn original(remote: u32) -> String {
                     onload_images: |()| {},
                     onremember: |_| {},
                     onload_pictures: |()| {},
-                    onsave: |()| {},
+                    onprint: |()| {}, onsave: |()| {},
                 }
             }
         },
@@ -445,7 +448,7 @@ fn original(remote: u32) -> String {
                     onload_images: |()| {},
                     onremember: |_| {},
                     onload_pictures: |()| {},
-                    onsave: |()| {},
+                    onprint: |()| {}, onsave: |()| {},
                 }
             }
         },
@@ -502,7 +505,7 @@ fn an_original_that_cannot_be_shown_says_why() {
                 onload_images: |()| {},
                 onremember: |_| {},
                 onload_pictures: |()| {},
-                onsave: |()| {},
+                onprint: |()| {}, onsave: |()| {},
             }
         }
     });
@@ -588,6 +591,36 @@ fn people_has_letters_services_and_a_card() {
     assert!(gallery("people-card").contains(r#"data-chosen="true""#));
 }
 
+#[test]
+fn the_button_over_an_original_prints_it() {
+    test_events::install();
+    let mut dom = VirtualDom::new(|| {
+        use_context_provider(|| Signal::new(Language::English));
+        let mut said = use_signal(String::new);
+        rsx! {
+            OriginalPane {
+                document: Some("<p>Hi</p>".to_owned()),
+                note: None,
+                remote: None,
+                pictures: None,
+                notice: Some(said()),
+                onback: |()| {},
+                onload_images: |()| {},
+                onremember: |_| {},
+                onload_pictures: |()| {},
+                onprint: move |()| said.set("asked to print".into()),
+                onsave: |()| {},
+            }
+        }
+    });
+    let mut page = Mutations::default();
+    dom.rebuild(&mut page);
+    click_new(&dom, &page);
+    dom.render_immediate(&mut Mutations::default());
+    let html = dioxus_ssr::render(&dom);
+    assert!(html.contains("asked to print"), "{html}");
+}
+
 /// *Try again* only when the pictures inside the message did not load.
 #[test]
 fn the_line_about_pictures_offers_a_retry_after_a_failure() {
@@ -607,7 +640,7 @@ fn the_line_about_pictures_offers_a_retry_after_a_failure() {
                 onload_images: |()| {},
                 onremember: |_| {},
                 onload_pictures: |()| {},
-                onsave: |()| {},
+                onprint: |()| {}, onsave: |()| {},
             }
         }
     });

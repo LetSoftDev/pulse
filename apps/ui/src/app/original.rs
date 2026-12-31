@@ -10,6 +10,7 @@ use pulse_core::facade::Pulse;
 use pulse_core::model::{EmbeddedImages, RemoteImages};
 
 use super::env::AppEnv;
+use super::print::{PrintRequest, use_print_key};
 use super::state::AppState;
 use crate::context::use_strings;
 use crate::i18n::Strings;
@@ -100,16 +101,19 @@ pub fn close(state: AppState) {
 }
 
 /// The original's pane for [`AppState::original`]; `onsave` is the
-/// conversation's *Save original*. One [`Shown`] per message, so a
+/// conversation's *Save original*, `onprint` its printing. One [`Shown`] per message, so a
 /// message's pictures are dropped with its pane.
 #[component]
-pub fn OriginalContainer(onsave: EventHandler<MessageId>) -> Element {
+pub fn OriginalContainer(
+    onsave: EventHandler<MessageId>,
+    onprint: EventHandler<PrintRequest>,
+) -> Element {
     let state = use_context::<AppState>();
     // A loop over at most one: Dioxus compares keys only in lists, and
     // without the key another message would keep this one's pane state.
     rsx! {
         for shown in (state.original)() {
-            Shown { key: "{shown.message}", message: shown.message, onsave }
+            Shown { key: "{shown.message}", message: shown.message, onsave, onprint }
         }
     }
 }
@@ -119,7 +123,11 @@ pub fn OriginalContainer(onsave: EventHandler<MessageId>) -> Element {
 /// Every change of [`AppState::original`] cleans it again, and asks for
 /// pictures that are not here yet.
 #[component]
-fn Shown(message: MessageId, onsave: EventHandler<MessageId>) -> Element {
+fn Shown(
+    message: MessageId,
+    onsave: EventHandler<MessageId>,
+    onprint: EventHandler<PrintRequest>,
+) -> Element {
     let env = use_context::<AppEnv>();
     let state = use_context::<AppState>();
     let s = use_strings();
@@ -148,6 +156,14 @@ fn Shown(message: MessageId, onsave: EventHandler<MessageId>) -> Element {
             (images, sender, view, with_pictures)
         }
     });
+    // As it is on the screen: with the images that were loaded.
+    let print = move || {
+        if let Some((images, _, Ok(view), _)) = &*loaded.peek() {
+            let original = Some((view.clone(), *images));
+            onprint.call(PrintRequest { message, original });
+        }
+    };
+    use_print_key(state, print);
     let screen = match &*loaded.read() {
         Some((images, sender, view, with_pictures)) => {
             let pictures = if *with_pictures {
@@ -173,6 +189,7 @@ fn Shown(message: MessageId, onsave: EventHandler<MessageId>) -> Element {
                 remember_images(&env, state, message, images, s);
             },
             onload_pictures: move |()| retry_pictures(state),
+            onprint: move |()| print(),
             onsave: move |()| onsave.call(message),
         }
     }

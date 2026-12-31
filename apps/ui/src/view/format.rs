@@ -55,6 +55,14 @@ pub fn moment(at: Timestamp, now: Timestamp, tz: &TimeZone, s: &Strings) -> Stri
     format!("{}, {}", date(at, now, tz, s), bubble_time(at, tz))
 }
 
+/// The date with its year, and the time: `29 Dec 2026, 09:00`. For paper,
+/// which is read in another year too.
+#[must_use]
+pub fn full_moment(at: Timestamp, tz: &TimeZone, s: &Strings) -> String {
+    let day = local(at, tz).date();
+    format!("{}, {}", with_year(day, s), bubble_time(at, tz))
+}
+
 /// The short name of the weekday: `Thu`.
 #[must_use]
 pub fn weekday(at: Timestamp, tz: &TimeZone, s: &Strings) -> &'static str {
@@ -156,12 +164,19 @@ fn clock(at: &ZonedDateTime) -> String {
 }
 
 fn date_text(day: Date, today: Date, s: &Strings) -> String {
-    let month = s.months[usize::try_from(day.month() - 1).unwrap_or(0)];
     if day.year() == today.year() {
-        format!("{} {month}", day.day())
+        format!("{} {}", day.day(), month(day, s))
     } else {
-        format!("{} {month} {}", day.day(), day.year())
+        with_year(day, s)
     }
+}
+
+fn with_year(day: Date, s: &Strings) -> String {
+    format!("{} {} {}", day.day(), month(day, s), day.year())
+}
+
+fn month(day: Date, s: &Strings) -> &'static str {
+    s.months[usize::try_from(day.month() - 1).unwrap_or(0)]
 }
 
 /// Whole days from `earlier` to `later` (both civil dates, so DST does

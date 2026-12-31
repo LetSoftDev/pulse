@@ -7,7 +7,7 @@ use crate::components::{IconButton, IconName, TextButton};
 use crate::context::use_strings;
 use crate::view::original::{PicturesNote, RemoteNote};
 
-/// The original's pane: *Back*, *Save original*, the line about remote
+/// The original's pane: *Back*, *Print…* (while there is a frame), *Save original*, the line about remote
 /// images, and the frame. `document` is the frame's
 /// whole `srcdoc` (`None` while it loads, or when it cannot be shown:
 /// `note` then says why); `remote` is the line about remote images, whose
@@ -25,6 +25,7 @@ pub fn OriginalPane(
     onload_images: EventHandler<()>,
     onremember: EventHandler<bool>,
     onload_pictures: EventHandler<()>,
+    onprint: EventHandler<()>,
     onsave: EventHandler<()>,
 ) -> Element {
     let s = use_strings();
@@ -33,6 +34,9 @@ pub fn OriginalPane(
             header { class: "conversation-header",
                 IconButton { icon: IconName::Back, label: s.back, onclick: onback }
                 h2 { class: "conversation-title", {s.original_title} }
+                if document.is_some() {
+                    TextButton { label: s.print, onclick: onprint }
+                }
                 TextButton { label: s.save_original, onclick: onsave }
             }
             if let Some(remote) = remote {

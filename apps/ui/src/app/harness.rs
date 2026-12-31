@@ -92,6 +92,8 @@ pub struct Harness {
     pub opened: Saved,
     /// What the platform was asked to put on the clipboard.
     pub copied: Arc<Mutex<Vec<String>>>,
+    /// The documents the platform was asked to print.
+    pub printed: Arc<Mutex<Vec<String>>>,
     /// Whether the window has focus.
     pub focus: Signal<bool>,
     /// What a running app was given (its platform, its drafts).
@@ -125,6 +127,8 @@ impl Harness {
         let meetings_sink = opened.clone();
         let copied = Arc::new(Mutex::new(Vec::new()));
         let copied_sink = copied.clone();
+        let printed = Arc::new(Mutex::new(Vec::new()));
+        let printed_sink = printed.clone();
         let wipes = Wipes::default();
         let (wipe, quit) = wipes.platform();
         let (notice_clicks, clicks) = watch::channel(None);
@@ -166,6 +170,13 @@ impl Harness {
                         .push(text);
                     async { Ok(()) }.boxed()
                 }),
+                print: Arc::new(move |document| {
+                    printed_sink
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .push(document);
+                    async { Ok(()) }.boxed()
+                }),
                 wipe,
                 quit,
                 notice_clicks: clicks,
@@ -180,6 +191,7 @@ impl Harness {
         harness.env = Some(env);
         harness.opened = opened;
         harness.copied = copied;
+        harness.printed = printed;
         harness.wipes = wipes;
         harness.notice_clicks = notice_clicks;
         harness.mail_links = mail_links;
@@ -201,6 +213,7 @@ impl Harness {
             saved,
             opened: Saved::default(),
             copied: Arc::default(),
+            printed: Arc::default(),
             focus,
             env: None,
             wipes: Wipes::default(),

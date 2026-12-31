@@ -30,6 +30,8 @@ mod paste;
 mod paths;
 #[cfg(target_os = "macos")]
 mod platform;
+#[cfg(target_os = "macos")]
+mod print;
 #[cfg(any(target_os = "macos", test))]
 mod quarantine;
 #[cfg(any(target_os = "macos", test))]

@@ -56,6 +56,7 @@ pub fn ConversationPane(
     onreply: EventHandler<MessageId>,
     onforward: EventHandler<MessageId>,
     onshow_original: EventHandler<MessageId>,
+    onprint: EventHandler<MessageId>,
     onsave_original: EventHandler<MessageId>,
     onblock: EventHandler<BlockOffer>,
     ondelete: EventHandler<MessageId>,
@@ -106,7 +107,7 @@ pub fn ConversationPane(
                     if has_more {
                         ShowEarlier { loading_more, onmore }
                     }
-                    Timeline { items, highlighted, replying_to, picking_for, file_states, code_copied, oncopy_code, onreact, onpickemoji, onreply, onforward, onshow_original, onsave_original, onblock, ondelete, ondecrypt, onfile, onretry, onedit, onconfirm }
+                    Timeline { items, highlighted, replying_to, picking_for, file_states, code_copied, oncopy_code, onreact, onpickemoji, onreply, onforward, onshow_original, onprint, onsave_original, onblock, ondelete, ondecrypt, onfile, onretry, onedit, onconfirm }
                 }
             }
             div { class: "pane-toast", {toast} }
@@ -156,6 +157,7 @@ fn Timeline(
     onreply: EventHandler<MessageId>,
     onforward: EventHandler<MessageId>,
     onshow_original: EventHandler<MessageId>,
+    onprint: EventHandler<MessageId>,
     onsave_original: EventHandler<MessageId>,
     onblock: EventHandler<BlockOffer>,
     ondelete: EventHandler<MessageId>,
@@ -190,6 +192,7 @@ fn Timeline(
                             onreply: move |()| onreply.call(id),
                             onforward: move |()| onforward.call(id),
                             onshow_original: move |()| onshow_original.call(id),
+                            onprint: move |()| onprint.call(id),
                             onsave_original: move |()| onsave_original.call(id),
                             onblock,
                             ondelete: move |()| ondelete.call(id),

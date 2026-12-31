@@ -197,7 +197,12 @@ fn noted(note: &str) -> OriginalScreen {
 /// behind it is what mail is written for.
 #[must_use]
 pub fn frame_document(view: &OriginalView, images: RemoteImages) -> Option<String> {
-    let body = match view {
+    Some(document(images, "", &body(view)?))
+}
+
+/// What stands in the body of a document that shows `view`.
+pub(super) fn body(view: &OriginalView) -> Option<String> {
+    Some(match view {
         // Already cleaned by the core (`MimeCodec::clean_html`).
         OriginalView::Html(clean) => clean.html().to_owned(),
         OriginalView::Text(text) => format!(
@@ -205,17 +210,22 @@ pub fn frame_document(view: &OriginalView, images: RemoteImages) -> Option<Strin
             escape(text)
         ),
         OriginalView::Omitted => return None,
-    };
-    Some(format!(
+    })
+}
+
+/// A document that loads nothing but what [`csp`] lets it, with `extra` in
+/// its head.
+pub(super) fn document(images: RemoteImages, extra: &str, body: &str) -> String {
+    format!(
         "<!doctype html><html><head><meta charset=\"utf-8\">\
          <meta http-equiv=\"Content-Security-Policy\" content=\"{}\">\
-         <meta name=\"color-scheme\" content=\"light\"></head><body>{body}</body></html>",
+         <meta name=\"color-scheme\" content=\"light\">{extra}</head><body>{body}</body></html>",
         csp(images)
-    ))
+    )
 }
 
 /// `text` with the characters that start markup escaped.
-fn escape(text: &str) -> String {
+pub(super) fn escape(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for c in text.chars() {
         match c {

@@ -177,6 +177,8 @@ mod tests {
             last_direction: None,
             last_status: None,
             last_encryption: None,
+            last_written_at: None,
+            last_reaction: None,
             archived,
             pinned: false,
             muted: false,

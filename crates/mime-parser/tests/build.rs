@@ -18,6 +18,7 @@ const SENT_AT: Timestamp = Timestamp::from_millis(1_797_501_600_000);
 
 fn outgoing(body: &str, composition: Composition) -> OutgoingMessage {
     OutgoingMessage {
+        reaction: None,
         message_id: "new-1@pulse.example".into(),
         from: mailbox(OWNER, Some("Me Myself")),
         to: vec![mailbox("anna@pulse.example", Some("Анна Новак"))],

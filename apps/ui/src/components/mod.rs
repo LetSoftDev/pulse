@@ -25,6 +25,7 @@ mod nothing_found;
 pub mod person_row;
 mod photo_grid;
 mod radio_group;
+mod reactions;
 pub mod search_filters;
 pub mod segmented;
 pub mod select;
@@ -54,6 +55,7 @@ pub use menu::{ContextMenu, Menu, MenuItem, MenuPoint};
 pub use nothing_found::NothingFound;
 pub use person_row::{NoPeople, PeopleList, PersonRow};
 pub use radio_group::{RadioGroup, RadioOption};
+pub use reactions::EmojiPicker;
 pub use search_filters::SearchFilterBar;
 pub use segmented::Segmented;
 pub use select::{PillSelect, Select};
@@ -68,5 +70,7 @@ mod control_tests;
 mod file_card_tests;
 #[cfg(test)]
 pub(crate) mod menu_tests;
+#[cfg(test)]
+mod reactions_tests;
 #[cfg(test)]
 mod tests;

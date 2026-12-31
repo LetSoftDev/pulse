@@ -9,7 +9,7 @@ use pulse_core::facade::Pulse;
 use pulse_core::ports::{SearchHit, SearchQuery};
 use pulse_core::{ConversationId, MessageId, Timestamp};
 
-use super::conversation::{Pages, load_older};
+use super::pages::{Pages, load_older};
 use super::search::SEARCH_PAUSE;
 use super::state::AppState;
 use crate::i18n::{Strings, error_text};

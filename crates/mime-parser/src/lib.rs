@@ -35,6 +35,7 @@ mod photo;
 mod protected;
 mod protected_header;
 mod quote;
+mod reaction;
 mod sanitize;
 mod text_cap;
 mod transfer;

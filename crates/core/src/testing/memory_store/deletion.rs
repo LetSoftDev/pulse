@@ -4,7 +4,7 @@
 
 use super::drafts::take_draft;
 use super::state::State;
-use crate::model::{Direction, OutboxState, PendingChoice};
+use crate::model::{OutboxState, PendingChoice};
 use crate::{BlobId, ConversationId, CoreError, CoreResult, MessageId};
 
 /// Deletes `ids` and what refers to them; returns their blobs.
@@ -95,9 +95,7 @@ fn recount(state: &mut State, id: ConversationId) -> CoreResult<()> {
     let (mut count, mut unread, mut last) = (0_u32, 0_u32, None);
     for message in messages {
         count += 1;
-        if message.direction == Direction::Incoming && !message.seen {
-            unread += 1;
-        }
+        unread += u32::from(message.is_unread());
         last = last.max(Some(message.date));
     }
     let conversation = state.conversation_mut(id)?;

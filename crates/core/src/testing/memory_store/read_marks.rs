@@ -40,6 +40,7 @@ impl ReadMarkRepo for InMemoryStore {
             .messages
             .iter_mut()
             .filter(|m| m.conversation_id == id && m.direction == Direction::Incoming)
+            .filter(|m| m.reaction.is_none())
             .max_by_key(|message| message.date);
         let Some(message) = newest.filter(|message| message.seen) else {
             return Ok(None);
@@ -169,6 +170,9 @@ fn set_seen(state: &mut State, id: MessageId, seen: bool) -> CoreResult<Option<C
     };
     message.seen = seen;
     let conversation = message.conversation_id;
+    if message.reaction.is_some() {
+        return Ok(Some(conversation));
+    }
     let unread = &mut state.conversation_mut(conversation)?.unread_count;
     *unread = if seen {
         unread.saturating_sub(1)

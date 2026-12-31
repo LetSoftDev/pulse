@@ -36,7 +36,7 @@ const RESET_UNREAD_SQL: &str = "UPDATE conversations SET unread_count = 0 WHERE 
 
 const NEWEST_INCOMING_SQL: &str = "\
     SELECT seq, id, seen FROM messages
-    WHERE conversation_id = ?1 AND direction = 'in'
+    WHERE conversation_id = ?1 AND direction = 'in' AND reaction IS NULL
     ORDER BY date DESC, seq DESC LIMIT 1";
 
 const QUEUE_ONE_SQL: &str = "UPDATE message_locations SET seen_pending = 1 WHERE message_seq = ?1";
@@ -101,8 +101,10 @@ const FIND_CHANGED_SQL: &str = "\
 
 const SET_SEEN_SQL: &str = "UPDATE messages SET seen = ?2 WHERE seq = ?1";
 
+/// Adds `?2` for the message `?3`; a reaction is never counted.
 const COUNT_UNREAD_SQL: &str = "\
-    UPDATE conversations SET unread_count = max(unread_count + ?2, 0) WHERE id = ?1";
+    UPDATE conversations SET unread_count = max(unread_count + ?2, 0)
+    WHERE id = ?1 AND EXISTS (SELECT 1 FROM messages WHERE seq = ?3 AND reaction IS NULL)";
 
 #[async_trait]
 impl ReadMarkRepo for SqliteStore {
@@ -143,7 +145,7 @@ impl ReadMarkRepo for SqliteStore {
                 };
                 transaction.execute(SET_SEEN_SQL, params![seq, false])?;
                 transaction.execute(QUEUE_ONE_SQL, [seq])?;
-                transaction.execute(COUNT_UNREAD_SQL, params![id, 1])?;
+                transaction.execute(COUNT_UNREAD_SQL, params![id, 1, seq])?;
                 transaction.commit()?;
                 parse(&message, "message id").map(Some)
             })
@@ -331,7 +333,7 @@ fn change_seen(
         .execute(params![seq, seen])?;
     let step = if seen { -1 } else { 1 };
     conn.prepare_cached(COUNT_UNREAD_SQL)?
-        .execute(params![conversation, step])?;
+        .execute(params![conversation, step, seq])?;
     parse(conversation, "conversation id")
 }
 

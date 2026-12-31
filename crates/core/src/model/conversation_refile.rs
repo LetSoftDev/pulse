@@ -13,7 +13,8 @@ pub struct Counted {
     pub direction: Direction,
     /// Its kind.
     pub kind: MessageKind,
-    /// Whether it was read.
+    /// Whether it was read, or never counts as unread
+    /// ([`Message::is_unread`]).
     pub seen: bool,
     /// Its date.
     pub date: Timestamp,
@@ -24,7 +25,7 @@ impl From<&Message> for Counted {
         Self {
             direction: message.direction,
             kind: message.kind,
-            seen: message.seen,
+            seen: !message.is_unread(),
             date: message.date,
         }
     }

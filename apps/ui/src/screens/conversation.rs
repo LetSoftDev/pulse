@@ -47,6 +47,8 @@ pub fn ConversationPane(
     onsearch: EventHandler<ChatSearchEvent>,
     onmore: EventHandler<()>,
     oncopy_code: EventHandler<(MessageId, String)>,
+    onreact: EventHandler<(MessageId, String)>,
+    onunreact: EventHandler<OutboxJobId>,
     onreply: EventHandler<MessageId>,
     onforward: EventHandler<MessageId>,
     onshow_original: EventHandler<MessageId>,
@@ -100,7 +102,7 @@ pub fn ConversationPane(
                     if has_more {
                         ShowEarlier { loading_more, onmore }
                     }
-                    Timeline { items, highlighted, replying_to, file_states, code_copied, oncopy_code, onreply, onforward, onshow_original, onsave_original, onblock, ondelete, ondecrypt, onfile, onretry, onedit, onconfirm }
+                    Timeline { items, highlighted, replying_to, file_states, code_copied, oncopy_code, onreact, onunreact, onreply, onforward, onshow_original, onsave_original, onblock, ondelete, ondecrypt, onfile, onretry, onedit, onconfirm }
                 }
             }
             if let Some(notice) = notice {
@@ -143,6 +145,8 @@ fn Timeline(
     file_states: HashMap<AttachmentId, FileState>,
     code_copied: Option<MessageId>,
     oncopy_code: EventHandler<(MessageId, String)>,
+    onreact: EventHandler<(MessageId, String)>,
+    onunreact: EventHandler<OutboxJobId>,
     onreply: EventHandler<MessageId>,
     onforward: EventHandler<MessageId>,
     onshow_original: EventHandler<MessageId>,
@@ -174,6 +178,8 @@ fn Timeline(
                             file_states: states,
                             code_copied: code_copied == Some(id),
                             oncopy_code: move |code| oncopy_code.call((id, code)),
+                            onreact: move |emoji| onreact.call((id, emoji)),
+                            onunreact,
                             onreply: move |()| onreply.call(id),
                             onforward: move |()| onforward.call(id),
                             onshow_original: move |()| onshow_original.call(id),

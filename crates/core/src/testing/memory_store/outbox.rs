@@ -205,7 +205,7 @@ impl OutboxRepo for InMemoryStore {
         Ok(state.outbox.remove(index).mime_blob)
     }
 
-    async fn cancel_job(&self, id: OutboxJobId, returned: &Draft) -> CoreResult<BlobId> {
+    async fn cancel_job(&self, id: OutboxJobId, returned: Option<&Draft>) -> CoreResult<BlobId> {
         let mut state = self.lock();
         let job = state
             .outbox
@@ -218,35 +218,9 @@ impl OutboxRepo for InMemoryStore {
                 "the message may already be on its way".into(),
             ));
         }
-        if returned.conversation_id != job.conversation_id {
-            return Err(CoreError::Validation(
-                "the draft belongs to another conversation".into(),
-            ));
+        if let Some(returned) = returned {
+            put_back(&mut state, &job, returned)?;
         }
-        let mut returned = returned.clone();
-        if let Some(typed) = state.typed.get(&id).cloned() {
-            returned.body_text = typed.text;
-            returned.unsigned = typed.unsigned;
-            returned.reply_to = typed.reply_to.filter(|answered| {
-                state
-                    .messages
-                    .iter()
-                    .any(|m| m.id == *answered && m.conversation_id == job.conversation_id)
-            });
-        }
-        let mut draft = match state
-            .drafts
-            .iter()
-            .find(|d| d.conversation_id == job.conversation_id)
-        {
-            Some(current) => current.clone().merged_with(returned),
-            None => returned,
-        };
-        if draft.reply_to == Some(job.message_id) {
-            draft.reply_to = None;
-        }
-        check_draft(&state, &draft)?;
-        replace_draft(&mut state, &draft);
         state.outbox.retain(|stored| stored.id != id);
         state.typed.remove(&id);
         state.messages.retain(|m| m.id != job.message_id);
@@ -258,6 +232,41 @@ impl OutboxRepo for InMemoryStore {
         refresh_last_message(&mut state, job.conversation_id)?;
         Ok(job.mime_blob)
     }
+}
+
+/// Puts the message of `job`, `returned` as a draft, into the draft of its
+/// conversation.
+fn put_back(state: &mut State, job: &OutboxJob, returned: &Draft) -> CoreResult<()> {
+    if returned.conversation_id != job.conversation_id {
+        return Err(CoreError::Validation(
+            "the draft belongs to another conversation".into(),
+        ));
+    }
+    let mut returned = returned.clone();
+    if let Some(typed) = state.typed.get(&job.id).cloned() {
+        returned.body_text = typed.text;
+        returned.unsigned = typed.unsigned;
+        returned.reply_to = typed.reply_to.filter(|answered| {
+            state
+                .messages
+                .iter()
+                .any(|m| m.id == *answered && m.conversation_id == job.conversation_id)
+        });
+    }
+    let mut draft = match state
+        .drafts
+        .iter()
+        .find(|d| d.conversation_id == job.conversation_id)
+    {
+        Some(current) => current.clone().merged_with(returned),
+        None => returned,
+    };
+    if draft.reply_to == Some(job.message_id) {
+        draft.reply_to = None;
+    }
+    check_draft(state, &draft)?;
+    replace_draft(state, &draft);
+    Ok(())
 }
 
 /// Sets the date of a stored message.

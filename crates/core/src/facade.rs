@@ -245,8 +245,9 @@ pub trait Pulse: Send + Sync {
     /// search hit. `NotFound` if it is missing or its account is being
     /// removed.
     async fn chat(&self, conversation: ConversationId) -> CoreResult<ChatListItem>;
-    /// Up to `limit` messages before `before` (newest page when `None`),
-    /// oldest first, each with its outbox job while it has one.
+    /// Up to `limit` messages (never more than
+    /// [`ConversationService::MAX_PAGE`](crate::services::ConversationService::MAX_PAGE))
+    /// before `before` (newest page when `None`), oldest first, each with its outbox job while it has one.
     async fn conversation_page(
         &self,
         conversation: ConversationId,
@@ -334,6 +335,13 @@ pub trait Pulse: Send + Sync {
     /// not downloaded yet are downloaded first, so it can fail with
     /// `Network` before anything is queued.
     async fn send_message(&self, request: SendRequest) -> CoreResult<OutboxJobId>;
+    /// Puts one `emoji` on `message` and tells the people it is between with a
+    /// mail of its own (ADR 0038), encrypted if the lock of the conversation
+    /// is closed. It waits as long as a message would before it goes out;
+    /// [`cancel_outbox`](Self::cancel_outbox) takes it off again until then.
+    /// `Validation` unless [`MessageView::can_react`] and the user has not put
+    /// this emoji on it yet.
+    async fn react(&self, message: MessageId, emoji: String) -> CoreResult<OutboxJobId>;
     /// *Reply* in a notification: sends `text` as if it had been typed in the
     /// conversation, encrypted if its lock is closed, and marks the
     /// conversation read. Its draft stays. On an error nothing goes out and
@@ -363,7 +371,7 @@ pub trait Pulse: Send + Sync {
     async fn confirm_outbox(&self, job: OutboxJobId) -> CoreResult<()>;
     /// Takes a message back into the draft: one that waits, failed, or is
     /// being sent and is not complete yet. `Validation` once the server may
-    /// have it.
+    /// have it. A reaction is only taken off.
     async fn cancel_outbox(&self, job: OutboxJobId) -> CoreResult<()>;
 
     /// The user's settings.

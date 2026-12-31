@@ -8,9 +8,9 @@ use async_trait::async_trait;
 use crate::events::{CoreEvent, EventBus, EventStream};
 use crate::facade::{AccountChange, NewAccount, Pulse};
 use crate::model::{
-    Attachment, BookAccess, Category, ConversationDeletion, Direction, Draft, DraftAttachment,
-    EmbeddedImages, Encryption, FoundServers, ImageSender, Invitation, KeyDecision, Lock,
-    OutboxJob, PeopleBook, PhotoPreview, ProviderKind, RemoteImages, Settings, UnreadableMessage,
+    Attachment, BookAccess, Category, ConversationDeletion, Draft, DraftAttachment, EmbeddedImages,
+    Encryption, FoundServers, ImageSender, Invitation, KeyDecision, Lock, PeopleBook, PhotoPreview,
+    ProviderKind, RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{
     ArchiveCodec, BlobStore, Clock, MailSessions, MailTransport, MimeCodec, Notifier, SearchHit,
@@ -341,34 +341,9 @@ impl Pulse for PulseCore {
         before: Option<MessageId>,
         limit: u32,
     ) -> CoreResult<Vec<MessageView>> {
-        let messages = self
-            .conversations
+        self.conversations
             .messages_page(conversation, before, limit)
-            .await?;
-        // Only a message Pulse sent can have a job; received mail needs no
-        // lookup.
-        let outgoing: Vec<MessageId> = messages
-            .iter()
-            .filter(|message| message.direction == Direction::Outgoing)
-            .map(|message| message.id)
-            .collect();
-        let mut jobs: HashMap<MessageId, OutboxJob> = if outgoing.is_empty() {
-            HashMap::new()
-        } else {
-            self.store
-                .jobs_for_messages(&outgoing)
-                .await?
-                .into_iter()
-                .map(|job| (job.message_id, job))
-                .collect()
-        };
-        Ok(messages
-            .into_iter()
-            .map(|message| {
-                let outbox = jobs.remove(&message.id);
-                MessageView { message, outbox }
-            })
-            .collect())
+            .await
     }
 
     async fn mark_read(&self, conversation: ConversationId) -> CoreResult<()> {
@@ -512,6 +487,10 @@ impl Pulse for PulseCore {
 
     async fn set_lock(&self, conversation: ConversationId, lock: Lock) -> CoreResult<()> {
         self.send.set_lock(conversation, lock).await
+    }
+
+    async fn react(&self, message: MessageId, emoji: String) -> CoreResult<OutboxJobId> {
+        self.send.react(message, &emoji).await
     }
 
     async fn resend_outbox(&self, job: OutboxJobId) -> CoreResult<()> {

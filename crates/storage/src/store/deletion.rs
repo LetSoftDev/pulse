@@ -43,7 +43,8 @@ const RECOUNT_SQL: &str = "\
     UPDATE conversations SET
         message_count = (SELECT count(*) FROM messages WHERE conversation_id = ?1),
         unread_count = (SELECT count(*) FROM messages
-                        WHERE conversation_id = ?1 AND direction = 'in' AND seen = 0),
+                        WHERE conversation_id = ?1 AND direction = 'in' AND seen = 0
+                          AND reaction IS NULL),
         last_message_at = (SELECT max(date) FROM messages WHERE conversation_id = ?1)
     WHERE id = ?1";
 

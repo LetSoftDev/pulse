@@ -24,6 +24,9 @@
 //! header lines and text, hidden from `parse`. `Autocrypt: <key>` is the
 //! sender's key; `Autocrypt-Mutual: <key>` one that asks for encrypted mail.
 //!
+//! `In-Reply-To` and `Reaction: <emoji>` make a reaction (its body is the
+//! emoji too).
+//!
 //! `build` writes the user's signature as `Signature: <escaped text>`.
 //!
 //! [`FakeOpenPgp::encrypted`]: super::FakeOpenPgp::encrypted
@@ -33,9 +36,10 @@ use std::fmt::Write as _;
 use async_trait::async_trait;
 
 use crate::model::{
-    AttachmentMeta, CleanHtml, DecryptedContent, EmbeddedImage, EmbeddedImages, Encryption,
-    HeaderFacts, ImageFormat, IncomingMessage, Invitation, MessageContent, OutgoingMessage,
-    PartialMessage, PhotoPreview, ProtectedHeader, RemoteImages, SentKey, UnsubscribeHeaders,
+    AttachmentMeta, CleanHtml, Composition, DecryptedContent, EmbeddedImage, EmbeddedImages,
+    Encryption, HeaderFacts, ImageFormat, IncomingMessage, Invitation, MessageContent,
+    OutgoingMessage, PartialMessage, PhotoPreview, ProtectedHeader, Reaction, RemoteImages,
+    SentKey, UnsubscribeHeaders,
 };
 use crate::ports::MimeCodec;
 use crate::rules::normalize_message_id;
@@ -205,6 +209,16 @@ impl MimeCodec for FakeMimeCodec {
         if let Some(subject) = &message.subject {
             let _ = write!(out, "Subject: {subject}\r\n");
         }
+        if let Composition::Reply {
+            in_reply_to: Some(id),
+            ..
+        } = &message.composition
+        {
+            let _ = write!(out, "In-Reply-To: <{id}>\r\n");
+        }
+        if let Some(reaction) = &message.reaction {
+            let _ = write!(out, "Reaction: {}\r\n", reaction.text());
+        }
         if let Some(signature) = &message.signature {
             let _ = write!(out, "Signature: {}\r\n", signature.escape_default());
         }
@@ -357,6 +371,7 @@ fn parse(raw: &[u8], fallback_date: Timestamp) -> CoreResult<IncomingMessage> {
             None => body.to_owned(),
         },
         quoted_text: None,
+        reaction: one("Reaction").and_then(Reaction::parse),
         body_html: None,
         html_omitted: false,
         partial: false,

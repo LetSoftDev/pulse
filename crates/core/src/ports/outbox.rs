@@ -144,7 +144,8 @@ pub trait OutboxRepo: Send + Sync {
     /// The user's cancel (spec §2.3): deletes the job and its local
     /// message and puts `returned` (the message's text, Bcc and files)
     /// back into the conversation's draft, in one transaction, so the
-    /// text is never lost. What the user typed ([`QueuedSend::typed`]), if
+    /// text is never lost; `None` for a reaction, which leaves nothing to
+    /// put back. What the user typed ([`QueuedSend::typed`]), if
     /// kept, takes the place of `returned`'s text, reply target and
     /// `unsigned`; the target only while the conversation holds it. An existing draft keeps its text and gets
     /// `returned` added after it ([`Draft::merged_with`]); a draft that
@@ -153,7 +154,7 @@ pub trait OutboxRepo: Send + Sync {
     /// [`OutboxJob::can_cancel`] (`Queued` or `Failed`); `Validation`
     /// otherwise, or if `returned` is for another conversation. `NotFound`
     /// if the job is missing.
-    async fn cancel_job(&self, id: OutboxJobId, returned: &Draft) -> CoreResult<BlobId>;
+    async fn cancel_job(&self, id: OutboxJobId, returned: Option<&Draft>) -> CoreResult<BlobId>;
 }
 
 #[cfg(test)]

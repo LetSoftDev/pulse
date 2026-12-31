@@ -3,11 +3,11 @@
 use std::sync::Arc;
 
 use crate::events::{CoreEvent, EventBus};
-use crate::model::{Category, CategorySource, Message};
+use crate::model::Category;
 use crate::ports::{Clock, Store};
-use crate::rules::joined_to;
-use crate::views::{ChatListItem, ChatListQuery, preview_of};
-use crate::{AccountId, ConversationId, CoreError, CoreResult, EmailAddress, Mailbox, MessageId};
+use crate::services::message_views;
+use crate::views::{ChatListItem, ChatListQuery, MessageView};
+use crate::{AccountId, ConversationId, CoreResult, EmailAddress, Mailbox, MessageId};
 
 /// What the chat list and conversation screens call.
 pub struct ConversationService {
@@ -66,43 +66,7 @@ impl ConversationService {
     /// carry only ids. `NotFound` if it is missing, or its account is being
     /// removed (the chat lists already leave those out).
     pub async fn chat(&self, id: ConversationId) -> CoreResult<ChatListItem> {
-        let conversation = self.store.conversation(id).await?;
-        if self
-            .store
-            .accounts_being_deleted()
-            .await?
-            .contains(&conversation.account_id)
-        {
-            return Err(CoreError::NotFound("the conversation".into()));
-        }
-        let newest = self.store.messages_page(id, None, 1).await?.pop();
-        let blocked = self.store.blocked_senders().await?;
-        let peer = conversation.key.peer().cloned();
-        let joined = self.store.joined_addresses().await?;
-        Ok(ChatListItem {
-            conversation_id: conversation.id,
-            account_id: conversation.account_id,
-            title: conversation.title,
-            joined: peer
-                .as_ref()
-                .map_or_else(Vec::new, |peer| joined_to(&joined, peer)),
-            blocked: peer.as_ref().is_some_and(|peer| blocked.contains(peer)),
-            peer,
-            category: conversation.category,
-            last_message_at: conversation.last_message_at,
-            unread_count: conversation.unread_count,
-            preview: newest
-                .as_ref()
-                .map(|message| preview_of(&message.body_text)),
-            last_direction: newest.as_ref().map(|message| message.direction),
-            last_status: newest.as_ref().map(|message| message.status),
-            last_encryption: newest.as_ref().and_then(|message| message.encryption),
-            archived: conversation.archived,
-            pinned: conversation.pinned,
-            muted: conversation.muted,
-            remind_at: conversation.reminder.map(|reminder| reminder.at),
-            manual_category: conversation.category_source == CategorySource::Manual,
-        })
+        self.store.chat_row(id).await
     }
 
     /// Messages of a conversation, oldest first; `limit` is clamped to
@@ -113,10 +77,10 @@ impl ConversationService {
         conversation: ConversationId,
         before: Option<MessageId>,
         limit: u32,
-    ) -> CoreResult<Vec<Message>> {
-        self.store
-            .messages_page(conversation, before, limit.clamp(1, Self::MAX_PAGE))
-            .await
+    ) -> CoreResult<Vec<MessageView>> {
+        let limit = limit.clamp(1, Self::MAX_PAGE);
+        let page = self.store.messages_page(conversation, before, limit);
+        message_views(self.store.as_ref(), page.await?).await
     }
 
     /// Marks the conversation read (the store queues `\Seen` for the

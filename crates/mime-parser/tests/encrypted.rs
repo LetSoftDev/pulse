@@ -103,6 +103,7 @@ fn secret() -> OutgoingMessage {
         Mailbox::new(EmailAddress::parse(address).unwrap(), Some(name.into()))
     };
     OutgoingMessage {
+        reaction: None,
         message_id: "new-1@pulse.example".into(),
         from: mailbox("me@pulse.example", "Me"),
         to: vec![mailbox("anna@pulse.example", "Анна Новак")],

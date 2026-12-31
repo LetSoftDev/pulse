@@ -146,6 +146,7 @@ async fn mail_in_the_clear_brings_the_key_if_there_is_one() {
     assert_eq!(lock.unwrap(), None, "no lock without a key of one's own");
     let out = |encrypted| {
         let message = OutgoingMessage {
+            reaction: None,
             message_id: "o1@pulse.example".into(),
             from: mailbox(OWNER, None),
             to: to.to.clone(),
@@ -364,7 +365,7 @@ async fn an_encrypted_answer_does_not_decrypt_for_its_reader() {
     f.world.knows_key(ANNA, false).await;
     let ben = FakeOpenPgp::key_of("ben@pulse.example", 1);
     for (id, signer) in [("e1@pulse.example", Some(&ben)), ("e2@pulse.example", None)] {
-        let content = "Subject: The code\r\n\r\nIt is 4711";
+        let content = "Subject: The code\r\n\r\nIt is Zulu";
         let raw = f.world.encrypted(id, content, signer).await;
         let caught = f.world.arrive(&raw).await;
         // Chosen with *Reply*, and just the next message of the chat.
@@ -375,7 +376,7 @@ async fn an_encrypted_answer_does_not_decrypt_for_its_reader() {
             };
             let (message, mime) = f.sent(answer).await;
             assert!(
-                !mime.contains("4711") && !mime.contains("The code"),
+                !mime.contains("Zulu") && !mime.contains("The code"),
                 "{mime}"
             );
             assert_ne!(message.subject.as_deref(), Some("Re: The code"));

@@ -6,7 +6,7 @@
 
 use crate::model::{
     Account, AuthMethod, Endpoint, FiledMessage, FolderCursor, HeaderFacts, IncomingMessage,
-    IngestBatch, ProviderKind, SecretRef, Security,
+    IngestBatch, ProviderKind, Reaction, SecretRef, Security,
 };
 use crate::{AccountId, EmailAddress, Mailbox, Timestamp};
 
@@ -69,6 +69,7 @@ pub fn incoming(message_id: &str, from: &str, to: &[&str], date_millis: i64) -> 
         subject: Some("Hello".into()),
         body_text: format!("Body of {message_id}"),
         quoted_text: None,
+        reaction: None,
         body_html: None,
         html_omitted: false,
         partial: false,
@@ -80,6 +81,24 @@ pub fn incoming(message_id: &str, from: &str, to: &[&str], date_millis: i64) -> 
         attachments: Vec::new(),
         location: None,
     }
+}
+
+/// The mail `message_id` with which `from` puts `emoji` on the message `on`,
+/// sent to `to`.
+#[must_use]
+pub fn reaction(
+    message_id: &str,
+    from: &str,
+    to: &[&str],
+    on: &str,
+    emoji: &str,
+    date_millis: i64,
+) -> IncomingMessage {
+    let mut mail = incoming(message_id, from, to, date_millis);
+    mail.in_reply_to = Some(on.to_owned());
+    mail.body_text = emoji.to_owned();
+    mail.reaction = Some(Reaction::parse(emoji).unwrap());
+    mail
 }
 
 /// An ingest batch of `messages` filed for `account`.

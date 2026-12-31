@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use crate::model::Message;
+use crate::model::{Message, Reaction};
 use crate::rules::{is_fallback_message_id, reply_references};
 use crate::{Mailbox, Timestamp};
 
@@ -33,6 +33,9 @@ pub struct OutgoingMessage {
     pub subject: Option<String>,
     /// What the user typed.
     pub body_text: String,
+    /// What it puts on the message it answers, if it is a reaction
+    /// ([`Self::into_reaction`]).
+    pub reaction: Option<Reaction>,
     /// Goes under the text, above what is quoted or forwarded.
     pub signature: Option<String>,
     /// New message, reply or forward.
@@ -47,6 +50,19 @@ pub struct OutgoingMessage {
 const HIDDEN_SUBJECT: &str = "[...]";
 
 impl OutgoingMessage {
+    /// This reply as a `reaction` to the message it answers: nothing of what
+    /// that one says is repeated for an emoji.
+    #[must_use]
+    pub fn into_reaction(self, reaction: Reaction) -> Self {
+        Self {
+            body_text: reaction.text(),
+            reaction: Some(reaction),
+            signature: None,
+            composition: self.composition.place(),
+            ..self
+        }
+    }
+
     /// What an encrypted message shows on its way: who writes to whom, when,
     /// and its place in the thread. Not the subject, the text or the files.
     #[must_use]
@@ -60,6 +76,7 @@ impl OutgoingMessage {
             date: self.date,
             subject: self.subject.as_ref().map(|_| HIDDEN_SUBJECT.to_owned()),
             body_text: String::new(),
+            reaction: None,
             signature: None,
             composition: self.composition.place(),
             attachments: Vec::new(),

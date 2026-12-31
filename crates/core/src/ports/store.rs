@@ -125,9 +125,12 @@ pub trait ConversationRepo: Send + Sync {
     /// activity time are in unspecified order: callers and contract tests must
     /// not rely on tie order.
     async fn chat_list(&self, query: &ChatListQuery) -> CoreResult<Vec<ChatListItem>>;
+    /// The row of one conversation, whichever list it is in. `NotFound` if it
+    /// is missing, or its account is being deleted.
+    async fn chat_row(&self, id: ConversationId) -> CoreResult<ChatListItem>;
     /// How many unread messages the chats have: conversations of category
     /// `Chat` that are neither archived nor muted, of accounts not being
-    /// deleted. Messages from blocked senders do not count.
+    /// deleted. Messages from blocked senders and reactions do not count.
     async fn unread_in_chats(&self) -> CoreResult<u32>;
     /// Applies [`Conversation::set_archived`] (local only). `NotFound` if
     /// missing.
@@ -178,7 +181,7 @@ pub trait MessageRepo: Send + Sync {
     ///    the conversation is found by key or created with
     ///    [`conversation_title`](crate::rules::conversation_title), its title
     ///    is refreshed from the peer, [`Conversation::record_message`] is
-    ///    applied, and [`Message::from_filed`] is inserted. Mail from a
+    ///    applied ([`Conversation::record_reaction`] for a reaction), and [`Message::from_filed`] is inserted. Mail from a
     ///    blocked sender: see [`BlockedSenderRepo`].
     /// 4. Locations already known are ignored. A stored message's
     ///    location also ends any unreadable record there: it was read.
@@ -195,14 +198,21 @@ pub trait MessageRepo: Send + Sync {
     /// newest ones when `None`, returned **oldest first**. Pass the first
     /// (oldest) message of the previous page to get the next page. Unknown
     /// conversation or unknown `before` → empty. Messages sharing a date are
-    /// never skipped.
+    /// never skipped. A reaction is left out while the message it is about is
+    /// in the conversation ([`Self::reactions_to`]).
     async fn messages_page(
         &self,
         conversation: ConversationId,
         before: Option<MessageId>,
         limit: u32,
     ) -> CoreResult<Vec<Message>>;
+    /// The reactions to the messages `ids`, in conversation order: those in
+    /// the same conversation whose `in_reply_to` is the message's
+    /// `message_id_header`. There is none to a reaction. They have their
+    /// attachments and recipients like any message.
+    async fn reactions_to(&self, ids: &[MessageId]) -> CoreResult<Vec<Message>>;
     /// Whether the conversation holds a message of the user's, sent or not.
+    /// A reaction is none.
     async fn has_outgoing(&self, conversation: ConversationId) -> CoreResult<bool>;
     /// The ids of all the conversation's messages, oldest first; empty for
     /// an unknown conversation.
@@ -215,7 +225,8 @@ pub trait MessageRepo: Send + Sync {
     async fn messages(&self, ids: &[MessageId]) -> CoreResult<Vec<Message>>;
     /// Gives the message another content, now whole (`partial` is false), and
     /// other attachments: it was encrypted and has been decrypted. A thread
-    /// whose title is the old subject takes the new one. Returns the blobs of
+    /// whose title is the old subject takes the new one. An unread one that
+    /// turns out to be a reaction no longer counts as unread. Returns the blobs of
     /// the old attachments for the caller to delete. `NotFound` if missing.
     async fn set_message_content(
         &self,

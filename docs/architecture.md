@@ -259,6 +259,12 @@ conversation is quiet: only blocked senders write in it. Every write that stores
 or makes a conversation keeps quiet ones in the archive (`store/blocked_senders.rs` in both
 stores); `NoticeService` leaves their mail out.
 
+**Reactions (ADR 0038).** An emoji on a message is a `Message` with `reaction` set. Which
+message it stands on is looked up at every read (`store/reactions.rs`, `State::target_of` in
+the memory store), never stored; one that stands on none is shown as a message.
+`services/message_views.rs` puts them on the page, `view/reactions.rs` draws them, and
+`services/react.rs` sends one. `pulse-mime` `reaction.rs` reads and writes both formats.
+
 **Names from the address book (ADR 0037).** `AddressBookService` keeps the last `PeopleBook`
 in memory. The facade's views keep the names from mail; the UI takes the book
 (`Pulse::address_book`, again on `AddressBookChanged`) and puts its names and photos over

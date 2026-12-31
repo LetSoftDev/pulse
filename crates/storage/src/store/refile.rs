@@ -235,7 +235,8 @@ fn settle(
 /// What the conversation counts of each of its messages.
 pub(super) fn counted(conn: &Connection, id: ConversationId) -> Result<Vec<Counted>, StorageError> {
     conn.prepare_cached(
-        "SELECT direction, kind, seen, date FROM messages WHERE conversation_id = ?1",
+        "SELECT direction, kind, seen OR reaction IS NOT NULL, date FROM messages
+         WHERE conversation_id = ?1",
     )?
     .query_and_then([id.to_string()], |row| {
         Ok(Counted {

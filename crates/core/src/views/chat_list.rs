@@ -68,7 +68,7 @@ pub struct ChatListItem {
     pub blocked: bool,
     /// Its category.
     pub category: Category,
-    /// Date of the newest message.
+    /// Date of the newest message, or of the newest reaction if that is later.
     pub last_message_at: Option<Timestamp>,
     /// Unread incoming messages.
     pub unread_count: u32,
@@ -81,6 +81,11 @@ pub struct ChatListItem {
     /// How the newest message was read if it was encrypted: one that was not
     /// has nothing for the preview.
     pub last_encryption: Option<Encryption>,
+    /// Date of the newest message.
+    pub last_written_at: Option<Timestamp>,
+    /// The newest reaction, if nothing was written since. It changes nothing
+    /// in what the row says of the newest message: a reaction is no answer.
+    pub last_reaction: Option<LastReaction>,
     /// Whether it is in the archive (the chat menu offers *Unarchive*).
     pub archived: bool,
     /// Whether it is listed before the others.
@@ -92,6 +97,30 @@ pub struct ChatListItem {
     /// Whether the user chose its category by hand (the chat menu offers
     /// *Sort automatically*).
     pub manual_category: bool,
+}
+
+/// The reaction a row of the chat list shows instead of the newest message.
+///
+/// `Debug` shows neither the emoji nor the text.
+#[derive(Clone, PartialEq, Eq)]
+pub struct LastReaction {
+    /// The emoji, as [`Reaction::text`](crate::model::Reaction::text) has them.
+    pub emoji: String,
+    /// [`preview_of`] the message they were put on.
+    pub on: String,
+    /// Whether the user put them there.
+    pub direction: Direction,
+    /// Whether they went out, if so.
+    pub status: MessageStatus,
+}
+
+impl fmt::Debug for LastReaction {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LastReaction")
+            .field("direction", &self.direction)
+            .field("status", &self.status)
+            .finish_non_exhaustive()
+    }
 }
 
 impl fmt::Debug for ChatListItem {

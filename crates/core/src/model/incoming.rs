@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::model::{AttachmentMeta, ContentDigest, Encryption, MessageLocation, SentKey};
+use crate::model::{AttachmentMeta, ContentDigest, Encryption, MessageLocation, Reaction, SentKey};
 use crate::{Mailbox, Timestamp};
 
 /// Header facts used to recognise bulk mail (spec §3.1). The MIME parser
@@ -62,6 +62,11 @@ pub struct IncomingMessage {
     pub body_text: String,
     /// Quoted text split off from the body.
     pub quoted_text: Option<String>,
+    /// What it puts on the message it answers, if it is a reaction (ADR
+    /// 0038): the text says the same then, and there is nothing else in it.
+    /// The parser may set it on mail that answers none;
+    /// [`FiledMessage::new`](crate::model::FiledMessage::new) drops it.
+    pub reaction: Option<Reaction>,
     /// Original HTML part, if any.
     pub body_html: Option<String>,
     /// The message has HTML too large to keep, so `body_html` is `None`:

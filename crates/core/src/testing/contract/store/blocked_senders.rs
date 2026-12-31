@@ -2,7 +2,9 @@
 
 use super::drafts::draft;
 use super::setup;
-use crate::model::{Account, Category, ConversationKey, FiledMessage, IncomingMessage, Reminder};
+use crate::model::{
+    Account, Category, ConversationKey, FiledMessage, IncomingMessage, Reaction, Reminder,
+};
 use crate::ports::{QueuedSend, Store};
 use crate::testing::fixtures::{OWNER, account_at, addr, batch, incoming, mailbox};
 use crate::views::{ChatListItem, ChatListQuery};
@@ -112,14 +114,26 @@ pub async fn a_chat_with_a_blocked_sender_begins_in_the_archive(store: &dyn Stor
 }
 
 /// Who wrote in a thread, and whether it is out of sight then.
-const THREADS: [(&[&str], bool); 6] = [
+const THREADS: [(&[&str], bool); 12] = [
     (&[SPAM], true),
     (&[SPAM, MORE_SPAM], true),
     (&[SPAM, ANNA], false),
     (&[SPAM, OWNER], false),
     (&[SPAM, MORE_SPAM, ANNA], false),
     (&[SPAM, ANNA, OWNER], false),
+    // An emoji is no writing (ADR 0038).
+    (&[SPAM, ANNAS_EMOJI], true),
+    (&[SPAM, OWN_EMOJI], true),
+    (&[SPAM, OWN_EMOJI, OWNER], false),
+    (&[SPAM, ANNAS_EMOJI, ANNA], false),
+    (&[SPAMS_EMOJI, ANNA], false),
+    (&[SPAMS_EMOJI, OWNER], false),
 ];
+
+/// Not addresses: they put an emoji on the first message.
+const ANNAS_EMOJI: &str = "+anna@pulse.example";
+const OWN_EMOJI: &str = "+me@pulse.example";
+const SPAMS_EMOJI: &str = "+win@casino.example";
 
 /// Every order of `items`.
 fn orders(items: &[&'static str]) -> Vec<Vec<&'static str>> {
@@ -147,7 +161,14 @@ async fn store_threads(store: &dyn Store, account: &Account) -> Vec<(Conversatio
             let root = format!("{}@thread.example", threads.len());
             let mut chat = None;
             for (index, from) in (1_i64..).zip(&order) {
-                let message = in_thread(&root, &format!("m{index}"), from, index * 1_000);
+                let (writer, emoji) = match from.strip_prefix('+') {
+                    Some(writer) => (writer, Reaction::parse("👍")),
+                    None => (*from, None),
+                };
+                let id = format!("m{index}");
+                let mut message = in_thread(&root, &id, writer, index * 1_000);
+                message.in_reply_to = Some(root.clone());
+                message.reaction = emoji;
                 chat = Some(stored(store, account, message).await);
             }
             threads.push((chat.unwrap(), hidden));
@@ -333,6 +354,6 @@ pub async fn an_answer_in_a_quiet_thread_shows_it(store: &dyn Store) {
     assert!(!is_archived(store, thread).await);
 
     let taken_back = draft(&account, thread, "Stop writing", 0);
-    store.cancel_job(job.id, &taken_back).await.unwrap();
+    store.cancel_job(job.id, Some(&taken_back)).await.unwrap();
     assert!(!is_archived(store, thread).await);
 }

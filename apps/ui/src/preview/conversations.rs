@@ -13,6 +13,7 @@ use super::joining::{joined_timeline, receivers};
 use super::meetings::meetings_timeline;
 use super::newsletter::{newsletter_header, newsletter_timeline};
 use super::photos::{draft_files, files_timeline, table};
+use super::reactions::reactions_timeline;
 use super::send_later::later_timeline;
 use super::sign_in_code::{codes_header, codes_timeline};
 use super::threads::{thread_header, thread_recipients, thread_timeline};
@@ -51,6 +52,8 @@ enum Shown {
     Newsletter,
     /// The sign-in codes of a site instead.
     Codes,
+    /// Reactions instead.
+    Reactions,
     /// Messages for later instead.
     Later,
     /// Encrypted messages instead, the lock closed.
@@ -101,6 +104,10 @@ pub(super) fn newsletter_screen() -> Element {
 
 pub(super) fn conversation_codes() -> Element {
     conversation_screen(Shown::Codes)
+}
+
+pub(super) fn conversation_reactions() -> Element {
+    conversation_screen(Shown::Reactions)
 }
 
 pub(super) fn conversation_later() -> Element {
@@ -219,6 +226,7 @@ fn conversation_screen(shown: Shown) -> Element {
         Shown::Thread => thread_timeline(s),
         Shown::Newsletter => newsletter_timeline(s),
         Shown::Codes => codes,
+        Shown::Reactions => reactions_timeline(s),
         Shown::Later => later_timeline(s),
         Shown::Meetings => meetings_timeline(s),
         Shown::Joined => joined_timeline(s),
@@ -324,6 +332,8 @@ fn conversation_screen(shown: Shown) -> Element {
                     onsearch: |_| {},
                     onmore: |()| {},
                     oncopy_code: |_| {},
+                    onreact: |_| {},
+                    onunreact: |_| {},
                     onreply: |_| {},
                     onforward: |_| {},
                     onshow_original: |_| {},

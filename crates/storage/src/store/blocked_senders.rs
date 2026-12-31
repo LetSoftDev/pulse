@@ -101,9 +101,11 @@ pub(super) fn is_blocked(conn: &Connection, sender: &EmailAddress) -> Result<boo
 const IS_QUIET_SQL: &str = "\
     SELECT CASE c.key_kind
         WHEN 'direct' THEN c.key_value IN (SELECT address FROM blocked_senders)
-        ELSE EXISTS (SELECT 1 FROM messages WHERE conversation_id = c.id)
+        ELSE EXISTS (SELECT 1 FROM messages WHERE conversation_id = c.id
+                AND direction <> 'out'
+                AND from_address IN (SELECT address FROM blocked_senders))
             AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.conversation_id = c.id
-                AND (m.direction = 'out'
+                AND m.reaction IS NULL AND (m.direction = 'out'
                      OR m.from_address NOT IN (SELECT address FROM blocked_senders)))
         END
     FROM conversations c WHERE c.id = ?1";
@@ -113,6 +115,14 @@ pub(super) fn is_quiet(conn: &Connection, id: ConversationId) -> Result<bool, St
     Ok(conn
         .prepare_cached(IS_QUIET_SQL)?
         .query_row([id.to_string()], |row| row.get(0))?)
+}
+
+/// Whether nobody wrote in the conversation yet.
+fn holds_only_reactions(conn: &Connection, id: ConversationId) -> Result<bool, StorageError> {
+    let written = conn
+        .prepare_cached("SELECT 1 FROM messages WHERE conversation_id = ?1 AND reaction IS NULL")?
+        .exists([id.to_string()])?;
+    Ok(!written)
 }
 
 /// Reads every message, as `from_address` has no index: it only runs when the
@@ -155,21 +165,22 @@ pub(super) fn record_new(
 ) -> Result<(), StorageError> {
     let (filing, message) = (&filed.filing, &filed.incoming);
     let is_thread = filing.peer.is_none();
-    let is_first = conversation.stats.message_count == 0;
+    let is_first =
+        conversation.stats.message_count == 0 || holds_only_reactions(conn, conversation.id)?;
     let outgoing = filing.direction == Direction::Outgoing;
     if !outgoing && is_blocked(conn, &message.from.address)? {
         if is_thread && is_first {
             conversation.begun_by_blocked();
         }
-        conversation.record_blocked_message(filing.kind, message.seen, message.date);
+        let read = message.seen || message.reaction.is_some();
+        conversation.record_blocked_message(filing.kind, read, message.date);
         return Ok(());
     }
-    if outgoing
-        && is_thread
-        && conversation.archived
-        && !is_first
-        && is_quiet(conn, conversation.id)?
-    {
+    if message.reaction.is_some() {
+        conversation.record_reaction(filing.direction, filing.kind, message.date);
+        return Ok(());
+    }
+    if outgoing && is_thread && conversation.archived && is_quiet(conn, conversation.id)? {
         conversation.no_longer_quiet();
     }
     conversation.record_message(filing.direction, filing.kind, message.seen, message.date);

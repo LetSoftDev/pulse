@@ -14,6 +14,7 @@ use crate::parser::parse;
 use crate::parts::{attachments, part_content};
 use crate::protected_header::protected_header;
 use crate::quote::split_quote;
+use crate::reaction::as_reaction;
 use crate::text_cap::{BODY_CUT_MARKER, MAX_BODY_TEXT_BYTES, cut_to};
 
 /// Parses `raw`. The Message-ID stays `None` when the header is missing:
@@ -38,6 +39,7 @@ pub fn parse_message(raw: &[u8], fallback_date: Timestamp) -> Result<IncomingMes
         subject: content.subject,
         body_text: content.body_text,
         quoted_text: content.quoted_text,
+        reaction: content.reaction,
         body_html: content.body_html,
         html_omitted: content.html_omitted,
         partial: false,
@@ -89,10 +91,11 @@ fn content(message: &Message<'_>) -> MessageContent {
     let body_html = html.as_deref().map(within_size);
     let html_omitted = matches!(body_html, Some(None));
     let body_html = body_html.flatten().map(|html| html.into_owned());
-    MessageContent {
+    let content = MessageContent {
         subject,
         body_text,
         quoted_text,
+        reaction: None,
         body_html,
         html_omitted,
         attachments: match encryption {
@@ -102,7 +105,8 @@ fn content(message: &Message<'_>) -> MessageContent {
         encryption,
         digest: None,
         quotable: false,
-    }
+    };
+    as_reaction(message, content)
 }
 
 /// The decoded content of the part numbered `part_path` (IMAP numbering,
@@ -137,7 +141,7 @@ fn bodies(message: &Message<'_>) -> (Option<String>, Option<String>) {
 /// Whether the parser read the part. Past its limits it keeps a part's
 /// raw bytes, MIME headers and boundaries included, which must not become
 /// body text.
-fn opened(part: &MessagePart<'_>) -> bool {
+pub(crate) fn opened(part: &MessagePart<'_>) -> bool {
     !part.flags().contains(PartFlags::LIMIT_REACHED)
 }
 

@@ -4,7 +4,9 @@
 use std::collections::HashMap;
 
 use jiff::tz::TimeZone;
-use pulse_core::model::{Direction, Encryption, Message, MessageStatus, OutboxState, PeopleBook};
+use pulse_core::model::{
+    Direction, Encryption, Message, MessageStatus, OutboxJob, OutboxState, PeopleBook,
+};
 use pulse_core::views::{MessageView, preview_of};
 use pulse_core::{AttachmentId, MessageId, OutboxJobId, Timestamp};
 
@@ -17,6 +19,7 @@ use crate::view::format::{bubble_time, day_label, file_size, local, moment};
 use crate::view::forward::{self, ForwardView};
 use crate::view::meetings::MeetingView;
 use crate::view::photos::PhotoState;
+use crate::view::reactions::Reactions;
 use crate::view::uploads::UploadView;
 
 /// One line of the timeline.
@@ -78,6 +81,11 @@ pub struct BubbleView {
     pub problem: Option<SendProblem>,
     /// Why it failed: the mail server's own words, or that its time passed.
     pub problem_reason: Option<String>,
+    /// The emoji on it, and those to put on it
+    /// ([`reactions::fill`](crate::view::reactions::fill)).
+    pub reactions: Reactions,
+    /// It is an emoji on a message that is not in this chat.
+    pub is_reaction: bool,
     /// Whether *Reply* is offered (not while the message is unsent, nor to
     /// a blocked person).
     pub can_reply: bool,
@@ -178,22 +186,21 @@ pub fn build(
 }
 
 /// The first incoming message not yet read: where *New* goes when the
-/// conversation is opened.
+/// conversation is opened. A reaction is nothing to read.
 #[must_use]
 pub fn first_unread(messages: &[MessageView]) -> Option<MessageId> {
     messages
         .iter()
-        .find(|view| view.message.direction == Direction::Incoming && !view.message.seen)
+        .find(|view| view.message.is_unread())
         .map(|view| view.message.id)
 }
 
 /// The status the user sees: the outbox job's while there is one.
 #[must_use]
 pub fn status_of(view: &MessageView) -> MessageStatus {
-    view.outbox.as_ref().map_or(
-        view.message.status,
-        pulse_core::model::OutboxJob::message_status,
-    )
+    view.outbox
+        .as_ref()
+        .map_or(view.message.status, OutboxJob::message_status)
 }
 
 fn bubble(
@@ -216,11 +223,7 @@ fn bubble(
         (true, MessageStatus::Sent) => format!("{time}, {}", s.status_sent),
         _ => time,
     };
-    let problem = view.outbox.as_ref().and_then(|job| match status {
-        MessageStatus::Failed => Some(SendProblem::Failed(job.id)),
-        MessageStatus::Uncertain => Some(SendProblem::Uncertain(job.id)),
-        _ => None,
-    });
+    let job = view.outbox.as_ref();
     let (text, forwarded) = forward::split(message.body_text.trim_end(), now, tz, s);
     let forwarded = forwarded.map(Box::new);
     // Those of the address book come over them (`names::fill`).
@@ -244,11 +247,7 @@ fn bubble(
         code: None,
         time_line,
         status,
-        cancel: view
-            .outbox
-            .as_ref()
-            .filter(|job| job.state == OutboxState::Queued && !job.may_be_sent_already())
-            .map(|job| job.id),
+        cancel: job.filter(|job| may_undo(job)).map(|job| job.id),
         encryption,
         quote,
         quoted_text,
@@ -271,25 +270,43 @@ fn bubble(
             })
             .collect(),
         meetings: Vec::new(),
-        problem,
-        problem_reason: view
-            .outbox
-            .as_ref()
-            .filter(|job| job.state == OutboxState::Failed)
-            .and_then(|job| {
-                if job.has_missed_its_time() {
-                    return Some(s.send_later_missed.to_owned());
-                }
-                if job.was_stopped_for_key() {
-                    return Some(s.not_sent_key_changed.to_owned());
-                }
-                job.last_error.as_deref().map(s.not_sent_reason)
-            }),
+        problem: job.and_then(send_problem),
+        problem_reason: job.and_then(|job| failure_reason(job, s)),
+        reactions: Reactions::default(),
+        is_reaction: message.reaction.is_some(),
         can_reply: on_server,
         can_delete: on_server,
         block: None,
         can_forward: on_server && encryption.is_none_or(EncryptionView::is_read),
     }
+}
+
+/// Whether the send of `job` can still be taken back unnoticed.
+pub(super) fn may_undo(job: &OutboxJob) -> bool {
+    job.state == OutboxState::Queued && !job.may_be_sent_already()
+}
+
+/// What the user has to decide about `job`, if anything.
+pub(super) fn send_problem(job: &OutboxJob) -> Option<SendProblem> {
+    match job.message_status() {
+        MessageStatus::Failed => Some(SendProblem::Failed(job.id)),
+        MessageStatus::Uncertain => Some(SendProblem::Uncertain(job.id)),
+        _ => None,
+    }
+}
+
+/// Why `job` failed: the mail server's own words, or what Pulse knows better.
+pub(super) fn failure_reason(job: &OutboxJob, s: &Strings) -> Option<String> {
+    if job.state != OutboxState::Failed {
+        return None;
+    }
+    if job.has_missed_its_time() {
+        return Some(s.send_later_missed.to_owned());
+    }
+    if job.was_stopped_for_key() {
+        return Some(s.not_sent_key_changed.to_owned());
+    }
+    job.last_error.as_deref().map(s.not_sent_reason)
 }
 
 /// Whether an attempt failed and the next one is yet to come: "sending"

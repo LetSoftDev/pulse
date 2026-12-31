@@ -12,6 +12,11 @@ use super::icon::{Icon, IconName};
 #[derive(Clone, Copy)]
 struct CloseMenu(EventHandler<()>);
 
+/// Closes the menu around the calling component, which is not a [`MenuItem`].
+pub(super) fn use_close_menu() -> EventHandler<()> {
+    use_context::<CloseMenu>().0
+}
+
 /// A disclosure, not an ARIA menu: the items are plain buttons in the tab
 /// order. Open, it stays until an item is chosen, a click lands beside it
 /// or Escape is pressed (focus goes back to the *More* button). The
@@ -162,7 +167,7 @@ pub fn MenuItem(
     onclick: EventHandler<()>,
     children: Element,
 ) -> Element {
-    let CloseMenu(close) = use_context::<CloseMenu>();
+    let close = use_close_menu();
     rsx! {
         button {
             r#type: "button",

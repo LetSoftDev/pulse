@@ -58,12 +58,10 @@ pub(super) fn is_quiet(state: &State, id: ConversationId) -> CoreResult<bool> {
         return Ok(state.blocked.contains(peer));
     }
     let messages = state.messages.iter().filter(|m| m.conversation_id == id);
-    let mut messages = messages.peekable();
-    Ok(messages.peek().is_some()
-        && messages.all(|message| {
-            message.direction == Direction::Incoming
-                && state.blocked.contains(&message.from.address)
-        }))
+    let (blocked, others): (Vec<_>, Vec<_>) = messages.partition(|message| {
+        message.direction == Direction::Incoming && state.blocked.contains(&message.from.address)
+    });
+    Ok(!blocked.is_empty() && others.iter().all(|message| message.reaction.is_some()))
 }
 
 /// Archives the conversations that are quiet because of the blocked
@@ -101,12 +99,19 @@ pub(super) fn record_new(
     let outgoing = filing.direction == Direction::Outgoing;
     let blocked = !outgoing && state.blocked.contains(&message.from.address);
     let joined = outgoing && is_thread && is_quiet(state, id)?;
+    let mut written = state.messages.iter().filter(|m| m.conversation_id == id);
+    let is_first = written.all(|message| message.reaction.is_some());
     let conversation = state.conversation_mut(id)?;
     if blocked {
-        if is_thread && conversation.stats.message_count == 0 {
+        if is_thread && is_first {
             conversation.begun_by_blocked();
         }
-        conversation.record_blocked_message(filing.kind, message.seen, message.date);
+        let read = message.seen || message.reaction.is_some();
+        conversation.record_blocked_message(filing.kind, read, message.date);
+        return Ok(());
+    }
+    if message.reaction.is_some() {
+        conversation.record_reaction(filing.direction, filing.kind, message.date);
         return Ok(());
     }
     if joined {

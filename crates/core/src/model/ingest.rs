@@ -35,6 +35,9 @@ impl FiledMessage {
         incoming.references = valid_references(&incoming.references);
         let message_id_header = resolve_message_id(&incoming);
         let filing = file_message(&incoming, &message_id_header, own);
+        if incoming.in_reply_to.is_none() {
+            incoming.reaction = None;
+        }
         // Only the owner's own copy may name its blind recipients; on mail
         // someone else sent the header is a client's leak or a forgery.
         if filing.direction != Direction::Outgoing {
@@ -105,7 +108,7 @@ pub struct IngestOutcome {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::fixtures::{OWNER, addr, incoming};
+    use crate::testing::fixtures::{OWNER, addr, incoming, reaction};
 
     #[test]
     fn filed_message_debug_hides_the_message_id() {
@@ -135,6 +138,17 @@ mod tests {
         own.bcc.clone_from(&bcc);
         let filed = FiledMessage::new(&[addr(OWNER)], own);
         assert_eq!(filed.incoming.bcc, bcc);
+    }
+
+    #[test]
+    fn a_reaction_to_nothing_is_a_message() {
+        let mut mail = reaction("r@x.example", "anna@x.example", &[OWNER], "m@x", "👍", 1);
+        let own = [addr(OWNER)];
+        let filed = FiledMessage::new(&own, mail.clone());
+        assert!(filed.incoming.reaction.is_some());
+        mail.in_reply_to = None;
+        let filed = FiledMessage::new(&own, mail);
+        assert_eq!(filed.incoming.reaction, None);
     }
 
     #[test]

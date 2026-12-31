@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 use async_trait::async_trait;
 use pulse_core::model::{
     Attachment, ContentDigest, Direction, DownloadedBlob, Encryption, IngestBatch, IngestOutcome,
-    Message, MessageContent, MessageLocation,
+    Message, MessageContent, MessageLocation, Reaction,
 };
 use pulse_core::ports::MessageRepo;
 use pulse_core::{AttachmentId, BlobId, ConversationId, CoreResult, MessageId, Timestamp};
@@ -15,6 +15,7 @@ use super::SqliteStore;
 use super::codec::{first_row, id_list, limit, parse, text, to_i64};
 use super::ingest::ingest;
 use super::keys::close_lock;
+use super::reactions::{reactions_to, stands_alone};
 use super::rows::{
     MESSAGE_COLUMNS, attachment_from_row, insert_attachments, load_message, load_message_details,
     message_from_row,
@@ -25,8 +26,9 @@ use crate::StorageError;
 /// `?2 IS NULL OR …`, so SQLite can range-search `messages_by_conversation`.
 static PAGE_NEWEST_SQL: LazyLock<String> = LazyLock::new(|| {
     format!(
-        "SELECT {MESSAGE_COLUMNS} FROM messages WHERE conversation_id = ?1
-         ORDER BY date DESC, seq DESC LIMIT ?2"
+        "SELECT {MESSAGE_COLUMNS} FROM messages WHERE conversation_id = ?1 AND {}
+         ORDER BY date DESC, seq DESC LIMIT ?2",
+        stands_alone!()
     )
 });
 
@@ -36,7 +38,9 @@ static PAGE_BEFORE_SQL: LazyLock<String> = LazyLock::new(|| {
         "SELECT {MESSAGE_COLUMNS} FROM messages
          WHERE conversation_id = ?1
            AND (date, seq) < (SELECT date, seq FROM messages WHERE id = ?2 AND conversation_id = ?1)
-         ORDER BY date DESC, seq DESC LIMIT ?3"
+           AND {}
+         ORDER BY date DESC, seq DESC LIMIT ?3",
+        stands_alone!()
     )
 });
 
@@ -62,7 +66,7 @@ impl MessageRepo for SqliteStore {
                 Ok(conn
                     .prepare_cached(
                         "SELECT EXISTS (SELECT 1 FROM messages
-                         WHERE conversation_id = ?1 AND direction = ?2)",
+                         WHERE conversation_id = ?1 AND direction = ?2 AND reaction IS NULL)",
                     )?
                     .query_row(
                         params![conversation.to_string(), Direction::Outgoing.as_str()],
@@ -70,6 +74,11 @@ impl MessageRepo for SqliteStore {
                     )?)
             })
             .await?)
+    }
+
+    async fn reactions_to(&self, ids: &[MessageId]) -> CoreResult<Vec<Message>> {
+        let ids = ids.to_vec();
+        Ok(self.db.read(move |conn| reactions_to(conn, &ids)).await?)
     }
 
     async fn message_ids(&self, conversation: ConversationId) -> CoreResult<Vec<MessageId>> {
@@ -287,7 +296,7 @@ fn replace_content(
     conn.execute(
         "UPDATE messages SET subject = ?2, body_text = ?3, quoted_text = ?4, body_html = ?5,
              html_omitted = ?6, partial = 0, encryption = ?7,
-             content_digest = ?8, quotable = ?9
+             content_digest = ?8, quotable = ?9, reaction = ?10
          WHERE seq = ?1",
         params![
             seq,
@@ -299,8 +308,15 @@ fn replace_content(
             content.encryption.map(Encryption::as_str),
             content.digest.as_ref().map(ContentDigest::as_bytes),
             content.quotable,
+            content.reaction.as_ref().map(Reaction::text),
         ],
     )?;
+    if before.is_unread() && content.reaction.is_some() {
+        conn.execute(
+            "UPDATE conversations SET unread_count = max(unread_count - 1, 0) WHERE id = ?1",
+            [before.conversation_id.to_string()],
+        )?;
+    }
     conn.execute("DELETE FROM attachments WHERE message_seq = ?1", [seq])?;
     let files = content.attachments.into_iter();
     let files: Vec<_> = files.map(|meta| Attachment::from_meta(meta, id)).collect();

@@ -14,6 +14,7 @@ use pulse_core::model::{Composition, OriginalMessage, OutgoingMessage};
 use crate::MimeError;
 use crate::autocrypt::autocrypt_value;
 use crate::file_name::safe_file_name;
+use crate::reaction::reaction_part;
 
 /// The MIME bytes of `message`. Every header value goes through
 /// `mail-builder`, which encodes what is not plain ASCII, so a subject or
@@ -80,6 +81,9 @@ pub(crate) fn content<'x>(
     message: &'x OutgoingMessage,
     marked: impl FnOnce(ContentType<'static>) -> ContentType<'static>,
 ) -> MimePart<'x> {
+    if let Some(reaction) = &message.reaction {
+        return reaction_part(reaction, marked);
+    }
     let text = || ContentType::new("text/plain").attribute("charset", "utf-8");
     if message.attachments.is_empty() {
         return MimePart::new(marked(text()), body(message));

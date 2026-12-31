@@ -15,6 +15,7 @@ use super::codec::{first_row, parse, text};
 use super::contacts::{prune_contacts, upsert_contact};
 use super::drafts::{load_draft, replace_draft, take_draft};
 use super::joined_addresses::{all, replace_all};
+use super::reactions::stands_alone;
 use super::refile::{counted, forget_answers, hand_over};
 use super::rows::{find_conversation, load_message, save_conversation};
 use crate::StorageError;
@@ -167,10 +168,12 @@ fn join_choices(
 }
 
 /// One that did not go out is not what the chat goes on with.
-const NEWEST_SQL: &str = "\
-    SELECT id FROM messages
-    WHERE conversation_id = ?1 AND (direction = 'in' OR status = 'sent')
-    ORDER BY date DESC, seq DESC LIMIT 1";
+const NEWEST_SQL: &str = concat!(
+    "SELECT id FROM messages
+     WHERE conversation_id = ?1 AND (direction = 'in' OR status = 'sent') AND ",
+    stands_alone!(),
+    " ORDER BY date DESC, seq DESC LIMIT 1"
+);
 
 /// Writes down which address of the `person` the draft of their chat goes
 /// to, before that would change.

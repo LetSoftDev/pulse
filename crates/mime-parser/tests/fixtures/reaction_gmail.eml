@@ -1,0 +1,27 @@
+From: Anna <anna@pulse.example>
+To: me@pulse.example
+Subject: Re: Friday
+Date: Thu, 31 Dec 2026 10:00:00 +0000
+Message-ID: <reaction-gmail@pulse.example>
+In-Reply-To: <m1@pulse.example>
+References: <m1@pulse.example>
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="000000000000aa11"
+
+--000000000000aa11
+Content-Type: text/plain; charset="UTF-8"
+Content-Transfer-Encoding: base64
+
+8J+RjQoKQW5uYSByZWFjdGVkIHZpYSBHbWFpbAo=
+--000000000000aa11
+Content-Type: text/vnd.google.email-reaction+json; charset="UTF-8"
+Content-Transfer-Encoding: base64
+
+eyJlbW9qaSI6IvCfkY0iLCJ2ZXJzaW9uIjoxfQ==
+--000000000000aa11
+Content-Type: text/html; charset="UTF-8"
+Content-Transfer-Encoding: quoted-printable
+
+<div><p style=3D"font-size:50px">=F0=9F=91=8D</p><p>Anna reacted via <a href=3D"h=
+ttps://mail.example/">Gmail</a></p></div>
+--000000000000aa11--

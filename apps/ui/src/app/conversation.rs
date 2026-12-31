@@ -22,7 +22,9 @@ use super::files;
 use super::forward;
 use super::lock;
 use super::original::{self, OriginalContainer};
+use super::pages::{Pages, load_older, use_pages};
 use super::previews::use_previews;
+use super::reactions;
 use super::state::AppState;
 use super::take_back::take_back;
 use crate::components::{BlockedLine, FileRequest};
@@ -40,39 +42,12 @@ use crate::view::encryption::{answers_encrypted, fill as fill_encryption, mark_c
 use crate::view::files::eml_name;
 use crate::view::meetings;
 use crate::view::names;
-use crate::view::pages::{PAGE_SIZE, has_more, merge_older, refresh_newest};
 use crate::view::photos;
+use crate::view::reactions::{fill as fill_reactions, without_offer};
 use crate::view::read_marks::Visit;
 use crate::view::subjects;
-use crate::view::timeline::{QuoteView, build, first_unread, quote};
+use crate::view::timeline::{QuoteView, build, quote};
 use crate::view::uploads;
-
-/// The loaded part of a conversation.
-#[derive(Clone, Copy)]
-pub(super) struct Pages {
-    /// The messages loaded, oldest first.
-    pub(super) messages: Signal<Vec<MessageView>>,
-    /// Whether older messages may exist.
-    pub(super) more: Signal<bool>,
-    /// Where *New* goes, decided on the first page (outer `None`: not yet).
-    new_from: Signal<Option<Option<MessageId>>>,
-    /// An older page is loading.
-    loading: Signal<bool>,
-}
-
-impl Pages {
-    /// Whether the first page is there (read in a reactive scope: it runs
-    /// again once it is).
-    pub(super) fn loaded(self) -> bool {
-        self.new_from.read().is_some()
-    }
-
-    /// Whether `message` is loaded.
-    pub(super) fn has(self, message: MessageId) -> bool {
-        let messages = self.messages.peek();
-        messages.iter().any(|view| view.message.id == message)
-    }
-}
 
 /// The conversation pane for `id` (keyed by `id`: opening another
 /// conversation mounts a fresh one).
@@ -125,8 +100,10 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
             authors::fill(&mut items, &messages, blocked);
         }
         names::fill(&mut items, &messages, &book, s);
+        fill_reactions(&mut items, &messages, &book, thread, s);
         if item.blocked {
             without_reply(&mut items);
+            without_offer(&mut items);
         }
         uploads::fill(&mut items, &messages, &state.uploads.read(), s);
         fill_encryption(&mut items, &state.decrypting.read());
@@ -169,6 +146,8 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
             onsearch: on.search,
             onmore: on.more,
             oncopy_code: move |code| copy_code(&env.platform.copy_text, state, code, code_copied, s),
+            onreact: on.react,
+            onunreact: on.unreact,
             onreply: on.reply,
             onforward: on.forward,
             onshow_original: on.show_original,
@@ -230,6 +209,8 @@ struct PaneHandlers {
     chat: EventHandler<ChatAction>,
     search: EventHandler<ChatSearchEvent>,
     more: EventHandler<()>,
+    react: EventHandler<(MessageId, String)>,
+    unreact: EventHandler<OutboxJobId>,
     reply: EventHandler<MessageId>,
     forward: EventHandler<MessageId>,
     show_original: EventHandler<MessageId>,
@@ -258,6 +239,7 @@ impl PaneHandlers {
         let (env_more, env_reply, env_original) = (env.clone(), env.clone(), env.clone());
         let (env_retry, env_edit, env_confirm) = (env.clone(), env.clone(), env.clone());
         let (env_drop, env_decrypt) = (env.clone(), env.clone());
+        let (env_react, env_unreact) = (env.clone(), env.clone());
         Self {
             chat: chat_handler(env, state, id, s),
             search: chat_search::handler(state),
@@ -271,6 +253,12 @@ impl PaneHandlers {
             show_original: EventHandler::new(move |message| original::show(state, message)),
             more: EventHandler::new(move |()| {
                 spawn(load_older(env_more.pulse.clone(), id, pages));
+            }),
+            react: EventHandler::new(move |put| {
+                spawn(reactions::react(env_react.pulse.clone(), put, state, s));
+            }),
+            unreact: EventHandler::new(move |job| {
+                spawn(reactions::cancel(env_unreact.pulse.clone(), job, state, s));
             }),
             reply: EventHandler::new(move |message| {
                 composer::reply_to(&env_reply, owner, state, message);
@@ -308,84 +296,6 @@ impl PaneHandlers {
                 spawn(attach(env_drop.clone(), owner, files, state, s));
             }),
         }
-    }
-}
-
-/// The newest page, loaded on open and after every change to the
-/// conversation; older pages loaded on demand stay (plan U21).
-fn use_pages(pulse: Arc<dyn Pulse>, id: ConversationId, state: AppState) -> Pages {
-    let pages = Pages {
-        messages: use_signal(Vec::new),
-        more: use_signal(|| false),
-        new_from: use_signal(|| None),
-        loading: use_signal(|| false),
-    };
-    let _newest = use_resource(move || {
-        let _ = (state.conversation)();
-        let pulse = pulse.clone();
-        async move {
-            let Ok(page) = pulse.conversation_page(id, None, PAGE_SIZE).await else {
-                return;
-            };
-            let Pages {
-                mut messages,
-                mut more,
-                mut new_from,
-                ..
-            } = pages;
-            if new_from.peek().is_none() {
-                new_from.set(Some(first_unread(&page)));
-            }
-            let page_len = page.len();
-            let merged = refresh_newest(&messages.peek(), page);
-            // Only the newest page is loaded (first load, or replaced by
-            // many new messages): older ones exist if it was full.
-            if merged.len() == page_len {
-                more.set(has_more(page_len, PAGE_SIZE));
-            }
-            messages.set(merged);
-        }
-    });
-    pages
-}
-
-/// Says that a page is loading while it lives: a jump that is given up in
-/// the middle of one must not leave the chat loading for ever.
-struct Loading(Signal<bool>);
-
-impl Loading {
-    fn start(mut loading: Signal<bool>) -> Self {
-        loading.set(true);
-        Self(loading)
-    }
-}
-
-impl Drop for Loading {
-    fn drop(&mut self) {
-        // The chat may be gone, and its signals with it.
-        if let Ok(mut loading) = self.0.try_write() {
-            *loading = false;
-        }
-    }
-}
-
-/// *Show earlier messages* (and a jump to a search hit).
-pub(super) async fn load_older(pulse: Arc<dyn Pulse>, id: ConversationId, pages: Pages) {
-    let Pages {
-        mut messages,
-        mut more,
-        loading,
-        ..
-    } = pages;
-    if *loading.peek() {
-        return;
-    }
-    let _loading = Loading::start(loading);
-    let oldest = messages.peek().first().map(|view| view.message.id);
-    if let Ok(page) = pulse.conversation_page(id, oldest, PAGE_SIZE).await {
-        more.set(has_more(page.len(), PAGE_SIZE));
-        let merged = merge_older(&messages.peek(), page);
-        messages.set(merged);
     }
 }
 

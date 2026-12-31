@@ -30,6 +30,7 @@ pub struct DeleteService {
 const BATCH: usize = 500;
 
 /// A message and where it is on the server.
+#[derive(Clone)]
 struct Located {
     id: MessageId,
     locations: Vec<MessageLocation>,
@@ -87,6 +88,7 @@ impl DeleteService {
                 "the message is not on the server yet; cancel its send instead".into(),
             ));
         }
+        let located = [located, self.reactions_to(ids).await?].concat();
         let trash = trash_of(&self.store.folders(account).await?)?;
         let (done, error) = self.move_and_delete(account, &located, &trash).await;
         let mut conversations: Vec<ConversationId> = messages
@@ -274,6 +276,21 @@ impl DeleteService {
             ));
         }
         Ok(())
+    }
+
+    /// The mails of the reactions to `ids`: without the message they are on,
+    /// each would turn into one of its own. Those that did not go out yet
+    /// stay the user's to take off.
+    async fn reactions_to(&self, ids: &[MessageId]) -> CoreResult<Vec<Located>> {
+        let reactions = self.store.reactions_to(ids).await?;
+        let reactions: Vec<MessageId> = reactions.iter().map(|message| message.id).collect();
+        if reactions.is_empty() {
+            return Ok(Vec::new());
+        }
+        let jobs = self.store.jobs_for_messages(&reactions).await?;
+        let mut located = self.locate(&reactions).await?;
+        located.retain(|reaction| !jobs.iter().any(|job| job.message_id == reaction.id));
+        Ok(located)
     }
 
     /// The messages with their stored locations, in the order of `ids`.

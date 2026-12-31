@@ -178,6 +178,7 @@ fn settle_draft(state: &mut State, account: AccountId, person: &[EmailAddress]) 
         // One that did not go out is not what the chat goes on with.
         None => messages
             .filter(|m| m.direction == Direction::Incoming || m.status == MessageStatus::Sent)
+            .filter(|m| state.target_of(m).is_none())
             .max_by_key(|message| message.date),
     };
     let to = receiver(person, answered, draft.to.as_ref());

@@ -125,6 +125,9 @@ Tests are named by file and function; `core` is `crates/core/src`, `openpgp` is
   sender's program writes no header inside, readers and thread are not checked,
   and a subject that stands outside only is shown though nobody signed it. A
   header that does not say it is whole leaves open what it lacks.
+- **A reaction can be moved** to another message of the chat, if the program that sent it
+  writes no header inside: which message it is about is then only outside. Pulse writes one
+  ([ADR 0038](adr/0038-reactions.md)).
 - **Names are not checked,** only addresses: whoever carries a signed message can
   write another name beside the address.
 - **A thief of a key can fill it up** with statements until a revoked subkey has no

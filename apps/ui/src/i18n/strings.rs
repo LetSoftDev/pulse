@@ -284,6 +284,10 @@ strings! {
         archive_empty,
         /// Prefix of an outgoing preview.
         you_prefix,
+        /// For screen readers: the emoji under a message.
+        reactions,
+        /// For screen readers: the emoji in the menu of a message.
+        react,
         /// Preview of a failed send.
         not_sent,
         /// Preview of an uncertain send.
@@ -1214,6 +1218,17 @@ strings! {
         remove_file: fn(&str) -> String,
         /// "Copy code 482913": the button under a message with a sign-in code.
         copy_code: fn(&str) -> String,
+        /// "React with 👍": an emoji in the menu of a message.
+        react_with: fn(&str) -> String,
+        /// "Undo 👍": while the user's reaction has not gone out.
+        undo_reaction: fn(&str) -> String,
+        /// "👍 not sent": under the message, and as a preview.
+        reaction_not_sent: fn(&str) -> String,
+        /// "👍: status unknown".
+        reaction_unknown: fn(&str) -> String,
+        /// "👍 on “See you on Friday”": the preview of a chat, from the emoji
+        /// and the message it is on.
+        reaction_on: fn(&str, &str) -> String,
         /// "Invited by Anna Novak (anna@example.com)": on an invitation.
         meeting_from: fn(&str) -> String,
         /// "Saved to Downloads as Contract.pdf".

@@ -15,6 +15,7 @@ use crate::view::encryption::{Decrypt, EncryptionView};
 use crate::view::forward::ForwardView;
 use crate::view::lock::LockView;
 use crate::view::photos::PhotoState;
+use crate::view::reactions::Reactions;
 use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 
 pub(super) fn render(body: fn() -> Element) -> String {
@@ -78,6 +79,8 @@ pub(super) fn bubble(outgoing: bool) -> BubbleView {
         author: None,
         problem: None,
         problem_reason: None,
+        reactions: Reactions::default(),
+        is_reaction: false,
         can_reply: true,
         can_delete: true,
         block: None,

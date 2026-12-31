@@ -3,7 +3,7 @@
 use std::fmt;
 
 use crate::model::{
-    Attachment, AttachmentMeta, ContentDigest, Encryption, FiledMessage, IncomingMessage,
+    Attachment, AttachmentMeta, ContentDigest, Encryption, FiledMessage, IncomingMessage, Reaction,
 };
 use crate::redact::FolderName;
 use crate::rules::Filing;
@@ -109,6 +109,10 @@ pub struct Message {
     pub body_text: String,
     /// The quoted part split off from the body.
     pub quoted_text: Option<String>,
+    /// What it puts on the message with the id in `in_reply_to`, if it is a
+    /// reaction (ADR 0038). It is shown there while that message is in the
+    /// same conversation, else as a message of its own.
+    pub reaction: Option<Reaction>,
     /// Original HTML, sanitized only when rendered ("Show original").
     pub body_html: Option<String>,
     /// The message has HTML too large to keep (see
@@ -145,6 +149,8 @@ pub struct MessageContent {
     pub body_text: String,
     /// See [`Message::quoted_text`].
     pub quoted_text: Option<String>,
+    /// See [`Message::reaction`].
+    pub reaction: Option<Reaction>,
     /// See [`Message::body_html`].
     pub body_html: Option<String>,
     /// See [`Message::html_omitted`].
@@ -165,6 +171,8 @@ impl From<IncomingMessage> for MessageContent {
             subject: message.subject,
             body_text: message.body_text,
             quoted_text: message.quoted_text,
+            // As when it is filed: one about nothing is a message.
+            reaction: message.reaction.filter(|_| message.in_reply_to.is_some()),
             body_html: message.body_html.filter(|_| !message.html_omitted),
             html_omitted: message.html_omitted,
             encryption: message.encryption,
@@ -185,6 +193,7 @@ impl IncomingMessage {
             subject: content.subject.or(self.subject),
             body_text: content.body_text,
             quoted_text: content.quoted_text,
+            reaction: content.reaction,
             body_html: content.body_html,
             html_omitted: content.html_omitted,
             encryption: content.encryption,
@@ -229,6 +238,19 @@ impl fmt::Debug for Message {
 }
 
 impl Message {
+    /// Whether the user wrote it.
+    #[must_use]
+    pub fn is_outgoing(&self) -> bool {
+        self.direction == Direction::Outgoing
+    }
+
+    /// Whether it counts as unread: a reaction never does, though it has a
+    /// mark of its own for the server ([`Self::seen`]).
+    #[must_use]
+    pub fn is_unread(&self) -> bool {
+        !self.is_outgoing() && !self.seen && self.reaction.is_none()
+    }
+
     /// Whether an answer, `encrypted` or not, may carry the text and the
     /// subject of this message. What was encrypted must not get into mail that
     /// is not. Nor must it go to somebody it was not written to: they may have
@@ -293,6 +315,7 @@ impl Message {
             subject: incoming.subject.clone(),
             body_text: incoming.body_text.clone(),
             quoted_text: incoming.quoted_text.clone(),
+            reaction: incoming.reaction.clone(),
             // The flag says the HTML was not kept, so a parser that set it
             // but left HTML behind must not store it; one rule here keeps
             // every store consistent (SQLite also enforces it with a CHECK).
@@ -338,6 +361,7 @@ mod tests {
             subject: None,
             body_text: "hi".into(),
             quoted_text: None,
+            reaction: None,
             body_html: None,
             html_omitted: false,
             partial: false,

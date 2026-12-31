@@ -17,7 +17,7 @@ impl SendService {
         conversation: ConversationId,
         text: String,
     ) -> CoreResult<OutboxJobId> {
-        let mut request = SendRequest {
+        let request = SendRequest {
             conversation,
             body_text: text,
             bcc: Vec::new(),
@@ -32,11 +32,20 @@ impl SendService {
             to: None,
             unsigned: false,
         };
+        self.send(self.as_composer_shows(request).await?).await
+    }
+
+    /// `request` as the composer would show it to the user before it goes:
+    /// from where, to whom, and with which lock.
+    pub(super) async fn as_composer_shows(
+        &self,
+        mut request: SendRequest,
+    ) -> CoreResult<SendRequest> {
         let shown = self.recipients(&request).await?;
         request.encrypted = shown.lock.is_some_and(|lock| lock.closed);
         request.from = Some(shown.from);
         request.to = shown.to;
-        self.send(request).await
+        Ok(request)
     }
 }
 

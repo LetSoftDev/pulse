@@ -96,6 +96,7 @@ fn passes(message: &Message, query: &SearchQuery) -> bool {
         }
     };
     by_author
+        && message.reaction.is_none()
         && query.account.is_none_or(|id| id == message.account_id)
         && query
             .conversation

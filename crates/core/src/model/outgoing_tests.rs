@@ -67,6 +67,7 @@ fn a_reply_does_not_quote_an_encrypted_message() {
 #[test]
 fn an_envelope_keeps_the_place_and_hides_the_rest() {
     let message = OutgoingMessage {
+        reaction: None,
         message_id: "new@pulse.example".into(),
         from: mailbox(OWNER, None),
         to: vec![mailbox("anna@pulse.example", Some("Anna"))],
@@ -139,6 +140,7 @@ fn a_forward_carries_the_quoted_text_and_a_reply_does_not() {
 #[test]
 fn debug_hides_people_text_and_file_names() {
     let message = OutgoingMessage {
+        reaction: None,
         message_id: "new@pulse.example".into(),
         from: mailbox(OWNER, None),
         to: vec![mailbox("anna@pulse.example", Some("Anna"))],
@@ -173,4 +175,40 @@ fn debug_hides_people_text_and_file_names() {
         !quoted.contains("anna") && !quoted.contains("secret"),
         "{quoted}"
     );
+}
+
+/// The emoji alone, in its place in the thread: neither the user's signature
+/// nor a word of the message it is on.
+#[test]
+fn a_reaction_repeats_nothing() {
+    let reply = OutgoingMessage {
+        reaction: None,
+        message_id: "new@pulse.example".into(),
+        from: mailbox(OWNER, None),
+        to: vec![mailbox("anna@pulse.example", None)],
+        cc: Vec::new(),
+        bcc: Vec::new(),
+        date: Timestamp::from_millis(5),
+        subject: Some("Re: Budget".into()),
+        body_text: "typed".into(),
+        composition: Composition::reply_to(&original(), false),
+        attachments: Vec::new(),
+        key: None,
+        signature: Some("Regards".into()),
+    };
+    let reaction = Reaction::parse("👍").unwrap();
+    let mail = reply.clone().into_reaction(reaction.clone());
+    assert_eq!(mail.body_text, "👍");
+    assert_eq!(mail.reaction, Some(reaction));
+    assert_eq!(mail.signature, None);
+    let Composition::Reply {
+        in_reply_to,
+        original,
+        ..
+    } = &mail.composition
+    else {
+        panic!("not a reply");
+    };
+    assert!(in_reply_to.is_some() && original.is_none());
+    assert_eq!(mail.envelope().reaction, None, "nor on the outside");
 }

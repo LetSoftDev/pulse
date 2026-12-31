@@ -32,9 +32,11 @@ mod neighbours;
 pub mod new_chat;
 pub mod notice_clicks;
 pub mod original;
+mod pages;
 pub mod people;
 mod photos;
 mod previews;
+mod reactions;
 pub mod remind;
 pub mod removal;
 pub mod root;
@@ -104,6 +106,8 @@ mod people_tests;
 mod photos_tests;
 #[cfg(test)]
 mod previews_tests;
+#[cfg(test)]
+mod reactions_tests;
 #[cfg(test)]
 mod remind_tests;
 #[cfg(test)]

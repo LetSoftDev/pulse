@@ -4,8 +4,8 @@
 use pulse_core::model::{
     Account, Attachment, AttachmentMeta, AuthMethod, Category, CategorySource, Contact,
     ContentDigest, Conversation, ConversationKey, ConversationStats, Direction, Encryption,
-    Endpoint, Lock, Message, MessageKind, MessageStatus, ProviderKind, Reminder, SecretRef,
-    Security,
+    Endpoint, Lock, Message, MessageKind, MessageStatus, ProviderKind, Reaction, Reminder,
+    SecretRef, Security,
 };
 use pulse_core::{AccountId, ConversationId, MessageId, Timestamp};
 use rusqlite::{Connection, Row, params};
@@ -195,7 +195,7 @@ pub(super) fn find_conversation(
 pub(super) const MESSAGE_COLUMNS: &str = "seq, id, account_id, conversation_id, message_id_header, \
      in_reply_to, references_list, direction, kind, status, from_address, from_name, date, \
      subject, body_text, quoted_text, body_html, seen, html_omitted, partial, encryption, \
-     content_digest, quotable";
+     content_digest, quotable, reaction";
 
 /// A message row without recipients and attachments (see
 /// [`load_message_details`]), with its `seq`.
@@ -231,6 +231,10 @@ pub(super) fn message_from_row(row: &Row<'_>) -> Result<(i64, Message), StorageE
             .get::<_, Option<[u8; 32]>>(21)?
             .map(ContentDigest::from_bytes),
         quotable: row.get(22)?,
+        reaction: row
+            .get::<_, Option<String>>(23)?
+            // One that a newer rule does not know is the text it also has.
+            .and_then(|text| Reaction::parse(&text)),
         attachments: Vec::new(),
     };
     Ok((row.get(0)?, message))
@@ -316,9 +320,9 @@ const INSERT_MESSAGE_SQL: &str = "\
     INSERT INTO messages (id, account_id, conversation_id, message_id_header, in_reply_to,
         references_list, direction, kind, status, from_address, from_name, date, subject,
         body_text, quoted_text, body_html, seen, html_omitted, partial, encryption,
-        content_digest, quotable)
+        content_digest, quotable, reaction)
     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18,
-        ?19, ?20, ?21, ?22)";
+        ?19, ?20, ?21, ?22, ?23)";
 
 /// Inserts a message with its recipients and attachments; returns its `seq`.
 pub(super) fn insert_message(conn: &Connection, m: &Message) -> Result<i64, StorageError> {
@@ -345,6 +349,7 @@ pub(super) fn insert_message(conn: &Connection, m: &Message) -> Result<i64, Stor
         m.encryption.map(Encryption::as_str),
         m.content_digest.as_ref().map(ContentDigest::as_bytes),
         m.quotable,
+        m.reaction.as_ref().map(Reaction::text),
     ])?;
     let seq = conn.last_insert_rowid();
     let mut recipient = conn.prepare_cached(INSERT_RECIPIENT_SQL)?;

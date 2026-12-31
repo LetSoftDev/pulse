@@ -16,6 +16,7 @@ mod meetings;
 mod newsletter;
 mod people;
 mod photos;
+mod reactions;
 mod reminders;
 mod search;
 mod send_later;

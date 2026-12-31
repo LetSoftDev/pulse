@@ -2,12 +2,14 @@
 
 use super::*;
 use crate::events::CoreEvent;
-use crate::model::{DownloadedBlob, FolderRole, OutboxState, ProviderKind, SendOutcome};
-use crate::ports::{ConversationRepo, MessageRepo, OutboxRepo};
+use crate::model::{
+    DownloadedBlob, FiledMessage, FolderRole, OutboxState, ProviderKind, SendOutcome,
+};
+use crate::ports::{ConversationRepo, MessageRepo, OutboxRepo, QueuedSend};
 use crate::services::{SendRequest, SendService};
-use crate::testing::RecordingWorkers;
-use crate::testing::fixtures::{account, account_at, mailbox};
+use crate::testing::fixtures::{account, account_at, batch, mailbox, reaction};
 use crate::testing::server_fixture::{ServerFixture, with_file};
+use crate::testing::{FakeMimeCodec, RecordingWorkers};
 use crate::{Timestamp, testing::fixtures::OWNER};
 
 pub(super) fn service(f: &ServerFixture) -> DeleteService {
@@ -311,4 +313,47 @@ async fn the_trash_fallback_name_is_used() {
     service(&f).delete_on_provider(&[message]).await.unwrap();
 
     assert_eq!(f.ids_on_server("Deleted Items"), vec!["t1@pulse.example"]);
+}
+
+/// Without their message, the mails of the reactions to it would show up in
+/// the chat as messages. One that did not go out yet stays the user's.
+#[tokio::test]
+async fn the_reactions_to_a_message_go_with_it() {
+    let f = with_trash().await;
+    let message = f.arrive(&mail("t1@pulse.example")).await;
+    let put = |id: &str| {
+        let mail = FakeMimeCodec::mail(id, "anna@pulse.example", &[OWNER], 2_000);
+        [
+            b"In-Reply-To: <t1@pulse.example>\r\nReaction: \xF0\x9F\x91\x8D\r\n".as_slice(),
+            &mail,
+        ]
+        .concat()
+    };
+    let there = f.arrive(&put("r1@pulse.example")).await;
+    let anna = "anna@pulse.example";
+    let local = reaction("r2@x", anna, &[OWNER], "t1@pulse.example", "👍", 3_000);
+    let stored = f.store.ingest(&batch(&f.account, vec![local], None)).await;
+    // Sent, say, and its copy not found yet.
+    let local = stored.unwrap().inserted[0];
+    let now = Timestamp::from_millis(4_000);
+    let own = reaction("r3@x", OWNER, &[anna], "t1@pulse.example", "🎉", 4_000);
+    let send = QueuedSend {
+        account_id: f.account.id,
+        message: FiledMessage::new(&f.account.own_addresses(), own),
+        mime_blob: BlobId::new(),
+        now,
+        due: now,
+        send_at: None,
+        clears_draft: None,
+        typed: None,
+    };
+    let waiting = f.store.enqueue(&send).await.unwrap().message_id;
+    assert_eq!(f.store.reactions_to(&[message]).await.unwrap().len(), 3);
+
+    service(&f).delete_on_provider(&[message]).await.unwrap();
+
+    assert!(gone_here(&f, message).await && gone_here(&f, there).await);
+    assert!(gone_here(&f, local).await && !gone_here(&f, waiting).await);
+    let trash = f.ids_on_server("Trash");
+    assert_eq!(trash, ["t1@pulse.example", "r1@pulse.example"]);
 }

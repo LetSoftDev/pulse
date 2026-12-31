@@ -8,7 +8,7 @@
 use crate::Timestamp;
 use crate::model::{Account, AttachmentMeta, IncomingMessage};
 use crate::ports::{SearchFrom, SearchIndex, SearchQuery, Store};
-use crate::testing::fixtures::{OWNER, account, account_at, addr, batch, incoming};
+use crate::testing::fixtures::{OWNER, account, account_at, addr, batch, incoming, reaction};
 
 /// Stores `messages` (id, date, subject, body) for a fresh account.
 async fn seed(store: &dyn Store, messages: &[(&str, i64, &str, &str)]) -> Account {
@@ -345,4 +345,19 @@ pub async fn senders_are_those_who_wrote_the_hits(store: &dyn Store, search: &dy
     assert_eq!(found[0].name.as_deref(), Some("Anna"));
     let nothing = SearchQuery::new("lunch");
     assert!(search.senders(&nothing, 10).await.unwrap().is_empty());
+}
+
+/// An emoji on a message is not mail to find, and its subject is that of the
+/// message it is on (ADR 0038).
+pub async fn reactions_are_not_found(store: &dyn Store, search: &dyn SearchIndex) {
+    let account = account();
+    store.insert_account(&account).await.unwrap();
+    let anna = "anna@pulse.example";
+    let mut message = incoming("m1@pulse.example", anna, &[OWNER], 1);
+    message.subject = Some("Contract".into());
+    let mut put = reaction("r1@x", anna, &[OWNER], "m1@pulse.example", "👍", 2);
+    put.subject = Some("Re: Contract".into());
+    let mails = batch(&account, vec![message, put], None);
+    store.ingest(&mails).await.unwrap();
+    assert_eq!(dates(search, SearchQuery::new("contract")).await, [1]);
 }

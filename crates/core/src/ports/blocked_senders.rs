@@ -10,7 +10,7 @@ use crate::{CoreResult, EmailAddress};
 ///
 /// A conversation is *quiet* if it is direct and its peer is blocked, or if
 /// it is a thread with mail from others, all of them blocked, and none of the
-/// user's own. While somebody is blocked, the store keeps new mail
+/// user's own; an emoji on a message (ADR 0038) is no mail here. While somebody is blocked, the store keeps new mail
 /// ([`MessageRepo::ingest`](crate::ports::MessageRepo::ingest), the outbox's
 /// copy, [`AccountRepo::update_account`](crate::ports::AccountRepo::update_account))
 /// from showing a quiet conversation, in whatever order the mail comes:

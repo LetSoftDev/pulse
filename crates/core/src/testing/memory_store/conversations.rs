@@ -5,14 +5,12 @@ use std::cmp::Reverse;
 use async_trait::async_trait;
 
 use super::InMemoryStore;
-use super::state::to_usize;
-use crate::model::{
-    Category, CategorySource, Conversation, ConversationKey, Direction, Lock, Reminder,
-};
+use super::state::{State, to_usize};
+use crate::model::{Category, CategorySource, Conversation, ConversationKey, Lock, Reminder};
 use crate::ports::ConversationRepo;
 use crate::rules::joined_to;
-use crate::views::{ChatListItem, ChatListQuery, preview_of};
-use crate::{AccountId, BlobId, ConversationId, CoreResult, Mailbox, Timestamp};
+use crate::views::{ChatListItem, ChatListQuery, LastReaction, preview_of};
+use crate::{AccountId, BlobId, ConversationId, CoreError, CoreResult, Mailbox, Timestamp};
 
 #[async_trait]
 impl ConversationRepo for InMemoryStore {
@@ -58,30 +56,7 @@ impl ConversationRepo for InMemoryStore {
             .filter(|c| query.account.is_none_or(|account| account == c.account_id))
             .filter(|c| !state.deleting.contains(&c.account_id))
             .map(|c| {
-                let last = state.last_message(c.id);
-                let item = ChatListItem {
-                    conversation_id: c.id,
-                    account_id: c.account_id,
-                    title: c.title.clone(),
-                    peer: c.key.peer().cloned(),
-                    joined: c
-                        .key
-                        .peer()
-                        .map_or_else(Vec::new, |peer| joined_to(&state.joined, peer)),
-                    blocked: c.key.peer().is_some_and(|p| state.blocked.contains(p)),
-                    category: c.category,
-                    last_message_at: c.last_message_at,
-                    unread_count: c.unread_count,
-                    preview: last.map(|message| preview_of(&message.body_text)),
-                    last_direction: last.map(|message| message.direction),
-                    last_status: last.map(|message| message.status),
-                    last_encryption: last.and_then(|message| message.encryption),
-                    archived: c.archived,
-                    pinned: c.pinned,
-                    muted: c.muted,
-                    remind_at: c.reminder.map(|reminder| reminder.at),
-                    manual_category: c.category_source == CategorySource::Manual,
-                };
+                let item = row(&state, c);
                 let activity = c.last_message_at.unwrap_or(c.created_at);
                 let reminded = c.reminder.map_or(activity, |reminder| reminder.listed_at());
                 ((c.pinned, activity.max(reminded)), item)
@@ -95,11 +70,20 @@ impl ConversationRepo for InMemoryStore {
             .collect())
     }
 
+    async fn chat_row(&self, id: ConversationId) -> CoreResult<ChatListItem> {
+        let state = self.lock();
+        let conversation = state.conversation(id)?;
+        if state.deleting.contains(&conversation.account_id) {
+            return Err(CoreError::NotFound("conversation".into()));
+        }
+        Ok(row(&state, conversation))
+    }
+
     async fn unread_in_chats(&self) -> CoreResult<u32> {
         let state = self.lock();
         let silent = |chat: ConversationId| {
             let messages = state.messages.iter().filter(|m| m.conversation_id == chat);
-            let unread = messages.filter(|m| m.direction == Direction::Incoming && !m.seen);
+            let unread = messages.filter(|m| m.is_unread());
             let silent = unread.filter(|m| state.blocked.contains(&m.from.address));
             u32::try_from(silent.count()).unwrap_or(u32::MAX)
         };
@@ -181,5 +165,40 @@ impl ConversationRepo for InMemoryStore {
         id: ConversationId,
     ) -> CoreResult<Option<Vec<BlobId>>> {
         super::deletion::delete_empty_conversation(&mut self.lock(), id)
+    }
+}
+
+/// What the chat list shows of the conversation `c`.
+fn row(state: &State, c: &Conversation) -> ChatListItem {
+    let last = state.last_message(c.id, false);
+    let reaction = state.last_message(c.id, true);
+    let on = reaction.and_then(|reaction| state.target_of(reaction));
+    let peer = c.key.peer();
+    ChatListItem {
+        conversation_id: c.id,
+        account_id: c.account_id,
+        title: c.title.clone(),
+        peer: peer.cloned(),
+        joined: peer.map_or_else(Vec::new, |peer| joined_to(&state.joined, peer)),
+        blocked: peer.is_some_and(|peer| state.blocked.contains(peer)),
+        category: c.category,
+        last_message_at: c.last_message_at,
+        unread_count: c.unread_count,
+        preview: last.map(|message| preview_of(&message.body_text)),
+        last_direction: last.map(|message| message.direction),
+        last_status: last.map(|message| message.status),
+        last_encryption: last.and_then(|message| message.encryption),
+        last_written_at: last.map(|message| message.date),
+        last_reaction: reaction.zip(on).map(|(reaction, on)| LastReaction {
+            emoji: reaction.body_text.clone(),
+            on: preview_of(&on.body_text),
+            direction: reaction.direction,
+            status: reaction.status,
+        }),
+        archived: c.archived,
+        pinned: c.pinned,
+        muted: c.muted,
+        remind_at: c.reminder.map(|reminder| reminder.at),
+        manual_category: c.category_source == CategorySource::Manual,
     }
 }

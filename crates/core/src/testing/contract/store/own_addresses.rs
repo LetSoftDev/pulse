@@ -268,7 +268,7 @@ pub async fn a_message_on_its_way_moves_with_its_job(store: &dyn Store) {
 
     // Taken back, it answers nothing: that message is in the group.
     let returned = draft(&account, job.conversation_id, "", 0);
-    store.cancel_job(job.id, &returned).await.unwrap();
+    store.cancel_job(job.id, Some(&returned)).await.unwrap();
     let returned = store.draft(job.conversation_id).await.unwrap().unwrap();
     assert_eq!(returned.body_text, "yes");
     assert_eq!((returned.reply_to, returned.unsigned), (None, true));

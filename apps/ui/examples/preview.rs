@@ -14,10 +14,11 @@ use pulse_ui::preview::{dom, dom_in_colours, gallery::SCREENS};
 use pulse_ui::style::stylesheet;
 
 /// The screens shown in other colours.
-const COLOURED: [&str; 7] = [
+const COLOURED: [&str; 8] = [
     "chats-menu",
     "conversation-files",
     "conversation-forwarded",
+    "conversation-reactions",
     "forward",
     "people-card",
     "settings",

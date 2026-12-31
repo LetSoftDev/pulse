@@ -9,7 +9,7 @@ use pulse_core::model::{
 };
 use pulse_core::views::{
     AccountView, ChatListItem, ContactKind, Correspondence, FileItem, MessageView, PersonView,
-    SharedFile, preview_of,
+    ReactionView, SharedFile, preview_of,
 };
 use pulse_core::{
     AccountId, AttachmentId, BlobId, ContactId, ConversationId, EmailAddress, Mailbox, MessageId,
@@ -87,7 +87,24 @@ pub fn message(header: &str, text: &str, date: Timestamp, outgoing: bool) -> Mes
             encryption: None,
             content_digest: None,
             quotable: false,
+            reaction: None,
         },
+        outbox: None,
+        reactions: Vec::new(),
+        unseen_reactions: Vec::new(),
+        can_react: false,
+    }
+}
+
+/// `emoji` from Anna, or from the user.
+#[must_use]
+pub fn put(emoji: &str, own: bool) -> ReactionView {
+    let mail = message("put@pulse.example", emoji, NOW, own).message;
+    ReactionView {
+        emoji: emoji.to_owned(),
+        from: mail.from,
+        own,
+        message: mail.id,
         outbox: None,
     }
 }
@@ -269,6 +286,8 @@ pub(crate) fn item(
         last_direction: Some(last.0),
         last_status: Some(last.1),
         last_encryption: None,
+        last_written_at: Some(at),
+        last_reaction: None,
         archived: false,
         pinned: false,
         muted: false,

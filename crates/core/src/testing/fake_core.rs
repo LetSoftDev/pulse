@@ -11,7 +11,7 @@ use crate::facade::Pulse;
 use crate::model::IncomingMessage;
 use crate::ports::{MessageRepo, MimeCodec};
 use crate::services::{AddressBookService, IngestService};
-use crate::testing::fixtures::{OWNER, incoming};
+use crate::testing::fixtures::{OWNER, incoming, reaction};
 use crate::testing::server_fixture::{
     ServerFixture, with_file, with_invitation, with_photo, with_photo_and_invitation,
 };
@@ -140,6 +140,20 @@ impl FakeCore {
         let mut message = incoming(message_id, from, &[OWNER], millis);
         message.body_text = text.to_owned();
         self.arrive(message).await
+    }
+
+    /// The mail `message_id` with which `from` puts `emoji` on the message
+    /// `on`. Returns its conversation.
+    pub async fn seed_reaction(
+        &self,
+        message_id: &str,
+        from: &str,
+        on: &str,
+        emoji: &str,
+        millis: i64,
+    ) -> ConversationId {
+        self.arrive(reaction(message_id, from, &[OWNER], on, emoji, millis))
+            .await
     }
 
     /// Like [`seed_incoming`](Self::seed_incoming), with an HTML part

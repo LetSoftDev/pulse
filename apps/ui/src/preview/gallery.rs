@@ -19,8 +19,8 @@ use super::conversations::{
     conversation_files, conversation_forwarded, conversation_key_changed, conversation_later,
     conversation_lock_held, conversation_lock_open, conversation_lock_question,
     conversation_meetings, conversation_menu, conversation_original,
-    conversation_original_remembered, conversation_original_text, conversation_search,
-    conversation_sender, conversation_thread,
+    conversation_original_remembered, conversation_original_text, conversation_reactions,
+    conversation_search, conversation_sender, conversation_thread,
 };
 use super::encryption::{
     key_changed, key_compare, key_unknown, settings_encryption, settings_replace_key,
@@ -36,6 +36,7 @@ use super::people::{
     forward, forward_encrypted, forward_ready, forward_sealed, new_chat, new_chat_accounts,
     new_chat_link, people_card, people_tab,
 };
+use super::reactions::emoji_picker;
 use super::reminders::{archived_rows, remind};
 use super::search::{search_nothing, search_results};
 use super::send_later::send_later;
@@ -112,6 +113,8 @@ pub const SCREENS: &[Screen] = &[
     ("conversation-sender", conversation_sender),
     ("conversation-later", conversation_later),
     ("conversation-codes", conversation_codes),
+    ("conversation-reactions", conversation_reactions),
+    ("emoji-picker", emoji_picker),
     ("conversation-block", conversation_block),
     ("conversation-blocked", conversation_blocked),
     ("conversation-meetings", conversation_meetings),

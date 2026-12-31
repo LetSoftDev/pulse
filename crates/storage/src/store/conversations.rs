@@ -6,25 +6,29 @@ use pulse_core::model::{
     MessageStatus, Reminder,
 };
 use pulse_core::ports::ConversationRepo;
-use pulse_core::views::{ChatListItem, ChatListQuery, preview_of};
+use pulse_core::views::{ChatListItem, ChatListQuery, LastReaction, preview_of};
 use pulse_core::{AccountId, BlobId, ConversationId, CoreResult, Mailbox, Timestamp};
 use rusqlite::{Row, params};
 
 use super::SqliteStore;
 use super::accounts::require_account;
 use super::choices::{lock_of, new_conversation};
-use super::codec::{decode_addresses, enum_value, limit, parse, text};
+use super::codec::{decode_addresses, enum_value, first_row, limit, parse, text};
 use super::contacts::upsert_contact;
 use super::deletion::delete_empty_conversation;
+use super::reactions::{is_target, stands_alone};
 use super::rows::{
     CONVERSATION_COLUMNS, conversation_from_row, find_conversation, load_conversation,
     save_conversation,
 };
 use crate::StorageError;
 
-/// Pinned first, then newest activity (as `conversations_by_list` has it);
-/// the newest message (by date, then storage order) gives the preview.
-const CHAT_LIST_SQL: &str = "
+/// A row of the chat list. The newest message of the conversation is `n`; if
+/// it is a reaction shown on another one, that is `t`. The preview is of `m`,
+/// the newest one that is shown on its own.
+macro_rules! chat_row_sql {
+    ($which:literal) => {
+        concat!("
     SELECT c.id, c.account_id, c.title, c.category, c.last_message_at, c.unread_count,
            m.body_text, m.direction, m.status, c.archived, c.category_source,
            c.key_kind, c.key_value, c.pinned, c.muted, c.remind_at,
@@ -33,16 +37,30 @@ const CHAT_LIST_SQL: &str = "
            CASE c.key_kind WHEN 'direct' THEN (
                SELECT group_concat(address, char(10)) FROM (
                    SELECT address FROM joined_addresses
-                   WHERE main = c.key_value ORDER BY rowid)) END
+                   WHERE main = c.key_value ORDER BY rowid)) END,
+           m.date, t.body_text, n.body_text, n.direction, n.status
     FROM conversations c
-    LEFT JOIN messages m ON m.seq = (
+    LEFT JOIN messages n ON n.seq = (
         SELECT seq FROM messages WHERE conversation_id = c.id ORDER BY date DESC, seq DESC LIMIT 1)
-    WHERE c.category = ?1 AND c.archived = ?2 AND (?3 IS NULL OR c.account_id = ?3)
-      AND c.account_id IN (SELECT id FROM accounts WHERE deleting = 0)
+    LEFT JOIN messages t ON ", is_target!("t", "n"), "
+    LEFT JOIN messages m ON m.seq = CASE WHEN t.seq IS NULL THEN n.seq ELSE (
+        SELECT seq FROM messages WHERE conversation_id = c.id AND ", stands_alone!(), "
+        ORDER BY date DESC, seq DESC LIMIT 1) END
+    WHERE c.account_id IN (SELECT id FROM accounts WHERE deleting = 0) AND ", $which)
+    };
+}
+
+const CHAT_ROW_SQL: &str = chat_row_sql!("c.id = ?1");
+
+/// Pinned first, then newest activity (as `conversations_by_list` has it).
+const CHAT_LIST_SQL: &str = chat_row_sql!(
+    "
+    c.category = ?1 AND c.archived = ?2 AND (?3 IS NULL OR c.account_id = ?3)
     ORDER BY c.pinned DESC,
         max(coalesce(c.last_message_at, c.created_at),
             coalesce(c.remind_came_at, c.remind_at, c.last_message_at, c.created_at)) DESC
-    LIMIT ?4";
+    LIMIT ?4"
+);
 
 /// The messages are only read of threads, and only while somebody is blocked:
 /// a chat with one person is blocked as a whole.
@@ -51,6 +69,7 @@ const UNREAD_IN_CHATS_SQL: &str = "
         WHEN c.key_kind = 'thread' AND EXISTS (SELECT 1 FROM blocked_senders) THEN (
             SELECT count(*) FROM messages m
             WHERE m.conversation_id = c.id AND m.direction = 'in' AND m.seen = 0
+              AND m.reaction IS NULL
               AND m.from_address NOT IN (SELECT address FROM blocked_senders))
         ELSE c.unread_count END), 0)
     FROM conversations c
@@ -131,6 +150,17 @@ impl ConversationRepo for SqliteStore {
                         chat_list_item,
                     )?
                     .collect()
+            })
+            .await?)
+    }
+
+    async fn chat_row(&self, id: ConversationId) -> CoreResult<ChatListItem> {
+        Ok(self
+            .db
+            .read(move |conn| {
+                let mut statement = conn.prepare_cached(CHAT_ROW_SQL)?;
+                first_row(&mut statement, [id.to_string()], chat_list_item)?
+                    .ok_or(StorageError::NotFound("conversation"))
             })
             .await?)
     }
@@ -244,6 +274,20 @@ impl SqliteStore {
     }
 }
 
+/// The reaction that is the newest thing in the chat, if one is.
+fn last_reaction(row: &Row<'_>) -> Result<Option<LastReaction>, StorageError> {
+    let on: Option<String> = row.get(20)?;
+    on.map(|on| {
+        Ok(LastReaction {
+            emoji: row.get(21)?,
+            on: preview_of(&on),
+            direction: enum_value(&text(row, 22)?, Direction::parse, "direction")?,
+            status: enum_value(&text(row, 23)?, MessageStatus::parse, "message status")?,
+        })
+    })
+    .transpose()
+}
+
 fn chat_list_item(row: &Row<'_>) -> Result<ChatListItem, StorageError> {
     let body: Option<String> = row.get(6)?;
     let direction: Option<String> = row.get(7)?;
@@ -271,6 +315,8 @@ fn chat_list_item(row: &Row<'_>) -> Result<ChatListItem, StorageError> {
         last_encryption: encryption
             .map(|value| enum_value(&value, Encryption::parse, "encryption"))
             .transpose()?,
+        last_written_at: row.get::<_, Option<i64>>(19)?.map(Timestamp::from_millis),
+        last_reaction: last_reaction(row)?,
         archived: row.get(9)?,
         pinned: row.get(13)?,
         muted: row.get(14)?,

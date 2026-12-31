@@ -135,7 +135,7 @@ pub async fn cancel_turns_a_queued_send_into_a_draft(store: &dyn Store) {
     let job = queued(store, &account, "c1@pulse.example", 2_000).await;
     let returned = draft(&account, job.conversation_id, "Body of c1", 1);
 
-    let blob = store.cancel_job(job.id, &returned).await.unwrap();
+    let blob = store.cancel_job(job.id, Some(&returned)).await.unwrap();
     assert_eq!(blob, job.mime_blob);
     assert!(matches!(
         store.message(job.message_id).await,
@@ -189,7 +189,7 @@ pub async fn cancel_is_refused_while_the_mail_may_be_out(store: &dyn Store) {
     for job in [&sending, &uncertain] {
         let returned = draft(&account, job.conversation_id, "text", 0);
         assert!(matches!(
-            store.cancel_job(job.id, &returned).await,
+            store.cancel_job(job.id, Some(&returned)).await,
             Err(CoreError::Validation(_))
         ));
         assert!(store.outbox_job(job.id).await.is_ok());
@@ -252,7 +252,7 @@ pub async fn cancel_merges_into_the_draft_already_there(store: &dyn Store) {
     let mut returned = draft(&account, job.conversation_id, "Sent text", 1);
     returned.bcc = vec![mailbox("dana@pulse.example", None)];
 
-    store.cancel_job(job.id, &returned).await.unwrap();
+    store.cancel_job(job.id, Some(&returned)).await.unwrap();
     let merged = store.draft(job.conversation_id).await.unwrap().unwrap();
     assert_eq!(merged.body_text, "Typing\n\nSent text");
     assert_eq!(merged.reply_to, None);
@@ -295,7 +295,7 @@ pub async fn cancel_returns_what_was_typed(store: &dyn Store) {
 
     let sent = reply("r1@pulse.example", 3_000);
     let job = store.enqueue(&sent).await.unwrap();
-    store.cancel_job(job.id, &returned).await.unwrap();
+    store.cancel_job(job.id, Some(&returned)).await.unwrap();
     let back = store.draft(chat).await.unwrap().unwrap();
     assert_eq!(back.body_text, "Yes\n> all of it");
     assert_eq!(back.reply_to, Some(first.message_id));
@@ -307,7 +307,7 @@ pub async fn cancel_returns_what_was_typed(store: &dyn Store) {
         .enqueue(&reply("r2@pulse.example", 4_000))
         .await
         .unwrap();
-    store.cancel_job(job.id, &returned).await.unwrap();
+    store.cancel_job(job.id, Some(&returned)).await.unwrap();
     let merged = store.draft(chat).await.unwrap().unwrap();
     assert_eq!(merged.reply_to, Some(other.message_id));
     store.delete_draft(chat).await.unwrap();
@@ -316,12 +316,12 @@ pub async fn cancel_returns_what_was_typed(store: &dyn Store) {
     // queued, or after.
     let queued_before = reply("r3@pulse.example", 5_000);
     let before = store.enqueue(&queued_before).await.unwrap();
-    store.cancel_job(first.id, &returned).await.unwrap();
+    store.cancel_job(first.id, Some(&returned)).await.unwrap();
     let queued_after = reply("r4@pulse.example", 6_000);
     let after = store.enqueue(&queued_after).await.unwrap();
     for job in [before, after] {
         store.delete_draft(chat).await.unwrap();
-        store.cancel_job(job.id, &returned).await.unwrap();
+        store.cancel_job(job.id, Some(&returned)).await.unwrap();
         let back = store.draft(chat).await.unwrap().unwrap();
         assert_eq!(back.reply_to, None);
     }

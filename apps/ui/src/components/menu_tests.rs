@@ -142,7 +142,7 @@ fn thread_messages() -> Element {
 }
 
 /// Clicks every button `page` made.
-fn click_new(dom: &VirtualDom, page: &Mutations) {
+pub(super) fn click_new(dom: &VirtualDom, page: &Mutations) {
     for edit in &page.edits {
         if let Mutation::NewEventListener { name, id } = edit
             && name == "click"

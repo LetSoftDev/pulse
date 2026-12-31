@@ -5,10 +5,12 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
 
+use tokio::sync::Mutex;
+
 use crate::events::{CoreEvent, EventBus};
 use crate::model::{
     Account, ConversationKey, Draft, DraftAttachment, FiledMessage, IncomingMessage, Lock,
-    OutboxJob, OutboxState, OutgoingAttachment,
+    OutboxJob, OutboxState, OutgoingAttachment, Reaction,
 };
 use crate::ports::{BlobStore, Clock, QueuedSend, Store, Typed, WorkerControl};
 use crate::rules::{LockState, Recipients};
@@ -22,12 +24,14 @@ use crate::{
 
 /// `send_message`, `resend_outbox`, `confirm_outbox` and `cancel_outbox` of the facade.
 pub struct SendService {
-    store: Arc<dyn Store>,
+    pub(super) store: Arc<dyn Store>,
     blobs: Arc<dyn BlobStore>,
     writer: Arc<MailWriter>,
     workers: Arc<dyn WorkerControl>,
     clock: Arc<dyn Clock>,
     events: EventBus,
+    /// Held while a reaction is checked and queued.
+    pub(super) reacting: Mutex<()>,
 }
 
 impl SendService {
@@ -53,6 +57,7 @@ impl SendService {
             workers,
             clock,
             events,
+            reacting: Mutex::default(),
         }
     }
 
@@ -90,6 +95,16 @@ impl SendService {
         request: SendRequest,
         files: Vec<OutgoingAttachment>,
     ) -> CoreResult<OutboxJobId> {
+        self.deliver(request, files, None).await
+    }
+
+    /// [`Self::forward`], or the reply in `request` as a `reaction`.
+    pub(super) async fn deliver(
+        &self,
+        request: SendRequest,
+        files: Vec<OutgoingAttachment>,
+        reaction: Option<Reaction>,
+    ) -> CoreResult<OutboxJobId> {
         if !request.has_content() {
             return Err(CoreError::Validation("there is nothing to send".into()));
         }
@@ -114,6 +129,10 @@ impl SendService {
             files,
         )
         .await?;
+        let message = match reaction {
+            Some(reaction) => message.into_reaction(reaction),
+            None => message,
+        };
         let bcc = message.bcc.clone();
         let written = self
             .writer
@@ -152,6 +171,9 @@ impl SendService {
         // Read again: building a message with large files takes a while, and
         // the window opens when the user sees it in the chat.
         let queued_at = self.clock.now();
+        // A forward has nothing of the user's to put back as they typed it,
+        // and a reaction does not come back.
+        let returns = request.forward_of.is_none() && local.reaction.is_none();
         let send = QueuedSend {
             account_id: account.id,
             message: FiledMessage::new(&account.own_addresses(), local),
@@ -164,7 +186,7 @@ impl SendService {
             },
             send_at: request.send_at,
             clears_draft: request.draft_revision,
-            typed: request.forward_of.is_none().then(|| Typed {
+            typed: returns.then(|| Typed {
                 text: request.body_text.clone(),
                 reply_to: request.reply_to,
                 unsigned: request.unsigned,
@@ -268,7 +290,8 @@ impl SendService {
     /// conversation's draft (after any text already there), with its Bcc,
     /// its files and the message it answered. If it cannot come back (its
     /// files are encrypted and the key is missing, say), it stays in the
-    /// chat and is not sent. `Validation` if the mail may already be out.
+    /// chat and is not sent. A reaction is gone: nobody typed it.
+    /// `Validation` if the mail may already be out.
     pub async fn cancel(&self, id: OutboxJobId) -> CoreResult<()> {
         let job = self.stop(id).await?;
         let result = self.bring_back(&job).await;
@@ -311,6 +334,11 @@ impl SendService {
 
     async fn bring_back(&self, job: &OutboxJob) -> CoreResult<()> {
         let message = self.store.message(job.message_id).await?;
+        if message.reaction.is_some() {
+            let mime_blob = self.store.cancel_job(job.id, None).await?;
+            let _ = self.blobs.delete(mime_blob).await;
+            return Ok(());
+        }
         let mime = self.blobs.get(job.mime_blob).await?;
         let files = self.writer.files(&message, mime).await?;
         if message.encryption.is_some() {
@@ -343,7 +371,7 @@ impl SendService {
             attachments,
             updated_at: self.clock.now(),
         };
-        match self.store.cancel_job(job.id, &returned).await {
+        match self.store.cancel_job(job.id, Some(&returned)).await {
             Ok(mime_blob) => {
                 let _ = self.blobs.delete(mime_blob).await;
                 Ok(())

@@ -13,14 +13,14 @@ use rusqlite::{Row, ToSql};
 use crate::snippet::restore_snippet;
 use crate::to_match_expression;
 
-/// The messages that match `:text` and pass every filter that is set (the
+/// The messages, reactions aside (ADR 0038), that match `:text` and pass every filter that is set (the
 /// others are `NULL`, or false for `:with_files`). The query text only ever
 /// reaches SQLite as a bound parameter.
 const MATCHING: &str = "
         FROM messages_fts
         JOIN messages m ON m.seq = messages_fts.rowid
         JOIN accounts a ON a.id = m.account_id AND a.deleting = 0
-        WHERE messages_fts MATCH :text
+        WHERE messages_fts MATCH :text AND m.reaction IS NULL
             AND (:account IS NULL OR m.account_id = :account)
             AND (:conversation IS NULL OR m.conversation_id = :conversation)
             AND (:direction IS NULL OR m.direction = :direction)

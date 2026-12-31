@@ -22,6 +22,7 @@ fn fixture(name: &str) -> Vec<u8> {
 async fn the_port_parses_builds_and_maps_errors() {
     let codec: &dyn MimeCodec = &MailCodec;
     let message = OutgoingMessage {
+        reaction: None,
         message_id: "port-1@pulse.example".into(),
         from: mailbox(OWNER, None),
         to: vec![mailbox("anna@pulse.example", None)],

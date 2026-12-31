@@ -20,6 +20,7 @@ mod keys;
 mod messages;
 mod outbox;
 mod outbox_rows;
+mod reactions;
 mod read_marks;
 mod refile;
 mod rows;

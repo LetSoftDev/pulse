@@ -167,6 +167,7 @@ mod tests {
             subject: Some("Flat".into()),
             body_text: String::new(),
             quoted_text: None,
+            reaction: None,
             body_html: None,
             html_omitted: false,
             partial: false,

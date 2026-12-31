@@ -130,6 +130,7 @@ fn plan() -> MessageContent {
         subject: Some("The plan".into()),
         body_text: "At noon".into(),
         quoted_text: Some("> When?".into()),
+        reaction: None,
         body_html: Some("<p>At noon</p>".into()),
         html_omitted: false,
         encryption: Some(Encryption::Signed),

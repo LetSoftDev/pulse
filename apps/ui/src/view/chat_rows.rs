@@ -2,7 +2,7 @@
 
 use jiff::tz::TimeZone;
 use pulse_core::model::{BookPhoto, Direction, MessageStatus, PeopleBook, Reminder};
-use pulse_core::views::ChatListItem;
+use pulse_core::views::{ChatListItem, LastReaction};
 use pulse_core::{ConversationId, EmailAddress, Timestamp};
 
 use crate::i18n::Strings;
@@ -155,7 +155,8 @@ fn time(item: &ChatListItem, now: Timestamp, tz: &TimeZone, s: &Strings) -> Stri
 /// message, or just that.
 fn reminder(item: &ChatListItem, s: &Strings) -> Option<&'static str> {
     let at = item.remind_at.filter(|_| !item.archived)?;
-    let last = item.last_status.zip(item.last_message_at);
+    // A reaction is no answer.
+    let last = item.last_status.zip(item.last_written_at);
     if last.is_some_and(|(status, date)| Reminder::finds_no_reply(at, status, date)) {
         Some(s.no_reply)
     } else {
@@ -171,6 +172,9 @@ fn preview(item: &ChatListItem, s: &Strings) -> (String, PreviewTone) {
         }
         _ => {}
     }
+    if let Some(reaction) = &item.last_reaction {
+        return reaction_preview(reaction, item.unread_count > 0, s);
+    }
     let Some(text) = item.preview.as_deref() else {
         return (s.no_messages.to_owned(), PreviewTone::Muted);
     };
@@ -182,6 +186,23 @@ fn preview(item: &ChatListItem, s: &Strings) -> (String, PreviewTone) {
         (text.to_owned(), PreviewTone::Normal)
     } else {
         (text.to_owned(), PreviewTone::Muted)
+    }
+}
+
+/// `👍 on “See you on Friday”`.
+fn reaction_preview(reaction: &LastReaction, unread: bool, s: &Strings) -> (String, PreviewTone) {
+    let text = match reaction.on.as_str() {
+        "" => reaction.emoji.clone(),
+        on => (s.reaction_on)(&reaction.emoji, on),
+    };
+    match (reaction.direction, reaction.status) {
+        (_, MessageStatus::Failed) => ((s.reaction_not_sent)(&reaction.emoji), PreviewTone::Danger),
+        (_, MessageStatus::Uncertain) => {
+            ((s.reaction_unknown)(&reaction.emoji), PreviewTone::Danger)
+        }
+        (Direction::Outgoing, _) => (format!("{}{text}", s.you_prefix), PreviewTone::Muted),
+        (Direction::Incoming, _) if unread => (text, PreviewTone::Normal),
+        (Direction::Incoming, _) => (text, PreviewTone::Muted),
     }
 }
 
@@ -239,6 +260,8 @@ mod tests {
             last_direction: Some(Direction::Incoming),
             last_status: Some(MessageStatus::Received),
             last_encryption: None,
+            last_written_at: Some(Timestamp::from_millis(0)),
+            last_reaction: None,
             archived: false,
             pinned: false,
             muted: false,
@@ -336,7 +359,9 @@ mod tests {
         assert_eq!(render(&item).reminder, Some("Reminder"), "never went out");
         item.last_status = Some(MessageStatus::Sent);
         assert_eq!(render(&item).reminder, Some("No reply"));
-        item.remind_at = item.last_message_at;
+        item.last_message_at = Some(Timestamp::from_millis(3 * 86_400_000));
+        assert_eq!(render(&item).reminder, Some("No reply"), "only a reaction");
+        item.remind_at = item.last_written_at;
         assert_eq!(render(&item).reminder, Some("Reminder"), "sent just then");
         item.remind_at = None;
         assert_eq!(render(&item).reminder, None);
@@ -351,6 +376,36 @@ mod tests {
         assert_eq!(row.preview, "You: See you");
         assert_eq!(row.preview_tone, PreviewTone::Muted);
         assert_eq!(row.time, "00:00");
+    }
+
+    #[test]
+    fn a_reaction_says_what_it_is_on() {
+        let mut item = item();
+        let mut shown = |direction, status, on: &str| {
+            item.last_reaction = Some(LastReaction {
+                emoji: "👍".into(),
+                on: on.into(),
+                direction,
+                status,
+            });
+            let row = render(&item);
+            (row.preview, row.preview_tone)
+        };
+        let (theirs, own) = (Direction::Incoming, Direction::Outgoing);
+        assert_eq!(
+            shown(theirs, MessageStatus::Received, "See you"),
+            ("👍 on “See you”".into(), PreviewTone::Muted)
+        );
+        // On a photo without a word.
+        assert_eq!(shown(theirs, MessageStatus::Received, "").0, "👍");
+        assert_eq!(
+            shown(own, MessageStatus::Sending, "See you").0,
+            "You: 👍 on “See you”"
+        );
+        assert_eq!(
+            shown(own, MessageStatus::Failed, "See you"),
+            ("👍 not sent".into(), PreviewTone::Danger)
+        );
     }
 
     #[test]

@@ -9,7 +9,7 @@ use crate::model::{
     PendingChoice, Settings, UnreadableMessage,
 };
 use crate::ports::Typed;
-use crate::rules::main_address;
+use crate::rules::{main_address, may_stand_on};
 use crate::{
     AccountId, AttachmentId, ContactId, ConversationId, CoreError, CoreResult, EmailAddress,
     Mailbox, MessageId, OutboxJobId, Timestamp,
@@ -194,13 +194,30 @@ impl State {
         Ok(())
     }
 
-    pub(super) fn last_message(&self, conversation: ConversationId) -> Option<&Message> {
+    /// The newest message; with `reactions`, that may be one put on another
+    /// message ([`Self::target_of`]).
+    pub(super) fn last_message(&self, chat: ConversationId, reactions: bool) -> Option<&Message> {
         // `max_by_key` returns the last of equal maxima: newest date, then
         // latest stored, like `ORDER BY date DESC, seq DESC`.
         self.messages
             .iter()
-            .filter(|message| message.conversation_id == conversation)
+            .filter(|message| message.conversation_id == chat)
+            .filter(|message| reactions || self.target_of(message).is_none())
             .max_by_key(|message| message.date)
+    }
+
+    /// The message that `reaction` is shown on; `None` if it is shown as a
+    /// message of its own, or is no reaction.
+    pub(super) fn target_of(&self, reaction: &Message) -> Option<&Message> {
+        reaction.reaction.as_ref()?;
+        let target = reaction.in_reply_to.as_deref()?;
+        self.messages.iter().find(|message| {
+            message.message_id_header == target
+                && message.account_id == reaction.account_id
+                && message.conversation_id == reaction.conversation_id
+                && message.reaction.is_none()
+                && may_stand_on(reaction, message)
+        })
     }
 
     pub(super) fn prune_contacts(&mut self) {

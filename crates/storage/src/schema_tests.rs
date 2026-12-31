@@ -383,7 +383,7 @@ async fn every_enum_variant_fits_its_check_list() {
         .max(encryptions.len());
     for i in 0..message_rows {
         sql.push_str(&format!(
-            "INSERT INTO messages VALUES ({seq},'m{i}','a0','c0','<{i}@pulse.example>',NULL,'','{}','{}','{}','b@pulse.example',NULL,1,'s','b',NULL,NULL,0,0,0,'{}',NULL,0);",
+            "INSERT INTO messages VALUES ({seq},'m{i}','a0','c0','<{i}@pulse.example>',NULL,'','{}','{}','{}','b@pulse.example',NULL,1,'s','b',NULL,NULL,0,0,0,'{}',NULL,0,NULL);",
             directions[i % directions.len()],
             kinds[i % kinds.len()],
             statuses[i % statuses.len()],

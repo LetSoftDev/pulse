@@ -27,6 +27,7 @@ async fn decode_part_passes_plain_bodies_and_refuses_encoded_ones() {
 #[tokio::test]
 async fn build_and_parse_round_trip() {
     let message = OutgoingMessage {
+        reaction: None,
         message_id: "out-1@pulse.example".into(),
         from: mailbox(OWNER, None),
         to: vec![mailbox("anna@pulse.example", None)],

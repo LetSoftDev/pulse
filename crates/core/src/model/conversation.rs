@@ -210,6 +210,12 @@ impl Conversation {
         self.count_message(direction, kind, seen, date);
     }
 
+    /// [`Self::record_message`] for a reaction: it moves the conversation up
+    /// its list, but is nothing to read, and no answer to wait for.
+    pub fn record_reaction(&mut self, direction: Direction, kind: MessageKind, date: Timestamp) {
+        self.count_message(direction, kind, true, date);
+    }
+
     /// The part of [`Self::record_message`] that never brings the
     /// conversation back.
     pub(super) fn count_message(

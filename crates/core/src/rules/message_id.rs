@@ -133,6 +133,7 @@ mod tests {
             subject: Some("Hi".into()),
             body_text: body.into(),
             quoted_text: None,
+            reaction: None,
             body_html: None,
             html_omitted: false,
             partial: false,

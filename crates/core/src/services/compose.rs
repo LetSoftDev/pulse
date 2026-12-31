@@ -78,6 +78,7 @@ pub(super) async fn outgoing(
         date: now,
         subject: place.subject,
         body_text: request.body_text.clone(),
+        reaction: None,
         signature,
         composition: place.composition,
         attachments,

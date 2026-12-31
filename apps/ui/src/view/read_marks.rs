@@ -27,7 +27,8 @@ impl Visit {
     /// messages, the window has focus (a message that arrives while the
     /// user is elsewhere stays unread), and there is something to mark
     /// that was not read before in this visit. `messages` are the loaded
-    /// ones.
+    /// ones. A reaction is no unread message, but it is marked for the other
+    /// clients once the message it is on is shown.
     pub fn should_mark_read(
         &mut self,
         row: &ChatListItem,
@@ -35,28 +36,36 @@ impl Visit {
         window_focused: bool,
     ) -> bool {
         let mut new = false;
-        for message in messages.iter().map(|view| &view.message) {
+        let mut reactions = Vec::new();
+        for view in messages {
+            let message = &view.message;
             if message.seen {
                 self.read.insert(message.id);
-            } else if message.direction == Direction::Incoming {
+            } else if message.is_unread() {
                 new |= !self.read.contains(&message.id);
+            } else if message.direction == Direction::Incoming {
+                reactions.push(message.id);
             }
+            reactions.extend(&view.unseen_reactions);
         }
+        reactions.retain(|id| !self.read.contains(id));
         if row.unread_count == 0 {
             self.started = true;
-            return false;
-        }
-        if !window_focused || (self.started && !new) {
+            if !window_focused || reactions.is_empty() {
+                return false;
+            }
+        } else if !window_focused || (self.started && !new) {
             return false;
         }
         self.started = true;
+        self.read.extend(reactions);
         true
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use pulse_core::model::{Category, Message};
+    use pulse_core::model::{Category, Message, Reaction};
     use pulse_core::testing::fixtures::{OWNER, account, batch, incoming};
     use pulse_core::{AccountId, ConversationId};
 
@@ -77,6 +86,8 @@ mod tests {
             last_direction: None,
             last_status: None,
             last_encryption: None,
+            last_written_at: None,
+            last_reaction: None,
             archived: false,
             pinned: false,
             muted: false,
@@ -94,6 +105,9 @@ mod tests {
         MessageView {
             message,
             outbox: None,
+            reactions: Vec::new(),
+            unseen_reactions: Vec::new(),
+            can_react: true,
         }
     }
 
@@ -116,6 +130,37 @@ mod tests {
         messages.push(message(false));
         assert!(!visit.should_mark_read(&row(1), &messages, false));
         assert!(visit.should_mark_read(&row(1), &messages, true));
+    }
+
+    /// Once, also with nothing unread: a mark that the server refuses would
+    /// otherwise be tried for ever.
+    #[test]
+    fn a_reaction_is_marked_once_it_is_shown() {
+        let mut visit = Visit::default();
+        let mut messages = vec![message(true)];
+        assert!(!visit.should_mark_read(&row(0), &messages, true));
+        messages[0].unseen_reactions = vec![MessageId::new()];
+        assert!(!visit.should_mark_read(&row(0), &messages, false));
+        assert!(visit.should_mark_read(&row(0), &messages, true));
+        assert!(!visit.should_mark_read(&row(0), &messages, true));
+
+        // One about a message that is not here.
+        let mut alone = message(false);
+        alone.message.reaction = Reaction::parse("👍");
+        messages.push(alone);
+        assert!(visit.should_mark_read(&row(0), &messages, true));
+        assert!(!visit.should_mark_read(&row(0), &messages, true));
+    }
+
+    /// It would mark the message too.
+    #[test]
+    fn a_reaction_does_not_undo_mark_as_unread() {
+        let mut visit = Visit::default();
+        let mut messages = vec![message(true)];
+        assert!(!visit.should_mark_read(&row(0), &messages, true));
+        messages[0].message.seen = false;
+        messages[0].unseen_reactions = vec![MessageId::new()];
+        assert!(!visit.should_mark_read(&row(1), &messages, true));
     }
 
     #[test]

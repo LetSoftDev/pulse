@@ -189,8 +189,8 @@ impl OutboxRepo for SqliteStore {
             .await?)
     }
 
-    async fn cancel_job(&self, id: OutboxJobId, returned: &Draft) -> CoreResult<BlobId> {
-        let mut returned = returned.clone();
+    async fn cancel_job(&self, id: OutboxJobId, returned: Option<&Draft>) -> CoreResult<BlobId> {
+        let returned = returned.cloned();
         Ok(self
             .db
             .call(move |conn| {
@@ -207,27 +207,9 @@ impl OutboxRepo for SqliteStore {
                         "the message may already be on its way",
                     ));
                 }
-                if returned.conversation_id != job.conversation_id {
-                    return Err(StorageError::InvalidValue(
-                        "the draft belongs to another conversation",
-                    ));
+                if let Some(returned) = returned {
+                    put_back(&transaction, &job, returned)?;
                 }
-                if let Some(typed) = typed(&transaction, &job)? {
-                    returned.body_text = typed.text;
-                    returned.reply_to = typed.reply_to;
-                    returned.unsigned = typed.unsigned;
-                }
-                // Merged here, in the transaction: a draft saved between a
-                // caller's read and this write is never overwritten.
-                let mut draft = match load_draft(&transaction, job.conversation_id)? {
-                    Some(current) => current.merged_with(returned),
-                    None => returned,
-                };
-                if draft.reply_to == Some(job.message_id) {
-                    draft.reply_to = None;
-                }
-                check_draft(&transaction, &draft)?;
-                replace_draft(&transaction, &draft)?;
                 // The job, recipients, attachments and the index entry go
                 // with the message (ON DELETE CASCADE, FTS trigger).
                 transaction.execute(
@@ -240,6 +222,33 @@ impl OutboxRepo for SqliteStore {
             })
             .await?)
     }
+}
+
+/// Puts `returned`, the content of the cancelled `job`, into the draft of its
+/// conversation.
+fn put_back(conn: &Connection, job: &OutboxJob, mut returned: Draft) -> Result<(), StorageError> {
+    if returned.conversation_id != job.conversation_id {
+        return Err(StorageError::InvalidValue(
+            "the draft belongs to another conversation",
+        ));
+    }
+    if let Some(typed) = typed(conn, job)? {
+        returned.body_text = typed.text;
+        returned.reply_to = typed.reply_to;
+        returned.unsigned = typed.unsigned;
+    }
+    // Merged here, in the transaction: a draft saved between a
+    // caller's read and this write is never overwritten.
+    let mut draft = match load_draft(conn, job.conversation_id)? {
+        Some(current) => current.merged_with(returned),
+        None => returned,
+    };
+    if draft.reply_to == Some(job.message_id) {
+        draft.reply_to = None;
+    }
+    check_draft(conn, &draft)?;
+    replace_draft(conn, &draft)?;
+    Ok(())
 }
 
 /// What the user typed for `job`, if it was kept. A reply target that was

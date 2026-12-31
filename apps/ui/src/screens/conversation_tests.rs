@@ -42,6 +42,8 @@ fn Codes(items: Vec<TimelineItem>) -> Element {
             onretry: |_| {},
             onedit: |_| {},
             onconfirm: |_| {},
+            onreact: |_| {},
+            onunreact: |_| {},
         }
     }
 }

@@ -14,10 +14,12 @@ use super::file_card::{FileRequest, FileState};
 use super::icon::{Icon, IconName};
 use super::meeting_card::MeetingCard;
 use super::menu::{Menu, MenuItem};
+use super::reactions::{EmojiPicker, ReactionRow};
 use crate::context::use_strings;
 use crate::view::blocked::BlockOffer;
 use crate::view::encryption::{Decrypt, EncryptionView};
 use crate::view::forward::ForwardView;
+use crate::view::reactions::OfferedEmoji;
 use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 
 /// A bubble. Incoming bubbles are white on the left, the user's are
@@ -28,7 +30,8 @@ use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 /// warning, and *It arrived*. A `highlighted` bubble (a chosen search hit) is marked and scrolls
 /// itself into view; a `replying` one (the composer answers it) is marked. An encrypted message says
 /// so; one that could not be read offers *Decrypt* (`ondecrypt`). One with a sign-in code offers
-/// *Copy code* (`oncopy_code`; `code_copied`: it just was).
+/// *Copy code* (`oncopy_code`; `code_copied`: it just was). The emoji on it stand under it; its menu
+/// offers a few to put on it (`onreact`), and one that did not go out can be taken off (`onunreact`).
 #[component]
 pub fn Bubble(
     bubble: BubbleView,
@@ -37,6 +40,8 @@ pub fn Bubble(
     #[props(default)] file_states: HashMap<AttachmentId, FileState>,
     #[props(default)] code_copied: bool,
     #[props(default)] oncopy_code: EventHandler<String>,
+    #[props(default)] onreact: EventHandler<String>,
+    #[props(default)] onunreact: EventHandler<OutboxJobId>,
     onreply: EventHandler<()>,
     onforward: EventHandler<()>,
     onshow_original: EventHandler<()>,
@@ -102,6 +107,8 @@ pub fn Bubble(
                     LockedMessage { reason, decrypt, ondecrypt }
                 }
                 MessageActions {
+                    offered: bubble.reactions.offered.clone(),
+                    onreact,
                     can_reply: bubble.can_reply,
                     can_forward: bubble.can_forward,
                     can_show_original: bubble.encryption.is_none_or(EncryptionView::is_read),
@@ -115,6 +122,7 @@ pub fn Bubble(
                     ondelete,
                 }
             }
+            ReactionRow { reactions: bubble.reactions.clone(), oncancel: onunreact, onretry, onconfirm }
             if let Some(code) = bubble.code.clone() {
                 CopyCode { code, copied: code_copied, oncopy: oncopy_code }
             }
@@ -131,7 +139,19 @@ pub fn Bubble(
                 }
             }
             if let Some(problem) = bubble.problem {
-                Problem { problem, reason: bubble.problem_reason.clone(), onretry, onedit, onconfirm }
+                Problem {
+                    problem,
+                    text: match problem {
+                        SendProblem::Failed(_) => s.not_sent,
+                        SendProblem::Uncertain(_) => s.status_unknown,
+                    },
+                    // An emoji whose message is gone: there is nothing to edit.
+                    drop_label: if bubble.is_reaction { s.remove } else { s.edit },
+                    reason: bubble.problem_reason.clone(),
+                    onretry,
+                    ondrop: onedit,
+                    onconfirm,
+                }
             } else {
                 div { class: "time-line",
                     span { class: "send-status",
@@ -187,12 +207,14 @@ fn use_scroll_into_view(highlighted: Option<u64>) -> impl FnMut(MountedEvent) {
     move |event: MountedEvent| element.set(Some(event.data()))
 }
 
-/// The actions button and its menu: *Reply*, *Forward…* and *Delete from
+/// The actions button and its menu: the `offered` emoji, *Reply*, *Forward…* and *Delete from
 /// server…* (once the message is sent or received), *Show original*, *Save
 /// original*, and in a thread *Block sender…* or *Unblock sender*. One that could not be decrypted can be neither forwarded nor
 /// shown; its original is saved as it came.
 #[component]
 fn MessageActions(
+    offered: Vec<OfferedEmoji>,
+    onreact: EventHandler<String>,
     can_reply: bool,
     can_forward: bool,
     can_show_original: bool,
@@ -207,6 +229,7 @@ fn MessageActions(
 ) -> Element {
     let s = use_strings();
     let shown = [
+        !offered.is_empty(),
         can_reply,
         can_forward,
         can_show_original,
@@ -217,6 +240,9 @@ fn MessageActions(
     let items = shown.into_iter().filter(|shown| *shown).count();
     rsx! {
         Menu { label: s.message_actions, class: "message-actions", items,
+            if !offered.is_empty() {
+                EmojiPicker { offered, onpick: onreact }
+            }
             if can_reply {
                 MenuItem { onclick: onreply, {s.reply} }
             }
@@ -316,12 +342,16 @@ pub fn Forwarded(forward: ForwardView, on_accent: bool) -> Element {
     }
 }
 
+/// What to do about something that was not sent, or perhaps was: `text` says
+/// so, and `drop_label` names the way out of a failure, `ondrop`.
 #[component]
-fn Problem(
+pub(super) fn Problem(
     problem: SendProblem,
+    text: String,
+    drop_label: &'static str,
     reason: Option<String>,
     onretry: EventHandler<OutboxJobId>,
-    onedit: EventHandler<OutboxJobId>,
+    ondrop: EventHandler<OutboxJobId>,
     onconfirm: EventHandler<OutboxJobId>,
 ) -> Element {
     let s = use_strings();
@@ -329,9 +359,9 @@ fn Problem(
     match problem {
         SendProblem::Failed(job) => rsx! {
             div { class: "problem",
-                span { class: "problem-text", {s.not_sent} }
+                span { class: "problem-text", {text} }
                 button { r#type: "button", class: "btn-link", onclick: move |_| onretry.call(job), {s.try_again} }
-                button { r#type: "button", class: "btn-link", onclick: move |_| onedit.call(job), {s.edit} }
+                button { r#type: "button", class: "btn-link", onclick: move |_| ondrop.call(job), {drop_label} }
                 if let Some(reason) = reason {
                     p { class: "problem-reason", {reason} }
                 }
@@ -339,7 +369,7 @@ fn Problem(
         },
         SendProblem::Uncertain(job) => rsx! {
             div { class: "problem",
-                span { class: "problem-text", {s.status_unknown} }
+                span { class: "problem-text", {text} }
                 if confirming() {
                     span { class: "problem-warning", role: "alert", {s.may_arrive_twice} }
                     button {

@@ -9,8 +9,8 @@ use super::blocked_senders::record_new;
 use super::read_marks::{meet_copy, push_new};
 use super::state::{State, to_usize};
 use crate::model::{
-    Attachment, ConversationKey, Direction, DownloadedBlob, FiledMessage, IngestBatch,
-    IngestOutcome, Message, MessageContent, MessageLocation,
+    Attachment, ConversationKey, DownloadedBlob, FiledMessage, IngestBatch, IngestOutcome, Message,
+    MessageContent, MessageLocation,
 };
 use crate::ports::MessageRepo;
 use crate::rules::{StoredCopy, apart_from, conversation_title};
@@ -26,8 +26,22 @@ impl MessageRepo for InMemoryStore {
 
     async fn has_outgoing(&self, conversation: ConversationId) -> CoreResult<bool> {
         Ok(self.lock().messages.iter().any(|message| {
-            message.conversation_id == conversation && message.direction == Direction::Outgoing
+            message.conversation_id == conversation
+                && message.is_outgoing()
+                && message.reaction.is_none()
         }))
+    }
+
+    async fn reactions_to(&self, ids: &[MessageId]) -> CoreResult<Vec<Message>> {
+        let state = self.lock();
+        let is_on = |message: &&Message| {
+            let target = state.target_of(message);
+            target.is_some_and(|target| ids.contains(&target.id))
+        };
+        let mut found: Vec<Message> = state.messages.iter().filter(is_on).cloned().collect();
+        // Stable, so equal dates keep the storage order.
+        found.sort_by_key(|message| message.date);
+        Ok(found)
     }
 
     async fn message_ids(&self, conversation: ConversationId) -> CoreResult<Vec<MessageId>> {
@@ -76,6 +90,7 @@ impl MessageRepo for InMemoryStore {
             .filter(|(index, m)| {
                 m.conversation_id == conversation
                     && boundary.is_none_or(|boundary| position(*index, m) < boundary)
+                    && state.target_of(m).is_none()
             })
             .map(|(index, m)| (m.date, index, m))
             .collect();
@@ -125,15 +140,18 @@ impl MessageRepo for InMemoryStore {
             .find(|message| message.id == id)
             .ok_or_else(|| CoreError::NotFound("message".into()))?;
         let conversation = message.conversation_id;
+        let was_unread = message.is_unread();
         let old_subject = std::mem::replace(&mut message.subject, content.subject.clone());
         message.body_text.clone_from(&content.body_text);
         message.quoted_text.clone_from(&content.quoted_text);
+        message.reaction.clone_from(&content.reaction);
         message.body_html.clone_from(&content.body_html);
         message.html_omitted = content.html_omitted;
         message.encryption = content.encryption;
         message.content_digest = content.digest;
         message.quotable = content.quotable;
         message.partial = false;
+        let read = was_unread && !message.is_unread();
         let files = content.attachments.iter().cloned();
         let files = files.map(|meta| Attachment::from_meta(meta, id)).collect();
         let replaced = std::mem::replace(&mut message.attachments, files);
@@ -141,6 +159,7 @@ impl MessageRepo for InMemoryStore {
             state.cached.remove(&file.id);
         }
         let conversation = state.conversation_mut(conversation)?;
+        conversation.unread_count -= u32::from(read);
         let thread = matches!(conversation.key, ConversationKey::Thread { .. });
         if thread && conversation.title == old_subject {
             conversation.title.clone_from(&content.subject);

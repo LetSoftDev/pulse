@@ -5,7 +5,7 @@
 use async_trait::async_trait;
 
 use crate::model::{
-    Account, Attachment, Category, Contact, Conversation, ConversationKey, DeletionStep,
+    Account, Attachment, AutoLock, Category, Contact, Conversation, ConversationKey, DeletionStep,
     DownloadedBlob, Draft, Folder, FolderCursor, ImageSender, IngestBatch, IngestOutcome, Lock,
     Message, MessageContent, MessageLocation, Reaction, Reminder, Settings, UnreadableMessage,
 };
@@ -365,6 +365,13 @@ pub trait SettingsRepo: Send + Sync {
     /// Stores every value of `settings`. The caller validates them
     /// ([`Settings::validate`]).
     async fn save_settings(&self, settings: &Settings) -> CoreResult<()>;
+    /// When Pulse locks; off if never saved. Not one of the [`Settings`]:
+    /// only the owner of the computer may change it
+    /// ([`AppLockService`](crate::services::AppLockService)), and an export
+    /// file neither has nor changes it.
+    async fn auto_lock(&self) -> CoreResult<AutoLock>;
+    /// Stores when Pulse locks; the other settings stay.
+    async fn save_auto_lock(&self, auto: AutoLock) -> CoreResult<()>;
 }
 
 /// Drafts, one per conversation (ADR 0009).

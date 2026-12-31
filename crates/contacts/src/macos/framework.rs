@@ -1,6 +1,6 @@
 //! The part of Apple's Contacts framework that Pulse uses.
 //!
-//! **One of the two files in the workspace with `unsafe`** (ADR 0037,
+//! **One of the three files in the workspace with `unsafe`** (ADR 0037,
 //! ENGINEERING §5; `crates/notifications/tests/unsafe_stays_here.rs` checks
 //! it): the framework is Objective-C, and the compiler cannot check that the
 //! classes and methods below are declared as Apple declares them. Keep the file

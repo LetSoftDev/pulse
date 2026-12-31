@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use dioxus::prelude::*;
-use pulse_core::model::{BookAccess, Category, PeopleBook};
+use pulse_core::model::{AppLock, AutoLock, BookAccess, Category, PeopleBook};
 use pulse_core::{AccountId, AttachmentId, ConversationId, MessageId};
 
 use super::blocked::Blocking;
@@ -22,6 +22,7 @@ use super::send_later::SendingLater;
 use super::unsubscribe::Unsubscribing;
 use super::wipe::WipeStep;
 use crate::components::{FileState, PickerPlace};
+use crate::view::app_lock::OwnerQuestion;
 use crate::view::chat_search::Highlight;
 use crate::view::composer::Composer;
 use crate::view::refresh::Refresh;
@@ -103,6 +104,11 @@ pub struct AppState {
     pub book_access: Signal<Option<BookAccess>>,
     /// When it was last asked for, in milliseconds.
     pub book_asked: Signal<Option<i64>>,
+    /// Whether Pulse is locked, and when it locks. Closed until the core was
+    /// asked.
+    pub app_lock: Signal<AppLock>,
+    /// The system's question before that lock opens or changes.
+    pub owner_question: Signal<OwnerQuestion>,
     /// Settings generation.
     pub settings: Signal<u64>,
     /// Held from reading the settings to storing the edited copy, so two
@@ -202,6 +208,11 @@ impl AppState {
             book: Signal::new(Arc::default()),
             book_access: Signal::new(None),
             book_asked: Signal::new(None),
+            app_lock: Signal::new(AppLock {
+                auto: AutoLock::Off,
+                locked: true,
+            }),
+            owner_question: Signal::new(OwnerQuestion::Idle),
             settings: Signal::new(0),
             settings_lock: Signal::new(Arc::new(tokio::sync::Mutex::new(()))),
             composer: Signal::new(Composer::default()),

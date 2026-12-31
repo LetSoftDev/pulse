@@ -3,6 +3,8 @@
 //! exits: the WebView is linked only on macOS for now.
 
 #[cfg(any(target_os = "macos", test))]
+mod app_lock;
+#[cfg(any(target_os = "macos", test))]
 mod background;
 #[cfg(target_os = "macos")]
 mod blink;
@@ -10,6 +12,8 @@ mod blink;
 mod default_mail;
 #[cfg(any(target_os = "macos", test))]
 mod files;
+#[cfg(target_os = "macos")]
+mod in_use;
 #[cfg(any(target_os = "macos", test))]
 mod local_data;
 #[cfg(any(target_os = "macos", test))]

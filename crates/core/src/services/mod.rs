@@ -3,6 +3,7 @@
 
 mod accounts;
 mod address_book;
+mod app_lock;
 mod attachments;
 mod blocked_senders;
 mod cancel;
@@ -40,6 +41,7 @@ mod unsubscribe;
 
 pub use accounts::{AccountPorts, AccountService};
 pub use address_book::AddressBookService;
+pub use app_lock::AppLockService;
 pub use attachments::AttachmentService;
 pub use blocked_senders::BlockService;
 pub use conversations::ConversationService;

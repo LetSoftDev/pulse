@@ -3,8 +3,8 @@
 //! already read, never a muted chat, a blocked sender or a category switched off; sends that
 //! failed or may have failed; and reminders, which the user asked for, so
 //! neither a mute nor a category holds them back. What a notice shows is
-//! narrowed here, to the user's [`NotificationContent`], so no adapter can
-//! show more.
+//! narrowed here, to the user's [`NotificationContent`] and to nothing while
+//! Pulse is locked, so no adapter can show more.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -15,7 +15,7 @@ use crate::model::{
 };
 use crate::ports::{Notifier, Store};
 use crate::rules::KnownPeople;
-use crate::services::{AddressBookService, known_people};
+use crate::services::{AddressBookService, AppLockService, known_people};
 use crate::views::preview_of;
 use crate::{ConversationId, CoreResult, Mailbox, MessageId};
 
@@ -24,6 +24,7 @@ pub struct NoticeService {
     store: Arc<dyn Store>,
     notifier: Arc<dyn Notifier>,
     address_book: Arc<AddressBookService>,
+    app_lock: Arc<AppLockService>,
 }
 
 impl NoticeService {
@@ -32,18 +33,35 @@ impl NoticeService {
     pub const MAX_SINGLE: usize = 3;
 
     /// A service over `store`, showing notices through `notifier`, with the
-    /// names people have in `address_book`.
+    /// names people have in `address_book` and nothing of the mail while
+    /// `app_lock` is closed.
     #[must_use]
     pub fn new(
         store: Arc<dyn Store>,
         notifier: Arc<dyn Notifier>,
         address_book: Arc<AddressBookService>,
+        app_lock: Arc<AppLockService>,
     ) -> Self {
         Self {
             store,
             notifier,
             address_book,
+            app_lock,
         }
+    }
+
+    /// Shows `notice`, or as much of it as a locked Pulse may.
+    async fn show(&self, notice: Notice) -> CoreResult<()> {
+        if self.app_lock.current().locked {
+            return self.notifier.notify(notice.for_locked()).await;
+        }
+        self.notifier.notify(notice).await?;
+        // The lock takes back what was shown before it closed. This notice may
+        // have come right after.
+        if self.app_lock.current().locked {
+            self.notifier.withdraw_all().await?;
+        }
+        Ok(())
     }
 
     /// `mailbox` with the name to show: the one in the user's address book, if
@@ -104,7 +122,7 @@ impl NoticeService {
         }
         if notable.len() > Self::MAX_SINGLE {
             let count = u32::try_from(notable.len()).unwrap_or(u32::MAX);
-            return self.notifier.notify(Notice::NewMessages { count }).await;
+            return self.show(Notice::NewMessages { count }).await;
         }
         if notable.is_empty() {
             return Ok(());
@@ -123,7 +141,7 @@ impl NoticeService {
                 sender,
                 text,
             };
-            self.notifier.notify(notice).await?;
+            self.show(notice).await?;
         }
         Ok(())
     }
@@ -137,7 +155,7 @@ impl NoticeService {
         }
         if chats.len() > Self::MAX_SINGLE {
             let count = u32::try_from(chats.len()).unwrap_or(u32::MAX);
-            return self.notifier.notify(Notice::Reminders { count }).await;
+            return self.show(Notice::Reminders { count }).await;
         }
         let content = self.store.settings().await?.notifications.content;
         // The chats are back already and are not looked for again: one
@@ -178,7 +196,7 @@ impl NoticeService {
             person,
             text,
         };
-        self.notifier.notify(notice).await
+        self.show(notice).await
     }
 
     /// Notifies for a job that just became `Failed` or `Uncertain`; any
@@ -202,7 +220,7 @@ impl NoticeService {
             recipient,
             text,
         };
-        self.notifier.notify(notice).await
+        self.show(notice).await
     }
 
     /// Notifies that a reply typed in a notification did not go out: no
@@ -229,7 +247,7 @@ impl NoticeService {
             recipient,
             text: None,
         };
-        self.notifier.notify(notice).await
+        self.show(notice).await
     }
 }
 

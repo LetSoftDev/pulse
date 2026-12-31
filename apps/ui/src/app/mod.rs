@@ -5,6 +5,7 @@ pub mod accounts;
 pub mod add_account;
 mod address_book;
 mod addressing;
+mod app_lock;
 pub mod attach;
 pub mod blocked;
 pub mod chat_actions;

@@ -340,7 +340,7 @@ fn settings_shows_notification_and_storage_choices() {
         .skip(1)
         .filter(|option| option.contains("selected"))
         .collect();
-    assert_eq!(selected.len(), 2, "content and cache: {html}");
+    assert_eq!(selected.len(), 3, "lock, content and cache: {html}");
     assert!(
         selected.iter().any(|option| option.contains("2 GB")),
         "{html}"

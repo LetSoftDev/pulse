@@ -34,7 +34,7 @@ ADR 0010).
   `objc2-user-notifications`, `block2`).
 - **Must not:** log notice text, wait for the system, or use `unsafe`
   outside `src/macos/delegate.rs`. That file defines the Objective-C
-  class macOS reports responses to, one of the two exceptions in the workspace
+  class macOS reports responses to, one of the three exceptions in the workspace
   (ADR 0015 and 0037); `tests/unsafe_stays_here.rs` fails on `unsafe` anywhere
   else in the repository.
 - **Privacy:** macOS keeps delivered notices in its own database, outside

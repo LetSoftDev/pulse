@@ -17,8 +17,8 @@ use pulse_core::model::{
 use pulse_core::ports::SearchQuery;
 use pulse_core::services::SendRequest;
 use pulse_core::testing::{
-    FakeAddressBook, FakeAuthenticator, FakeServerFinder, FakeUnsubscriber, InMemoryMailServer,
-    InMemorySecretStore, RecordingNotifier,
+    FakeAddressBook, FakeAuthenticator, FakeOwnerCheck, FakeServerFinder, FakeUnsubscriber,
+    InMemoryMailServer, InMemorySecretStore, RecordingNotifier,
 };
 use pulse_core::{AccountId, ConversationId, Secret, Timestamp};
 use pulse_runtime::{Adapters, PulseRuntime};
@@ -95,6 +95,7 @@ fn world() -> (Arc<InMemoryMailServer>, Adapters) {
         authenticator: Arc::new(FakeAuthenticator::new()),
         notifier: Arc::new(RecordingNotifier::new()),
         address_book: Arc::new(address_book),
+        owner_check: Arc::new(FakeOwnerCheck::new()),
     };
     (server, adapters)
 }

@@ -1,8 +1,8 @@
 //! Settings cases of the [`Store`] contract.
 
 use crate::model::{
-    Accent, DarkTheme, LanguageSetting, LightTheme, NotificationContent, NotificationSettings,
-    OwnMessages, Rgb, Settings, SkinTone, Theme,
+    Accent, AutoLock, DarkTheme, LanguageSetting, LightTheme, NotificationContent,
+    NotificationSettings, OwnMessages, Rgb, Settings, SkinTone, Theme,
 };
 use crate::ports::Store;
 
@@ -54,4 +54,20 @@ pub async fn settings_default_then_roundtrip(store: &dyn Store) {
     };
     store.save_settings(&again).await.unwrap();
     assert_eq!(store.settings().await.unwrap(), again);
+}
+
+/// Off until saved; neither the lock nor the settings change with the other.
+pub async fn the_auto_lock_is_apart_from_the_settings(store: &dyn Store) {
+    assert_eq!(store.auto_lock().await.unwrap(), AutoLock::Off);
+    store.save_auto_lock(AutoLock::QuarterHour).await.unwrap();
+    assert_eq!(store.settings().await.unwrap(), Settings::default());
+    let changed = Settings {
+        undo_send: false,
+        ..Settings::default()
+    };
+    store.save_settings(&changed).await.unwrap();
+    assert_eq!(store.auto_lock().await.unwrap(), AutoLock::QuarterHour);
+    store.save_auto_lock(AutoLock::Off).await.unwrap();
+    assert_eq!(store.auto_lock().await.unwrap(), AutoLock::Off);
+    assert_eq!(store.settings().await.unwrap(), changed);
 }

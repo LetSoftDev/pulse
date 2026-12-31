@@ -45,6 +45,13 @@ textarea::placeholder {
   display: contents;
 }
 
+/* While Pulse is locked nothing in it may show, whatever its own style. The
+   client sets data-locked: in a closed window the UI is too late. */
+.app-content[hidden],
+[data-locked] .app-content {
+  display: none !important;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -1607,6 +1614,11 @@ a.btn-primary {
 
 .centered-card .btn-primary {
   width: 100%;
+}
+
+.locked .centered-card {
+  align-items: center;
+  text-align: center;
 }
 
 .form-error {

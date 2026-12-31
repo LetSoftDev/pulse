@@ -75,6 +75,12 @@ async fn carry_out(
                 }
                 sent => sent,
             },
+            // Shown before the lock closed. A reply is refused by the core and
+            // kept like any other that did not go out.
+            _ if pulse.app_lock().locked => {
+                tracing::info!("Pulse is locked: a notification's button did nothing");
+                Ok(())
+            }
             NoticeAction::MarkRead => pulse.mark_read(conversation).await,
             NoticeAction::Archive => pulse.archive(conversation).await,
         };
@@ -166,6 +172,32 @@ mod tests {
         .await;
         let draft = fake.core.draft(anna).await.unwrap().unwrap();
         assert_eq!(draft.body_text, "Yes");
+    }
+
+    #[tokio::test]
+    async fn while_pulse_is_locked_the_buttons_do_nothing_and_a_reply_is_kept() {
+        let fake = FakeCore::new().await;
+        let anna = fake
+            .seed_incoming("a@pulse.example", ANNA, "At noon?", 1_000)
+            .await;
+        fake.set_auto_lock(pulse_core::model::AutoLock::Hour).await;
+        fake.core.lock_app().await.unwrap();
+        respond(
+            &fake,
+            vec![
+                NoticeResponse::Act(anna, NoticeAction::MarkRead),
+                NoticeResponse::Act(anna, NoticeAction::Archive),
+                NoticeResponse::Act(anna, NoticeAction::Reply("Yes".into())),
+            ],
+        )
+        .await;
+        let chat = fake.core.chat(anna).await.unwrap();
+        assert!(chat.unread_count == 1 && !chat.archived);
+        let page = fake.world.store.messages_page(anna, None, 9).await.unwrap();
+        assert_eq!(page.len(), 1, "nothing went out");
+        let draft = fake.core.draft(anna).await.unwrap().unwrap();
+        assert_eq!(draft.body_text, "Yes");
+        assert_eq!(fake.notifier.notices().len(), 1, "the user is told");
     }
 
     /// The page of a closed window stands still, and what it holds with it.

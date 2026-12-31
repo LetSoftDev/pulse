@@ -4,11 +4,11 @@
 use async_trait::async_trait;
 use pulse_core::CoreResult;
 use pulse_core::model::{
-    Accent, DarkTheme, LanguageSetting, LightTheme, NotificationContent, OwnMessages, Rgb,
-    Settings, SkinTone, Theme,
+    Accent, AutoLock, DarkTheme, LanguageSetting, LightTheme, NotificationContent, OwnMessages,
+    Rgb, Settings, SkinTone, Theme,
 };
 use pulse_core::ports::SettingsRepo;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension as _, params};
 
 use super::SqliteStore;
 use super::codec::{enum_value, parse};
@@ -30,6 +30,8 @@ const LANGUAGE: &str = "appearance.language";
 const OPEN_AT_LOGIN: &str = "system.open_at_login";
 const SHOW_CONTACTS: &str = "system.show_contacts";
 const SKIN_TONE: &str = "emoji.skin_tone";
+/// Not among [`rows`]: whoever saves the settings leaves it alone.
+const AUTO_LOCK: &str = "system.auto_lock";
 
 #[async_trait]
 impl SettingsRepo for SqliteStore {
@@ -49,18 +51,45 @@ impl SettingsRepo for SqliteStore {
             })
             .await?)
     }
+
+    async fn auto_lock(&self) -> CoreResult<AutoLock> {
+        Ok(self.db.read(load_auto_lock).await?)
+    }
+
+    async fn save_auto_lock(&self, auto: AutoLock) -> CoreResult<()> {
+        Ok(self
+            .db
+            .call(move |conn| save(conn, AUTO_LOCK, auto.as_str()))
+            .await?)
+    }
 }
 
 /// Writes every value of `settings`, in the caller's transaction.
 pub(super) fn save_settings(conn: &Connection, settings: &Settings) -> Result<(), StorageError> {
     for (key, value) in rows(settings) {
-        conn.prepare_cached(
-            "INSERT INTO settings (key, value) VALUES (?1, ?2)
-             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-        )?
-        .execute(params![key, value])?;
+        save(conn, key, &value)?;
     }
     Ok(())
+}
+
+fn save(conn: &Connection, key: &str, value: &str) -> Result<(), StorageError> {
+    conn.prepare_cached(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2)
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+    )?
+    .execute(params![key, value])?;
+    Ok(())
+}
+
+/// Off if never saved. A value that does not parse is an error, never off.
+fn load_auto_lock(conn: &Connection) -> Result<AutoLock, StorageError> {
+    let saved: Option<String> = conn
+        .prepare_cached("SELECT value FROM settings WHERE key = ?1")?
+        .query_row([AUTO_LOCK], |row| row.get(0))
+        .optional()?;
+    saved.map_or(Ok(AutoLock::Off), |value| {
+        enum_value(&value, AutoLock::parse, AUTO_LOCK)
+    })
 }
 
 /// Every stored row over the defaults. An unknown key (written by a newer

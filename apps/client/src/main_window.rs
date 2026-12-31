@@ -2,6 +2,7 @@
 //! icon there, the Dock and a notification bring it back (ADR 0030).
 
 use std::cell::{Cell, RefCell};
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use dioxus::prelude::*;
@@ -14,8 +15,9 @@ use dioxus_desktop::{
 use dispatch2::DispatchQueue;
 use objc2::MainThreadMarker;
 use objc2_app_kit::{NSApplication, NSEventType};
+use pulse_core::facade::Pulse;
 
-use crate::{menu, tray};
+use crate::{app_lock, menu, tray};
 
 /// How long macOS takes to leave full screen.
 const LEAVING_FULL_SCREEN: Duration = Duration::from_secs(1);
@@ -23,6 +25,8 @@ const LEAVING_FULL_SCREEN: Duration = Duration::from_secs(1);
 thread_local! {
     /// Weak: WebKit's folders are deleted once the window is really gone.
     static WINDOW: RefCell<Option<WeakDesktopContext>> = const { RefCell::new(None) };
+    /// Weak, too: whoever holds Pulse keeps another one out of its data.
+    static PULSE: RefCell<Option<Weak<dyn Pulse>>> = const { RefCell::new(None) };
     /// The window was closed in full screen and is hidden once it has left.
     static LEAVING: Cell<bool> = const { Cell::new(false) };
 }
@@ -57,11 +61,41 @@ pub fn key_repeats() -> bool {
 /// thread.
 pub fn show() {
     LEAVING.set(false);
+    lock_if_due();
     if let Some(window) = window() {
         window.set_minimized(false);
         window.set_visible(true);
         window.set_focus();
     }
+}
+
+/// Whether Pulse is locked. Only on the main thread.
+pub fn is_locked() -> bool {
+    pulse().is_some_and(|pulse| pulse.app_lock().locked)
+}
+
+/// Takes the mail off the page while Pulse is locked, and only then. Only on the
+/// main thread.
+pub fn follow_lock() {
+    if let Some(window) = window() {
+        let script = app_lock::page_script(is_locked());
+        if window.webview.evaluate_script(&script).is_err() {
+            tracing::warn!("the page could not be told of the lock");
+        }
+    }
+}
+
+/// The window is about to be seen, or just was: Pulse locks if its time has run
+/// out. Only on the main thread.
+pub fn lock_if_due() {
+    if let Some(pulse) = pulse() {
+        app_lock::lock_if_due(&*pulse);
+        follow_lock();
+    }
+}
+
+fn pulse() -> Option<Arc<dyn Pulse>> {
+    PULSE.with_borrow(|pulse| pulse.as_ref()?.upgrade())
 }
 
 /// Puts the number on the Dock icon; 0 shows none. Only on the main thread.
@@ -92,11 +126,13 @@ pub fn quit() {
 }
 
 /// Keeps the window for the functions above and listens to what shows it.
-/// `hides`: closing it leaves Pulse running.
-pub fn use_main_window(hides: bool) {
+/// `hides`: closing it leaves Pulse running. `pulse` says whether it may show
+/// mail.
+pub fn use_main_window(hides: bool, pulse: Option<&Arc<dyn Pulse>>) {
     use_hook(|| {
         let window = dioxus_desktop::window();
         WINDOW.set(Some(std::rc::Rc::downgrade(&window)));
+        PULSE.set(pulse.map(Arc::downgrade));
         // Starting at login is up to the switch in Settings. macOS would also
         // reopen what ran at logout, with its window.
         if let Some(main_thread) = MainThreadMarker::new() {

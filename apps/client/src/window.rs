@@ -27,6 +27,7 @@ use pulse_ui::screens::StartProblem;
 use pulse_ui::style::{MIN_WINDOW_WIDTH, stylesheet};
 
 use crate::default_mail::FollowLinks;
+use crate::in_use::use_in_use;
 use crate::local_data::{delete_webkit_data, webkit_id, wipe_scope};
 use crate::login_item::{AT_LOGIN, LoginItem};
 use crate::main_window::use_main_window;
@@ -393,19 +394,23 @@ fn Window() -> Element {
             ..
         } = event
         {
+            if *now {
+                main_window::lock_if_due();
+            }
             focused.set(*now);
         }
     });
-    use_main_window(hides.when_closed);
-    let (platform, locale) = match use_context::<Launch>() {
-        Launch::Running(env) => (Some(env.platform), env.system_locale),
-        Launch::Failed { system_locale, .. } => (None, system_locale),
+    let (platform, pulse, locale) = match use_context::<Launch>() {
+        Launch::Running(env) => (Some(env.platform), Some(env.pulse), env.system_locale),
+        Launch::Failed { system_locale, .. } => (None, None, system_locale),
     };
+    use_main_window(hides.when_closed, pulse.as_ref());
     // In the system's language until the setting is read.
     let s = Language::resolve(LanguageSetting::System, locale.as_deref()).strings();
     use_hook(|| menu::show(s));
     use_system_side(use_context::<Option<SystemSide>>(), s);
-    use_menu_commands(platform.as_ref().map(|on| on.menu_commands.clone()));
+    use_in_use(pulse.clone());
+    use_menu_commands(platform.as_ref().map(|on| on.menu_commands.clone()), pulse);
     use_pasted_files(platform.map(|on| on.pasted_files));
     rsx! { App {} }
 }

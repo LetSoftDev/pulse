@@ -1,4 +1,5 @@
-//! `unsafe` lives in two files (docs/ENGINEERING.md §5, ADR 0015 and 0037).
+//! `unsafe` lives in three files (docs/ENGINEERING.md §5, ADR 0015, 0037 and
+//! 0041).
 //!
 //! The workspace forbids `unsafe_code`, but the compiler does not apply
 //! that lint to `unsafe` written inside another crate's macro
@@ -8,8 +9,9 @@
 
 use std::path::{Path, PathBuf};
 
-const ALLOWED: [&str; 2] = [
+const ALLOWED: [&str; 3] = [
     "crates/contacts/src/macos/framework.rs",
+    "crates/device-owner/src/macos/framework.rs",
     "crates/notifications/src/macos/delegate.rs",
 ];
 
@@ -50,7 +52,7 @@ fn without_comment(line: &str) -> &str {
 }
 
 #[test]
-fn only_the_two_macos_files_use_unsafe() {
+fn only_the_three_macos_files_use_unsafe() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut files = Vec::new();
     for dir in ["apps", "crates", "xtask"] {

@@ -3,7 +3,8 @@
 use super::*;
 use crate::events::EventBus;
 use crate::model::{
-    Category, NotificationContent, NotificationSettings, OutboxState, SendProblem, Settings,
+    AutoLock, Category, NotificationContent, NotificationSettings, OutboxState, SendProblem,
+    Settings,
 };
 use crate::ports::{
     AccountRepo, BlockedSenderRepo, ConversationRepo, JoinedAddressRepo, MessageRepo, OutboxRepo,
@@ -12,8 +13,8 @@ use crate::ports::{
 use crate::services::{SendRequest, SendService};
 use crate::testing::fixtures::{OWNER, account, addr, batch, incoming, mailbox};
 use crate::testing::{
-    FakeAddressBook, FixedClock, InMemoryBlobStore, InMemorySecretStore, InMemoryStore,
-    RecordingNotifier, RecordingWorkers, mail_writer,
+    FakeAddressBook, FakeOwnerCheck, FixedClock, InMemoryBlobStore, InMemorySecretStore,
+    InMemoryStore, RecordingNotifier, RecordingWorkers, mail_writer,
 };
 use crate::{CoreError, MessageId, Timestamp};
 
@@ -21,6 +22,7 @@ struct Fixture {
     store: Arc<InMemoryStore>,
     notifier: Arc<RecordingNotifier>,
     address_book: Arc<FakeAddressBook>,
+    app_lock: Arc<AppLockService>,
     service: NoticeService,
     account: crate::model::Account,
 }
@@ -31,6 +33,14 @@ async fn fixture() -> Fixture {
     let account = account();
     store.insert_account(&account).await.unwrap();
     let address_book = Arc::new(FakeAddressBook::new());
+    let app_lock = Arc::new(AppLockService::new(
+        Arc::new(FakeOwnerCheck::new()),
+        store.clone(),
+        notifier.clone(),
+        Arc::new(FixedClock::new(Timestamp::from_millis(0))),
+        EventBus::default(),
+        AutoLock::Off,
+    ));
     let service = NoticeService::new(
         store.clone(),
         notifier.clone(),
@@ -39,9 +49,11 @@ async fn fixture() -> Fixture {
             store.clone(),
             EventBus::default(),
         )),
+        app_lock.clone(),
     );
     Fixture {
         address_book,
+        app_lock,
         store,
         notifier,
         service,
@@ -542,4 +554,98 @@ async fn a_known_name_on_a_new_address_comes_with_the_address() {
     });
     let senders: Vec<_> = senders.collect();
     assert_eq!(senders, ["Anna Novak", "x@other.example (Anna Novak)"]);
+}
+
+impl Fixture {
+    async fn lock(&self) {
+        let auto = AutoLock::Hour;
+        self.app_lock.set_auto(auto, "test").await.unwrap();
+        self.app_lock.lock().await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn while_locked_a_notice_only_counts() {
+    let f = fixture().await;
+    let one = f
+        .receive("a", "anna@pulse.example", Some("Anna"), "secret")
+        .await;
+    f.lock().await;
+    f.service.new_mail(&[one]).await.unwrap();
+    // Without a chat: no buttons, and nothing to click through to.
+    assert_eq!(f.notifier.notices(), [Notice::NewMessages { count: 1 }]);
+}
+
+#[tokio::test]
+async fn while_locked_reminders_and_problems_name_nobody() {
+    let f = fixture().await;
+    let id = f
+        .receive("a", "anna@pulse.example", Some("Anna"), "secret")
+        .await;
+    let chat = f.store.message(id).await.unwrap().conversation_id;
+    f.lock().await;
+    f.service.reminders(&[chat]).await.unwrap();
+    f.service.reply_failed(chat).await.unwrap();
+    assert!(matches!(
+        &f.notifier.notices()[..],
+        [
+            Notice::Reminder {
+                person: None,
+                text: None,
+                ..
+            },
+            Notice::SendProblem {
+                recipient: None,
+                text: None,
+                ..
+            },
+        ]
+    ));
+}
+
+/// Locks Pulse while a notice is on its way to the screen.
+struct LocksMeanwhile {
+    shown: RecordingNotifier,
+    lock: std::sync::OnceLock<Arc<AppLockService>>,
+}
+
+#[async_trait::async_trait]
+impl Notifier for LocksMeanwhile {
+    async fn notify(&self, notice: Notice) -> CoreResult<()> {
+        if let Some(lock) = self.lock.get() {
+            lock.lock().await?;
+        }
+        self.shown.notify(notice).await
+    }
+
+    async fn withdraw(&self, conversations: &[ConversationId]) -> CoreResult<()> {
+        self.shown.withdraw(conversations).await
+    }
+
+    async fn withdraw_all(&self) -> CoreResult<()> {
+        self.shown.withdraw_all().await
+    }
+}
+
+#[tokio::test]
+async fn a_notice_shown_as_pulse_locks_is_taken_back() {
+    let f = fixture().await;
+    let id = f
+        .receive("a", "anna@pulse.example", Some("Anna"), "secret")
+        .await;
+    f.app_lock.set_auto(AutoLock::Hour, "test").await.unwrap();
+    let notifier = Arc::new(LocksMeanwhile {
+        shown: RecordingNotifier::new(),
+        lock: std::sync::OnceLock::new(),
+    });
+    let _ = notifier.lock.set(f.app_lock.clone());
+    let service = NoticeService::new(
+        f.store.clone(),
+        notifier.clone(),
+        crate::testing::no_address_book(f.store.clone()),
+        f.app_lock.clone(),
+    );
+    service.new_mail(&[id]).await.unwrap();
+    assert_eq!(notifier.shown.notices().len(), 1);
+    assert_eq!(notifier.shown.withdrawals(), 1);
 }

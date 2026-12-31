@@ -37,5 +37,6 @@ fn service(ctx: &SyncContext) -> NoticeService {
         ctx.store.clone(),
         ctx.notifier.clone(),
         ctx.address_book.clone(),
+        ctx.app_lock.clone(),
     )
 }

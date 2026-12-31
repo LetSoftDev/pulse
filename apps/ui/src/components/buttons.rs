@@ -4,18 +4,25 @@ use dioxus::prelude::*;
 
 use super::icon::{Icon, IconName};
 
-/// The accent pill (*Connect email*, *Connect*).
+/// The accent pill (*Connect email*, *Connect*). `focused`: it takes the
+/// keyboard focus when it comes up.
 #[component]
 pub fn PrimaryButton(
     #[props(into)] label: String,
     onclick: EventHandler<()>,
     #[props(default)] disabled: bool,
     #[props(default)] busy: bool,
+    #[props(default)] focused: bool,
 ) -> Element {
     rsx! {
         button {
             r#type: "button",
             class: "btn-primary",
+            onmounted: move |event: MountedEvent| async move {
+                if focused {
+                    let _ = event.data().set_focus(true).await;
+                }
+            },
             disabled: disabled || busy,
             "aria-busy": if busy { "true" },
             onclick: move |_| onclick.call(()),

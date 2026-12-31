@@ -6,13 +6,15 @@ use std::time::Duration;
 
 use pulse_core::events::EventBus;
 use pulse_core::facade::Pulse;
+use pulse_core::model::AutoLock;
 use pulse_core::ports::{
     BlobStore, Clock, MailSessions, MimeCodec, Notifier, SecretStore, Store, WorkerControl,
 };
 use pulse_core::services::{
-    AddressBookService, CredentialService, KeyService, MailReader, MailWriter, collect_orphan_blobs,
+    AddressBookService, AppLockService, CredentialService, KeyService, MailReader, MailWriter,
+    collect_orphan_blobs,
 };
-use pulse_core::{CorePorts, PulseCore};
+use pulse_core::{CorePorts, CoreResult, PulseCore};
 use pulse_mime::MailCodec;
 use pulse_openpgp::PgpEngine;
 use pulse_search::FtsSearch;
@@ -55,6 +57,8 @@ struct Running {
     secrets: Arc<dyn SecretStore>,
     /// For the wipe: the notices shown are withdrawn.
     notifier: Arc<dyn Notifier>,
+    /// Closed when Pulse quits.
+    app_lock: Arc<AppLockService>,
     /// The background task finishing interrupted account removals; the
     /// wipe aborts it so it cannot touch the keychain afterwards.
     resuming: JoinHandle<()>,
@@ -191,6 +195,8 @@ impl PulseRuntime {
         }
         if let Some(running) = running {
             runtime.block_on(async {
+                // The next start is locked, too: no notice may tell more.
+                forget_notices(running.app_lock.lock().await);
                 running.supervisor.send_held().await;
                 running.supervisor.shutdown().await;
             });
@@ -233,6 +239,7 @@ async fn compose(
         authenticator,
         notifier,
         address_book,
+        owner_check,
     } = adapters;
     let data = open_storage(data_dir, secrets.as_ref()).await?;
     let search = Arc::new(FtsSearch::new(data.store.database().clone()));
@@ -262,6 +269,19 @@ async fn compose(
     // The facade reads it, the notices of both name people from it.
     let address_book = AddressBookService::new(address_book, store.clone(), events.clone());
     let address_book = Arc::new(address_book);
+    // Closed from the start, before there is a notice or a window.
+    let app_lock = Arc::new(AppLockService::new(
+        owner_check,
+        store.clone(),
+        notifier.clone(),
+        clock.clone(),
+        events.clone(),
+        chosen_lock(store.auto_lock().await),
+    ));
+    if app_lock.current().locked {
+        // Left by a run that did not end by itself.
+        forget_notices(notifier.withdraw_all().await);
+    }
     let supervisor = Supervisor::start(Arc::new(SyncContext {
         store: store.clone(),
         blobs: blobs.clone(),
@@ -273,6 +293,7 @@ async fn compose(
         events: events.clone(),
         notifier: notifier.clone(),
         address_book: address_book.clone(),
+        app_lock: app_lock.clone(),
         settings: SyncSettings::default(),
     }));
     start_accounts(&supervisor, store.as_ref()).await?;
@@ -297,6 +318,7 @@ async fn compose(
         events,
         notifier: notifier.clone(),
         address_book,
+        app_lock: app_lock.clone(),
     }));
     let running = Running {
         supervisor,
@@ -304,8 +326,26 @@ async fn compose(
         store,
         secrets,
         notifier,
+        app_lock,
     };
     Ok((running, core))
+}
+
+/// A choice that cannot be read, such as one a newer Pulse knows, must not turn
+/// the lock off, nor keep the user out: Pulse starts locked, and they can choose
+/// again.
+fn chosen_lock(stored: CoreResult<AutoLock>) -> AutoLock {
+    stored.unwrap_or_else(|error| {
+        tracing::warn!(?error, "when Pulse locks could not be read");
+        AutoLock::FiveMinutes
+    })
+}
+
+/// The lock does not depend on whether the notices could be taken back.
+fn forget_notices(outcome: CoreResult<()>) {
+    if let Err(error) = outcome {
+        tracing::warn!(?error, "notices of a locked Pulse may be left");
+    }
 }
 
 /// The keys of encrypted mail, and what reads and writes mail with them. The

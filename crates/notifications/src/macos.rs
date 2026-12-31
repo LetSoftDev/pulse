@@ -158,8 +158,9 @@ fn withdraw(conversations: &[ConversationId]) {
 fn withdraw_all() {
     autoreleasepool(|_| {
         let center = UNUserNotificationCenter::currentNotificationCenter();
-        center.removeAllDeliveredNotifications();
+        // In this order: one that is shown in between is still taken back.
         center.removeAllPendingNotificationRequests();
+        center.removeAllDeliveredNotifications();
     });
 }
 

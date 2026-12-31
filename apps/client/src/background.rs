@@ -67,6 +67,8 @@ const fn matters(event: CoreEvent) -> bool {
         | CoreEvent::Resynced => true,
         // Names are in the notices, which the core words.
         CoreEvent::AddressBookChanged
+        // The count stays, as macOS shows it to anybody.
+        | CoreEvent::AppLockChanged
         | CoreEvent::MessagesChanged { .. }
         | CoreEvent::OutboxStatusChanged { .. }
         | CoreEvent::OutboxProgress { .. }

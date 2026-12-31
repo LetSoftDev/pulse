@@ -8,11 +8,13 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use pulse_core::facade::{NewAccount, Pulse, SignIn};
-use pulse_core::model::{AccountActivity, Category, Endpoint, Notice, ProviderKind, Security};
+use pulse_core::model::{
+    AccountActivity, AutoLock, Category, Endpoint, Notice, ProviderKind, Security,
+};
 use pulse_core::services::SendRequest;
 use pulse_core::testing::{
-    FakeAddressBook, FakeAuthenticator, FakeServerFinder, FakeUnsubscriber, InMemoryMailServer,
-    InMemorySecretStore, RecordingNotifier,
+    FakeAddressBook, FakeAuthenticator, FakeOwnerCheck, FakeServerFinder, FakeUnsubscriber,
+    InMemoryMailServer, InMemorySecretStore, RecordingNotifier,
 };
 use pulse_core::views::{ChatListItem, ChatListQuery};
 use pulse_core::{AccountId, ConversationId, OutboxJobId, Secret, Timestamp};
@@ -48,6 +50,7 @@ impl World {
             authenticator: Arc::new(FakeAuthenticator::new()),
             notifier: self.notices.clone(),
             address_book: Arc::new(FakeAddressBook::new()),
+            owner_check: Arc::new(FakeOwnerCheck::new()),
         }
     }
 
@@ -166,6 +169,36 @@ fn a_restart_keeps_the_data_and_starts_the_accounts() {
         activity(&again, anna) == AccountActivity::Idle
     });
     assert_eq!(chats(&again).len(), 1);
+    again.shutdown();
+}
+
+#[test]
+fn a_lock_is_closed_at_the_next_start_and_keeps_the_notices_silent() {
+    let dir = tempfile::tempdir().unwrap();
+    let world = World::new();
+    let runtime = world.start(dir.path());
+    let anna = add_anna(&runtime);
+    assert!(!runtime.pulse().app_lock().locked);
+    let hour = AutoLock::Hour;
+    let pulse = runtime.pulse();
+    runtime
+        .handle()
+        .block_on(pulse.set_auto_lock(hour, "test".into()))
+        .unwrap();
+    drop(pulse);
+    assert_eq!(world.notices.withdrawals(), 0);
+    runtime.shutdown();
+    assert_eq!(world.notices.withdrawals(), 1, "nothing is left behind");
+
+    let again = world.start(dir.path());
+    let lock = again.pulse().app_lock();
+    assert!(lock.locked && lock.auto == hour);
+    assert_eq!(world.notices.withdrawals(), 2, "nor after a crash");
+    wait_for("idle", || activity(&again, anna) == AccountActivity::Idle);
+    deliver_from_ben(&world);
+    wait_for("the chat shows", || !chats(&again).is_empty());
+    wait_for("a notice", || !world.notices.notices().is_empty());
+    assert_eq!(world.notices.notices(), [Notice::NewMessages { count: 1 }]);
     again.shutdown();
 }
 

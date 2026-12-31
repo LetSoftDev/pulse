@@ -80,6 +80,7 @@ data folder of its own.
 | `crates/openpgp` | Encrypted and signed mail (OpenPGP); experimental. |
 | `crates/notifications` | macOS notifications. |
 | `crates/contacts` | Names and photos from macOS Contacts, read only. |
+| `crates/device-owner` | Touch ID or the Mac's password, for the app lock. |
 | `crates/sync-engine` | Background sync and the outbox. |
 | `crates/runtime` | Wires the parts together and runs them. |
 | `crates/e2e-tests` | Tests of all of it against a real mail server. |

@@ -127,6 +127,8 @@ pub fn render(notice: &Notice, texts: &NoticeTexts) -> Rendered {
             sender.clone().unwrap_or_else(|| texts.new_message.clone()),
             text.clone().unwrap_or_default(),
         ),
+        // As Pulse says it while it is locked.
+        Notice::NewMessages { count: 1 } => (texts.new_message.clone(), String::new()),
         Notice::NewMessages { count } => ((texts.new_messages)(*count), String::new()),
         Notice::Reminder {
             no_reply,

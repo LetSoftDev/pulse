@@ -12,7 +12,7 @@ The user's address book: the `AddressBook` port of `pulse-core` (ADR 0037).
   `objc2-foundation`, `block2`) and `tokio` (its blocking pool and a one-shot channel).
 - **Must not:** write to the address book, read other fields of a card, keep or log what it
   read, use the network, or use `unsafe` outside `src/macos/framework.rs`. That file declares
-  the few methods of the Contacts framework that Pulse calls. It is one of the two exceptions
+  the few methods of the Contacts framework that Pulse calls. It is one of the three exceptions
   in the workspace; `crates/notifications/tests/unsafe_stays_here.rs` fails on any other.
 - **Only in the app bundle:** macOS ends a program that asks for the contacts without
   `NSContactsUsageDescription` in its `Info.plist`. Outside the bundle (`cargo run`, tests)

@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- An app lock: *Settings → General → Lock Pulse*, off until you turn it on. Pulse then opens
+  only with Touch ID or the password of the Mac: when it starts, after 1, 5, 15 or 60
+  minutes without use, and after *Lock Pulse* (⌘L). Mail goes on coming and going; notifications
+  say only that something came. What you were writing is still there afterwards.
 - Stars: *Star* in the menu of a message marks it, here and in Gmail and other programs, and a
   star put there shows in Pulse. The star beside a search field shows only starred messages,
   in every chat or in the open one. For mail Pulse has already, the stars of the newest

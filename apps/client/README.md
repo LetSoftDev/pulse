@@ -134,6 +134,17 @@ Pulse quit.
   the chat list and in a notification, then change the card in Contacts and come back after
   a minute. Refuse it once too (System Settings, *Privacy & Security*): the switch says so.
 
+- **App lock** (ADR 0041, `src/app_lock.rs`, `src/in_use.rs`): only a person can answer macOS.
+  In the built app turn on *Lock Pulse* in Settings and answer with Touch ID, then once with
+  the password and once with *Cancel*. Lock with ⌘L, and by waiting a minute; moving the
+  mouse, typing and scrolling must each keep Pulse open. Close the window with a chat open, wait until
+  the lock has closed and open the window: the lock screen must be there at once, without
+  a glimpse of the chat. Let the Mac sleep for longer than the time. Start Pulse anew: nothing
+  but the lock screen, and a new message is only "New message". Press *Unlock*, close the window
+  while macOS asks, answer, wait for the lock and open the window: no glimpse of the chat either.
+  Press ⌘P on an original with a slow picture, then ⌘L: no print window may come. Press ⌘Z on the
+  lock screen: what you were writing must be the same afterwards.
+
 - **Reactions** (ADR 0038): with an account at Gmail, put an emoji on a message of yours from
   Gmail's web page and see it on the message; then put one from Pulse and see that Gmail
   shows it on the message, not as a mail.

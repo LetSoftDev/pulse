@@ -46,6 +46,7 @@ the way they are.
 - [0038. Reactions to messages](0038-reactions.md)
 - [0039. A known name on a new address](0039-known-names-on-new-addresses.md)
 - [0040. Stars on messages](0040-stars.md)
+- [0041. The app lock](0041-app-lock.md)
 
 ## When to write one
 

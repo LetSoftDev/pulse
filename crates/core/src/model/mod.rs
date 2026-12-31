@@ -5,6 +5,7 @@
 mod account;
 mod activity;
 mod address_book;
+mod app_lock;
 mod archive;
 mod attachment;
 mod clean_html;
@@ -50,6 +51,7 @@ mod unsubscribe;
 pub use account::{Account, AuthMethod, Endpoint, ProviderKind, SecretRef, Security};
 pub use activity::{AccountActivity, SendingState};
 pub use address_book::{BookAccess, BookPerson, BookPhoto, PeopleBook};
+pub use app_lock::{AppLock, AutoLock, OwnerAnswer};
 pub use archive::{
     Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft, ArchivedFile,
     PendingChoice, SignInKind,

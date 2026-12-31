@@ -4882,6 +4882,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "pulse-device-owner"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "block2",
+ "objc2",
+ "objc2-foundation",
+ "pulse-core",
+ "tokio",
+]
+
+[[package]]
 name = "pulse-e2e"
 version = "0.1.0"
 dependencies = [
@@ -4975,6 +4987,7 @@ dependencies = [
  "pulse-auth",
  "pulse-contacts",
  "pulse-core",
+ "pulse-device-owner",
  "pulse-email",
  "pulse-mime",
  "pulse-notifications",

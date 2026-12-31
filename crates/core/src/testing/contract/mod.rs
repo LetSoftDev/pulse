@@ -173,6 +173,7 @@ macro_rules! store_contract_tests {
             next_unreadable_retry_is_the_earliest_of_the_folder_after,
             seen_on_server_marks_read_once,
             settings_default_then_roundtrip,
+            the_auto_lock_is_apart_from_the_settings,
             image_senders_are_remembered_per_account,
             image_senders_go_with_their_account,
             a_blocked_sender_stays_out_of_the_lists,

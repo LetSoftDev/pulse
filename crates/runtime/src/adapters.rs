@@ -5,8 +5,10 @@ use std::sync::Arc;
 use pulse_auth::OAuthAuthenticator;
 use pulse_contacts::SystemAddressBook;
 use pulse_core::ports::{
-    AddressBook, Authenticator, MailTransport, Notifier, SecretStore, ServerFinder, Unsubscriber,
+    AddressBook, Authenticator, MailTransport, Notifier, OwnerCheck, SecretStore, ServerFinder,
+    Unsubscriber,
 };
+use pulse_device_owner::SystemOwnerCheck;
 use pulse_email::{EmailTransport, ServerDiscovery, TransportConfig, UnsubscribeClient};
 use pulse_notifications::{DesktopNotifier, OnNoticeResponse, SharedNoticeTexts};
 
@@ -29,6 +31,8 @@ pub struct Adapters {
     pub notifier: Arc<dyn Notifier>,
     /// The user's contacts.
     pub address_book: Arc<dyn AddressBook>,
+    /// Asks whether the user is the owner of the computer.
+    pub owner_check: Arc<dyn OwnerCheck>,
 }
 
 impl Adapters {
@@ -58,6 +62,7 @@ impl Adapters {
             authenticator: Arc::new(authenticator),
             notifier: Arc::new(DesktopNotifier::new(texts, on_response)),
             address_book: Arc::new(SystemAddressBook),
+            owner_check: Arc::new(SystemOwnerCheck),
         })
     }
 }

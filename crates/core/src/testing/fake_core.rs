@@ -8,16 +8,16 @@
 use std::sync::Arc;
 
 use crate::facade::Pulse;
-use crate::model::IncomingMessage;
+use crate::model::{AutoLock, IncomingMessage, OwnerAnswer};
 use crate::ports::{MessageRepo, MimeCodec};
-use crate::services::{AddressBookService, IngestService};
+use crate::services::{AddressBookService, AppLockService, IngestService};
 use crate::testing::fixtures::{OWNER, incoming, reaction};
 use crate::testing::server_fixture::{
     ServerFixture, with_file, with_invitation, with_photo, with_photo_and_invitation,
 };
 use crate::testing::{
-    FakeAddressBook, FakeArchiveCodec, FakeMimeCodec, FakeServerFinder, FakeUnsubscriber,
-    RecordingNotifier, RecordingWorkers,
+    FakeAddressBook, FakeArchiveCodec, FakeMimeCodec, FakeOwnerCheck, FakeServerFinder,
+    FakeUnsubscriber, RecordingNotifier, RecordingWorkers,
 };
 use crate::{AttachmentId, ConversationId, CorePorts, MessageId, PulseCore, Timestamp};
 
@@ -43,6 +43,8 @@ pub struct FakeCore {
     /// The user's address book; the facade shows it once the setting is on
     /// and it was read.
     pub address_book: Arc<FakeAddressBook>,
+    /// Who is asked before the app lock opens or changes.
+    pub owner_check: Arc<FakeOwnerCheck>,
     ingest: IngestService,
 }
 
@@ -77,6 +79,7 @@ impl FakeCore {
         let unsubscriber = Arc::new(FakeUnsubscriber::new());
         let notifier = Arc::new(RecordingNotifier::new());
         let address_book = Arc::new(FakeAddressBook::new());
+        let owner_check = Arc::new(FakeOwnerCheck::new());
         let core = Arc::new(PulseCore::new(CorePorts {
             store: world.store.clone(),
             blobs: world.blobs.clone(),
@@ -100,6 +103,14 @@ impl FakeCore {
                 world.store.clone(),
                 world.events.clone(),
             )),
+            app_lock: Arc::new(AppLockService::new(
+                owner_check.clone(),
+                world.store.clone(),
+                notifier.clone(),
+                world.clock.clone(),
+                world.events.clone(),
+                AutoLock::Off,
+            )),
         }));
         let ingest = IngestService::new(
             world.store.clone(),
@@ -115,8 +126,15 @@ impl FakeCore {
             archives,
             notifier,
             address_book,
+            owner_check,
             ingest,
         }
+    }
+
+    /// The user has Pulse lock after `auto`; it is open now.
+    pub async fn set_auto_lock(&self, auto: AutoLock) {
+        let answer = self.core.set_auto_lock(auto, "test".into()).await;
+        assert_eq!(answer.unwrap(), OwnerAnswer::Confirmed);
     }
 
     /// The user turns the names of the address book on, and it is read.

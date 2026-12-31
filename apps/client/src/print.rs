@@ -52,7 +52,7 @@ thread_local! {
 }
 
 /// Shows the print sheet for a document. It does nothing while the window has
-/// a sheet, for printing or for choosing files, or is closed; a document asked
+/// a sheet, for printing or for choosing files, is closed or locked; a document asked
 /// for while another still loads takes its place.
 pub fn print() -> Print {
     Arc::new(|document| {
@@ -125,7 +125,7 @@ fn load(document: String, loaded: mpsc::UnboundedSender<()>) -> io::Result<Optio
 }
 
 fn show_sheet(number: u64) -> io::Result<()> {
-    // Another document took its place, or the user closed the window.
+    // Another document took its place, or the user closed the window, or locked it.
     if number != NEWEST.get() || !may_show_a_sheet() {
         return Ok(());
     }
@@ -150,9 +150,10 @@ fn window() -> io::Result<DesktopContext> {
     main_window::window().ok_or_else(|| io::Error::other("the window is gone"))
 }
 
-/// A sheet on a closed window would wait unseen.
+/// A sheet on a closed window would wait unseen, and one on a locked Pulse shows
+/// mail.
 fn may_show_a_sheet() -> bool {
-    main_window::is_visible() && !a_sheet_is_open()
+    main_window::is_visible() && !main_window::is_locked() && !a_sheet_is_open()
 }
 
 /// Whether a window of Pulse has a sheet, as printing and choosing files do.

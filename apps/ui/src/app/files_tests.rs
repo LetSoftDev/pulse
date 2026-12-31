@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
+use pulse_core::model::AutoLock;
 use pulse_core::testing::FakeCore;
 
 use super::harness::Harness;
@@ -74,6 +75,26 @@ async fn a_name_outside_the_allow_list_is_never_opened() {
     });
     app.run_for(std::time::Duration::from_millis(200)).await;
     assert!(app_opened(&app).is_empty());
+}
+
+/// The user asked for it before the lock closed; it would show over it.
+#[tokio::test(flavor = "multi_thread")]
+async fn nothing_opens_in_another_app_once_pulse_is_locked() {
+    let fake = FakeCore::new().await;
+    let (_, file) = fake
+        .seed_with_attachment("f1@pulse.example", b"%PDF-1.7")
+        .await;
+    fake.set_auto_lock(AutoLock::Hour).await;
+    let mut app = Harness::running(&fake, true);
+    let (core, open) = (pulse(&fake), app.env().platform.open_file);
+    fake.core.lock_app().await.unwrap();
+    app.act(|state| {
+        let name = "plan.pdf".to_owned();
+        spawn(files::open_attachment(core, open, file, name, state, &EN))
+    });
+    app.run_for(std::time::Duration::from_millis(200)).await;
+    assert!(app_opened(&app).is_empty());
+    app.act(|state| assert!(state.files.peek().is_empty(), "the card is as before"));
 }
 
 /// A download goes on when the user leaves the pane it was started in; its

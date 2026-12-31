@@ -2,22 +2,28 @@
 //! [`MenuCommands`]; the other items are macOS's own.
 
 use std::cell::RefCell;
+use std::sync::Arc;
 
 use dioxus_desktop::muda::accelerator::{Accelerator, Code, Modifiers};
 use dioxus_desktop::muda::{
     Menu, MenuItem, MenuItemKind, PredefinedMenuItem as System, Result, Submenu,
 };
 use dioxus_desktop::use_muda_event_handler;
+use pulse_core::facade::Pulse;
 use pulse_ui::app::{MenuCommand, MenuCommands};
 use pulse_ui::i18n::Strings;
 use pulse_ui::view::neighbour::Step;
 
-use crate::main_window;
+use crate::{app_lock, main_window};
 
 /// The id macOS reports *Quit Pulse* with, here and in the menu of the menu
 /// bar icon. Not macOS's own item: that one ends Pulse with the page still
 /// there, and WebKit could write to its folders after they were deleted.
 pub const QUIT: &str = "quit-pulse";
+
+/// The id macOS reports *Lock Pulse* with. Not one of the commands for the UI,
+/// which hears of nothing while the window is closed.
+const LOCK: &str = "lock-pulse";
 
 /// The commands for the UI.
 const COMMANDS: [MenuCommand; 11] = [
@@ -90,10 +96,19 @@ pub fn show(s: &Strings) {
 
 /// Passes the commands chosen in the menu bar on to the UI. A closed window
 /// comes back for them, but not for those that change a chat nobody sees.
-pub fn use_menu_commands(commands: Option<MenuCommands>) {
+/// *Lock Pulse* locks `pulse`; without a lock it shows where to turn one on.
+pub fn use_menu_commands(commands: Option<MenuCommands>, pulse: Option<Arc<dyn Pulse>>) {
     use_muda_event_handler(move |event| {
-        let (Some(commands), Some(command)) = (&commands, command_of(event.id().as_ref())) else {
+        let (Some(commands), Some(pulse)) = (&commands, &pulse) else {
             return;
+        };
+        let command = match event.id().as_ref() {
+            LOCK if app_lock::lock_now(pulse.clone()) => return,
+            LOCK => MenuCommand::Settings,
+            id => match command_of(id) {
+                Some(command) => command,
+                None => return,
+            },
         };
         // Held down, a key would open chat after chat, and mark them read.
         if main_window::key_repeats() {
@@ -129,6 +144,7 @@ fn menu_bar(s: &Strings) -> Result<Menu> {
                 Code::Comma,
             ),
             &System::separator(),
+            &item(LOCK, s.menu_lock, Modifiers::SUPER, Code::KeyL),
             &System::hide(Some(s.menu_hide)),
             &System::hide_others(Some(s.menu_hide_others)),
             &System::show_all(Some(s.menu_show_all)),
@@ -264,6 +280,7 @@ mod tests {
             assert_eq!(command_of(id_of(command)), Some(command));
         }
         assert_eq!(command_of(QUIT), None);
+        assert_eq!(command_of(LOCK), None);
         assert_eq!(command_of("1003"), None);
     }
 }

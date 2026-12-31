@@ -1,6 +1,6 @@
 //! Keeps what macOS shows of Pulse up to date: the menu bar, the Dock icon,
 //! the words of notifications, the launch agent, and the window when a
-//! notification or a `mailto:` link is clicked. All of it goes on while the window is closed.
+//! notification or a `mailto:` link is clicked, and the app lock. All of it goes on while the window is closed.
 
 use std::cell::Cell;
 use std::sync::Arc;
@@ -15,7 +15,7 @@ use crate::background::{Status, watch};
 use crate::blink::blink;
 use crate::login_item::LoginItem;
 use crate::main_window::{self, on_main};
-use crate::{menu, tray};
+use crate::{app_lock, menu, tray};
 
 thread_local! {
     /// On the main thread: a wipe has deleted the mail.
@@ -61,6 +61,10 @@ pub fn use_system_side(side: Option<SystemSide>, s: &Strings) {
                 on_main(main_window::show);
             }
         });
+        tokio::spawn(app_lock::watch(side.pulse.clone()));
+        tokio::spawn(app_lock::each_time_it_changes(side.pulse.clone(), || {
+            on_main(main_window::follow_lock);
+        }));
         let (new_mail, wait) = tokio::sync::watch::channel(false);
         tokio::spawn(blink(wait, |frame| on_main(move || tray::show_dot(frame))));
         tokio::spawn(async move {

@@ -59,7 +59,7 @@ check, as in ADR 0015.
    `unsafe` blocks: the cards are walked with an enumerator, not a block that gets raw
    pointers. The enumerator reports errors by an Objective-C exception, which would end
    Pulse; `objc2::exception::catch` makes an error of it. The workspace keeps `unsafe_code = "forbid"`, and
-   `crates/notifications/tests/unsafe_stays_here.rs` names exactly two files.
+   `crates/notifications/tests/unsafe_stays_here.rs` names exactly two files (three since [0041](0041-app-lock.md)).
 
 The adapter is its own crate, `pulse-contacts`, which depends only on `pulse-core`.
 

@@ -9,6 +9,7 @@ use pulse_core::model::{BookAccess, ImageSender, Settings};
 use pulse_core::views::AccountView;
 
 use super::address_book;
+use super::app_lock;
 use super::blocked::{unblock_in_settings, use_blocked};
 use super::data;
 use super::default_mail::{self, use_is_default_mail};
@@ -36,6 +37,7 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
     let env = use_context::<AppEnv>();
     let state = use_context::<AppState>();
     let s = use_strings();
+    use_hook(|| app_lock::forget_failure(state));
     let pulse = env.pulse.clone();
     let settings = use_resource(move || {
         let _ = (state.settings)();
@@ -64,7 +66,7 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
     let blocked = use_blocked(env.pulse.clone(), state);
     let unblock_pulse = env.pulse.clone();
     let (remove_pulse, change_env) = (env.pulse.clone(), env.clone());
-    let forget_pulse = env.pulse.clone();
+    let (forget_pulse, lock_pulse) = (env.pulse.clone(), env.pulse.clone());
     let key_env = env.clone();
     let export = use_signal(ExportForm::default);
     let removable = accounts.clone();
@@ -83,6 +85,9 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
             picking_accent: (state.picking_accent)(),
             onpicking_accent: move |open| picking_accent.set(open),
             contacts_refused: (state.book_access)() == Some(BookAccess::Refused),
+            lock: (state.app_lock)().auto,
+            owner_question: (state.owner_question)(),
+            onlock: move |auto| app_lock::choose(lock_pulse.clone(), state, auto, s),
             is_default_mail,
             ondefaultmail: move |()| {
                 if let Some(default_mail) = default_mail.clone() {

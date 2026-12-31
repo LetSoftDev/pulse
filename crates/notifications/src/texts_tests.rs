@@ -51,6 +51,10 @@ fn a_summary_counts() {
         english(&Notice::NewMessages { count: 5 }),
         rendered("5 new messages", "")
     );
+    assert_eq!(
+        english(&Notice::NewMessages { count: 1 }),
+        rendered("New message", "")
+    );
 }
 
 #[test]

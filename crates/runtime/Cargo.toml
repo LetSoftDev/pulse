@@ -11,6 +11,7 @@ publish.workspace = true
 pulse-auth.workspace = true
 pulse-contacts.workspace = true
 pulse-core.workspace = true
+pulse-device-owner.workspace = true
 pulse-email.workspace = true
 pulse-mime.workspace = true
 pulse-notifications.workspace = true

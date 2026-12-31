@@ -66,6 +66,9 @@ pub enum CoreEvent {
     /// The names and photos of the user's address book are other ones now, or
     /// gone ([`Pulse::address_book`](crate::facade::Pulse::address_book)).
     AddressBookChanged,
+    /// Pulse was locked or unlocked, or the user changed when it locks
+    /// ([`Pulse::app_lock`](crate::facade::Pulse::app_lock)).
+    AppLockChanged,
     /// Some events were missed (the subscriber fell behind); refetch
     /// everything on screen.
     Resynced,

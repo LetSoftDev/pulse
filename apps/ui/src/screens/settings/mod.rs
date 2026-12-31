@@ -1,5 +1,5 @@
 //! Settings (plan U19, U26–U29, U35–U37): accounts, encryption, starting at
-//! login, templates, notifications, storage, blocked senders, remote images,
+//! login, the lock, templates, notifications, storage, blocked senders, remote images,
 //! colours, language, the user's data, and
 //! deleting it all.
 
@@ -15,11 +15,12 @@ mod own_accent;
 mod templates;
 
 use dioxus::prelude::*;
-use pulse_core::model::{ImageSender, Settings};
+use pulse_core::model::{AutoLock, ImageSender, Settings};
 use pulse_core::{AccountId, EmailAddress, TemplateId};
 
 use crate::context::use_strings;
 use crate::view::accounts::AccountRowView;
+use crate::view::app_lock::OwnerQuestion;
 use crate::view::encryption::{EncryptionRowView, KeyRequest};
 use crate::view::export::ExportForm;
 use crate::view::image_senders::ImageSenderRow;
@@ -42,6 +43,8 @@ use templates::TemplatesGroup;
 /// left `accounts`); `encryption` are the keys, and `onkey` makes, replaces or
 /// saves one; `picking_accent` is whether the dialog of the user's own accent
 /// is open; `contacts_refused` is whether macOS keeps the contacts from Pulse;
+/// `lock` is when Pulse locks, `owner_question` the system's question before that
+/// changes, and `onlock` asks it;
 /// `is_default_mail` is `None` if this Pulse cannot be, and
 /// `ondefaultmail` asks macOS for it; `onedit_template` opens the form of one
 /// of the `templates`,
@@ -58,6 +61,9 @@ pub fn SettingsPane(
     #[props(default)] picking_accent: bool,
     #[props(default)] onpicking_accent: EventHandler<bool>,
     contacts_refused: bool,
+    lock: AutoLock,
+    #[props(default)] owner_question: OwnerQuestion,
+    onlock: EventHandler<AutoLock>,
     is_default_mail: Option<bool>,
     ondefaultmail: EventHandler<()>,
     templates: Vec<TemplateRow>,
@@ -96,6 +102,9 @@ pub fn SettingsPane(
                     open_at_login: settings.open_at_login,
                     show_contacts: settings.show_contacts,
                     contacts_refused,
+                    lock,
+                    owner_question,
+                    onlock,
                     is_default_mail,
                     onchange,
                     ondefaultmail,

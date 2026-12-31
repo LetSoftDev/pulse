@@ -53,6 +53,8 @@ pub fn refresh_for(event: CoreEvent, open: Option<ConversationId>) -> Refresh {
         CoreEvent::AddressBookChanged => chats,
         // For the client: the UI reads them again when it changes them.
         CoreEvent::SettingsChanged => Refresh::default(),
+        // Followed at once (`app::app_lock`); it changes no view.
+        CoreEvent::AppLockChanged => Refresh::default(),
         CoreEvent::Resynced => Refresh::ALL,
     }
 }
@@ -100,6 +102,7 @@ mod tests {
             ),
             (CoreEvent::AddressBookChanged, (yes, no, no)),
             (CoreEvent::SettingsChanged, (no, no, no)),
+            (CoreEvent::AppLockChanged, (no, no, no)),
             (CoreEvent::Resynced, (yes, yes, yes)),
         ];
         for (event, (chats, conversation, accounts)) in cases {

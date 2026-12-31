@@ -10,8 +10,8 @@ use std::time::{Duration, Instant};
 use pulse_core::facade::{NewAccount, SignIn};
 use pulse_core::model::{AccountActivity, Endpoint, ProviderKind, Security};
 use pulse_core::testing::{
-    FakeAddressBook, FakeAuthenticator, FakeServerFinder, FakeUnsubscriber, InMemorySecretStore,
-    RecordingNotifier,
+    FakeAddressBook, FakeAuthenticator, FakeOwnerCheck, FakeServerFinder, FakeUnsubscriber,
+    InMemorySecretStore, RecordingNotifier,
 };
 use pulse_core::views::MessageView;
 use pulse_core::{AccountId, Secret};
@@ -62,6 +62,7 @@ impl Machine {
             authenticator: Arc::new(FakeAuthenticator::new()),
             notifier: self.notices.clone(),
             address_book: Arc::new(FakeAddressBook::new()),
+            owner_check: Arc::new(FakeOwnerCheck::new()),
         };
         PulseRuntime::start(dir, adapters).unwrap()
     }

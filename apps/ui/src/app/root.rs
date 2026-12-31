@@ -6,6 +6,9 @@ use pulse_core::model::{LanguageSetting, Settings};
 
 use super::add_account::AddAccountContainer;
 use super::address_book::use_address_book;
+use super::app_lock::{
+    LockedContainer, UnprotectedDialog, use_app_lock, use_focus_unless_locked, use_was_open,
+};
 use super::blocked::BlockingDialog;
 use super::chat_actions::DeleteQuestionDialog;
 use super::chats::ChatsContainer;
@@ -75,11 +78,13 @@ fn Running() -> Element {
     };
     let env = use_context_provider(|| *env);
     let state = use_context::<AppState>();
+    use_app_lock(&env, state);
     use_core_events(&env, state);
     use_notice_clicks(&env, state);
     use_mail_links(&env, state);
     use_unread(&env, state);
     use_address_book(&env, state);
+    use_focus_unless_locked(state);
     let pulse = env.pulse.clone();
     let settings = use_resource(move || {
         let _ = (state.settings)();
@@ -96,21 +101,27 @@ fn Running() -> Element {
         .unwrap_or_default();
     // While the wipe's dialog is open nothing else can be reached, by
     // pointer or keyboard, so no facade command starts during a wipe.
-    let inert = (state.wipe)().is_open();
+    let locked = (state.app_lock)().locked;
+    let inert = locked || (state.wipe)().is_open();
+    let was_open = use_was_open(state);
     rsx! {
         AppRoot { settings: colours, language: language(),
-            div { class: "app-content", "inert": if inert { "true" },
-                Main {}
-                RowMenuContainer {}
-                DeleteQuestionDialog {}
-                UnlockingDialog {}
-                KeyCheckContainer {}
-                RemindContainer {}
-                SendLaterContainer {}
-                UnsubscribeContainer {}
-                BlockingDialog {}
-                JoinContainer {}
+            div { class: "app-content", hidden: locked, "inert": if inert { "true" },
+                if was_open {
+                    Main {}
+                    RowMenuContainer {}
+                    DeleteQuestionDialog {}
+                    UnlockingDialog {}
+                    KeyCheckContainer {}
+                    RemindContainer {}
+                    SendLaterContainer {}
+                    UnsubscribeContainer {}
+                    BlockingDialog {}
+                    JoinContainer {}
+                    UnprotectedDialog {}
+                }
             }
+            LockedContainer {}
             WipeDialog {}
         }
     }

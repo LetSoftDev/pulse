@@ -8,9 +8,10 @@ use async_trait::async_trait;
 use crate::events::{CoreEvent, EventBus, EventStream};
 use crate::facade::{AccountChange, NewAccount, Pulse};
 use crate::model::{
-    Attachment, BookAccess, Category, ConversationDeletion, Draft, DraftAttachment, EmbeddedImages,
-    Encryption, FoundServers, ImageSender, Invitation, KeyDecision, Lock, PeopleBook, PhotoPreview,
-    ProviderKind, RemoteImages, Settings, Template, UnreadableMessage,
+    AppLock, Attachment, AutoLock, BookAccess, Category, ConversationDeletion, Draft,
+    DraftAttachment, EmbeddedImages, Encryption, FoundServers, ImageSender, Invitation,
+    KeyDecision, Lock, OwnerAnswer, PeopleBook, PhotoPreview, ProviderKind, RemoteImages, Settings,
+    Template, UnreadableMessage,
 };
 use crate::ports::{
     ArchiveCodec, BlobStore, Clock, MailSessions, MailTransport, MimeCodec, Notifier, SearchHit,
@@ -18,11 +19,11 @@ use crate::ports::{
 };
 use crate::rules::LockState;
 use crate::services::{
-    AccountPorts, AccountService, AddressBookService, AttachmentService, BlockService,
-    ConversationService, CredentialService, DecryptService, DeleteService, DraftService,
-    ExportService, JoinService, KeyService, MailReader, MailWriter, NoticeService, OriginalService,
-    ReminderService, SendRequest, SendService, UnsubscribeService, contacts, find_servers, people,
-    templates,
+    AccountPorts, AccountService, AddressBookService, AppLockService, AttachmentService,
+    BlockService, ConversationService, CredentialService, DecryptService, DeleteService,
+    DraftService, ExportService, JoinService, KeyService, MailReader, MailWriter, NoticeService,
+    OriginalService, ReminderService, SendRequest, SendService, UnsubscribeService, contacts,
+    find_servers, people, templates,
 };
 use crate::views::{
     AccountView, Addressing, ChatListItem, ChatListQuery, Correspondence, ExportFile, FileItem,
@@ -30,8 +31,8 @@ use crate::views::{
     SenderImages, UnfinishedSends, UnsubscribeOffer,
 };
 use crate::{
-    AccountId, AttachmentId, ConversationId, CoreResult, EmailAddress, Mailbox, MessageId,
-    OutboxJobId, Secret, TemplateId, Timestamp,
+    AccountId, AttachmentId, ConversationId, CoreError, CoreResult, EmailAddress, Mailbox,
+    MessageId, OutboxJobId, Secret, TemplateId, Timestamp,
 };
 
 /// Everything [`PulseCore`] is built from: the runtime fills it once.
@@ -72,6 +73,8 @@ pub struct CorePorts {
     pub notifier: Arc<dyn Notifier>,
     /// The names of the user's address book; shared with the workers.
     pub address_book: Arc<AddressBookService>,
+    /// Whether Pulse is locked; shared with the workers.
+    pub app_lock: Arc<AppLockService>,
 }
 
 /// The [`Pulse`] facade over the core's services.
@@ -86,6 +89,7 @@ pub struct PulseCore {
     accounts: AccountService,
     attachments: AttachmentService,
     address_book: Arc<AddressBookService>,
+    app_lock: Arc<AppLockService>,
     keys: Arc<KeyService>,
     decrypts: DecryptService,
     originals: OriginalService,
@@ -141,6 +145,7 @@ impl PulseCore {
             events,
             notifier,
             address_book,
+            app_lock,
         } = ports;
         Self {
             exports: ExportService::new(
@@ -190,7 +195,12 @@ impl PulseCore {
                 events.clone(),
                 address_book.clone(),
             ),
-            notices: NoticeService::new(store.clone(), notifier.clone(), address_book.clone()),
+            notices: NoticeService::new(
+                store.clone(),
+                notifier.clone(),
+                address_book.clone(),
+                app_lock.clone(),
+            ),
             reminders: ReminderService::new(store.clone(), clock.clone(), events.clone()),
             drafts: DraftService::new(store.clone(), blobs.clone(), codec.clone()),
             send: SendService::new(
@@ -213,6 +223,7 @@ impl PulseCore {
                 notifier,
             }),
             address_book,
+            app_lock,
             keys,
             store,
             search,
@@ -479,7 +490,12 @@ impl Pulse for PulseCore {
     }
 
     async fn reply(&self, conversation: ConversationId, text: String) -> CoreResult<()> {
-        if let Err(error) = self.send.reply(conversation, text).await {
+        let sent = if self.app_lock.current().locked {
+            Err(CoreError::Validation("Pulse is locked".into()))
+        } else {
+            self.send.reply(conversation, text).await
+        };
+        if let Err(error) = sent {
             // The caller is told anyway.
             let _ = self.notices.reply_failed(conversation).await;
             return Err(error);
@@ -537,6 +553,30 @@ impl Pulse for PulseCore {
         self.events.publish(CoreEvent::SettingsChanged);
         // A lower limit applies at once, not at the next download.
         self.attachments.fit_cache().await
+    }
+
+    fn app_lock(&self) -> AppLock {
+        self.app_lock.current()
+    }
+
+    async fn set_auto_lock(&self, auto: AutoLock, reason: String) -> CoreResult<OwnerAnswer> {
+        self.app_lock.set_auto(auto, &reason).await
+    }
+
+    async fn lock_app(&self) -> CoreResult<()> {
+        self.app_lock.lock().await
+    }
+
+    async fn unlock_app(&self, reason: String) -> CoreResult<OwnerAnswer> {
+        self.app_lock.unlock(&reason).await
+    }
+
+    async fn app_used(&self) -> CoreResult<()> {
+        self.app_lock.used().await
+    }
+
+    async fn lock_if_unused(&self) -> CoreResult<()> {
+        self.app_lock.lock_if_unused().await
     }
 
     async fn export(&self, passphrase: Secret) -> CoreResult<ExportFile> {

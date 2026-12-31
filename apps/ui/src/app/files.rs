@@ -78,7 +78,7 @@ pub async fn save_attachment(
 }
 
 /// A file card's *Open*: the attachment's bytes to the app macOS opens
-/// them with. A name outside the allow-list is never handed over (the
+/// them with, unless Pulse was locked meanwhile. A name outside the allow-list is never handed over (the
 /// card offers no *Open* for it either).
 pub async fn open_attachment(
     pulse: Arc<dyn Pulse>,
@@ -94,6 +94,7 @@ pub async fn open_attachment(
     let mut files = state.files;
     files.write().insert(attachment, FileState::Opening);
     let outcome = match pulse.attachment_content(attachment).await {
+        Ok(_) if pulse.app_lock().locked => Ok(()),
         Ok(content) => open(name, content)
             .await
             .map_err(|_| s.error_open.to_owned()),
@@ -126,6 +127,7 @@ pub async fn open_meeting(
             .ok_or_else(|| CoreError::NotFound("the invitation".into()))
     });
     let outcome = match found {
+        Ok(_) if pulse.app_lock().locked => Ok(()),
         Ok(invitation) => open(invitation.file.to_vec())
             .await
             .map_err(|_| s.error_open.to_owned()),

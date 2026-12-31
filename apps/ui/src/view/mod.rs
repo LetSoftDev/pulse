@@ -6,6 +6,7 @@ mod account_servers;
 pub mod accounts;
 pub mod address_choice;
 pub mod addresses;
+pub mod app_lock;
 pub mod authors;
 pub mod blocked;
 pub mod chat_menu;

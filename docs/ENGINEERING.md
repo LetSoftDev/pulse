@@ -22,7 +22,7 @@ apps/client (Dioxus UI) ──► runtime (composition root) ──► adapters 
   core never spawns tasks or uses timers — that goes through the
   `WorkerControl` and `Clock` ports.
 - Adapter crates (`email-engine`, `storage`, `search`, `authentication`,
-  `notifications`, `contacts`, `sync-engine`, `mime-parser`, `crypto`, `openpgp`) implement
+  `notifications`, `contacts`, `device-owner`, `sync-engine`, `mime-parser`, `crypto`, `openpgp`) implement
   core ports.
   Adapters depend on `core`, **never on each other**. The only allowed
   adapter→adapter edges are listed here:
@@ -33,7 +33,8 @@ apps/client (Dioxus UI) ──► runtime (composition root) ──► adapters 
   `pulse-email` and `pulse-auth` depend only on `pulse-core` (M2.2); TLS
   setup is repeated in each rather than shared through a new edge.
   `pulse-notifications` depends only on `pulse-core` (M2.4), and so do
-  `pulse-openpgp` and `pulse-contacts` (ADR 0037).
+  `pulse-openpgp`, `pulse-contacts` (ADR 0037) and `pulse-device-owner`
+  (ADR 0041).
 - `crates/e2e-tests` (package `pulse-e2e`, tests only, never published or
   depended on) is the one non-adapter crate allowed to depend on every
   workspace crate: it wires the real adapters together for end-to-end tests
@@ -105,10 +106,12 @@ sections 04–05. In code this means:
 
 ## 5. Safety and security
 
-- `unsafe_code = "forbid"` workspace-wide. Two approved exceptions: the
+- `unsafe_code = "forbid"` workspace-wide. Three approved exceptions: the
   Objective-C class in `crates/notifications/src/macos/delegate.rs`
-  (ADR 0015) and the declared methods of the Contacts framework in
-  `crates/contacts/src/macos/framework.rs` (ADR 0037). Their `unsafe` sits
+  (ADR 0015), the declared methods of the Contacts framework in
+  `crates/contacts/src/macos/framework.rs` (ADR 0037) and those of
+  LocalAuthentication in `crates/device-owner/src/macos/framework.rs`
+  (ADR 0041). Their `unsafe` sits
   inside `objc2` macros the lint does not see. A test (`crates/notifications/tests/unsafe_stays_here.rs`) fails on
   `unsafe` in any other file; a new exception needs its own ADR.
 - Use vetted crates for cryptography (RustCrypto, SQLCipher, rPGP — ADR

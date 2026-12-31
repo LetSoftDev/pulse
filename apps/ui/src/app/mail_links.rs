@@ -42,12 +42,12 @@ fn opened_by(link: MailtoLink, nth: u64) -> NewChat {
 /// Follows the link that waits as soon as there is an account to write from:
 /// until then the user is adding one. Nothing is stored before they start the
 /// chat: a stray click leaves nothing behind, and who the link writes to is
-/// seen first.
+/// seen first. While Pulse is locked the link waits, too.
 pub(super) fn use_waiting_link(state: AppState, accounts: Resource<CoreResult<Vec<AccountView>>>) {
     use_effect(move || {
         let ready = matches!(&*accounts.read(), Some(Ok(accounts)) if !accounts.is_empty());
         let mut waiting = state.mail_link;
-        if !ready || waiting.read().is_none() {
+        if !ready || state.app_lock.read().locked || waiting.read().is_none() {
             return;
         }
         // The window shows the dialog that waits for an answer instead.

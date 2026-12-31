@@ -8,9 +8,10 @@ use async_trait::async_trait;
 
 use crate::events::EventStream;
 use crate::model::{
-    Attachment, BookAccess, Category, ConversationDeletion, Draft, DraftAttachment, EmbeddedImages,
-    Encryption, Endpoint, FoundServers, ImageSender, Invitation, KeyDecision, Lock, PeopleBook,
-    PhotoPreview, ProviderKind, RemoteImages, Settings, Template, UnreadableMessage,
+    AppLock, Attachment, AutoLock, BookAccess, Category, ConversationDeletion, Draft,
+    DraftAttachment, EmbeddedImages, Encryption, Endpoint, FoundServers, ImageSender, Invitation,
+    KeyDecision, Lock, OwnerAnswer, PeopleBook, PhotoPreview, ProviderKind, RemoteImages, Settings,
+    Template, UnreadableMessage,
 };
 use crate::ports::{SearchHit, SearchQuery};
 use crate::rules::LockState;
@@ -353,7 +354,8 @@ pub trait Pulse: Send + Sync {
     /// *Reply* in a notification: sends `text` as if it had been typed in the
     /// conversation, encrypted if its lock is closed, and marks the
     /// conversation read. Its draft stays. On an error nothing goes out and
-    /// the user is notified; `text` is the caller's to keep.
+    /// the user is notified; `text` is the caller's to keep. While Pulse is
+    /// locked that is so for every reply.
     async fn reply(&self, conversation: ConversationId, text: String) -> CoreResult<()>;
     /// Whom [`send_message`](Self::send_message) would send `request` to, for
     /// the composer: in a thread that is everyone in the message it answers.
@@ -388,6 +390,34 @@ pub trait Pulse: Send + Sync {
     /// range; nothing is stored then. A lower attachment cache limit
     /// forgets the least recently used downloads at once.
     async fn update_settings(&self, settings: Settings) -> CoreResult<()>;
+
+    /// Whether Pulse is locked, and when it locks (ADR 0041). While it is
+    /// locked the UI shows nothing of the mail and starts nothing; the other
+    /// calls work on, for the mail that comes and goes meanwhile. A difference
+    /// is announced ([`CoreEvent::AppLockChanged`](crate::events::CoreEvent::AppLockChanged)).
+    fn app_lock(&self) -> AppLock;
+    /// Changes when Pulse locks, if the user proves to the system that the
+    /// computer is theirs, which takes until they answer. `reason` is what the
+    /// system says it is for, in their language. Only
+    /// [`OwnerAnswer::Confirmed`] changed it, or `Unavailable` if it was to be
+    /// turned off.
+    async fn set_auto_lock(&self, auto: AutoLock, reason: String) -> CoreResult<OwnerAnswer>;
+    /// Locks Pulse now and takes back the notices shown so far. Does nothing
+    /// if the user wants no lock.
+    async fn lock_app(&self) -> CoreResult<()>;
+    /// Unlocks Pulse if the user proves to the system that the computer is
+    /// theirs; `reason` as in [`set_auto_lock`](Self::set_auto_lock).
+    /// [`OwnerAnswer::Unavailable`] unlocks it too: the computer has no
+    /// password any more, which the user should hear.
+    async fn unlock_app(&self, reason: String) -> CoreResult<OwnerAnswer>;
+    /// The user did something in Pulse, as the client sees it. It keeps the
+    /// lock open, unless the time without use had run out before: then this
+    /// locks.
+    async fn app_used(&self) -> CoreResult<()>;
+    /// Locks Pulse if it was not used for as long as the user chose; the
+    /// client asks again and again. It is locked before the first `await`, so
+    /// a window about to show can ask without waiting.
+    async fn lock_if_unused(&self) -> CoreResult<()>;
 
     /// The user's settings, accounts (without passwords or tokens),
     /// contacts, conversation choices and drafts with their files, as an

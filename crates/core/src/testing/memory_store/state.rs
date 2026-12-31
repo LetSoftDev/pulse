@@ -4,9 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::model::{
-    Account, Attachment, Contact, Conversation, ConversationKey, Draft, Folder, FolderCursor,
-    ImageSender, JoinedAddress, Lock, Mark, Message, MessageLocation, OutboxJob, OwnKey, PeerKey,
-    PendingChoice, Settings, Template, UnreadableMessage,
+    Account, Attachment, AutoLock, Contact, Conversation, ConversationKey, Draft, Folder,
+    FolderCursor, ImageSender, JoinedAddress, Lock, Mark, Message, MessageLocation, OutboxJob,
+    OwnKey, PeerKey, PendingChoice, Settings, Template, UnreadableMessage,
 };
 use crate::ports::Typed;
 use crate::rules::{main_address, may_stand_on};
@@ -34,6 +34,7 @@ pub(super) struct State {
     pub(super) drafts: Vec<Draft>,
     /// `None` until saved.
     pub(super) settings: Option<Settings>,
+    pub(super) auto_lock: AutoLock,
     /// Categories restored for conversations not created yet (the SQLite
     /// store's `conversation_choices`).
     pub(super) pending_choices: Vec<PendingChoice>,

@@ -4,6 +4,7 @@
 use dioxus::prelude::*;
 use pulse_core::events::CoreEvent;
 
+use super::app_lock;
 use super::env::AppEnv;
 use super::state::AppState;
 use crate::view::refresh::refresh_for;
@@ -22,6 +23,7 @@ pub fn use_core_events(env: &AppEnv, state: AppState) {
         spawn(async move {
             while let Some(event) = events.recv().await {
                 track(event, state);
+                app_lock::follow(event, &*pulse, state);
                 if matches!(event, CoreEvent::AddressBookChanged | CoreEvent::Resynced) {
                     book.set(pulse.address_book());
                 }

@@ -9,7 +9,7 @@ use crate::testing::{
     DirectSessions, FakeArchiveCodec, FakeAuthenticator, FakeMimeCodec, FakeServerFinder,
     FakeUnsubscriber, FixedClock, InMemoryBlobStore, InMemoryMailServer, InMemorySecretStore,
     InMemoryStore, RecordingNotifier, RecordingWorkers, WorkerCall, mail_reader, mail_writer,
-    no_address_book,
+    no_address_book, no_app_lock,
 };
 use crate::views::{ChatListQuery, UnfinishedSends};
 use crate::{CoreError, Timestamp};
@@ -62,6 +62,7 @@ async fn fixture() -> Fixture {
         events: EventBus::default(),
         notifier: Arc::new(RecordingNotifier::new()),
         address_book: no_address_book(store.clone()),
+        app_lock: no_app_lock(store.clone()),
     });
     Fixture {
         store,

@@ -106,7 +106,7 @@ mod tests {
     use pulse_core::testing::fixtures::{OWNER, account, batch, incoming};
     use pulse_core::testing::{
         FakeAuthenticator, FixedClock, InMemoryBlobStore, InMemoryMailServer, InMemorySecretStore,
-        InMemoryStore, RecordingNotifier, mail_reader, mail_writer, no_address_book,
+        InMemoryStore, RecordingNotifier, mail_reader, mail_writer, no_address_book, no_app_lock,
     };
     use pulse_core::{Secret, Timestamp};
 
@@ -151,6 +151,7 @@ mod tests {
             events: EventBus::default(),
             notifier: Arc::new(RecordingNotifier::new()),
             address_book: no_address_book(store.clone()),
+            app_lock: no_app_lock(store.clone()),
             settings: SyncSettings::default(),
         });
         (ctx, account, server)

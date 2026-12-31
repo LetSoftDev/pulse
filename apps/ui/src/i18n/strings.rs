@@ -1062,6 +1062,37 @@ strings! {
         show_contacts_about,
         /// Under it, when it is on and macOS refuses: where to allow it.
         show_contacts_refused,
+        /// Setting: when Pulse locks.
+        app_lock,
+        /// Under it: what it does.
+        app_lock_about,
+        /// Under it: it cannot be turned on, this Mac has no password.
+        app_lock_no_password,
+        /// Under it and on the lock screen: macOS could not ask.
+        app_lock_failed,
+        /// Choice: it does not lock.
+        app_lock_never,
+        /// Choice: after a minute without use.
+        app_lock_minute,
+        /// Choice: after five minutes.
+        app_lock_five_minutes,
+        /// Choice: after a quarter of an hour.
+        app_lock_quarter_hour,
+        /// Choice: after an hour.
+        app_lock_hour,
+        /// Why macOS asks for Touch ID or the password before that changes. It
+        /// says it after "Pulse is trying to".
+        app_lock_change_reason,
+        /// Why it asks before Pulse opens, said in the same way.
+        app_unlock_reason,
+        /// Title of the lock screen.
+        app_locked,
+        /// Its button.
+        app_unlock,
+        /// Title: Pulse opened without a check.
+        app_lock_unprotected_title,
+        /// Why, and what to do.
+        app_lock_unprotected_text,
         /// Setting: macOS opens links to email addresses with Pulse.
         default_mail,
         /// Under it, while another app opens them.
@@ -1239,6 +1270,8 @@ strings! {
         menu_window,
         /// Menu item: open the settings.
         menu_settings,
+        /// Menu item: lock Pulse now.
+        menu_lock,
         /// Menu item: hide Pulse.
         menu_hide,
         /// Menu item: hide the other apps.

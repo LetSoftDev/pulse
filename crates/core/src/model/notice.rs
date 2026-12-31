@@ -67,6 +67,39 @@ pub enum SendProblem {
     Uncertain,
 }
 
+impl Notice {
+    /// What may be shown while Pulse is locked (ADR 0041): that something came
+    /// or happened, and nothing of what the mail says or who wrote. A new
+    /// message is only counted, so its notice has no chat to act on.
+    #[must_use]
+    pub fn for_locked(self) -> Self {
+        match self {
+            Self::NewMessage { .. } => Self::NewMessages { count: 1 },
+            Self::Reminder {
+                conversation,
+                no_reply,
+                ..
+            } => Self::Reminder {
+                conversation,
+                no_reply,
+                person: None,
+                text: None,
+            },
+            Self::SendProblem {
+                conversation,
+                problem,
+                ..
+            } => Self::SendProblem {
+                conversation,
+                problem,
+                recipient: None,
+                text: None,
+            },
+            counted @ (Self::NewMessages { .. } | Self::Reminders { .. }) => counted,
+        }
+    }
+}
+
 impl fmt::Debug for Notice {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let shown = |field: &Option<String>| if field.is_some() { "<hidden>" } else { "None" };

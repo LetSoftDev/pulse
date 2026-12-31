@@ -17,6 +17,7 @@ pulse-auth = { path = "crates/authentication" }
 pulse-contacts = { path = "crates/contacts" }
 pulse-core = { path = "crates/core" }
 pulse-crypto = { path = "crates/crypto" }
+pulse-device-owner = { path = "crates/device-owner" }
 pulse-email = { path = "crates/email-engine" }
 pulse-mime = { path = "crates/mime-parser" }
 pulse-notifications = { path = "crates/notifications" }
@@ -97,8 +98,8 @@ mail-builder = { version = "2.0.2", default-features = false }
 mail-parser = { version = "1.1.2", features = ["full_encoding"] }
 # SMTP connection, TLS and AUTH; Pulse writes DATA itself (ADR 0007).
 mail-send = { version = "0.7", default-features = false, features = ["aws_lc_rs", "tls12"] }
-# Safe bindings to macOS frameworks; pulse-notifications (ADR 0010) and
-# pulse-contacts (ADR 0037).
+# Safe bindings to macOS frameworks; pulse-notifications (ADR 0010),
+# pulse-contacts (ADR 0037) and pulse-device-owner (ADR 0041).
 objc2 = { version = "0.6", default-features = false, features = ["std", "exception"] }
 # Telling macOS not to reopen Pulse at login itself, and the images of the menu
 # bar icon, pulse-client on macOS only (ADR 0030), and whether a print sheet is

@@ -131,9 +131,11 @@ fn fills_in_a_form(state: AppState) -> bool {
     )
 }
 
-/// Whether a dialog waits for an answer: nothing behind it may change.
+/// Whether a dialog waits for an answer, or Pulse is locked: nothing behind it
+/// may change.
 pub(super) fn asks_something(state: AppState) -> bool {
-    state.wipe.peek().is_open()
+    state.app_lock.peek().locked
+        || state.wipe.peek().is_open()
         || state.delete_question.peek().is_some()
         || state.removal_question.peek().is_some()
         || *state.picking_accent.peek()

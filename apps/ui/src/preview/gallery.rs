@@ -4,7 +4,7 @@
 use dioxus::prelude::*;
 use pulse_core::AccountId;
 use pulse_core::model::{
-    AccountActivity, Category, Fingerprint, ImageSender, OwnMessages, Rgb, Settings,
+    AccountActivity, AutoLock, Category, Fingerprint, ImageSender, OwnMessages, Rgb, Settings,
 };
 
 use super::accounts::{
@@ -48,8 +48,8 @@ use crate::components::{
 use crate::context::use_strings;
 use crate::i18n::error_text;
 use crate::screens::{
-    ChatListPanel, DesktopLayout, EmptyPane, OwnAccentDialog, SettingsPane, StartErrorScreen,
-    StartProblem, Tab, WelcomeScreen,
+    ChatListPanel, DesktopLayout, EmptyPane, LockedScreen, OwnAccentDialog, SettingsPane,
+    StartErrorScreen, StartProblem, Tab, WelcomeScreen,
 };
 use crate::view::accounts::{account_banner, account_row};
 use crate::view::chat_menu::ChatAction;
@@ -66,6 +66,8 @@ pub type Screen = (&'static str, fn() -> Element);
 /// The screens, by file name.
 pub const SCREENS: &[Screen] = &[
     ("start-error", start_error),
+    ("locked", locked),
+    ("locked-failed", locked_failed),
     ("welcome", welcome),
     ("welcome-data", welcome_data),
     ("welcome-import", welcome_import),
@@ -161,6 +163,15 @@ pub const SCREENS: &[Screen] = &[
 
 fn start_error() -> Element {
     rsx! { StartErrorScreen { problem: StartProblem::MasterKeyMissing, onquit: |()| {} } }
+}
+
+fn locked() -> Element {
+    rsx! { LockedScreen { asking: false, failed: None, onunlock: |()| {} } }
+}
+
+fn locked_failed() -> Element {
+    let s = use_strings();
+    rsx! { LockedScreen { asking: false, failed: Some(s.app_lock_failed), onunlock: |()| {} } }
 }
 
 fn welcome_screen(about_open: bool, import: ImportForm) -> Element {
@@ -392,6 +403,8 @@ fn settings_screen(removing: bool, export: ExportForm) -> Element {
                     encryption: accounts.iter().map(encryption_row).collect::<Vec<_>>(),
                     settings: use_context::<Settings>(),
                     contacts_refused: false,
+                    lock: AutoLock::FiveMinutes,
+                    onlock: |_| {},
                     is_default_mail: Some(removing),
                     ondefaultmail: |()| {},
                     templates: template_rows(&templates()),

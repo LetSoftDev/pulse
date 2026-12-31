@@ -45,7 +45,9 @@ not shown; if one has more than 1 000 characters, somebody wrote it, and the mai
 it is, like all other mail. One person puts each emoji on a message once, and at most 20; more are not shown.
 
 There is no taking back in Gmail's format. The rule of some chat programs, that a new
-reaction replaces the older one, is not in RFC 9078 and is not followed.
+reaction replaces the older one, is not in RFC 9078 and is not followed for what was sent: the
+others keep the first one, and two emoji of one person are both shown. While a reaction of the
+user waits, or if it did not go out, nobody has it: then another emoji does replace it.
 
 ### Encrypted messages
 
@@ -58,11 +60,24 @@ encrypted, or not at all, whatever the lock says.
 ### Sending
 
 `Pulse::react` sends a mail to everybody the message is between, by the composer's rules for
-the lock and the address, with both formats in one `multipart/alternative` and the emoji as
-HTML for all other programs. It can be undone for as long as any message. It is
-offered for messages between people only: not in newsletters, not with more than 20 readers,
-not if the user is in neither `To` nor `Cc`. The menu offers six emoji; what others put may be
-any.
+the lock and the address, with both formats in one `multipart/alternative` and, for all other
+programs, a sentence as HTML: "Anna reacted 👍 to: See you on Friday". It repeats one line of
+the message at most; on an encrypted message it goes out encrypted, sentence and all. It can be
+undone for as long as any message. It is offered for messages between people only: not in newsletters, not with more
+than 20 readers, not if the user is in neither `To` nor `Cc`.
+
+### Choosing one
+
+A row of six stands over the message the pointer is on; its *+* and the menu of the message,
+for the keyboard, open all emoji, with a search, the groups and a skin tone. The skin tone is a
+setting. Those used last are read from the user's own reactions, so nothing new is stored.
+
+Emoji on a message are neutral: no ring or tint says which one is the user's, its name does.
+The wells, the *Undo* line and its button take their colours from the theme and the accent.
+
+The emoji, their short codes and names are a table in the repository
+(`apps/ui/assets/emoji/emoji.tsv`), made once from gemoji 4.1.0 and Unicode CLDR 46 and edited by
+hand from then on. Those newer than Unicode 14 are left out: macOS 12 cannot draw them.
 
 ### Alternatives
 
@@ -70,10 +85,15 @@ any.
    to be kept right through deleting, joining, blocking, decrypting and importing.
 2. **Only showing**: smaller, but a thumb is what people want to send, too.
 3. **Only RFC 9078 when sending**: Gmail would show it as a mail.
+4. **The emoji panel of macOS**: it types into a text field, which Pulse would have to show for
+   it; other systems have another panel or none.
+5. **A crate with the emoji**: one more dependency, and the Russian names would still have to
+   come from Unicode.
 
 ## Consequences
 
-- People whose program knows no reactions get a mail with one emoji for each.
+- People whose program knows no reactions get a mail with one sentence for each.
+- A new emoji does not appear with a system update: somebody adds its line to the table.
 - In a thread, an emoji is no writing either: one that only a blocked sender wrote in stays out
   of sight ([0034](0034-blocking-a-sender.md)).
 - One that stands alone looks like an answer, so the chat says no "No reply" after it. Its

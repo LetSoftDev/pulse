@@ -6,7 +6,7 @@ use crate::facade::Pulse;
 use crate::model::{Direction, Encryption, Lock, MessageStatus, OutboxState, Reaction};
 use crate::ports::{AccountRepo, DraftRepo, MessageRepo, OutboxRepo};
 use crate::testing::FakeCore;
-use crate::testing::fixtures::{OWNER, addr, incoming, mailbox};
+use crate::testing::fixtures::{OWNER, addr, incoming, mailbox, reaction};
 use crate::views::{MessageView, ReactionView};
 use crate::{ConversationId, CoreError, CoreResult, EncryptionError, MessageId, OutboxJobId};
 
@@ -121,11 +121,37 @@ async fn only_one_emoji_and_only_once() {
     assert!(is_refused(react(&fake, message, "👍").await));
     let put = only(&fake, chat).await.reactions.remove(0);
     assert!(is_refused(react(&fake, put.message, "👍").await));
-    for emoji in '\u{1F600}'..'\u{1F613}' {
-        react(&fake, message, &emoji.to_string()).await.unwrap();
+    for emoji in ('\u{1F600}'..'\u{1F614}').map(String::from) {
+        let sent = reaction(&emoji, OWNER, &[ANNA], "q@pulse.example", &emoji, 2_000);
+        fake.arrive(sent).await;
     }
     assert!(is_refused(react(&fake, message, "🎉").await), "too many");
-    assert_eq!(queued(&fake).await, Reaction::MAX);
+    assert_eq!(queued(&fake).await, 1);
+}
+
+/// A second thought takes the place of the first, unless somebody may have
+/// that one.
+#[tokio::test]
+async fn another_emoji_replaces_one_that_did_not_go_out() {
+    let (fake, chat, message) = asked().await;
+    react(&fake, message, "👍").await.unwrap();
+    react(&fake, message, "🎉").await.unwrap();
+    assert_eq!(emoji(&only(&fake, chat).await.reactions), ["🎉"]);
+    assert_eq!(queued(&fake).await, 1);
+
+    let sent = reaction("s@x", OWNER, &[ANNA], "q@pulse.example", "❤️", 2_000);
+    fake.arrive(sent).await;
+    react(&fake, message, "👀").await.unwrap();
+    let mut put = emoji(&only(&fake, chat).await.reactions).join(" ");
+    assert!(
+        put.contains("❤️") && put.contains("👀") && !put.contains("🎉"),
+        "{put}"
+    );
+
+    // A refused one replaces nothing.
+    assert!(is_refused(react(&fake, message, "ok").await));
+    put = emoji(&only(&fake, chat).await.reactions).join(" ");
+    assert!(put.contains("👀"), "{put}");
 }
 
 #[tokio::test]

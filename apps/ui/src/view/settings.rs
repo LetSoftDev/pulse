@@ -3,7 +3,7 @@
 
 use pulse_core::model::{
     Accent, Category, DarkTheme, LanguageSetting, LightTheme, NotificationContent, OwnMessages,
-    Rgb, Settings, Theme,
+    Rgb, Settings, SkinTone, Theme,
 };
 
 use crate::i18n::Strings;
@@ -82,6 +82,8 @@ pub enum SettingChange {
     OpenAtLogin(bool),
     /// Whether people have their names and photos from the address book.
     ShowContacts(bool),
+    /// The skin tone of the emoji to choose from.
+    SkinTone(SkinTone),
 }
 
 impl SettingChange {
@@ -107,6 +109,7 @@ impl SettingChange {
             Self::Language(language) => settings.language = language,
             Self::OpenAtLogin(on) => settings.open_at_login = on,
             Self::ShowContacts(on) => settings.show_contacts = on,
+            Self::SkinTone(tone) => settings.skin_tone = tone,
         }
     }
 }
@@ -214,6 +217,7 @@ mod tests {
         SettingChange::Content(NotificationContent::Nothing).apply(&mut settings);
         SettingChange::CacheBytes(GIB).apply(&mut settings);
         SettingChange::UndoSend(false).apply(&mut settings);
+        SettingChange::SkinTone(SkinTone::Dark).apply(&mut settings);
         SettingChange::LightTheme(LightTheme::Sky).apply(&mut settings);
         SettingChange::DarkTheme(DarkTheme::Ink).apply(&mut settings);
         SettingChange::Accent(Accent::Coral).apply(&mut settings);
@@ -222,6 +226,7 @@ mod tests {
         assert_eq!(notifications.content, NotificationContent::Nothing);
         assert_eq!(settings.attachment_cache_bytes, GIB);
         assert!(!settings.undo_send);
+        assert_eq!(settings.skin_tone, SkinTone::Dark);
         assert_eq!(settings.light_theme, LightTheme::Sky);
         assert_eq!(settings.dark_theme, DarkTheme::Ink);
         assert_eq!(settings.accent, Accent::Coral);

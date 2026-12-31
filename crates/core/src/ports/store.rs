@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use crate::model::{
     Account, Attachment, Category, Contact, Conversation, ConversationKey, DeletionStep,
     DownloadedBlob, Draft, Folder, FolderCursor, ImageSender, IngestBatch, IngestOutcome, Lock,
-    Message, MessageContent, MessageLocation, Reminder, Settings, UnreadableMessage,
+    Message, MessageContent, MessageLocation, Reaction, Reminder, Settings, UnreadableMessage,
 };
 use crate::ports::{
     ArchiveRepo, BlockedSenderRepo, JoinedAddressRepo, KeyRepo, OutboxRepo, ReadMarkRepo,
@@ -211,6 +211,9 @@ pub trait MessageRepo: Send + Sync {
     /// `message_id_header`. There is none to a reaction. They have their
     /// attachments and recipients like any message.
     async fn reactions_to(&self, ids: &[MessageId]) -> CoreResult<Vec<Message>>;
+    /// The reactions the user put last, on anything, the newest first: up to
+    /// `limit` different ones.
+    async fn own_reactions(&self, limit: u32) -> CoreResult<Vec<Reaction>>;
     /// Whether the conversation holds a message of the user's, sent or not.
     /// A reaction is none.
     async fn has_outgoing(&self, conversation: ConversationId) -> CoreResult<bool>;

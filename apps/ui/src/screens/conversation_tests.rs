@@ -43,7 +43,7 @@ fn Codes(items: Vec<TimelineItem>) -> Element {
             onedit: |_| {},
             onconfirm: |_| {},
             onreact: |_| {},
-            onunreact: |_| {},
+            onpickemoji: |_| {},
         }
     }
 }

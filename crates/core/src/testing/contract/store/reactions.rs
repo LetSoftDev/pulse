@@ -319,3 +319,24 @@ pub async fn a_missing_chat_has_no_row(store: &dyn Store) {
     let leaving = store.chat_row(chat).await;
     assert!(matches!(leaving, Err(CoreError::NotFound(_))));
 }
+
+/// Whatever they were put on, and by nobody else.
+pub async fn the_reactions_used_last_come_first(store: &dyn Store) {
+    let account = setup(store).await;
+    assert_eq!(store.own_reactions(9).await.unwrap(), []);
+    let mails = vec![
+        from_anna("m1@x.example", 1_000),
+        reaction("r1@x.example", OWNER, "m1@x.example", "👍", 6_000),
+        reaction("r2@x.example", OWNER, "gone@x.example", "🎉", 3_000),
+        reaction("r3@x.example", OWNER, "gone@x.example", "👀", 4_000),
+        reaction("r4@x.example", OWNER, "gone@x.example", "👍", 2_000),
+        reaction("r5@x.example", ANNA, "m1@x.example", "🙏", 9_000),
+    ];
+    ingest(store, &account, mails).await;
+    let used = async |limit| {
+        let used = store.own_reactions(limit).await.unwrap();
+        used.iter().map(Reaction::text).collect::<Vec<_>>()
+    };
+    assert_eq!(used(9).await, ["👍", "👀", "🎉"]);
+    assert_eq!(used(2).await, ["👍", "👀"]);
+}

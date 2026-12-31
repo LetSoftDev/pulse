@@ -10,16 +10,17 @@ use pulse_core::{AttachmentId, OutboxJobId};
 
 use super::bubble_files::BubbleFiles;
 use super::copy_code::CopyCode;
+use super::emoji_picker::PickerPlace;
 use super::file_card::{FileRequest, FileState};
 use super::icon::{Icon, IconName};
 use super::meeting_card::MeetingCard;
-use super::menu::{Menu, MenuItem};
-use super::reactions::{EmojiPicker, ReactionRow};
+use super::message_actions::MessageActions;
+use super::reactions::{QuickReactions, ReactionProblems, ReactionRow};
 use crate::context::use_strings;
 use crate::view::blocked::BlockOffer;
 use crate::view::encryption::{Decrypt, EncryptionView};
 use crate::view::forward::ForwardView;
-use crate::view::reactions::OfferedEmoji;
+use crate::view::reactions::ReactionTap;
 use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 
 /// A bubble. Incoming bubbles are white on the left, the user's are
@@ -30,18 +31,22 @@ use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 /// warning, and *It arrived*. A `highlighted` bubble (a chosen search hit) is marked and scrolls
 /// itself into view; a `replying` one (the composer answers it) is marked. An encrypted message says
 /// so; one that could not be read offers *Decrypt* (`ondecrypt`). One with a sign-in code offers
-/// *Copy code* (`oncopy_code`; `code_copied`: it just was). The emoji on it stand under it; its menu
-/// offers a few to put on it (`onreact`), and one that did not go out can be taken off (`onunreact`).
+/// *Copy code* (`oncopy_code`; `code_copied`: it just was). The emoji on it stand in it (`onreact`); over
+/// it, while the pointer is there, are a few to put on it, and *All emoji* (`onpickemoji`), which its
+/// menu has too. A `picking` one (all emoji are open for it) is marked. `hovered`: it starts
+/// with the pointer on it, for the gallery.
 #[component]
 pub fn Bubble(
     bubble: BubbleView,
     #[props(default)] highlighted: Option<u64>,
     #[props(default)] replying: bool,
+    #[props(default)] picking: bool,
+    #[props(default)] hovered: bool,
     #[props(default)] file_states: HashMap<AttachmentId, FileState>,
     #[props(default)] code_copied: bool,
     #[props(default)] oncopy_code: EventHandler<String>,
-    #[props(default)] onreact: EventHandler<String>,
-    #[props(default)] onunreact: EventHandler<OutboxJobId>,
+    #[props(default)] onreact: EventHandler<ReactionTap>,
+    #[props(default)] onpickemoji: EventHandler<PickerPlace>,
     onreply: EventHandler<()>,
     onforward: EventHandler<()>,
     onshow_original: EventHandler<()>,
@@ -60,14 +65,23 @@ pub fn Bubble(
     let has_cards = has_files || !bubble.meetings.is_empty();
     let has_forward = bubble.forwarded.is_some();
     let onmounted = use_scroll_into_view(highlighted);
+    let mut element = use_signal(|| None::<Rc<MountedData>>);
+    let mut hovered = use_signal(|| hovered);
+    let outgoing = bubble.outgoing;
+    let pick = move |()| {
+        hovered.set(false);
+        spawn(async move { onpickemoji.call(PickerPlace::over(element, outgoing).await) });
+    };
     rsx! {
         div {
             class: "message {side}",
             class: if has_cards { "with-files" },
             class: if has_forward { "with-forward" },
             "data-highlight": if highlighted.is_some() { "true" },
-            "data-replying": if replying { "true" },
+            "data-replying": if replying || picking { "true" },
             onmounted,
+            onmouseenter: move |_| hovered.set(true),
+            onmouseleave: move |_| hovered.set(false),
             if let Some(author) = bubble.author.clone() {
                 p { class: "author-line",
                     if let Some(name) = author.name {
@@ -76,7 +90,9 @@ pub fn Bubble(
                     span { {author.address} }
                 }
             }
-            div { class: "bubble {side}",
+            div {
+                class: "bubble {side}",
+                onmounted: move |event: MountedEvent| element.set(Some(event.data())),
                 if let Some(quote) = bubble.quote.clone() {
                     Quote { quote, on_accent: bubble.outgoing }
                 }
@@ -106,9 +122,21 @@ pub fn Bubble(
                 if let Some(EncryptionView::Locked { reason, decrypt }) = bubble.encryption {
                     LockedMessage { reason, decrypt, ondecrypt }
                 }
+                ReactionRow { reactions: bubble.reactions.clone(), ontap: onreact }
+                if hovered() && bubble.reactions.open && !picking {
+                    QuickReactions {
+                        reactions: bubble.reactions.clone(),
+                        bubble: element,
+                        ontap: move |tap| {
+                            hovered.set(false);
+                            onreact.call(tap);
+                        },
+                        onall: pick,
+                    }
+                }
                 MessageActions {
-                    offered: bubble.reactions.offered.clone(),
-                    onreact,
+                    can_react: bubble.reactions.open,
+                    onreact: pick,
                     can_reply: bubble.can_reply,
                     can_forward: bubble.can_forward,
                     can_show_original: bubble.encryption.is_none_or(EncryptionView::is_read),
@@ -122,7 +150,6 @@ pub fn Bubble(
                     ondelete,
                 }
             }
-            ReactionRow { reactions: bubble.reactions.clone(), oncancel: onunreact, onretry, onconfirm }
             if let Some(code) = bubble.code.clone() {
                 CopyCode { code, copied: code_copied, oncopy: oncopy_code }
             }
@@ -170,6 +197,7 @@ pub fn Bubble(
                     }
                 }
             }
+            ReactionProblems { problems: bubble.reactions.problems.clone(), ontap: onreact, onretry, onconfirm }
         }
     }
 }
@@ -205,68 +233,6 @@ fn use_scroll_into_view(highlighted: Option<u64>) -> impl FnMut(MountedEvent) {
         }
     }));
     move |event: MountedEvent| element.set(Some(event.data()))
-}
-
-/// The actions button and its menu: the `offered` emoji, *Reply*, *Forward…* and *Delete from
-/// server…* (once the message is sent or received), *Show original*, *Save
-/// original*, and in a thread *Block sender…* or *Unblock sender*. One that could not be decrypted can be neither forwarded nor
-/// shown; its original is saved as it came.
-#[component]
-fn MessageActions(
-    offered: Vec<OfferedEmoji>,
-    onreact: EventHandler<String>,
-    can_reply: bool,
-    can_forward: bool,
-    can_show_original: bool,
-    can_delete: bool,
-    block: Option<BlockOffer>,
-    onreply: EventHandler<()>,
-    onforward: EventHandler<()>,
-    onshow_original: EventHandler<()>,
-    onsave_original: EventHandler<()>,
-    onblock: EventHandler<BlockOffer>,
-    ondelete: EventHandler<()>,
-) -> Element {
-    let s = use_strings();
-    let shown = [
-        !offered.is_empty(),
-        can_reply,
-        can_forward,
-        can_show_original,
-        true,
-        block.is_some(),
-        can_delete,
-    ];
-    let items = shown.into_iter().filter(|shown| *shown).count();
-    rsx! {
-        Menu { label: s.message_actions, class: "message-actions", items,
-            if !offered.is_empty() {
-                EmojiPicker { offered, onpick: onreact }
-            }
-            if can_reply {
-                MenuItem { onclick: onreply, {s.reply} }
-            }
-            if can_forward {
-                MenuItem { onclick: onforward, {s.forward} }
-            }
-            if can_show_original {
-                MenuItem { onclick: onshow_original, {s.show_original} }
-            }
-            MenuItem { onclick: onsave_original, {s.save_original} }
-            if let Some(offer) = block {
-                MenuItem {
-                    onclick: {
-                        let offer = offer.clone();
-                        move |()| onblock.call(offer.clone())
-                    },
-                    if offer.blocked { {s.unblock_sender} } else { {s.block_sender} }
-                }
-            }
-            if can_delete {
-                MenuItem { danger: true, onclick: ondelete, {s.delete_from_server} }
-            }
-        }
-    }
 }
 
 /// An encrypted message that could not be read: why, and *Decrypt*.

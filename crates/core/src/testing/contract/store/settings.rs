@@ -2,7 +2,7 @@
 
 use crate::model::{
     Accent, DarkTheme, LanguageSetting, LightTheme, NotificationContent, NotificationSettings,
-    OwnMessages, Rgb, Settings, Theme,
+    OwnMessages, Rgb, Settings, SkinTone, Theme,
 };
 use crate::ports::Store;
 
@@ -28,6 +28,7 @@ pub async fn settings_default_then_roundtrip(store: &dyn Store) {
         language: LanguageSetting::Russian,
         open_at_login: false,
         show_contacts: true,
+        skin_tone: SkinTone::MediumDark,
     };
     store.save_settings(&changed).await.unwrap();
     assert_eq!(store.settings().await.unwrap(), changed);
@@ -49,6 +50,7 @@ pub async fn settings_default_then_roundtrip(store: &dyn Store) {
         language: LanguageSetting::English,
         open_at_login: true,
         show_contacts: false,
+        skin_tone: SkinTone::Light,
     };
     store.save_settings(&again).await.unwrap();
     assert_eq!(store.settings().await.unwrap(), again);

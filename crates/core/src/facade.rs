@@ -339,9 +339,12 @@ pub trait Pulse: Send + Sync {
     /// mail of its own (ADR 0038), encrypted if the lock of the conversation
     /// is closed. It waits as long as a message would before it goes out;
     /// [`cancel_outbox`](Self::cancel_outbox) takes it off again until then.
+    /// Another one the user put on it, which did not go out yet, goes.
     /// `Validation` unless [`MessageView::can_react`] and the user has not put
     /// this emoji on it yet.
     async fn react(&self, message: MessageId, emoji: String) -> CoreResult<OutboxJobId>;
+    /// The emoji the user put on messages last, each once, the newest first.
+    async fn used_emoji(&self) -> CoreResult<Vec<String>>;
     /// *Reply* in a notification: sends `text` as if it had been typed in the
     /// conversation, encrypted if its lock is closed, and marks the
     /// conversation read. Its draft stays. On an error nothing goes out and

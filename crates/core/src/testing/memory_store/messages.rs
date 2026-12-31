@@ -10,7 +10,7 @@ use super::read_marks::{meet_copy, push_new};
 use super::state::{State, to_usize};
 use crate::model::{
     Attachment, ConversationKey, DownloadedBlob, FiledMessage, IngestBatch, IngestOutcome, Message,
-    MessageContent, MessageLocation,
+    MessageContent, MessageLocation, Reaction,
 };
 use crate::ports::MessageRepo;
 use crate::rules::{StoredCopy, apart_from, conversation_title};
@@ -41,6 +41,23 @@ impl MessageRepo for InMemoryStore {
         let mut found: Vec<Message> = state.messages.iter().filter(is_on).cloned().collect();
         // Stable, so equal dates keep the storage order.
         found.sort_by_key(|message| message.date);
+        Ok(found)
+    }
+
+    async fn own_reactions(&self, limit: u32) -> CoreResult<Vec<Reaction>> {
+        let state = self.lock();
+        let mut own: Vec<&Message> = state.messages.iter().filter(|m| m.is_outgoing()).collect();
+        own.sort_by_key(|message| Reverse(message.date));
+        let mut found: Vec<Reaction> = Vec::new();
+        for reaction in own
+            .into_iter()
+            .filter_map(|message| message.reaction.clone())
+        {
+            if !found.contains(&reaction) {
+                found.push(reaction);
+            }
+        }
+        found.truncate(limit as usize);
         Ok(found)
     }
 

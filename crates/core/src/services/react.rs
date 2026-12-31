@@ -2,7 +2,7 @@
 //! the message is between.
 
 use super::{SendRequest, SendService};
-use crate::model::Reaction;
+use crate::model::{Message, OutboxJob, Reaction};
 use crate::rules::may_react;
 use crate::{CoreError, CoreResult, MessageId, OutboxJobId};
 
@@ -26,12 +26,16 @@ impl SendService {
             return refused("this message takes no reaction");
         }
         let put = self.store.reactions_to(&[target.id]).await?;
-        let own = put.iter().filter(|reaction| reaction.is_outgoing());
-        let own: Vec<&str> = own
-            .flat_map(|message| message.reaction.iter().flat_map(Reaction::emoji))
-            .collect();
-        if own.len() >= Reaction::MAX || own.contains(&reaction.text().as_str()) {
-            return refused("the user has put this emoji on it, or too many");
+        let sent = put.into_iter().filter(Message::is_outgoing);
+        let sent: Vec<Message> = sent.collect();
+        let emoji = sent.iter().filter_map(|message| message.reaction.as_ref());
+        let own: Vec<&str> = emoji.flat_map(Reaction::emoji).collect();
+        if own.contains(&reaction.text().as_str()) {
+            return refused("the user has put this emoji on it");
+        }
+        let unsent = self.unsent(&sent).await?;
+        if own.len() - unsent.len() >= Reaction::MAX {
+            return refused("the user has put too many emoji on it");
         }
         let request = SendRequest {
             conversation: target.conversation_id,
@@ -51,7 +55,35 @@ impl SendService {
         let mut request = self.as_composer_shows(request).await?;
         // Whatever the lock says: see `may_stand_on`.
         request.encrypted |= target.encryption.is_some();
-        self.deliver(request, Vec::new(), Some(reaction)).await
+        let job = self.deliver(request, Vec::new(), Some(reaction)).await?;
+        for before in unsent {
+            // If it went out meanwhile, there are two.
+            let _ = self.cancel(before).await;
+        }
+        Ok(job)
+    }
+
+    /// See [`Pulse::used_emoji`](crate::facade::Pulse::used_emoji).
+    pub async fn used_emoji(&self) -> CoreResult<Vec<String>> {
+        /// As many as the picker shows.
+        const LIMIT: u32 = 16;
+        let mut used: Vec<String> = Vec::new();
+        for reaction in self.store.own_reactions(LIMIT).await? {
+            for emoji in reaction.emoji() {
+                if !used.iter().any(|known| known == emoji) {
+                    used.push(emoji.to_owned());
+                }
+            }
+        }
+        Ok(used)
+    }
+
+    /// The jobs of those of the `reactions` that nobody can have yet.
+    async fn unsent(&self, reactions: &[Message]) -> CoreResult<Vec<OutboxJobId>> {
+        let ids: Vec<MessageId> = reactions.iter().map(|reaction| reaction.id).collect();
+        let jobs = self.store.jobs_for_messages(&ids).await?.into_iter();
+        let unsent = jobs.filter(OutboxJob::is_surely_unsent);
+        Ok(unsent.map(|job| job.id).collect())
     }
 }
 

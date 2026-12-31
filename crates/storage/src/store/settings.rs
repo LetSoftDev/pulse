@@ -5,7 +5,7 @@ use async_trait::async_trait;
 use pulse_core::CoreResult;
 use pulse_core::model::{
     Accent, DarkTheme, LanguageSetting, LightTheme, NotificationContent, OwnMessages, Rgb,
-    Settings, Theme,
+    Settings, SkinTone, Theme,
 };
 use pulse_core::ports::SettingsRepo;
 use rusqlite::{Connection, params};
@@ -29,6 +29,7 @@ const OWN_MESSAGES: &str = "appearance.own_messages";
 const LANGUAGE: &str = "appearance.language";
 const OPEN_AT_LOGIN: &str = "system.open_at_login";
 const SHOW_CONTACTS: &str = "system.show_contacts";
+const SKIN_TONE: &str = "emoji.skin_tone";
 
 #[async_trait]
 impl SettingsRepo for SqliteStore {
@@ -97,13 +98,14 @@ pub(super) fn load_settings(conn: &Connection) -> Result<Settings, StorageError>
             LANGUAGE => settings.language = enum_value(&value, LanguageSetting::parse, LANGUAGE)?,
             OPEN_AT_LOGIN => settings.open_at_login = flag(&value, OPEN_AT_LOGIN)?,
             SHOW_CONTACTS => settings.show_contacts = flag(&value, SHOW_CONTACTS)?,
+            SKIN_TONE => settings.skin_tone = enum_value(&value, SkinTone::parse, SKIN_TONE)?,
             _ => {}
         }
     }
     Ok(settings)
 }
 
-fn rows(settings: &Settings) -> [(&'static str, String); 15] {
+fn rows(settings: &Settings) -> [(&'static str, String); 16] {
     let n = &settings.notifications;
     let flag = |on: bool| if on { "1" } else { "0" }.to_owned();
     [
@@ -122,6 +124,7 @@ fn rows(settings: &Settings) -> [(&'static str, String); 15] {
         (LANGUAGE, settings.language.as_str().to_owned()),
         (OPEN_AT_LOGIN, flag(settings.open_at_login)),
         (SHOW_CONTACTS, flag(settings.show_contacts)),
+        (SKIN_TONE, settings.skin_tone.as_str().to_owned()),
     ]
 }
 

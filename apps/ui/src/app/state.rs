@@ -21,7 +21,7 @@ use super::row_menu::RowMenu;
 use super::send_later::SendingLater;
 use super::unsubscribe::Unsubscribing;
 use super::wipe::WipeStep;
-use crate::components::FileState;
+use crate::components::{FileState, PickerPlace};
 use crate::view::chat_search::Highlight;
 use crate::view::composer::Composer;
 use crate::view::refresh::Refresh;
@@ -125,6 +125,8 @@ pub struct AppState {
     pub removals: Signal<Vec<Removal>>,
     /// The open question before removing an account.
     pub removal_question: Signal<Option<RemovalQuestion>>,
+    /// The message all emoji are open for, and where they go.
+    pub picking_emoji: Signal<Option<(MessageId, PickerPlace)>>,
     /// Whether the dialog of the user's own accent is open.
     pub picking_accent: Signal<bool>,
     /// The open question before a key is made for an account.
@@ -197,6 +199,7 @@ impl AppState {
             uploads: Signal::new(Uploads::new()),
             removals: Signal::new(Vec::new()),
             removal_question: Signal::new(None),
+            picking_emoji: Signal::new(None),
             picking_accent: Signal::new(false),
             making_key: Signal::new(None),
             checking_key: Signal::new(None),

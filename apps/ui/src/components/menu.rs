@@ -12,11 +12,6 @@ use super::icon::{Icon, IconName};
 #[derive(Clone, Copy)]
 struct CloseMenu(EventHandler<()>);
 
-/// Closes the menu around the calling component, which is not a [`MenuItem`].
-pub(super) fn use_close_menu() -> EventHandler<()> {
-    use_context::<CloseMenu>().0
-}
-
 /// A disclosure, not an ARIA menu: the items are plain buttons in the tab
 /// order. Open, it stays until an item is chosen, a click lands beside it
 /// or Escape is pressed (focus goes back to the *More* button). The
@@ -138,14 +133,14 @@ pub fn ContextMenu(
 
 /// Gives an opened menu the keyboard focus, so Tab reaches its items and
 /// Escape closes it: in WebKit a click gives a button none.
-async fn take_focus(event: MountedEvent) {
+pub(super) async fn take_focus(event: MountedEvent) {
     let _ = event.data().set_focus(true).await;
 }
 
 /// Covers the window under an open menu: a click beside the menu closes
 /// it and does nothing else.
 #[component]
-fn MenuBackdrop(onclose: EventHandler<()>) -> Element {
+pub(super) fn MenuBackdrop(onclose: EventHandler<()>) -> Element {
     rsx! {
         div {
             class: "menu-backdrop",
@@ -167,7 +162,7 @@ pub fn MenuItem(
     onclick: EventHandler<()>,
     children: Element,
 ) -> Element {
-    let close = use_close_menu();
+    let close = use_context::<CloseMenu>().0;
     rsx! {
         button {
             r#type: "button",

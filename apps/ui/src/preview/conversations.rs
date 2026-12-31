@@ -13,12 +13,12 @@ use super::joining::{joined_timeline, receivers};
 use super::meetings::meetings_timeline;
 use super::newsletter::{newsletter_header, newsletter_timeline};
 use super::photos::{draft_files, files_timeline, table};
-use super::reactions::reactions_timeline;
+use super::reactions::{emoji_picker, reactions_timeline, undo_pill};
 use super::send_later::later_timeline;
 use super::sign_in_code::{codes_header, codes_timeline};
 use super::threads::{thread_header, thread_recipients, thread_timeline};
 use crate::components::{BlockedLine, Composer, ConfirmDialog};
-use crate::context::use_strings;
+use crate::context::{use_language, use_strings};
 use crate::i18n::Strings;
 use crate::screens::{ConversationPane, DesktopLayout, OriginalPane, Tab};
 use crate::view::address_choice::AddressChoice;
@@ -54,6 +54,8 @@ enum Shown {
     Codes,
     /// Reactions instead.
     Reactions,
+    /// The same with all emoji open for the last message.
+    Emoji,
     /// Messages for later instead.
     Later,
     /// Encrypted messages instead, the lock closed.
@@ -108,6 +110,10 @@ pub(super) fn conversation_codes() -> Element {
 
 pub(super) fn conversation_reactions() -> Element {
     conversation_screen(Shown::Reactions)
+}
+
+pub(super) fn conversation_emoji() -> Element {
+    conversation_screen(Shown::Emoji)
 }
 
 pub(super) fn conversation_later() -> Element {
@@ -226,7 +232,7 @@ fn conversation_screen(shown: Shown) -> Element {
         Shown::Thread => thread_timeline(s),
         Shown::Newsletter => newsletter_timeline(s),
         Shown::Codes => codes,
-        Shown::Reactions => reactions_timeline(s),
+        Shown::Reactions | Shown::Emoji => reactions_timeline(use_language()),
         Shown::Later => later_timeline(s),
         Shown::Meetings => meetings_timeline(s),
         Shown::Joined => joined_timeline(s),
@@ -244,6 +250,12 @@ fn conversation_screen(shown: Shown) -> Element {
         vec![table()]
     };
     let menu_open = shown == Shown::Menu;
+    let last = items.iter().rev().find_map(|item| match item {
+        TimelineItem::Message(bubble) => Some(bubble.id),
+        _ => None,
+    });
+    let picking_for = last.filter(|_| shown == Shown::Emoji);
+    let picker = picking_for.map(|_| emoji_picker(&items));
     let search = (shown == Shown::Search).then(|| friday_search(&items));
     let highlighted = search.as_ref().map(|search| Highlight {
         message: search.hits[0].id,
@@ -298,6 +310,8 @@ fn conversation_screen(shown: Shown) -> Element {
                     search,
                     highlighted,
                     replying_to,
+                    picking_for,
+                    toast: if shown == Shown::Reactions { undo_pill(s) } else { VNode::empty() },
                     items,
                     code_copied: copied,
                     has_more: true,
@@ -333,7 +347,7 @@ fn conversation_screen(shown: Shown) -> Element {
                     onmore: |()| {},
                     oncopy_code: |_| {},
                     onreact: |_| {},
-                    onunreact: |_| {},
+                    onpickemoji: |_| {},
                     onreply: |_| {},
                     onforward: |_| {},
                     onshow_original: |_| {},
@@ -349,6 +363,7 @@ fn conversation_screen(shown: Shown) -> Element {
                 }
             },
         }
+        {picker}
     }
 }
 

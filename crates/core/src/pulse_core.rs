@@ -493,6 +493,10 @@ impl Pulse for PulseCore {
         self.send.react(message, &emoji).await
     }
 
+    async fn used_emoji(&self) -> CoreResult<Vec<String>> {
+        self.send.used_emoji().await
+    }
+
     async fn resend_outbox(&self, job: OutboxJobId) -> CoreResult<()> {
         self.send.retry(job).await
     }

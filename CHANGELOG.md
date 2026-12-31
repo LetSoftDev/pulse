@@ -9,10 +9,11 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - Reactions: an emoji somebody puts on a message in Gmail, Fastmail or another program that
-  follows RFC 9078 stands under the message instead of coming as a mail of its own. It moves
-  the chat up, but is nothing unread. Put your own from the menu of a message; you can undo it
-  for a few seconds. People whose mail program knows no reactions get a short mail
-  with the emoji. On an encrypted message only a signed reaction is shown, and yours goes out
+  follows RFC 9078 stands on the message instead of coming as a mail of its own. It moves
+  the chat up, but is nothing unread. Put your own from the row that appears over a message;
+  *+* there, or *React…* in the message's menu, opens all emoji, with a search in English and
+  Russian, the ones you used last and a skin tone. *Undo* is there for a few seconds. People
+  whose mail program knows no reactions get a short mail: "Anna reacted 👍 to: …". On an encrypted message only a signed reaction is shown, and yours goes out
   encrypted. Works for mail that arrives from now on.
 - Names and photos from macOS Contacts: *Settings → General*, off until you turn it on, and
   then macOS asks for the permission. People have the names you gave them, in the chat list,

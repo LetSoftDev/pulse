@@ -87,6 +87,7 @@ fn Running() -> Element {
         async move { pulse.settings().await }
     });
     let language = use_language(&env, settings);
+    use_skin_tone(settings);
     let colours = settings
         .read()
         .as_ref()
@@ -139,6 +140,18 @@ fn use_language(env: &AppEnv, settings: Resource<CoreResult<Settings>>) -> Signa
         }
     });
     language
+}
+
+/// The skin tone of the emoji to choose from, provided like the language.
+fn use_skin_tone(settings: Resource<CoreResult<Settings>>) {
+    let mut tone = use_context_provider(|| Signal::new(Settings::default().skin_tone));
+    use_effect(move || {
+        if let Some(Ok(settings)) = &*settings.read()
+            && *tone.peek() != settings.skin_tone
+        {
+            tone.set(settings.skin_tone);
+        }
+    });
 }
 
 #[component]

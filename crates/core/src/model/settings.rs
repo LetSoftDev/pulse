@@ -99,6 +99,24 @@ string_enum! {
     }
 }
 
+string_enum! {
+    /// The skin tone of the hands and people among the emoji to choose from.
+    pub enum SkinTone {
+        /// Yellow, as emoji are.
+        Unset => "none",
+        /// The lightest.
+        Light => "light",
+        /// Between light and medium.
+        MediumLight => "medium_light",
+        /// In the middle.
+        Medium => "medium",
+        /// Between medium and dark.
+        MediumDark => "medium_dark",
+        /// The darkest.
+        Dark => "dark",
+    }
+}
+
 /// Desktop notification settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotificationSettings {
@@ -172,6 +190,8 @@ pub struct Settings {
     /// Whether people have the names and photos of the user's address book
     /// (ADR 0037). The system asks the user too.
     pub show_contacts: bool,
+    /// The skin tone of the emoji to choose from.
+    pub skin_tone: SkinTone,
 }
 
 impl Settings {
@@ -211,6 +231,7 @@ impl Default for Settings {
             language: LanguageSetting::System,
             open_at_login: true,
             show_contacts: false,
+            skin_tone: SkinTone::Unset,
         }
     }
 }

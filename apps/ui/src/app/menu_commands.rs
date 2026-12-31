@@ -131,6 +131,7 @@ pub(super) fn asks_something(state: AppState) -> bool {
         || state.delete_question.peek().is_some()
         || state.removal_question.peek().is_some()
         || *state.picking_accent.peek()
+        || state.picking_emoji.peek().is_some()
         || state.making_key.peek().is_some()
         || state.checking_key.peek().is_some()
         || state.unlocking.peek().is_some()

@@ -7,7 +7,8 @@ a window.
 
 - **Layout:** `assets/` (the design tokens in `tokens.css`, the
   styles of shared components in `components.css`, one more file for each
-  screen that needs its own, the Inter font in `fonts/`), `src/i18n/`
+  screen that needs its own, and for the emoji on messages, the Inter font in `fonts/`, the
+  emoji to choose from in `emoji/`), `src/i18n/`
   (typed strings, English and Russian), `src/view/` (plain functions: formatting, the
   conversation timeline, form validation, the composer, event refresh
   rules), `src/components/` (small presentational components),
@@ -34,6 +35,13 @@ a window.
   URL, because the WebView has no asset server. The OFL allows bundling
   the font with software; it must not be sold on its own. `cargo deny`
   checks crate licences only, so this note is the font's record.
+- **Emoji:** `assets/emoji/emoji.tsv` lists the emoji to choose from, with
+  short codes and names; the system's own font draws them. To add or rename
+  one, edit its line; the head of the file explains the columns. Emoji newer
+  than Unicode 14 are left out, since macOS 12 cannot draw them. Made from
+  gemoji 4.1.0 (MIT, `assets/emoji/LICENSE-gemoji.txt`) and the Russian
+  annotations of Unicode CLDR 46 (Unicode License,
+  `assets/emoji/LICENSE-unicode.txt`).
 - **Looking at the screens:** `cargo xtask preview` writes every screen
   (light and dark, English and Russian, some in other colours) as static HTML to `target/preview/`;
   open `target/preview/index.html` in a browser. The sample data is in

@@ -81,7 +81,9 @@ pub use message::{
 pub use notice::{Notice, SendProblem};
 pub use outbox::{InvalidTransition, OutboxJob, SendOutcome, retry_delay};
 pub use outbox_state::OutboxState;
-pub use outgoing::{Composition, OriginalMessage, OutgoingAttachment, OutgoingMessage};
+pub use outgoing::{
+    Composition, OriginalMessage, OutgoingAttachment, OutgoingMessage, OutgoingReaction,
+};
 pub use own_messages::OwnMessages;
 pub use peer_key::{FoundKey, KeyDecision, KeyState, PeerKey};
 pub use photo::{MAX_PHOTO_BYTES, PhotoPreview};
@@ -98,7 +100,7 @@ pub use remote::{
 pub use rgb::Rgb;
 pub use settings::{
     Accent, DarkTheme, LanguageSetting, LightTheme, NotificationContent, NotificationSettings,
-    Settings, Theme,
+    Settings, SkinTone, Theme,
 };
 pub use sync_state::FolderCursor;
 pub use unreadable::{

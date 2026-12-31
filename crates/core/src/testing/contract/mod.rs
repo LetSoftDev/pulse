@@ -187,6 +187,7 @@ macro_rules! store_contract_tests {
             a_decrypted_reaction_stops_counting,
             an_encrypted_message_takes_only_signed_reactions,
             the_users_own_reaction_is_no_message,
+            the_reactions_used_last_come_first,
             a_missing_chat_has_no_row,
             joined_addresses_share_a_chat_until_separated,
             the_main_address_can_be_separated,

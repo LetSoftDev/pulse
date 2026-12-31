@@ -213,6 +213,33 @@ fn outgoing(emoji: &str) -> OutgoingMessage {
     reply.into_reaction(Reaction::parse(emoji).unwrap())
 }
 
+/// It is what they see: the last of the alternatives.
+#[test]
+fn people_without_reactions_get_a_sentence() {
+    let sent = |name: Option<&str>, on: &str| {
+        let mut message = outgoing("👍");
+        message.from = mailbox(OWNER, name);
+        if let Some(reaction) = &mut message.reaction {
+            reaction.on = on.to_owned();
+        }
+        let raw = build_message(&message).unwrap();
+        let read = parse_message(&raw, Timestamp::from_millis(0)).unwrap();
+        assert_eq!(emoji(&read).as_deref(), Some("👍"));
+        let raw = mail_parser::MessageParser::default().parse(&raw).unwrap();
+        let html = raw
+            .root()
+            .parts()
+            .find(|part| part.is_content_type("text", "html"));
+        html.unwrap().text().unwrap().trim().to_owned()
+    };
+    assert_eq!(
+        sent(Some("Me & Co"), "Is 2 < 3?"),
+        "<p>Me &amp; Co reacted 👍 to: Is 2 &lt; 3?</p>"
+    );
+    let address = format!("<p>{OWNER} reacted 👍 to a message</p>");
+    assert_eq!(sent(None, ""), address);
+}
+
 #[test]
 fn what_pulse_sends_reads_as_one_in_every_form() {
     let raw = build_message(&outgoing("❤️")).unwrap();

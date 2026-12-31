@@ -22,6 +22,8 @@ const TOKENS_AND_COMPONENTS: &str = concat!(
     include_str!("../assets/appearance.css"),
     "\n",
     include_str!("../assets/people.css"),
+    "\n",
+    include_str!("../assets/reactions.css"),
 );
 
 /// Built once: the WebView has no asset server, so the font travels
@@ -115,13 +117,17 @@ mod tests {
             .collect();
         // The menu's place comes from `components/menu.rs`.
         // And the picked colour from `own_accent.rs` and `colour_sliders.rs` in
-        // `screens/settings`.
+        // `screens/settings`, and the places of emoji from
+        // `components/{reactions,emoji_picker}.rs`.
         let given = [
             "--menu-x",
             "--menu-y",
             "--menu-items",
             "--picked",
             "--brightest",
+            "--bar-top",
+            "--at-x",
+            "--at-y",
         ];
         for rest in css.split("var(").skip(1) {
             let (name, _) = rest.split_once([')', ',']).expect("var(…) ends");

@@ -177,10 +177,10 @@ fn debug_hides_people_text_and_file_names() {
     );
 }
 
-/// The emoji alone, in its place in the thread: neither the user's signature
-/// nor a word of the message it is on.
+/// The emoji in its place in the thread, with the first line of the message
+/// it is on, if that may be repeated: no signature, no quote.
 #[test]
-fn a_reaction_repeats_nothing() {
+fn a_reaction_repeats_a_line_at_most() {
     let reply = OutgoingMessage {
         reaction: None,
         message_id: "new@pulse.example".into(),
@@ -199,7 +199,9 @@ fn a_reaction_repeats_nothing() {
     let reaction = Reaction::parse("👍").unwrap();
     let mail = reply.clone().into_reaction(reaction.clone());
     assert_eq!(mail.body_text, "👍");
-    assert_eq!(mail.reaction, Some(reaction));
+    let sent = mail.reaction.as_ref().unwrap();
+    assert_eq!(sent.reaction, reaction);
+    assert_eq!(sent.on, "secret numbers");
     assert_eq!(mail.signature, None);
     let Composition::Reply {
         in_reply_to,
@@ -210,5 +212,13 @@ fn a_reaction_repeats_nothing() {
         panic!("not a reply");
     };
     assert!(in_reply_to.is_some() && original.is_none());
-    assert_eq!(mail.envelope().reaction, None, "nor on the outside");
+    assert!(mail.envelope().reaction.is_none(), "not on the outside");
+
+    let mut encrypted = self::original();
+    encrypted.encryption = Some(crate::model::Encryption::Signed);
+    let reply = OutgoingMessage {
+        composition: Composition::reply_to(&encrypted, false),
+        ..reply
+    };
+    assert_eq!(reply.into_reaction(reaction).reaction.unwrap().on, "");
 }

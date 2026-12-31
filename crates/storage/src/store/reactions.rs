@@ -4,8 +4,8 @@
 use std::sync::LazyLock;
 
 use pulse_core::MessageId;
-use pulse_core::model::Message;
-use rusqlite::Connection;
+use pulse_core::model::{Direction, Message, Reaction};
+use rusqlite::{Connection, params};
 
 use super::codec::id_list;
 use super::rows::{MESSAGE_COLUMNS, load_message_details, message_from_row};
@@ -83,6 +83,24 @@ pub(super) fn reactions_to(
         found.push(message);
     }
     Ok(found)
+}
+
+/// The contract of [`MessageRepo::own_reactions`](pulse_core::ports::MessageRepo::own_reactions).
+/// Reads `messages_reactions` whole: there are few.
+pub(super) fn own_reactions(conn: &Connection, limit: u32) -> Result<Vec<Reaction>, StorageError> {
+    let rows: Vec<String> = conn
+        .prepare_cached(
+            "SELECT reaction FROM messages WHERE reaction IS NOT NULL AND direction = ?1
+             GROUP BY reaction ORDER BY MAX(date) DESC LIMIT ?2",
+        )?
+        .query_map(params![Direction::Outgoing.as_str(), limit], |row| {
+            row.get(0)
+        })?
+        .collect::<Result<_, _>>()?;
+    Ok(rows
+        .iter()
+        .filter_map(|text| Reaction::parse(text))
+        .collect())
 }
 
 #[cfg(test)]

@@ -6,7 +6,8 @@ use mail_builder::headers::content_type::ContentType;
 use mail_builder::headers::raw::Raw;
 use mail_builder::mime::MimePart;
 use mail_parser::{Message, MessagePart, PartKind};
-use pulse_core::model::{MessageContent, Reaction};
+use pulse_core::Mailbox;
+use pulse_core::model::{MessageContent, OutgoingReaction, Reaction};
 use pulse_core::rules::is_emoji;
 use serde_json::Value;
 
@@ -136,19 +137,32 @@ fn stands_alone(message: &Message<'_>, part: &MessagePart<'_>) -> bool {
             && whole.children().any(|child| child.id() == part.id())
 }
 
-/// The part that carries `reaction`: for programs that know RFC 9078, for
-/// Gmail, and last the richest one, for those that know neither.
+/// The part that carries the `reaction` of `from`: for programs that know
+/// RFC 9078, for Gmail, and last the richest one, for people whose program
+/// knows neither. They get a sentence.
 pub(crate) fn reaction_part(
-    reaction: &Reaction,
+    OutgoingReaction { reaction, on }: &OutgoingReaction,
+    from: &Mailbox,
     marked: impl FnOnce(ContentType<'static>) -> ContentType<'static>,
 ) -> MimePart<'static> {
     let emoji = reaction.text();
     let json = serde_json::json!({ "version": GMAIL_VERSION, "emoji": emoji }).to_string();
-    let html = format!("<p>{emoji}</p>");
+    let who = from.name.as_deref().unwrap_or(from.address.as_str());
+    let sentence = match on.as_str() {
+        "" => format!("{who} reacted {emoji} to a message"),
+        on => format!("{who} reacted {emoji} to: {on}"),
+    };
+    let html = format!("<p>{}</p>", as_html(&sentence));
     let parts = vec![
         MimePart::new("text/plain", emoji).header("Content-Disposition", Raw::new(DISPOSITION)),
         MimePart::new(format!("text/{GMAIL_SUBTYPE}"), json),
         MimePart::new("text/html", html),
     ];
     MimePart::new(marked(ContentType::new("multipart/alternative")), parts)
+}
+
+fn as_html(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }

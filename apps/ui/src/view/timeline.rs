@@ -218,7 +218,9 @@ fn bubble(
     let goes_out = goes_out.map(|at| (s.goes_out)(&moment(at, now, tz, s)));
     let time_line = match (outgoing, status) {
         (true, MessageStatus::Sending) if goes_out.is_some() => goes_out.unwrap_or_default(),
-        (true, MessageStatus::Sending) if waits(view) => format!("{time}, {}", s.status_waiting),
+        (true, MessageStatus::Sending) if view.outbox.as_ref().is_some_and(waits) => {
+            format!("{time}, {}", s.status_waiting)
+        }
         (true, MessageStatus::Sending) => format!("{time}, {}", s.status_sending),
         (true, MessageStatus::Sent) => format!("{time}, {}", s.status_sent),
         _ => time,
@@ -311,10 +313,8 @@ pub(super) fn failure_reason(job: &OutboxJob, s: &Strings) -> Option<String> {
 
 /// Whether an attempt failed and the next one is yet to come: "sending"
 /// would promise too much.
-fn waits(view: &MessageView) -> bool {
-    view.outbox
-        .as_ref()
-        .is_some_and(|job| job.state == OutboxState::Queued && job.last_error.is_some())
+pub(super) fn waits(job: &OutboxJob) -> bool {
+    job.state == OutboxState::Queued && job.last_error.is_some()
 }
 
 /// The message `view` replies to, when it is on the `page`.

@@ -337,6 +337,14 @@ impl OutboxJob {
         self.reconcile_checks > 0
     }
 
+    /// Whether nobody can have the mail: sending it has not begun, or failed
+    /// for good, and no earlier attempt may have got through.
+    #[must_use]
+    pub const fn is_surely_unsent(&self) -> bool {
+        matches!(self.state, OutboxState::Queued | OutboxState::Failed)
+            && !self.may_be_sent_already()
+    }
+
     /// Whether the last attempt was stopped before the server had the
     /// message ([`SendOutcome::Stopped`]): nothing went wrong or out.
     #[must_use]
@@ -569,6 +577,24 @@ mod tests {
         assert_eq!(job.attempts, 0);
         assert!(job.is_due(at(5)));
         assert!(job.may_be_sent_already());
+    }
+
+    #[test]
+    fn what_may_have_gone_out_once_is_not_surely_unsent() {
+        let mut job = job();
+        assert!(job.is_surely_unsent());
+        for state in [
+            OutboxState::Sending,
+            OutboxState::Accepted,
+            OutboxState::Uncertain,
+        ] {
+            assert!(!job_in(state).is_surely_unsent(), "{state:?}");
+        }
+        assert!(job_in(OutboxState::Failed).is_surely_unsent());
+        // Nobody knew, the user sent it again, and that was refused.
+        job.state = OutboxState::Failed;
+        job.reconcile_checks = 1;
+        assert!(!job.is_surely_unsent());
     }
 
     #[test]

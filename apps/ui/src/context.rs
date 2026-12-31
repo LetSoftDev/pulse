@@ -1,7 +1,8 @@
-//! What every component may read from context: the language and whether
-//! the window has focus.
+//! What every component may read from context: the language, the skin tone
+//! of emoji and whether the window has focus.
 
 use dioxus::prelude::*;
+use pulse_core::model::SkinTone;
 
 use crate::i18n::{Language, Strings};
 
@@ -16,6 +17,13 @@ pub fn use_strings() -> &'static Strings {
 #[must_use]
 pub fn use_language() -> Language {
     try_use_context::<Signal<Language>>().map_or(Language::English, |language| language())
+}
+
+/// The skin tone of the emoji to choose from; the app root provides it like
+/// the language.
+#[must_use]
+pub fn use_skin_tone() -> SkinTone {
+    try_use_context::<Signal<SkinTone>>().map_or(SkinTone::Unset, |tone| tone())
 }
 
 /// Whether the window has focus; the client keeps it current (plan I5).

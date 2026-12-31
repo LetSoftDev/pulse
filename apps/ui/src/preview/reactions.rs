@@ -1,5 +1,5 @@
-//! The reactions screen of the gallery: emoji on both sides of a chat, two of
-//! the user's own not out yet, and the menu row to put one.
+//! Reactions in the gallery: emoji on both sides of a chat, two of the user's
+//! own not out yet, the row over a message and the dialog with all emoji.
 
 use dioxus::prelude::*;
 use pulse_core::Mailbox;
@@ -7,10 +7,11 @@ use pulse_core::model::{OutboxState, PeopleBook};
 use pulse_core::views::{MessageView, ReactionView};
 
 use super::fixtures::{NOW, address, at, message, put, with_job, zone};
-use crate::components::EmojiPicker;
-use crate::i18n::Strings;
-use crate::view::reactions::{OfferedEmoji, fill, offered_for};
-use crate::view::timeline::{TimelineItem, build};
+use crate::components::{Bubble, EmojiPicker, PickerPlace, UndoPill};
+use crate::context::use_language;
+use crate::i18n::{Language, Strings};
+use crate::view::reactions::{Wording, fill};
+use crate::view::timeline::{BubbleView, TimelineItem, build};
 
 /// The user's `emoji` with an outbox job in `state`.
 fn on_its_way(emoji: &str, state: OutboxState) -> ReactionView {
@@ -63,23 +64,76 @@ fn messages() -> Vec<MessageView> {
 
 /// Anna's conversation with reactions.
 #[must_use]
-pub fn reactions_timeline(s: &Strings) -> Vec<TimelineItem> {
+pub fn reactions_timeline(language: Language) -> Vec<TimelineItem> {
     let messages = messages();
-    let mut items = build(&messages, None, NOW, &zone(), s);
-    fill(&mut items, &messages, &PeopleBook::default(), false, s);
+    let mut items = build(&messages, None, NOW, &zone(), language.strings());
+    let wording = Wording {
+        book: &PeopleBook::default(),
+        thread: false,
+        language,
+    };
+    fill(&mut items, &messages, wording);
     items
 }
 
-/// The row of emoji as the menu of a message shows it, one already put.
-pub(super) fn emoji_picker() -> Element {
-    let offered: Vec<OfferedEmoji> = offered_for(&[put("❤️", true)]);
+/// *Undo* over the end of the conversation.
+pub(super) fn undo_pill(s: &Strings) -> Element {
     rsx! {
-        crate::components::menu::ContextMenu {
-            label: "",
-            at: crate::components::menu::MenuPoint { x: 24.0, y: 24.0 },
-            items: 1,
+        UndoPill { text: (s.you_reacted)("😂"), left: (s.sends_in)(4), onundo: |()| {} }
+    }
+}
+
+/// All emoji, over the last message of `items`.
+pub(super) fn emoji_picker(items: &[TimelineItem]) -> Element {
+    let reactions = last(items)
+        .map(|bubble| bubble.reactions)
+        .unwrap_or_default();
+    rsx! {
+        EmojiPicker {
+            place: PickerPlace { x: 556.0, y: 560.0, from_right: false },
+            used: vec!["🙏".to_owned(), "🔥".to_owned()],
+            reactions,
+            ontap: |_| {},
+            ontone: |_| {},
             onclose: |()| {},
-            EmojiPicker { offered, onpick: |_| {} }
+        }
+    }
+}
+
+fn last(items: &[TimelineItem]) -> Option<BubbleView> {
+    items.iter().rev().find_map(|item| match item {
+        TimelineItem::Message(bubble) => Some((**bubble).clone()),
+        _ => None,
+    })
+}
+
+/// The row of emoji over a message of each side.
+pub(super) fn quick_reactions() -> Element {
+    let items = reactions_timeline(use_language());
+    let bubbles = items.into_iter().filter_map(|item| match item {
+        TimelineItem::Message(bubble) => Some(*bubble),
+        _ => None,
+    });
+    rsx! {
+        div { class: "timeline", style: "padding-top: 80px; gap: 80px",
+            for bubble in bubbles {
+                Bubble {
+                    key: "{bubble.id}",
+                    bubble,
+                    hovered: true,
+                    onreply: |()| {},
+                    onforward: |()| {},
+                    onshow_original: |()| {},
+                    onsave_original: |()| {},
+                    onblock: |_| {},
+                    ondelete: |()| {},
+                    ondecrypt: |()| {},
+                    onfile: |_| {},
+                    onretry: |_| {},
+                    onedit: |_| {},
+                    onconfirm: |_| {},
+                }
+            }
         }
     }
 }

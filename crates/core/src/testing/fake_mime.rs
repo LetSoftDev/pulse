@@ -217,7 +217,7 @@ impl MimeCodec for FakeMimeCodec {
             let _ = write!(out, "In-Reply-To: <{id}>\r\n");
         }
         if let Some(reaction) = &message.reaction {
-            let _ = write!(out, "Reaction: {}\r\n", reaction.text());
+            let _ = write!(out, "Reaction: {}\r\n", reaction.reaction.text());
         }
         if let Some(signature) = &message.signature {
             let _ = write!(out, "Signature: {}\r\n", signature.escape_default());

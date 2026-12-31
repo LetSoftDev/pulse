@@ -82,7 +82,7 @@ pub(crate) fn content<'x>(
     marked: impl FnOnce(ContentType<'static>) -> ContentType<'static>,
 ) -> MimePart<'x> {
     if let Some(reaction) = &message.reaction {
-        return reaction_part(reaction, marked);
+        return reaction_part(reaction, &message.from, marked);
     }
     let text = || ContentType::new("text/plain").attribute("charset", "utf-8");
     if message.attachments.is_empty() {

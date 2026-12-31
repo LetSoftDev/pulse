@@ -4,19 +4,17 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use dioxus::html::ScrollBehavior;
-use dioxus::html::geometry::PixelsVector2D;
 use dioxus::prelude::*;
 use pulse_core::ConversationId;
 use pulse_core::model::Category;
 
+use crate::components::into_sight::scroll_into_sight;
 use crate::components::{
     ChatRow, Icon, IconButton, IconName, MenuPoint, NothingFound, SearchField, Segmented,
 };
 use crate::context::use_strings;
 use crate::view::chat_rows::ChatRowView;
 use crate::view::keys::{NavKey, list_move};
-use crate::view::scrolling::out_of_sight;
 
 pub use crate::view::chat_menu::CATEGORIES;
 
@@ -189,8 +187,7 @@ fn ChatRows(
 }
 
 /// Scrolls `list` so far that the row of the chat just opened is seen: a key
-/// opens chats that are out of sight. Measured here, since Dioxus 0.7 loses
-/// the option of `scrollIntoView` that leaves a row in sight alone.
+/// opens chats that are out of sight.
 fn show_row(
     mounted: Signal<HashMap<ConversationId, Rc<MountedData>>>,
     list: Signal<Option<Rc<MountedData>>>,
@@ -200,21 +197,7 @@ fn show_row(
     let (Some(row), Some(list)) = (row, list.peek().clone()) else {
         return;
     };
-    spawn(async move {
-        // Best effort: a renderer that cannot measure leaves the list.
-        let (Ok(row), Ok(shown), Ok(offset)) = (
-            row.get_client_rect().await,
-            list.get_client_rect().await,
-            list.get_scroll_offset().await,
-        ) else {
-            return;
-        };
-        let missing = out_of_sight(row.y_range(), shown.y_range());
-        if missing != 0.0 {
-            let to = PixelsVector2D::new(offset.x, offset.y + missing);
-            let _ = list.scroll(to, ScrollBehavior::Instant).await;
-        }
-    });
+    spawn(scroll_into_sight(row, list));
 }
 
 /// Moves the focus from row `index` as `key` asks.

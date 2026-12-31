@@ -5,6 +5,7 @@ use std::fmt;
 
 use crate::model::{Message, Reaction};
 use crate::rules::{is_fallback_message_id, reply_references};
+use crate::views::preview_of;
 use crate::{Mailbox, Timestamp};
 
 /// A message to send. The codec builds MIME from it; the local copy the
@@ -35,7 +36,7 @@ pub struct OutgoingMessage {
     pub body_text: String,
     /// What it puts on the message it answers, if it is a reaction
     /// ([`Self::into_reaction`]).
-    pub reaction: Option<Reaction>,
+    pub reaction: Option<OutgoingReaction>,
     /// Goes under the text, above what is quoted or forwarded.
     pub signature: Option<String>,
     /// New message, reply or forward.
@@ -46,17 +47,35 @@ pub struct OutgoingMessage {
     pub key: Option<Vec<u8>>,
 }
 
+/// A reaction to send. No `Debug`: it repeats a message.
+#[derive(Clone, PartialEq, Eq)]
+pub struct OutgoingReaction {
+    /// The emoji.
+    pub reaction: Reaction,
+    /// The first line of the message it is put on; empty if it has none, or
+    /// must not be repeated ([`Message::may_be_quoted`]).
+    pub on: String,
+}
+
 /// The subject of an encrypted message as others see it (RFC 9788).
 const HIDDEN_SUBJECT: &str = "[...]";
 
 impl OutgoingMessage {
-    /// This reply as a `reaction` to the message it answers: nothing of what
-    /// that one says is repeated for an emoji.
+    /// This reply as a `reaction` to the message it answers. Of what that one
+    /// says it repeats a line at most, for people whose program knows no
+    /// reactions.
     #[must_use]
     pub fn into_reaction(self, reaction: Reaction) -> Self {
+        let on = match &self.composition {
+            Composition::Reply {
+                original: Some(original),
+                ..
+            } => preview_of(&original.body_text),
+            _ => String::new(),
+        };
         Self {
             body_text: reaction.text(),
-            reaction: Some(reaction),
+            reaction: Some(OutgoingReaction { reaction, on }),
             signature: None,
             composition: self.composition.place(),
             ..self

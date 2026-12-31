@@ -262,7 +262,8 @@ stores); `NoticeService` leaves their mail out.
 **Reactions (ADR 0038).** An emoji on a message is a `Message` with `reaction` set. Which
 message it stands on is looked up at every read (`store/reactions.rs`, `State::target_of` in
 the memory store), never stored; one that stands on none is shown as a message.
-`services/message_views.rs` puts them on the page, `view/reactions.rs` draws them, and
+`services/message_views.rs` puts them on the page, `view/reactions.rs` words them,
+`view/emoji.rs` knows all emoji to choose from, and
 `services/react.rs` sends one. `pulse-mime` `reaction.rs` reads and writes both formats.
 
 **Names from the address book (ADR 0037).** `AddressBookService` keeps the last `PeopleBook`

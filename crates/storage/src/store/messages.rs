@@ -15,7 +15,7 @@ use super::SqliteStore;
 use super::codec::{first_row, id_list, limit, parse, text, to_i64};
 use super::ingest::ingest;
 use super::keys::close_lock;
-use super::reactions::{reactions_to, stands_alone};
+use super::reactions::{own_reactions, reactions_to, stands_alone};
 use super::rows::{
     MESSAGE_COLUMNS, attachment_from_row, insert_attachments, load_message, load_message_details,
     message_from_row,
@@ -79,6 +79,10 @@ impl MessageRepo for SqliteStore {
     async fn reactions_to(&self, ids: &[MessageId]) -> CoreResult<Vec<Message>> {
         let ids = ids.to_vec();
         Ok(self.db.read(move |conn| reactions_to(conn, &ids)).await?)
+    }
+
+    async fn own_reactions(&self, limit: u32) -> CoreResult<Vec<Reaction>> {
+        Ok(self.db.read(move |conn| own_reactions(conn, limit)).await?)
     }
 
     async fn message_ids(&self, conversation: ConversationId) -> CoreResult<Vec<MessageId>> {

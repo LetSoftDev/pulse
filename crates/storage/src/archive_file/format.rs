@@ -16,7 +16,7 @@ use pulse_core::model::{
     Accent, Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft,
     ArchivedFile, Category, ConversationKey, DarkTheme, Endpoint, JoinedAddress, LanguageSetting,
     LightTheme, Lock, NotificationContent, NotificationSettings, OwnMessages, ProviderKind,
-    Reminder, Rgb, Security, Settings, SignInKind, Theme,
+    Reminder, Rgb, Security, Settings, SignInKind, SkinTone, Theme,
 };
 use pulse_core::ports::ExportFileError;
 use pulse_core::{EmailAddress, Mailbox, Secret, Timestamp};
@@ -90,6 +90,8 @@ struct SettingsV1 {
     language: String,
     #[serde(default = "open_at_login_default")]
     open_at_login: bool,
+    #[serde(default)]
+    skin_tone: Option<String>,
 }
 
 fn undo_send_default() -> bool {
@@ -364,6 +366,7 @@ impl From<Settings> for SettingsV1 {
             own_messages: Some(settings.own_messages.to_string()),
             language: settings.language.as_str().to_owned(),
             open_at_login: settings.open_at_login,
+            skin_tone: Some(settings.skin_tone.as_str().to_owned()),
         }
     }
 }
@@ -394,6 +397,7 @@ impl TryFrom<SettingsV1> for Settings {
             )?,
             language: parsed(LanguageSetting::parse(&settings.language))?,
             open_at_login: settings.open_at_login,
+            skin_tone: later(settings.skin_tone, SkinTone::parse, default.skin_tone)?,
             // Not in the file: the permission belongs to a Mac, and only the
             // switch may have macOS ask for it (ADR 0037).
             show_contacts: default.show_contacts,

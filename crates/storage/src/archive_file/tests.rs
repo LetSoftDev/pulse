@@ -4,7 +4,7 @@ use pulse_core::model::{
     Accent, Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft,
     ArchivedFile, Category, ConversationKey, DarkTheme, Endpoint, JoinedAddress, LanguageSetting,
     LightTheme, Lock, NotificationContent, NotificationSettings, OwnMessages, ProviderKind,
-    Reminder, Rgb, Security, Settings, SignInKind, Theme,
+    Reminder, Rgb, Security, Settings, SignInKind, SkinTone, Theme,
 };
 use pulse_core::ports::{ArchiveCodec, ExportFileError};
 use pulse_core::testing::fixtures::{addr, mailbox};
@@ -61,6 +61,7 @@ fn archive() -> Archive {
             language: LanguageSetting::Russian,
             open_at_login: false,
             show_contacts: false,
+            skin_tone: SkinTone::Medium,
         },
         accounts: vec![ArchivedAccount {
             address: addr("anna@corp.example"),
@@ -364,6 +365,7 @@ async fn a_file_without_the_later_fields_opens() {
         r##""own_accent":"#2481CC","##,
         r##""own_messages":"#3DF8F1","##,
         r#","open_at_login":false"#,
+        r#","skin_tone":"medium""#,
         r#","aliases":["sales@corp.example"]"#,
         r#","signature":"Anna\nCorp Ltd""#,
         r#","pinned":true"#,
@@ -385,6 +387,7 @@ async fn a_file_without_the_later_fields_opens() {
     assert_eq!(opened.settings.own_accent, Settings::DEFAULT_OWN_ACCENT);
     assert_eq!(opened.settings.own_messages, OwnMessages::Accent);
     assert!(opened.settings.open_at_login);
+    assert_eq!(opened.settings.skin_tone, SkinTone::Unset);
     assert!(opened.accounts[0].aliases.is_empty());
     assert_eq!(opened.accounts[0].signature, None);
     let [conversation] = &opened.conversations[..] else {

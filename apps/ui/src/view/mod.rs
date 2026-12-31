@@ -14,6 +14,8 @@ pub mod chat_search;
 pub mod codes;
 pub mod colour_picker;
 pub mod composer;
+pub mod emoji;
+pub mod emoji_grid;
 pub mod encryption;
 pub mod export;
 pub mod file_list;

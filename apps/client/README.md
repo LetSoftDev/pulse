@@ -130,7 +130,7 @@ Pulse quit.
   a minute. Refuse it once too (System Settings, *Privacy & Security*): the switch says so.
 
 - **Reactions** (ADR 0038): with an account at Gmail, put an emoji on a message of yours from
-  Gmail's web page and see it under the message; then put one from Pulse and see that Gmail
+  Gmail's web page and see it on the message; then put one from Pulse and see that Gmail
   shows it on the message, not as a mail.
 
 - **Signing:** the bundle is signed ad hoc (`codesign -s -`, which comes

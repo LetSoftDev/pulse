@@ -24,11 +24,11 @@ use super::lock;
 use super::original::{self, OriginalContainer};
 use super::pages::{Pages, load_older, use_pages};
 use super::previews::use_previews;
-use super::reactions;
+use super::reactions::{self, EmojiPickerContainer, HeldReactionContainer, use_emoji_picking};
 use super::state::AppState;
 use super::take_back::take_back;
 use crate::components::{BlockedLine, FileRequest};
-use crate::context::{use_strings, use_window_focus};
+use crate::context::{use_language, use_strings, use_window_focus};
 use crate::i18n::{Strings, error_text};
 use crate::screens::ConversationPane;
 use crate::view::addresses;
@@ -43,7 +43,10 @@ use crate::view::files::eml_name;
 use crate::view::meetings;
 use crate::view::names;
 use crate::view::photos;
-use crate::view::reactions::{fill as fill_reactions, without_offer};
+use crate::view::reactions::{
+    HeldReaction, ReactionTap, Wording, close as close_reactions, fill as fill_reactions,
+    on_message,
+};
 use crate::view::read_marks::Visit;
 use crate::view::subjects;
 use crate::view::timeline::{QuoteView, build, quote};
@@ -56,6 +59,7 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
     let env = use_context::<AppEnv>();
     let state = use_context::<AppState>();
     let s = use_strings();
+    let language = use_language();
     let header = use_header(env.pulse.clone(), id, state);
     let pages = use_pages(env.pulse.clone(), id, state);
     use_mark_read(env.pulse.clone(), id, (header, pages), state);
@@ -65,6 +69,7 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
     chat_search::use_jump(env.pulse.clone(), id, pages, state, s);
     let codes = use_memo(move || codes::codes(&pages.messages.read()));
     let code_copied = use_signal(Copied::default);
+    let mut picking = use_emoji_picking(state, pages.messages);
     let reply_to = use_memo(move || state.composer.read().reply_to);
     let item = match &*header.read() {
         Some(Ok(item)) => item.clone(),
@@ -100,10 +105,15 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
             authors::fill(&mut items, &messages, blocked);
         }
         names::fill(&mut items, &messages, &book, s);
-        fill_reactions(&mut items, &messages, &book, thread, s);
+        let wording = Wording {
+            book: &book,
+            thread,
+            language,
+        };
+        fill_reactions(&mut items, &messages, wording);
         if item.blocked {
             without_reply(&mut items);
-            without_offer(&mut items);
+            close_reactions(&mut items);
         }
         uploads::fill(&mut items, &messages, &state.uploads.read(), s);
         fill_encryption(&mut items, &state.decrypting.read());
@@ -117,6 +127,11 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
         let open_answer = answers_encrypted(&messages, reply_to());
         (items, reply, open_answer, has_incoming)
     };
+    let picked = picking().and_then(|(message, place)| {
+        let reactions = on_message(&items, message)?.clone();
+        Some((message, place, reactions))
+    });
+    let held = HeldReaction::latest(&pages.messages.read(), now);
     let found = hits.read().clone().flatten();
     let search = chat_search::view(state, found.as_deref(), now, tz, s);
     let on = PaneHandlers::new(&env, state, (id, account), pages, now, s);
@@ -129,12 +144,18 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
             search,
             highlighted: (state.highlight)(),
             replying_to: reply_to(),
+            picking_for: picked.as_ref().map(|(message, ..)| *message),
             items,
             has_more: (pages.more)(),
             loading_more: (pages.loading)(),
             notice: (state.notice)(),
             file_states: (state.files)(),
             code_copied: code_copied().message,
+            toast: rsx! {
+                if let Some(held) = held {
+                    HeldReactionContainer { key: "{held.job}", held, onundo: on.unreact }
+                }
+            },
             composer: rsx! {
                 if item.blocked {
                     BlockedLine { onunblock: move |()| on.chat.call(ChatAction::Unblock) }
@@ -147,7 +168,7 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
             onmore: on.more,
             oncopy_code: move |code| copy_code(&env.platform.copy_text, state, code, code_copied, s),
             onreact: on.react,
-            onunreact: on.unreact,
+            onpickemoji: move |picked| picking.set(Some(picked)),
             onreply: on.reply,
             onforward: on.forward,
             onshow_original: on.show_original,
@@ -160,6 +181,14 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
             onedit: on.edit,
             onconfirm: on.confirm,
             ondropfiles: on.drop_files,
+        }
+        if let Some((message, place, reactions)) = picked {
+            EmojiPickerContainer {
+                place,
+                reactions,
+                ontap: move |tap| on.react.call((message, tap)),
+                onclose: move |()| reactions::stop_picking(state),
+            }
         }
         if shown {
             OriginalContainer { onsave: on.save_original }
@@ -209,7 +238,7 @@ struct PaneHandlers {
     chat: EventHandler<ChatAction>,
     search: EventHandler<ChatSearchEvent>,
     more: EventHandler<()>,
-    react: EventHandler<(MessageId, String)>,
+    react: EventHandler<(MessageId, ReactionTap)>,
     unreact: EventHandler<OutboxJobId>,
     reply: EventHandler<MessageId>,
     forward: EventHandler<MessageId>,
@@ -254,8 +283,14 @@ impl PaneHandlers {
             more: EventHandler::new(move |()| {
                 spawn(load_older(env_more.pulse.clone(), id, pages));
             }),
-            react: EventHandler::new(move |put| {
-                spawn(reactions::react(env_react.pulse.clone(), put, state, s));
+            react: EventHandler::new(move |(message, tap)| {
+                let pulse = env_react.pulse.clone();
+                match tap {
+                    ReactionTap::Put(emoji) => {
+                        spawn(reactions::react(pulse, (message, emoji), state, s))
+                    }
+                    ReactionTap::TakeOff(job) => spawn(reactions::cancel(pulse, job, state, s)),
+                };
             }),
             unreact: EventHandler::new(move |job| {
                 spawn(reactions::cancel(env_unreact.pulse.clone(), job, state, s));

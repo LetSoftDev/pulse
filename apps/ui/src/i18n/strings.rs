@@ -286,8 +286,62 @@ strings! {
         you_prefix,
         /// For screen readers: the emoji under a message.
         reactions,
-        /// For screen readers: the emoji in the menu of a message.
+        /// For screen readers: the row of emoji over a message.
         react,
+        /// The menu item of a message that opens all emoji.
+        react_more,
+        /// Under a message: the user's emoji did not go out.
+        reaction_failed,
+        /// Under a message: nobody knows whether the emoji went out.
+        reaction_uncertain,
+        /// About an emoji of the user's that went out.
+        reaction_stays,
+        /// For screen readers: the dialog with all emoji.
+        emoji,
+        /// Button: opens the dialog with all emoji.
+        all_emoji,
+        /// The search field among all emoji.
+        emoji_search,
+        /// Heading: the emoji a search found.
+        emoji_found,
+        /// Heading: the emoji used last.
+        emoji_frequent,
+        /// For screen readers: the groups of emoji.
+        emoji_groups,
+        /// The tab with the emoji used last.
+        emoji_recent,
+        /// A group of emoji.
+        emoji_smileys,
+        /// A group of emoji.
+        emoji_people,
+        /// A group of emoji.
+        emoji_nature,
+        /// A group of emoji.
+        emoji_food,
+        /// A group of emoji.
+        emoji_activity,
+        /// A group of emoji.
+        emoji_travel,
+        /// A group of emoji.
+        emoji_objects,
+        /// A group of emoji.
+        emoji_symbols,
+        /// A group of emoji.
+        emoji_flags,
+        /// Button: chooses the skin tone of emoji.
+        skin_tone,
+        /// A skin tone: the yellow of emoji.
+        tone_none,
+        /// A skin tone.
+        tone_light,
+        /// A skin tone.
+        tone_medium_light,
+        /// A skin tone.
+        tone_medium,
+        /// A skin tone.
+        tone_medium_dark,
+        /// A skin tone.
+        tone_dark,
         /// Preview of a failed send.
         not_sent,
         /// Preview of an uncertain send.
@@ -1218,11 +1272,11 @@ strings! {
         remove_file: fn(&str) -> String,
         /// "Copy code 482913": the button under a message with a sign-in code.
         copy_code: fn(&str) -> String,
-        /// "React with 👍": an emoji in the menu of a message.
-        react_with: fn(&str) -> String,
-        /// "Undo 👍": while the user's reaction has not gone out.
-        undo_reaction: fn(&str) -> String,
-        /// "👍 not sent": under the message, and as a preview.
+        /// "You reacted 👍": beside *Undo*, while it has not gone out.
+        you_reacted: fn(&str) -> String,
+        /// "sends in 4 s": how long there is to undo.
+        sends_in: fn(i64) -> String,
+        /// "👍 not sent": the preview of a chat.
         reaction_not_sent: fn(&str) -> String,
         /// "👍: status unknown".
         reaction_unknown: fn(&str) -> String,

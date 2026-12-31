@@ -6,7 +6,9 @@ use async_trait::async_trait;
 
 use super::InMemoryStore;
 use super::state::to_usize;
-use crate::model::{Category, CategorySource, Conversation, ConversationKey, Lock, Reminder};
+use crate::model::{
+    Category, CategorySource, Conversation, ConversationKey, Direction, Lock, Reminder,
+};
 use crate::ports::ConversationRepo;
 use crate::views::{ChatListItem, ChatListQuery, preview_of};
 use crate::{AccountId, BlobId, ConversationId, CoreResult, Mailbox, Timestamp};
@@ -61,6 +63,7 @@ impl ConversationRepo for InMemoryStore {
                     account_id: c.account_id,
                     title: c.title.clone(),
                     peer: c.key.peer().cloned(),
+                    blocked: c.key.peer().is_some_and(|p| state.blocked.contains(p)),
                     category: c.category,
                     last_message_at: c.last_message_at,
                     unread_count: c.unread_count,
@@ -89,12 +92,18 @@ impl ConversationRepo for InMemoryStore {
 
     async fn unread_in_chats(&self) -> CoreResult<u32> {
         let state = self.lock();
+        let silent = |chat: ConversationId| {
+            let messages = state.messages.iter().filter(|m| m.conversation_id == chat);
+            let unread = messages.filter(|m| m.direction == Direction::Incoming && !m.seen);
+            let silent = unread.filter(|m| state.blocked.contains(&m.from.address));
+            u32::try_from(silent.count()).unwrap_or(u32::MAX)
+        };
         Ok(state
             .conversations
             .iter()
             .filter(|c| c.category == Category::Chat && !c.archived && !c.muted)
             .filter(|c| !state.deleting.contains(&c.account_id))
-            .map(|c| c.unread_count)
+            .map(|c| c.unread_count.saturating_sub(silent(c.id)))
             .sum())
     }
 

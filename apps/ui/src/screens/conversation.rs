@@ -11,6 +11,7 @@ use crate::components::{
     Icon, IconButton, IconName, Logo, NewMarker, SoftButton, SubjectLine,
 };
 use crate::context::use_strings;
+use crate::view::blocked::BlockOffer;
 use crate::view::chat_menu::ChatAction;
 use crate::view::chat_rows::ChatRowView;
 use crate::view::chat_search::{ChatSearchEvent, ChatSearchView, Highlight};
@@ -23,7 +24,7 @@ use crate::view::timeline::{BubbleView, TimelineItem};
 /// message a chosen hit points to; `replying_to`, the one the composer
 /// answers; `code_copied`, the one whose sign-in code just was. Files dropped anywhere on it go to `ondropfiles`; a hint shows
 /// while they are held over it (`dropping`: it starts shown, for the
-/// gallery). `hidden` keeps it mounted (the
+/// gallery), but not in a chat with a blocked person: it has no composer. `hidden` keeps it mounted (the
 /// composer keeps what was typed) under an original (plan U30).
 #[component]
 pub fn ConversationPane(
@@ -50,6 +51,7 @@ pub fn ConversationPane(
     onforward: EventHandler<MessageId>,
     onshow_original: EventHandler<MessageId>,
     onsave_original: EventHandler<MessageId>,
+    onblock: EventHandler<BlockOffer>,
     ondelete: EventHandler<MessageId>,
     ondecrypt: EventHandler<MessageId>,
     onfile: EventHandler<FileRequest>,
@@ -60,6 +62,8 @@ pub fn ConversationPane(
 ) -> Element {
     let title = header.title.clone();
     let conversation = header.id;
+    // Without a composer there is nothing to add a file to.
+    let takes_files = !header.blocked;
     let mut dropping = use_signal(|| dropping);
     rsx! {
         section {
@@ -70,7 +74,7 @@ pub fn ConversationPane(
                 // Selected text dragged into the message is not for us.
                 if !event.files().is_empty() {
                     event.prevent_default();
-                    if !dropping() {
+                    if takes_files && !dropping() {
                         dropping.set(true);
                     }
                 }
@@ -80,7 +84,9 @@ pub fn ConversationPane(
                 dropping.set(false);
                 if !files.is_empty() {
                     event.prevent_default();
-                    ondropfiles.call(files);
+                    if takes_files {
+                        ondropfiles.call(files);
+                    }
                 }
             },
             ConversationHeader { header, chat_actions, menu_open, onchat, onsearch }
@@ -94,7 +100,7 @@ pub fn ConversationPane(
                     if has_more {
                         ShowEarlier { loading_more, onmore }
                     }
-                    Timeline { items, highlighted, replying_to, file_states, code_copied, oncopy_code, onreply, onforward, onshow_original, onsave_original, ondelete, ondecrypt, onfile, onretry, onedit, onconfirm }
+                    Timeline { items, highlighted, replying_to, file_states, code_copied, oncopy_code, onreply, onforward, onshow_original, onsave_original, onblock, ondelete, ondecrypt, onfile, onretry, onedit, onconfirm }
                 }
             }
             if let Some(notice) = notice {
@@ -141,6 +147,7 @@ fn Timeline(
     onforward: EventHandler<MessageId>,
     onshow_original: EventHandler<MessageId>,
     onsave_original: EventHandler<MessageId>,
+    onblock: EventHandler<BlockOffer>,
     ondelete: EventHandler<MessageId>,
     ondecrypt: EventHandler<MessageId>,
     onfile: EventHandler<FileRequest>,
@@ -170,6 +177,7 @@ fn Timeline(
                             onforward: move |()| onforward.call(id),
                             onshow_original: move |()| onshow_original.call(id),
                             onsave_original: move |()| onsave_original.call(id),
+                            onblock,
                             ondelete: move |()| ondelete.call(id),
                             ondecrypt: move |()| ondecrypt.call(id),
                             onfile,

@@ -1,9 +1,10 @@
 //! Settings (plan U19, U26–U29, U35–U37): accounts, encryption, starting at
-//! login, notifications, storage, remote images, colours, language, the user's data, and
+//! login, notifications, storage, blocked senders, remote images, colours, language, the user's data, and
 //! deleting it all.
 
 mod accounts;
 mod appearance;
+mod blocked;
 mod colour_sliders;
 mod data;
 mod encryption;
@@ -12,8 +13,8 @@ mod images;
 mod own_accent;
 
 use dioxus::prelude::*;
-use pulse_core::AccountId;
 use pulse_core::model::{ImageSender, Settings};
+use pulse_core::{AccountId, EmailAddress};
 
 use crate::context::use_strings;
 use crate::view::accounts::AccountRowView;
@@ -25,6 +26,7 @@ use crate::view::settings::SettingChange;
 
 use accounts::AccountsGroup;
 use appearance::{AppearanceGroup, LanguageGroup};
+use blocked::BlockedSendersGroup;
 pub use data::ExportInput;
 use data::{DangerGroup, DataGroup};
 use encryption::EncryptionGroup;
@@ -36,7 +38,8 @@ pub use own_accent::OwnAccentDialog;
 /// left `accounts`); `encryption` are the keys, and `onkey` makes, replaces or
 /// saves one; `picking_accent` is whether the dialog of the user's own accent
 /// is open; `is_default_mail` is `None` if this Pulse cannot be, and
-/// `ondefaultmail` asks macOS for it; `image_senders` are those whose remote images load,
+/// `ondefaultmail` asks macOS for it; `blocked` are the blocked senders, and
+/// `onunblock` takes one off; `image_senders` are those whose remote images load,
 /// and `onforget` takes one off; `notice` is the pane's notice line; `export` is the
 /// export form of *Your data*; `onwipe` asks to delete all local data.
 #[component]
@@ -49,6 +52,8 @@ pub fn SettingsPane(
     #[props(default)] onpicking_accent: EventHandler<bool>,
     is_default_mail: Option<bool>,
     ondefaultmail: EventHandler<()>,
+    blocked: Vec<EmailAddress>,
+    onunblock: EventHandler<EmailAddress>,
     image_senders: Vec<ImageSenderRow>,
     notice: Option<String>,
     onadd: EventHandler<()>,
@@ -81,6 +86,7 @@ pub fn SettingsPane(
                 MessagesGroup { undo_send: settings.undo_send, onchange }
                 NotificationsGroup { notifications: settings.notifications, onchange }
                 StorageGroup { cache_bytes: settings.attachment_cache_bytes, onchange }
+                BlockedSendersGroup { senders: blocked, onunblock }
                 ImageSendersGroup { senders: image_senders, onforget }
                 AppearanceGroup { settings, picking: picking_accent, onpicking: onpicking_accent, onchange }
                 LanguageGroup { language: settings.language, onchange }

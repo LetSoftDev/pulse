@@ -2,7 +2,7 @@
 
 use crate::facade::AccountChange;
 use crate::model::Account;
-use crate::ports::AccountRepo;
+use crate::ports::{AccountRepo, BlockedSenderRepo};
 use crate::services::accounts::tests::{ANNA, Fixture, fixture, generic, gmail};
 use crate::testing::fixtures::{account_at, addr};
 use crate::testing::{FakeAuthenticator, WorkerCall};
@@ -216,4 +216,27 @@ async fn an_address_of_another_account_is_refused() {
         matches!(refused, Err(CoreError::Validation(_))),
         "{refused:?}"
     );
+}
+
+/// An address that becomes the user's own is nobody to block any more.
+#[tokio::test]
+async fn an_own_address_is_unblocked() {
+    let f = fixture();
+    for address in [ANNA, "me@work.example", "win@casino.example"] {
+        f.store.block_sender(&addr(address)).await.unwrap();
+    }
+    let (_, change) = added(&f).await;
+    let blocked = f.store.blocked_senders().await.unwrap();
+    assert_eq!(
+        blocked,
+        [addr("me@work.example"), addr("win@casino.example")]
+    );
+
+    let change = AccountChange {
+        aliases: vec![addr("me@work.example")],
+        ..change
+    };
+    f.service.update(change).await.unwrap();
+    let blocked = f.store.blocked_senders().await.unwrap();
+    assert_eq!(blocked, [addr("win@casino.example")]);
 }

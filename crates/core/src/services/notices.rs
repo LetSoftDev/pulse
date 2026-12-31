@@ -1,6 +1,6 @@
 //! Whether and what to notify (spec §2.2 `Notifier`; M2.4 plan,
 //! decision 6): only mail that arrives, never the user's own or mail
-//! already read, never a muted chat or a category switched off; sends that
+//! already read, never a muted chat, a blocked sender or a category switched off; sends that
 //! failed or may have failed; and reminders, which the user asked for, so
 //! neither a mute nor a category holds them back. What a notice shows is
 //! narrowed here, to the user's [`NotificationContent`], so no adapter can
@@ -48,6 +48,7 @@ impl NoticeService {
             .into_iter()
             .map(|message| (message.id, message))
             .collect();
+        let blocked = self.store.blocked_senders().await?;
         // Each conversation is read once, however many messages it got.
         // `None` for one that shows no notices, else whether it is a group.
         let mut chats: HashMap<ConversationId, Option<bool>> = HashMap::new();
@@ -58,7 +59,10 @@ impl NoticeService {
             let Some(message) = stored.remove(id) else {
                 continue;
             };
-            if message.direction != Direction::Incoming || message.seen {
+            if message.direction != Direction::Incoming
+                || message.seen
+                || blocked.contains(&message.from.address)
+            {
                 continue;
             }
             let group = match chats.get(&message.conversation_id) {

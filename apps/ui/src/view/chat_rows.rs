@@ -80,6 +80,9 @@ pub struct ChatRowView {
     pub pinned: bool,
     /// Without notices (a crossed bell, and the badge is grey).
     pub muted: bool,
+    /// A chat with a blocked person: the mark says so, and there is no
+    /// composer.
+    pub blocked: bool,
 }
 
 /// The row of `item`.
@@ -114,6 +117,7 @@ pub fn row(item: &ChatListItem, now: Timestamp, tz: &TimeZone, s: &Strings) -> C
         unread,
         pinned: item.pinned,
         muted: item.muted,
+        blocked: item.blocked,
     }
 }
 
@@ -203,6 +207,7 @@ mod tests {
             account_id: AccountId::new(),
             title: Some("Lunch".into()),
             peer: None,
+            blocked: false,
             category: Category::Chat,
             last_message_at: Some(Timestamp::from_millis(0)),
             unread_count: 0,

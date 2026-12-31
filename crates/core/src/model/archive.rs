@@ -63,6 +63,8 @@ pub struct Archive {
     pub conversations: Vec<ArchivedConversation>,
     /// Unsent drafts.
     pub drafts: Vec<ArchivedDraft>,
+    /// The blocked senders.
+    pub blocked: Vec<EmailAddress>,
 }
 
 /// An account as exported: its settings without the secret.
@@ -237,6 +239,7 @@ impl fmt::Debug for Archive {
             .field("contacts", &self.contacts.len())
             .field("conversations", &self.conversations.len())
             .field("drafts", &self.drafts.len())
+            .field("blocked", &self.blocked.len())
             .finish_non_exhaustive()
     }
 }
@@ -367,6 +370,7 @@ mod tests {
                     content: b"secret".to_vec(),
                 }],
             }],
+            blocked: vec![addr("secret@pulse.example")],
         }
     }
 

@@ -9,7 +9,7 @@ use crate::model::{
     DownloadedBlob, Draft, Folder, FolderCursor, ImageSender, IngestBatch, IngestOutcome, Lock,
     Message, MessageContent, MessageLocation, Reminder, Settings, UnreadableMessage,
 };
-use crate::ports::{ArchiveRepo, KeyRepo, OutboxRepo, ReadMarkRepo};
+use crate::ports::{ArchiveRepo, BlockedSenderRepo, KeyRepo, OutboxRepo, ReadMarkRepo};
 use crate::views::{ChatListItem, ChatListQuery, Correspondence, FileItem, FileQuery};
 use crate::{
     AccountId, AttachmentId, BlobId, ConversationId, CoreResult, EmailAddress, Mailbox, MessageId,
@@ -20,6 +20,8 @@ use crate::{
 #[async_trait]
 pub trait AccountRepo: Send + Sync {
     /// Stores a new account. `Validation` if its address is already connected.
+    /// Its addresses are unblocked, as by
+    /// [`BlockedSenderRepo::unblock_sender`](super::BlockedSenderRepo::unblock_sender).
     async fn insert_account(&self, account: &Account) -> CoreResult<()>;
     /// The account; `NotFound` if missing.
     async fn account(&self, id: AccountId) -> CoreResult<Account>;
@@ -33,6 +35,8 @@ pub trait AccountRepo: Send + Sync {
     /// The address and `created_at` identify the account and never change:
     /// `Validation` if `account.address` differs from the stored one.
     /// `NotFound` if missing.
+    ///
+    /// Its addresses are unblocked, as in [`Self::insert_account`].
     ///
     /// If the other addresses change, every message from or to an address
     /// that came or went is filed again ([`refile`](crate::rules::refile)),
@@ -117,7 +121,7 @@ pub trait ConversationRepo: Send + Sync {
     async fn chat_list(&self, query: &ChatListQuery) -> CoreResult<Vec<ChatListItem>>;
     /// How many unread messages the chats have: conversations of category
     /// `Chat` that are neither archived nor muted, of accounts not being
-    /// deleted.
+    /// deleted. Messages from blocked senders do not count.
     async fn unread_in_chats(&self) -> CoreResult<u32>;
     /// Applies [`Conversation::set_archived`] (local only). `NotFound` if
     /// missing.
@@ -168,7 +172,8 @@ pub trait MessageRepo: Send + Sync {
     ///    the conversation is found by key or created with
     ///    [`conversation_title`](crate::rules::conversation_title), its title
     ///    is refreshed from the peer, [`Conversation::record_message`] is
-    ///    applied, and [`Message::from_filed`] is inserted.
+    ///    applied, and [`Message::from_filed`] is inserted. Mail from a
+    ///    blocked sender: see [`BlockedSenderRepo`].
     /// 4. Locations already known are ignored. A stored message's
     ///    location also ends any unreadable record there: it was read.
     ///    new location of a duplicate brings its read state: see
@@ -389,6 +394,7 @@ pub trait Store:
     AccountRepo
     + ArchiveRepo
     + BlobRefRepo
+    + BlockedSenderRepo
     + ContactRepo
     + ConversationRepo
     + DraftRepo
@@ -407,6 +413,7 @@ impl<T> Store for T where
     T: AccountRepo
         + ArchiveRepo
         + BlobRefRepo
+        + BlockedSenderRepo
         + ContactRepo
         + ConversationRepo
         + DraftRepo

@@ -5,6 +5,7 @@ use pulse_core::CoreResult;
 use pulse_core::model::{LanguageSetting, Settings};
 
 use super::add_account::AddAccountContainer;
+use super::blocked::BlockingDialog;
 use super::chat_actions::DeleteQuestionDialog;
 use super::chats::ChatsContainer;
 use super::conversation::ConversationContainer;
@@ -103,6 +104,7 @@ fn Running() -> Element {
                 RemindContainer {}
                 SendLaterContainer {}
                 UnsubscribeContainer {}
+                BlockingDialog {}
             }
             WipeDialog {}
         }

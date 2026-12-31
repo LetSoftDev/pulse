@@ -5,6 +5,7 @@ pub mod accounts;
 pub mod add_account;
 mod addressing;
 pub mod attach;
+pub mod blocked;
 pub mod chat_actions;
 pub mod chat_search;
 pub mod chats;
@@ -55,6 +56,8 @@ pub use state::{AppState, Pane};
 
 #[cfg(test)]
 mod attach_tests;
+#[cfg(test)]
+mod blocked_tests;
 #[cfg(test)]
 mod chat_actions_tests;
 #[cfg(test)]

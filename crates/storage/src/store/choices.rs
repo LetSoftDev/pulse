@@ -6,6 +6,7 @@ use pulse_core::model::{Category, Conversation, ConversationKey, Lock, PendingCh
 use pulse_core::{AccountId, Timestamp};
 use rusqlite::{Connection, Row, params};
 
+use super::blocked_senders::is_blocked;
 use super::codec::{enum_value, first_row, parse, text};
 use super::rows::{came_at, lock, reminder};
 use crate::StorageError;
@@ -15,7 +16,8 @@ use crate::StorageError;
 /// chat*, restore) comes through here: it takes the pending choice for
 /// `key` and deletes it, in the caller's transaction.
 /// The caller applies its first message after this, so the manual
-/// category is not recomputed away.
+/// category is not recomputed away. A chat with a blocked sender begins in
+/// the archive.
 pub(super) fn new_conversation(
     conn: &Connection,
     account: AccountId,
@@ -27,6 +29,11 @@ pub(super) fn new_conversation(
     let mut conversation = Conversation::new(account, key, title, now);
     if let Some(choice) = chosen {
         choice.apply_to(&mut conversation);
+    }
+    if let Some(peer) = conversation.key.peer()
+        && is_blocked(conn, peer)?
+    {
+        conversation.set_archived(true);
     }
     Ok(conversation)
 }

@@ -7,6 +7,7 @@ use pulse_core::{AccountId, BlobId, CoreResult, MessageId};
 use rusqlite::{Connection, params};
 
 use super::SqliteStore;
+use super::blocked_senders::unblock_own;
 use super::codec::{encode_addresses, first_row, parse, text};
 use super::contacts::prune_contacts;
 use super::deletion::remove_messages;
@@ -20,7 +21,12 @@ impl AccountRepo for SqliteStore {
         let account = account.clone();
         Ok(self
             .db
-            .call(move |conn| insert_account(conn, &account))
+            .call(move |conn| {
+                let transaction = conn.transaction()?;
+                insert_account(&transaction, &account)?;
+                transaction.commit()?;
+                Ok(())
+            })
             .await?)
     }
 
@@ -209,7 +215,7 @@ pub(super) fn insert_account(conn: &Connection, a: &Account) -> Result<(), Stora
         };
         StorageError::conflict_or(error, what)
     })?;
-    Ok(())
+    unblock_own(conn, a)
 }
 
 /// Every column except the identity (`id`, `address`, `created_at`).
@@ -266,6 +272,7 @@ fn update_account(conn: &mut Connection, a: &Account) -> Result<(), StorageError
             encode_addresses(&a.aliases),
             a.signature,
         ])?;
+    unblock_own(&transaction, a)?;
     if stored.aliases != a.aliases {
         refile_account(&transaction, a, &stored.aliases)?;
     }

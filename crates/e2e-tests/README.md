@@ -8,6 +8,8 @@ End-to-end tests against a GreenMail container (ADR 0007):
   `pulse-runtime` and driven through the `Pulse` facade (add accounts,
   send, receive, notices, restart), with fakes only for the keychain,
   the browser and the system notifications.
+- `tests/blocked_sender.rs`: mail from a blocked sender is loaded into the
+  archive, without a notification.
 - `tests/send_later.rs`: *Send later*: nothing leaves before its time,
   and the recipient sees that time as the date.
 - `tests/on_demand.rs`: server work outside the sync loop, through the

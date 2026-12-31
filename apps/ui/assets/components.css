@@ -1296,6 +1296,26 @@ a.btn-primary {
   color: inherit;
 }
 
+/* In place of the composer in a chat with a blocked person. */
+
+.blocked-line {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-s);
+  padding: 6px 6px 6px 14px;
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  box-shadow: var(--shadow-raised);
+  color: var(--muted);
+}
+
+.blocked-line p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  text-wrap: pretty;
+}
+
 /* The composer. */
 
 .composer {

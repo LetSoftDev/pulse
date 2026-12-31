@@ -7,11 +7,14 @@ use dioxus::html::geometry::{ClientPoint, Coordinates, ElementPoint, PagePoint, 
 use dioxus::html::input_data::{MouseButton, MouseButtonSet};
 use dioxus::prelude::*;
 use dioxus_html::SerializedMouseData;
+use pulse_core::EmailAddress;
 
 use super::tests::bubble;
 use super::{Bubble, Menu, MenuItem};
-use crate::i18n::Language;
+use crate::i18n::{EN, Language};
 use crate::test_events;
+use crate::view::blocked::BlockOffer;
+use crate::view::timeline::BubbleView;
 
 /// The only button of a plain message is the one of its menu.
 fn message() -> Element {
@@ -23,6 +26,7 @@ fn message() -> Element {
             onforward: |()| {},
             onshow_original: |()| {},
             onsave_original: |()| {},
+            onblock: |_| {},
             ondelete: |()| {},
             ondecrypt: |()| {},
             onfile: |_| {},
@@ -99,4 +103,71 @@ fn an_open_menu_takes_the_focus() {
     let menu = menu.split('>').next().unwrap_or_default();
     assert!(menu.contains(r#"tabindex="-1""#), "{html}");
     assert!(menu.contains(r#"aria-label="Chat actions""#), "{html}");
+}
+
+/// Two messages of a thread: Ben is blocked, the other sender is not. What
+/// their menus ask for goes on the page.
+fn thread_messages() -> Element {
+    use_context_provider(|| Signal::new(Language::English));
+    let mut asked = use_signal(Vec::<String>::new);
+    let from = |sender: &str, blocked| BubbleView {
+        block: EmailAddress::parse(sender)
+            .ok()
+            .map(|sender| BlockOffer { sender, blocked }),
+        ..bubble(false)
+    };
+    rsx! {
+        for bubble in [from("ben@pulse.example", true), from("win@casino.example", false)] {
+            Bubble {
+                bubble,
+                onreply: |()| {},
+                onforward: |()| {},
+                onshow_original: |()| {},
+                onsave_original: |()| {},
+                onblock: move |offer: BlockOffer| {
+                    asked.push(format!("asked {} {}", offer.sender.as_str(), offer.blocked));
+                },
+                ondelete: |()| {},
+                ondecrypt: |()| {},
+                onfile: |_| {},
+                onretry: |_| {},
+                onedit: |_| {},
+                onconfirm: |_| {},
+            }
+        }
+        for line in asked() {
+            p { {line} }
+        }
+    }
+}
+
+/// Clicks every button `page` made.
+fn click_new(dom: &VirtualDom, page: &Mutations) {
+    for edit in &page.edits {
+        if let Mutation::NewEventListener { name, id } = edit
+            && name == "click"
+        {
+            dom.runtime().handle_event("click", click_at(1.0, 1.0), *id);
+        }
+    }
+}
+
+#[test]
+fn a_message_of_a_thread_offers_to_block_its_sender() {
+    test_events::install();
+    let mut dom = VirtualDom::new(thread_messages);
+    let mut page = Mutations::default();
+    dom.rebuild(&mut page);
+    click_new(&dom, &page);
+    let mut menus = Mutations::default();
+    dom.render_immediate(&mut menus);
+    let html = dioxus_ssr::render(&dom);
+    assert_eq!(html.matches(EN.block_sender).count(), 1, "{html}");
+    assert_eq!(html.matches(EN.unblock_sender).count(), 1, "{html}");
+
+    click_new(&dom, &menus);
+    dom.render_immediate(&mut Mutations::default());
+    let html = dioxus_ssr::render(&dom);
+    assert!(html.contains("asked ben@pulse.example true"), "{html}");
+    assert!(html.contains("asked win@casino.example false"), "{html}");
 }

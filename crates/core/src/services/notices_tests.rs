@@ -5,7 +5,9 @@ use crate::events::EventBus;
 use crate::model::{
     Category, NotificationContent, NotificationSettings, OutboxState, SendProblem, Settings,
 };
-use crate::ports::{AccountRepo, ConversationRepo, MessageRepo, OutboxRepo, SettingsRepo};
+use crate::ports::{
+    AccountRepo, BlockedSenderRepo, ConversationRepo, MessageRepo, OutboxRepo, SettingsRepo,
+};
 use crate::services::{SendRequest, SendService};
 use crate::testing::fixtures::{OWNER, account, batch, incoming, mailbox};
 use crate::testing::{
@@ -429,4 +431,30 @@ async fn a_message_to_several_people_is_marked() {
         notices[..],
         [Notice::NewMessage { group: true, .. }]
     ));
+}
+
+/// Also in a thread with others.
+#[tokio::test]
+async fn a_blocked_sender_is_silent() {
+    let f = fixture().await;
+    let spam = crate::testing::fixtures::addr("win@casino.example");
+    f.store.block_sender(&spam).await.unwrap();
+    let blocked = f
+        .receive("m1@pulse.example", spam.as_str(), None, "You won")
+        .await;
+    let anna = f
+        .receive("m2@pulse.example", "anna@pulse.example", Some("Anna"), "Hi")
+        .await;
+
+    let to = [OWNER, "anna@pulse.example"];
+    let mut in_thread = incoming("g2@pulse.example", spam.as_str(), &to, 3_000);
+    in_thread.references = vec!["g1@pulse.example".into()];
+    let thread = f.store_one(in_thread).await;
+
+    f.service.new_mail(&[blocked, anna, thread]).await.unwrap();
+
+    let [Notice::NewMessage { sender, .. }] = &f.notifier.notices()[..] else {
+        panic!("{:?}", f.notifier.notices());
+    };
+    assert_eq!(sender.as_deref(), Some("Anna"));
 }

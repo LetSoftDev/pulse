@@ -2,6 +2,7 @@
 //! [`AccountRepo::update_account`](pulse_core::ports::AccountRepo::update_account),
 //! in the caller's transaction.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use pulse_core::model::{
@@ -11,6 +12,7 @@ use pulse_core::rules::{Filing, conversation_title, refile};
 use pulse_core::{ConversationId, EmailAddress, Mailbox, MessageId, Timestamp};
 use rusqlite::{Connection, params};
 
+use super::blocked_senders::is_quiet;
 use super::choices::new_conversation;
 use super::codec::{enum_value, parse, text};
 use super::contacts::{prune_contacts, upsert_contact};
@@ -35,11 +37,13 @@ pub(super) fn refile_account(
 ) -> Result<(), StorageError> {
     let own = account.own_addresses();
     let mut made = BTreeSet::new();
-    let mut touched = BTreeSet::new();
+    // The conversations mail moves to or from, and whether each was quiet.
+    let mut touched = BTreeMap::new();
     let mut heirs: BTreeMap<ConversationId, Heir> = BTreeMap::new();
     // One message at a time: there may be thousands, each with its text.
     for (seq, id) in naming(conn, account, before)? {
         let mut message = load_message(conn, id)?;
+        touch(conn, message.conversation_id, &mut touched)?;
         let filing = refile(&mut message, &own);
         let (left, at) = (message.conversation_id, (message.date, seq));
         if let Some(filing) = filing {
@@ -47,14 +51,15 @@ pub(super) fn refile_account(
             message.conversation_id =
                 open(conn, account, &filing, subject, message.date, &mut made)?;
         }
-        save_filing(conn, seq, &message)?;
         let now = message.conversation_id;
-        touched.extend([left, now]);
+        touch(conn, now, &mut touched)?;
+        save_filing(conn, seq, &message)?;
         if left != now && heirs.get(&left).is_none_or(|(newest, _)| *newest < at) {
             heirs.insert(left, (at, now));
         }
     }
-    for id in touched {
+    let new = made.clone();
+    for &id in touched.keys() {
         let mut conversation = load_conversation(conn, id)?;
         conversation.recount(counted(conn, id)?);
         save_conversation(conn, &conversation)?;
@@ -62,15 +67,31 @@ pub(super) fn refile_account(
     let mut heirs: Vec<(ConversationId, Heir)> = heirs.into_iter().collect();
     heirs.sort_by_key(|(_, (at, _))| *at);
     for (left, (_, heir)) in heirs {
-        absorb(conn, left, heir, &mut made)?;
+        absorb(conn, left, heir, touched[&left], &mut made)?;
     }
     for chat in chats_with_oneself(conn, account)? {
         let me = Mailbox::new(account.address.clone(), None);
         let heir = open_direct(conn, account, &me, chat.created_at, &mut made)?;
-        absorb(conn, chat.id, heir, &mut made)?;
+        // An address of the user's own is not blocked.
+        absorb(conn, chat.id, heir, false, &mut made)?;
+    }
+    for (id, was_quiet) in touched {
+        settle(conn, id, was_quiet, new.contains(&id))?;
     }
     forget_answers(conn, account)?;
     prune_contacts(conn)
+}
+
+/// Notes whether the conversation `id` is quiet before any of its mail moves.
+fn touch(
+    conn: &Connection,
+    id: ConversationId,
+    touched: &mut BTreeMap<ConversationId, bool>,
+) -> Result<(), StorageError> {
+    if let Entry::Vacant(new) = touched.entry(id) {
+        new.insert(is_quiet(conn, id)?);
+    }
+    Ok(())
 }
 
 const NAMING_SQL: &str = "\
@@ -184,6 +205,33 @@ fn open_direct(
     Ok(chat.id)
 }
 
+/// Puts a conversation that mail was moved to or from out of sight, if only
+/// blocked senders write in it, and brings back one that `was_quiet` and is
+/// not any more. A quiet thread that was there before stays where the user
+/// has it.
+fn settle(
+    conn: &Connection,
+    id: ConversationId,
+    was_quiet: bool,
+    is_new: bool,
+) -> Result<(), StorageError> {
+    // It may have been left without messages, and deleted.
+    let mut conversation = match load_conversation(conn, id) {
+        Err(StorageError::NotFound(_)) => return Ok(()),
+        found => found?,
+    };
+    if !is_quiet(conn, id)? {
+        if was_quiet {
+            conversation.no_longer_quiet();
+        }
+    } else if conversation.key.peer().is_some() {
+        conversation.set_archived(true);
+    } else if is_new {
+        conversation.begun_by_blocked();
+    }
+    save_conversation(conn, &conversation)
+}
+
 /// What the conversation counts of each of its messages.
 fn counted(conn: &Connection, id: ConversationId) -> Result<Vec<Counted>, StorageError> {
     conn.prepare_cached(
@@ -221,19 +269,24 @@ fn chats_with_oneself(
 }
 
 /// Deletes the conversation `left` if it has no messages any more; `heir`
-/// takes over the rest.
+/// takes over the rest; not that it was archived, if it `was_quiet`.
 fn absorb(
     conn: &Connection,
     left: ConversationId,
     heir: ConversationId,
+    was_quiet: bool,
     made: &mut BTreeSet<ConversationId>,
 ) -> Result<(), StorageError> {
-    let gone = load_conversation(conn, left)?;
+    let mut gone = load_conversation(conn, left)?;
     if gone.stats.message_count > 0 {
         return Ok(());
     }
     let mut conversation = load_conversation(conn, heir)?;
-    conversation.absorb(&gone, made.remove(&heir));
+    let is_new = made.remove(&heir);
+    if is_new && was_quiet {
+        gone.no_longer_quiet();
+    }
+    conversation.absorb(&gone, is_new);
     save_conversation(conn, &conversation)?;
     if let Some(mut draft) = load_draft(conn, left)? {
         draft.conversation_id = heir;

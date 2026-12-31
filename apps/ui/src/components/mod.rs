@@ -4,6 +4,7 @@
 mod app_root;
 pub mod avatar;
 pub mod banner;
+mod blocked_line;
 pub mod bubble;
 mod bubble_files;
 pub mod buttons;
@@ -34,6 +35,7 @@ pub(crate) mod typed;
 pub use app_root::AppRoot;
 pub use avatar::{Avatar, AvatarSize};
 pub use banner::{Banner, BannerTone};
+pub use blocked_line::BlockedLine;
 pub use bubble::{Bubble, Quote};
 pub use buttons::{BackButton, IconButton, PrimaryButton, SoftButton, TextButton};
 pub use chat_menu::{ChatContextMenu, ChatMenu};

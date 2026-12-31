@@ -56,6 +56,8 @@ pub enum IconName {
     Pin,
     /// Crossed bell: no notices.
     Muted,
+    /// Circle with a slash: a blocked sender.
+    Blocked,
     /// Exclamation mark in a circle: a problem.
     Alert,
 }
@@ -147,6 +149,10 @@ fn shape(name: IconName) -> Element {
         },
         IconName::Muted => rsx! {
             path { d: "M8.2 8.8V12.5L6 16h10M10 5.4A4.5 4.5 0 0 1 16.5 9.5V12.5M10.3 19.2a2 2 0 0 0 3.4 0M4.5 4.5l15 15" }
+        },
+        IconName::Blocked => rsx! {
+            circle { cx: "12", cy: "12", r: "8" }
+            path { d: "m6.5 6.5 11 11" }
         },
         IconName::Alert => rsx! {
             circle { cx: "12", cy: "12", r: "9" }

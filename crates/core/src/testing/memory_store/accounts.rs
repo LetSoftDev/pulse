@@ -3,6 +3,7 @@
 use async_trait::async_trait;
 
 use super::InMemoryStore;
+use super::blocked_senders::unblock_own;
 use super::deletion::remove_messages;
 use super::refile::refile_account;
 use super::state::{State, to_usize};
@@ -24,7 +25,7 @@ impl AccountRepo for InMemoryStore {
             ));
         }
         state.accounts.push(account.clone());
-        Ok(())
+        unblock_own(&mut state, account)
     }
 
     async fn account(&self, id: AccountId) -> CoreResult<Account> {
@@ -70,6 +71,7 @@ impl AccountRepo for InMemoryStore {
             created_at: stored.created_at,
             ..account.clone()
         };
+        unblock_own(&mut state, account)?;
         if before != account.aliases {
             refile_account(&mut state, account, &before)?;
         }

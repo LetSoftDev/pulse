@@ -11,7 +11,7 @@ use crate::model::{
     Account, ArchivedContact, Contact, ConversationKey, Draft, DraftAttachment, OwnKey,
     PendingChoice, Settings,
 };
-use crate::{AccountId, CoreError, CoreResult, Mailbox, Timestamp};
+use crate::{AccountId, CoreError, CoreResult, EmailAddress, Mailbox, Timestamp};
 
 /// Reads and restores everything an export holds.
 #[async_trait]
@@ -21,14 +21,15 @@ pub trait ArchiveRepo: Send + Sync {
     /// [`Contact::sort_key`]; for those accounts, what the user
     /// set for each conversation ([`PendingChoice::of`]) and the pending
     /// choices not used yet; and their drafts with the key and
-    /// title of their conversation. Choices and drafts come in no
-    /// particular order.
+    /// title of their conversation; and the blocked senders. Choices and
+    /// drafts come in no particular order.
     async fn archive_rows(&self) -> CoreResult<ArchiveRows>;
 
     /// Writes `rows` in one transaction: the settings are replaced; the
     /// accounts and contacts inserted (an address listed twice keeps the
-    /// first name given); the choices stored as pending (one per account
-    /// and key, the last wins); and for every non-empty draft its
+    /// first name given); the senders blocked, but for the addresses of the
+    /// accounts; the choices stored as pending (one per account and key, the
+    /// last wins); and for every non-empty draft its
     /// conversation is created (title from the draft, created at `now`,
     /// taking a pending choice for its key) and the draft saved with no
     /// reply target, updated at `now`. No other conversation is created:
@@ -52,6 +53,8 @@ pub struct ArchiveRows {
     pub choices: Vec<PendingChoice>,
     /// Drafts with their conversation's key and title.
     pub drafts: Vec<DraftRow>,
+    /// The blocked senders.
+    pub blocked: Vec<EmailAddress>,
 }
 
 /// A stored draft with what identifies its conversation across an import.
@@ -80,6 +83,8 @@ pub struct RestoreRows {
     pub drafts: Vec<RestoredDraft>,
     /// The keys of accounts that had encryption switched on.
     pub keys: Vec<OwnKey>,
+    /// The blocked senders.
+    pub blocked: Vec<EmailAddress>,
 }
 
 impl RestoreRows {
@@ -148,6 +153,7 @@ impl fmt::Debug for ArchiveRows {
             .field("contacts", &self.contacts.len())
             .field("choices", &self.choices.len())
             .field("drafts", &self.drafts.len())
+            .field("blocked", &self.blocked.len())
             .finish_non_exhaustive()
     }
 }
@@ -168,6 +174,7 @@ impl fmt::Debug for RestoreRows {
             .field("contacts", &self.contacts.len())
             .field("choices", &self.choices.len())
             .field("drafts", &self.drafts.len())
+            .field("blocked", &self.blocked.len())
             .finish_non_exhaustive()
     }
 }
@@ -254,6 +261,7 @@ mod tests {
                 title: Some("Anna".into()),
                 draft,
             }],
+            blocked: vec![addr("secret@pulse.example")],
         };
         let restored = RestoreRows {
             settings: Settings::default(),
@@ -272,6 +280,7 @@ mod tests {
                 attachments: vec![attachment()],
             }],
             keys: Vec::new(),
+            blocked: vec![addr("secret@pulse.example")],
         };
         let debugs = [
             format!("{read:?}"),

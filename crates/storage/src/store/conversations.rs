@@ -28,7 +28,8 @@ const CHAT_LIST_SQL: &str = "
     SELECT c.id, c.account_id, c.title, c.category, c.last_message_at, c.unread_count,
            m.body_text, m.direction, m.status, c.archived, c.category_source,
            c.key_kind, c.key_value, c.pinned, c.muted, c.remind_at,
-           m.encryption
+           m.encryption,
+           c.key_kind = 'direct' AND c.key_value IN (SELECT address FROM blocked_senders)
     FROM conversations c
     LEFT JOIN messages m ON m.seq = (
         SELECT seq FROM messages WHERE conversation_id = c.id ORDER BY date DESC, seq DESC LIMIT 1)
@@ -39,10 +40,20 @@ const CHAT_LIST_SQL: &str = "
             coalesce(c.remind_came_at, c.remind_at, c.last_message_at, c.created_at)) DESC
     LIMIT ?4";
 
+/// The messages are only read of threads, and only while somebody is blocked:
+/// a chat with one person is blocked as a whole.
 const UNREAD_IN_CHATS_SQL: &str = "
-    SELECT COALESCE(SUM(unread_count), 0) FROM conversations
-    WHERE category = ?1 AND archived = 0 AND muted = 0
-      AND account_id IN (SELECT id FROM accounts WHERE deleting = 0)";
+    SELECT COALESCE(SUM(CASE
+        WHEN c.key_kind = 'thread' AND EXISTS (SELECT 1 FROM blocked_senders) THEN (
+            SELECT count(*) FROM messages m
+            WHERE m.conversation_id = c.id AND m.direction = 'in' AND m.seen = 0
+              AND m.from_address NOT IN (SELECT address FROM blocked_senders))
+        ELSE c.unread_count END), 0)
+    FROM conversations c
+    WHERE c.category = ?1 AND c.archived = 0 AND c.muted = 0 AND c.unread_count > 0
+      AND NOT (c.key_kind = 'direct'
+               AND c.key_value IN (SELECT address FROM blocked_senders))
+      AND c.account_id IN (SELECT id FROM accounts WHERE deleting = 0)";
 
 #[async_trait]
 impl ConversationRepo for SqliteStore {
@@ -240,6 +251,7 @@ fn chat_list_item(row: &Row<'_>) -> Result<ChatListItem, StorageError> {
         title: row.get(2)?,
         peer: ConversationKey::from_parts(&text(row, 11)?, &text(row, 12)?)
             .and_then(|key| key.peer().cloned()),
+        blocked: row.get(17)?,
         category: enum_value(&text(row, 3)?, Category::parse, "category")?,
         last_message_at: row.get::<_, Option<i64>>(4)?.map(Timestamp::from_millis),
         unread_count: row.get(5)?,

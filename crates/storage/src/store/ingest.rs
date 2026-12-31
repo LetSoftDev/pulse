@@ -12,6 +12,7 @@ use pulse_core::{AccountId, ConversationId, MessageId, Timestamp};
 use rusqlite::{Connection, params};
 
 use super::accounts::require_account;
+use super::blocked_senders::record_new;
 use super::choices::new_conversation;
 use super::codec::{address, enum_value, first_row, text};
 use super::contacts::upsert_contact;
@@ -132,13 +133,7 @@ pub(super) fn insert_new(
     if let Some(peer) = &filed.filing.peer {
         conversation.update_title_from_peer(peer);
     }
-    let incoming = &filed.incoming;
-    conversation.record_message(
-        filed.filing.direction,
-        filed.filing.kind,
-        incoming.seen,
-        incoming.date,
-    );
+    record_new(conn, &mut conversation, filed)?;
     save_conversation(conn, &conversation)?;
     let message = Message::from_filed(filed, batch.account_id, conversation.id);
     let seq = insert_message(conn, &message)?;

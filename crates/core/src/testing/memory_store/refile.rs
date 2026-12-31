@@ -2,8 +2,10 @@
 //! [`AccountRepo::update_account`](crate::ports::AccountRepo::update_account)),
 //! under the caller's lock.
 
+use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
+use super::blocked_senders::is_quiet;
 use super::drafts::{replace_draft, take_draft};
 use super::state::State;
 use crate::model::{Account, ConversationKey, Counted, Message};
@@ -23,9 +25,11 @@ pub(super) fn refile_account(
 ) -> CoreResult<()> {
     let own = account.own_addresses();
     let mut made = BTreeSet::new();
-    let mut touched = BTreeSet::new();
+    // The conversations mail moves to or from, and whether each was quiet.
+    let mut touched = BTreeMap::new();
     let mut heirs: BTreeMap<ConversationId, Heir> = BTreeMap::new();
     for index in naming(state, account, before) {
+        touch(state, state.messages[index].conversation_id, &mut touched)?;
         let message = &mut state.messages[index];
         let filing = refile(message, &own);
         let (left, at) = (message.conversation_id, (message.date, index));
@@ -35,6 +39,7 @@ pub(super) fn refile_account(
             Some(filing) => open(state, account, filing, subject.as_deref(), at.0, &mut made),
             None => left,
         };
+        touch(state, id, &mut touched)?;
         state.messages[index].conversation_id = id;
         for job in state.outbox.iter_mut().filter(|j| j.message_id == moved) {
             job.conversation_id = id;
@@ -42,12 +47,12 @@ pub(super) fn refile_account(
         if encrypted {
             state.close_lock(id)?;
         }
-        touched.extend([left, id]);
         if left != id && heirs.get(&left).is_none_or(|(newest, _)| *newest < at) {
             heirs.insert(left, (at, id));
         }
     }
-    for id in touched {
+    let new = made.clone();
+    for &id in touched.keys() {
         let messages = state.messages.iter().filter(|m| m.conversation_id == id);
         let counted: Vec<Counted> = messages.map(Counted::from).collect();
         state.conversation_mut(id)?.recount(counted);
@@ -55,15 +60,31 @@ pub(super) fn refile_account(
     let mut heirs: Vec<(ConversationId, Heir)> = heirs.into_iter().collect();
     heirs.sort_by_key(|(_, (at, _))| *at);
     for (left, (_, heir)) in heirs {
-        absorb(state, left, heir, &mut made)?;
+        absorb(state, left, heir, touched[&left], &mut made)?;
     }
     for (left, at) in chats_with_oneself(state, account) {
         let me = Mailbox::new(account.address.clone(), None);
         let heir = open_direct(state, account, &me, at, &mut made);
-        absorb(state, left, heir, &mut made)?;
+        // An address of the user's own is not blocked.
+        absorb(state, left, heir, false, &mut made)?;
+    }
+    for (id, was_quiet) in touched {
+        settle(state, id, was_quiet, new.contains(&id))?;
     }
     forget_answers(state);
     state.prune_contacts();
+    Ok(())
+}
+
+/// Notes whether the conversation `id` is quiet before any of its mail moves.
+fn touch(
+    state: &State,
+    id: ConversationId,
+    touched: &mut BTreeMap<ConversationId, bool>,
+) -> CoreResult<()> {
+    if let Entry::Vacant(new) = touched.entry(id) {
+        new.insert(is_quiet(state, id)?);
+    }
     Ok(())
 }
 
@@ -134,6 +155,29 @@ fn open_direct(
     id
 }
 
+/// Puts a conversation that mail was moved to or from out of sight, if only
+/// blocked senders write in it, and brings back one that `was_quiet` and is
+/// not any more. A quiet thread that was there before stays where the user
+/// has it.
+fn settle(state: &mut State, id: ConversationId, was_quiet: bool, is_new: bool) -> CoreResult<()> {
+    // It may have been left without messages, and deleted.
+    if state.conversation(id).is_err() {
+        return Ok(());
+    }
+    let is_quiet = is_quiet(state, id)?;
+    let conversation = state.conversation_mut(id)?;
+    if !is_quiet {
+        if was_quiet {
+            conversation.no_longer_quiet();
+        }
+    } else if conversation.key.peer().is_some() {
+        conversation.set_archived(true);
+    } else if is_new {
+        conversation.begun_by_blocked();
+    }
+    Ok(())
+}
+
 /// Empty chats with an address that is the user's own by now.
 fn chats_with_oneself(state: &State, account: &Account) -> Vec<(ConversationId, Timestamp)> {
     let is_alias = |key: &ConversationKey| key.peer().is_some_and(|p| account.aliases.contains(p));
@@ -146,18 +190,22 @@ fn chats_with_oneself(state: &State, account: &Account) -> Vec<(ConversationId, 
 }
 
 /// Deletes the conversation `left` if it has no messages any more; `heir`
-/// takes over the rest.
+/// takes over the rest; not that it was archived, if it `was_quiet`.
 fn absorb(
     state: &mut State,
     left: ConversationId,
     heir: ConversationId,
+    was_quiet: bool,
     made: &mut BTreeSet<ConversationId>,
 ) -> CoreResult<()> {
     if state.messages.iter().any(|m| m.conversation_id == left) {
         return Ok(());
     }
-    let gone = state.conversation(left)?.clone();
+    let mut gone = state.conversation(left)?.clone();
     let is_new = made.remove(&heir);
+    if is_new && was_quiet {
+        gone.no_longer_quiet();
+    }
     state.conversation_mut(heir)?.absorb(&gone, is_new);
     let draft_of = |state: &State, id| {
         let mut drafts = state.drafts.iter();

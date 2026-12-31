@@ -169,6 +169,15 @@ macro_rules! store_contract_tests {
             settings_default_then_roundtrip,
             image_senders_are_remembered_per_account,
             image_senders_go_with_their_account,
+            a_blocked_sender_stays_out_of_the_lists,
+            a_chat_with_a_blocked_sender_begins_in_the_archive,
+            a_thread_shows_once_somebody_else_writes,
+            blocking_hides_the_threads_of_blocked_senders_only,
+            moved_mail_of_a_blocked_sender_stays_out_of_sight,
+            a_blocked_sender_does_not_raise_the_count,
+            an_own_address_is_never_blocked,
+            an_answer_in_a_quiet_thread_shows_it,
+            moved_mail_of_others_is_not_hidden_by_a_block,
             an_own_key_is_replaced_on_purpose,
             a_peer_key_is_stored_whole,
             an_encrypted_message_closes_the_lock,
@@ -212,6 +221,7 @@ macro_rules! archive_contract_tests {
             a_pending_lock_applies_to_the_new_chat,
             a_pending_reminder_applies_to_the_new_chat,
             a_pending_reminder_that_came_only_marks_the_new_chat,
+            restored_blocks_hold_for_the_mail_to_come,
         );
     };
 }
@@ -391,6 +401,7 @@ mod tests {
             include_str!("store/account_deletion.rs"),
             include_str!("store/accounts.rs"),
             include_str!("store/blob_refs.rs"),
+            include_str!("store/blocked_senders.rs"),
             include_str!("store/conversations.rs"),
             include_str!("store/deletion.rs"),
             include_str!("store/drafts.rs"),

@@ -9,6 +9,7 @@ mod attachment;
 mod clean_html;
 mod contact;
 mod conversation;
+mod conversation_blocked;
 mod conversation_refile;
 mod credentials;
 mod deletion;

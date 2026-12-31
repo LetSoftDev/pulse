@@ -216,6 +216,7 @@ impl ExportService {
                 .collect(),
             conversations,
             drafts,
+            blocked: rows.blocked,
         })
     }
 
@@ -383,6 +384,7 @@ fn restore_rows(archive: Archive, now: Timestamp) -> CoreResult<Restored> {
         choices,
         drafts,
         keys: Vec::new(),
+        blocked: archive.blocked,
     };
     Ok(Restored { rows, files, keys })
 }

@@ -445,6 +445,17 @@ pub trait Pulse: Send + Sync {
     /// Asks again before loading this sender's remote images; does nothing
     /// if it was not remembered. `NotFound` if its account is gone.
     async fn forget_image_sender(&self, sender: ImageSender) -> CoreResult<()>;
+    /// Every blocked sender, by address: the list in Settings.
+    async fn blocked_senders(&self) -> CoreResult<Vec<EmailAddress>>;
+    /// Blocks `address` on every account (ADR 0034): its mail goes straight to
+    /// the archive, without notices, and so do its conversations. Nothing
+    /// changes on the server, and the sender learns nothing. A thread stays
+    /// where it is while the user or somebody else writes in it. `Validation`
+    /// for an address of the user's own.
+    async fn block_sender(&self, address: EmailAddress) -> CoreResult<()>;
+    /// Takes it back: the conversations return from the archive. Does nothing
+    /// if the address is not blocked.
+    async fn unblock_sender(&self, address: EmailAddress) -> CoreResult<()>;
     /// The pictures inside the message that its HTML shows, fetched from
     /// the user's own mail server: the sender learns nothing. Call it when
     /// an original has

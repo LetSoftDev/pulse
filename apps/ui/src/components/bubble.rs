@@ -14,13 +14,14 @@ use super::file_card::{FileRequest, FileState};
 use super::icon::{Icon, IconName};
 use super::menu::{Menu, MenuItem};
 use crate::context::use_strings;
+use crate::view::blocked::BlockOffer;
 use crate::view::encryption::{Decrypt, EncryptionView};
 use crate::view::forward::ForwardView;
 use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 
 /// A bubble. Incoming bubbles are white on the left, the user's are
 /// accent on the right. The actions button opens *Reply*, *Forward…*,
-/// *Show original*, *Save original* and *Delete from server…*; a failed send
+/// *Show original*, *Save original*, *Block sender…* and *Delete from server…*; a failed send
 /// offers *Try again* and *Edit*, one not begun *Undo* (`onedit`), one being sent *Cancel sending* on its
 /// files (`onedit` too: the message goes back to the composer), an uncertain one *Send again* after a
 /// warning, and *It arrived*. A `highlighted` bubble (a chosen search hit) is marked and scrolls
@@ -41,6 +42,7 @@ pub fn Bubble(
     onsave_original: EventHandler<()>,
     ondelete: EventHandler<()>,
     ondecrypt: EventHandler<()>,
+    onblock: EventHandler<BlockOffer>,
     onfile: EventHandler<FileRequest>,
     onretry: EventHandler<OutboxJobId>,
     onedit: EventHandler<OutboxJobId>,
@@ -88,7 +90,19 @@ pub fn Bubble(
                 if let Some(EncryptionView::Locked { reason, decrypt }) = bubble.encryption {
                     LockedMessage { reason, decrypt, ondecrypt }
                 }
-                MessageActions { can_reply: bubble.can_reply, can_forward: bubble.can_forward, can_show_original: bubble.encryption.is_none_or(EncryptionView::is_read), onreply, onforward, onshow_original, onsave_original, ondelete }
+                MessageActions {
+                    can_reply: bubble.can_reply,
+                    can_forward: bubble.can_forward,
+                    can_show_original: bubble.encryption.is_none_or(EncryptionView::is_read),
+                    can_delete: bubble.can_delete,
+                    block: bubble.block.clone(),
+                    onreply,
+                    onforward,
+                    onshow_original,
+                    onsave_original,
+                    onblock,
+                    ondelete,
+                }
             }
             if let Some(code) = bubble.code.clone() {
                 CopyCode { code, copied: code_copied, oncopy: oncopy_code }
@@ -163,22 +177,32 @@ fn use_scroll_into_view(highlighted: Option<u64>) -> impl FnMut(MountedEvent) {
 }
 
 /// The actions button and its menu: *Reply*, *Forward…* and *Delete from
-/// server…* (once the message is sent or received), *Show original* and *Save
-/// original*. One that could not be decrypted can be neither forwarded nor
+/// server…* (once the message is sent or received), *Show original*, *Save
+/// original*, and in a thread *Block sender…* or *Unblock sender*. One that could not be decrypted can be neither forwarded nor
 /// shown; its original is saved as it came.
 #[component]
 fn MessageActions(
     can_reply: bool,
     can_forward: bool,
     can_show_original: bool,
+    can_delete: bool,
+    block: Option<BlockOffer>,
     onreply: EventHandler<()>,
     onforward: EventHandler<()>,
     onshow_original: EventHandler<()>,
     onsave_original: EventHandler<()>,
+    onblock: EventHandler<BlockOffer>,
     ondelete: EventHandler<()>,
 ) -> Element {
     let s = use_strings();
-    let shown = [can_reply, can_forward, can_show_original, true, can_reply];
+    let shown = [
+        can_reply,
+        can_forward,
+        can_show_original,
+        true,
+        block.is_some(),
+        can_delete,
+    ];
     let items = shown.into_iter().filter(|shown| *shown).count();
     rsx! {
         Menu { label: s.message_actions, class: "message-actions", items,
@@ -192,7 +216,16 @@ fn MessageActions(
                 MenuItem { onclick: onshow_original, {s.show_original} }
             }
             MenuItem { onclick: onsave_original, {s.save_original} }
-            if can_reply {
+            if let Some(offer) = block {
+                MenuItem {
+                    onclick: {
+                        let offer = offer.clone();
+                        move |()| onblock.call(offer.clone())
+                    },
+                    if offer.blocked { {s.unblock_sender} } else { {s.block_sender} }
+                }
+            }
+            if can_delete {
                 MenuItem { danger: true, onclick: ondelete, {s.delete_from_server} }
             }
         }

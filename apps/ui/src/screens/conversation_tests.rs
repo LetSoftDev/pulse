@@ -35,6 +35,7 @@ fn Codes(items: Vec<TimelineItem>) -> Element {
             onforward: |_| {},
             onshow_original: |_| {},
             onsave_original: |_| {},
+            onblock: |_| {},
             ondelete: |_| {},
             ondecrypt: |_| {},
             onfile: |_| {},

@@ -258,6 +258,7 @@ pub(crate) fn item(
         account_id: AccountId::new(),
         title: Some(title.to_owned()),
         peer: Some(address(&peer_address(title))),
+        blocked: false,
         category: Category::Chat,
         last_message_at: Some(at),
         unread_count: unread,

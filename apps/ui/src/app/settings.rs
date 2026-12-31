@@ -8,6 +8,7 @@ use pulse_core::facade::Pulse;
 use pulse_core::model::{ImageSender, Settings};
 use pulse_core::views::AccountView;
 
+use super::blocked::{unblock_in_settings, use_blocked};
 use super::data;
 use super::default_mail::{self, use_is_default_mail};
 use super::encryption::{self, MakingKeyDialog};
@@ -56,6 +57,8 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
         .as_ref()
         .map(|senders| image_sender_rows(senders, &accounts))
         .unwrap_or_default();
+    let blocked = use_blocked(env.pulse.clone(), state);
+    let unblock_pulse = env.pulse.clone();
     let (remove_pulse, change_pulse) = (env.pulse.clone(), env.pulse.clone());
     let forget_pulse = env.pulse.clone();
     let key_env = env.clone();
@@ -81,6 +84,8 @@ pub fn SettingsContainer(accounts: Vec<AccountView>) -> Element {
                     default_mail::make(default_mail, state, asking, s);
                 }
             },
+            blocked: blocked.read().clone().unwrap_or_default(),
+            onunblock: move |sender| unblock_in_settings(unblock_pulse.clone(), state, sender, s),
             image_senders: sender_rows,
             notice: (state.notice)(),
             onadd: move |()| {

@@ -130,6 +130,7 @@ fn archive() -> Archive {
                 content: file,
             }],
         }],
+        blocked: vec![addr("win@casino.example")],
     }
 }
 
@@ -162,6 +163,7 @@ async fn a_tampered_file_fails() {
         contacts: Vec::new(),
         conversations: Vec::new(),
         drafts: Vec::new(),
+        blocked: Vec::new(),
     };
     let sealed = codec().seal(empty, secret(PASSPHRASE)).await.unwrap();
     // Magic, version, a cost parameter, the salt, the nonce, the
@@ -332,8 +334,8 @@ async fn a_mark_without_a_category_does_not_break_an_older_pulse() {
     assert_eq!(file["marked"].as_array().unwrap().len(), 1);
 }
 
-/// Files written before undo send, pins, mutes, reminders, colours and
-/// locks open with the defaults.
+/// Files written before undo send, pins, mutes, reminders, colours,
+/// locks and blocked senders open with the defaults.
 #[tokio::test]
 async fn a_file_without_the_later_fields_opens() {
     let mut json = String::from_utf8(sealed_json(archive()).await).unwrap();
@@ -374,6 +376,7 @@ async fn a_file_without_the_later_fields_opens() {
     assert_eq!(conversation.category, Some(Category::Newsletter));
     assert!(!conversation.pinned && !conversation.muted);
     assert_eq!((conversation.reminder, conversation.lock), (None, None));
+    assert!(opened.blocked.is_empty());
 }
 
 #[tokio::test]

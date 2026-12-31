@@ -1,7 +1,7 @@
 //! The data behind [`InMemoryStore`](super::InMemoryStore) and the helpers
 //! several ports share.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use crate::model::{
     Account, Attachment, Contact, Conversation, ConversationKey, Draft, Folder, FolderCursor,
@@ -39,6 +39,8 @@ pub(super) struct State {
     /// Senders whose remote images load (the SQLite store's
     /// `image_senders`).
     pub(super) image_senders: Vec<ImageSender>,
+    /// Blocked senders (the SQLite store's `blocked_senders`).
+    pub(super) blocked: BTreeSet<EmailAddress>,
     /// The user's keys (the SQLite store's `own_keys`).
     pub(super) own_keys: Vec<OwnKey>,
     /// Other people's keys (the SQLite store's `peer_keys`).
@@ -150,6 +152,9 @@ impl State {
         {
             let choice = self.pending_choices.remove(index);
             choice.apply_to(&mut conversation);
+        }
+        if key.peer().is_some_and(|peer| self.blocked.contains(peer)) {
+            conversation.set_archived(true);
         }
         self.conversations.push(conversation);
         self.conversations.len() - 1

@@ -5,6 +5,7 @@ pub mod account_form;
 mod account_servers;
 pub mod accounts;
 pub mod authors;
+pub mod blocked;
 pub mod chat_menu;
 pub mod chat_rows;
 pub mod chat_search;

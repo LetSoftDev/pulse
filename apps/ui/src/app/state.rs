@@ -7,6 +7,7 @@ use dioxus::prelude::*;
 use pulse_core::model::Category;
 use pulse_core::{AccountId, AttachmentId, ConversationId, EmailAddress, MessageId};
 
+use super::blocked::Blocking;
 use super::chat_actions::DeleteQuestion;
 use super::encryption::MakingKey;
 use super::forward::{Forward, Forwards};
@@ -133,6 +134,8 @@ pub struct AppState {
     /// The open question before deleting a message or a chat on the
     /// server.
     pub delete_question: Signal<Option<DeleteQuestion>>,
+    /// The open question before a sender is blocked.
+    pub blocking: Signal<Option<Blocking>>,
     /// The open dialog that asks when a chat comes back.
     pub reminding: Signal<Option<Reminding>>,
     /// The open dialog that asks when a message goes out.
@@ -185,6 +188,7 @@ impl AppState {
             unlocking: Signal::new(None),
             decrypting: Signal::new(HashSet::new()),
             delete_question: Signal::new(None),
+            blocking: Signal::new(None),
             reminding: Signal::new(None),
             sending_later: Signal::new(None),
             unsubscribing: Signal::new(None),

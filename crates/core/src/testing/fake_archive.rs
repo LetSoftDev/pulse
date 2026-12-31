@@ -95,6 +95,7 @@ mod tests {
             contacts: Vec::new(),
             conversations: Vec::new(),
             drafts: Vec::new(),
+            blocked: Vec::new(),
         }
     }
 

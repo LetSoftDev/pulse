@@ -18,10 +18,10 @@ use crate::ports::{
 };
 use crate::rules::LockState;
 use crate::services::{
-    AccountPorts, AccountService, AttachmentService, ConversationService, CredentialService,
-    DecryptService, DeleteService, DraftService, ExportService, KeyService, MailReader, MailWriter,
-    NoticeService, OriginalService, ReminderService, SendRequest, SendService, UnsubscribeService,
-    find_servers, people,
+    AccountPorts, AccountService, AttachmentService, BlockService, ConversationService,
+    CredentialService, DecryptService, DeleteService, DraftService, ExportService, KeyService,
+    MailReader, MailWriter, NoticeService, OriginalService, ReminderService, SendRequest,
+    SendService, UnsubscribeService, find_servers, people,
 };
 use crate::views::{
     AccountView, Addressing, ChatListItem, ChatListQuery, Correspondence, ExportFile, FileItem,
@@ -86,6 +86,7 @@ pub struct PulseCore {
     decrypts: DecryptService,
     originals: OriginalService,
     deletes: DeleteService,
+    blocks: BlockService,
     conversations: ConversationService,
     notices: NoticeService,
     reminders: ReminderService,
@@ -175,6 +176,7 @@ impl PulseCore {
                 unsubscriber,
             ),
             deletes: DeleteService::new(store.clone(), blobs.clone(), sessions, events.clone()),
+            blocks: BlockService::new(store.clone(), events.clone()),
             conversations: ConversationService::new(store.clone(), clock.clone(), events.clone()),
             notices: NoticeService::new(store.clone(), notifier.clone()),
             reminders: ReminderService::new(store.clone(), clock.clone(), events.clone()),
@@ -578,6 +580,18 @@ impl Pulse for PulseCore {
 
     async fn forget_image_sender(&self, sender: ImageSender) -> CoreResult<()> {
         self.originals.forget_image_sender(&sender).await
+    }
+
+    async fn blocked_senders(&self) -> CoreResult<Vec<EmailAddress>> {
+        self.blocks.blocked().await
+    }
+
+    async fn block_sender(&self, address: EmailAddress) -> CoreResult<()> {
+        self.blocks.block(&address).await
+    }
+
+    async fn unblock_sender(&self, address: EmailAddress) -> CoreResult<()> {
+        self.blocks.unblock(&address).await
     }
 
     async fn embedded_images(&self, message: MessageId) -> CoreResult<EmbeddedImages> {

@@ -69,6 +69,8 @@ async fn source() -> (FakeCore, ConversationId) {
         unsigned: false,
     };
     fake.core.save_draft(draft).await.unwrap();
+    let spam = crate::testing::fixtures::addr("win@casino.example");
+    fake.core.block_sender(spam).await.unwrap();
     (fake, anna)
 }
 
@@ -118,6 +120,8 @@ async fn export_then_import_into_an_empty_core_restores_everything() {
     assert_eq!(after.drafts[0].key, before.drafts[0].key);
     assert_eq!(after.drafts[0].draft.body_text, "The plan");
     assert_eq!(after.drafts[0].draft.reply_to, None);
+    assert_eq!(after.blocked.len(), 1);
+    assert_eq!(after.blocked, before.blocked);
 }
 
 #[tokio::test]
@@ -323,6 +327,7 @@ async fn an_export_with_bad_settings_is_not_imported() {
         contacts: Vec::new(),
         conversations: Vec::new(),
         drafts: Vec::new(),
+        blocked: Vec::new(),
     };
     let file = target
         .archives
@@ -405,6 +410,7 @@ async fn a_refused_import_stores_no_file() {
         contacts: Vec::new(),
         conversations: Vec::new(),
         drafts: vec![draft],
+        blocked: Vec::new(),
     };
     let file = target
         .archives

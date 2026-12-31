@@ -4,6 +4,7 @@
 mod accounts;
 mod archive;
 mod blob_refs;
+mod blocked_senders;
 mod choices;
 mod codec;
 mod contacts;

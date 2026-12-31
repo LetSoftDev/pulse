@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Blocking a sender: *Block…* in the chat's menu, or in the menu of a message to several
+  people. New mail from the address goes straight to the archive, without notifications,
+  and so does the chat. Nothing changes on the mail server and the sender does not know.
+  *Unblock* in the chat or in Settings brings the chats back.
 - *Copy code* under a message with a sign-in code: the button shows the code and puts it
   on the clipboard. It is there only if the message itself calls the number
   a code; in any doubt there is no button.

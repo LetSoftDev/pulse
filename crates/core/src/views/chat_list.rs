@@ -61,6 +61,8 @@ pub struct ChatListItem {
     /// Whom the chat is with; `None` for a thread. The title is a name the
     /// peer chose, so this is what tells two people apart.
     pub peer: Option<EmailAddress>,
+    /// Whether [`Self::peer`] is blocked.
+    pub blocked: bool,
     /// Its category.
     pub category: Category,
     /// Date of the newest message.
@@ -93,6 +95,7 @@ impl fmt::Debug for ChatListItem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ChatListItem")
             .field("conversation_id", &self.conversation_id)
+            .field("blocked", &self.blocked)
             .field("category", &self.category)
             .field("unread_count", &self.unread_count)
             .field("archived", &self.archived)

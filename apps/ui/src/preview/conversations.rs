@@ -14,11 +14,13 @@ use super::photos::{draft_files, files_timeline, table};
 use super::send_later::later_timeline;
 use super::sign_in_code::{codes_header, codes_timeline};
 use super::threads::{thread_header, thread_recipients, thread_timeline};
-use crate::components::{Composer, ConfirmDialog};
+use crate::components::{BlockedLine, Composer, ConfirmDialog};
 use crate::context::use_strings;
 use crate::i18n::Strings;
 use crate::screens::{ConversationPane, DesktopLayout, OriginalPane, Tab};
+use crate::view::blocked::without_reply;
 use crate::view::chat_menu::ChatAction;
+use crate::view::chat_rows::ChatRowView;
 use crate::view::chat_search::{ChatSearchView, Highlight, HitRow};
 use crate::view::lock::LockView;
 use crate::view::original::{Pictures, original_screen};
@@ -59,6 +61,8 @@ enum Shown {
     KeyChanged,
     /// Anna's conversation, written from another address and signed.
     Sender,
+    /// Anna's conversation once she is blocked.
+    Blocked,
 }
 
 pub(super) fn conversation() -> Element {
@@ -134,6 +138,25 @@ pub(super) fn conversation_sender() -> Element {
     conversation_screen(Shown::Sender)
 }
 
+/// The question before a sender is blocked.
+pub(super) fn conversation_block() -> Element {
+    let s = use_strings();
+    rsx! {
+        {conversation_screen(Shown::Plain)}
+        ConfirmDialog {
+            title: (s.block_question)("anna@pulse.example"),
+            text: s.block_question_text,
+            confirm: s.block_confirm,
+            onconfirm: |()| {},
+            oncancel: |()| {},
+        }
+    }
+}
+
+pub(super) fn conversation_blocked() -> Element {
+    conversation_screen(Shown::Blocked)
+}
+
 pub(super) fn conversation_drop() -> Element {
     conversation_screen(Shown::Drop)
 }
@@ -176,7 +199,7 @@ fn conversation_screen(shown: Shown) -> Element {
     let s = use_strings();
     let rows = chat_rows(s);
     let (codes, copied) = codes_timeline(s);
-    let items = match shown {
+    let mut items = match shown {
         Shown::Forwarded => forwarded_timeline(s),
         Shown::Files => files_timeline(s),
         Shown::Thread => thread_timeline(s),
@@ -188,6 +211,9 @@ fn conversation_screen(shown: Shown) -> Element {
         }
         _ => anna_timeline(s),
     };
+    if shown == Shown::Blocked {
+        without_reply(&mut items);
+    }
     let files = if shown == Shown::Files {
         draft_files()
     } else {
@@ -201,15 +227,23 @@ fn conversation_screen(shown: Shown) -> Element {
     });
     let thread = shown == Shown::Thread;
     let lock = sample_lock(shown, s);
-    let annas =
-        lock.is_none() && !matches!(shown, Shown::Thread | Shown::Newsletter | Shown::Codes);
+    let annas = lock.is_none()
+        && !matches!(
+            shown,
+            Shown::Thread | Shown::Newsletter | Shown::Codes | Shown::Blocked
+        );
     let (replying_to, quote) = anna_quote(&items).filter(|_| annas).unzip();
     let header = match shown {
         Shown::Thread => thread_header(s),
         Shown::Newsletter => newsletter_header(s),
         Shown::Codes => codes_header(s),
+        Shown::Blocked => ChatRowView {
+            blocked: true,
+            ..rows[0].clone()
+        },
         _ => rows[0].clone(),
     };
+    let blocked = shown == Shown::Blocked;
     let mut chat_actions = vec![
         ChatAction::Unpin,
         ChatAction::Mute,
@@ -239,6 +273,9 @@ fn conversation_screen(shown: Shown) -> Element {
                     has_more: true,
                     notice: Some((s.saved_to)("Contract.pdf")),
                     composer: rsx! {
+                        if blocked {
+                            BlockedLine { onunblock: |()| {} }
+                        } else {
                         Composer {
                             text: "One month is fine",
                             files,
@@ -258,6 +295,7 @@ fn conversation_screen(shown: Shown) -> Element {
                             onlock: |()| {},
                             onkey: |_| {},
                         }
+                        }
                     },
                     onchat: |_| {},
                     onsearch: |_| {},
@@ -267,6 +305,7 @@ fn conversation_screen(shown: Shown) -> Element {
                     onforward: |_| {},
                     onshow_original: |_| {},
                     onsave_original: |_| {},
+                    onblock: |_| {},
                     ondelete: |_| {},
                     ondecrypt: |_| {},
                     onfile: |_| {},

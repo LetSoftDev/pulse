@@ -9,6 +9,7 @@ use rusqlite::{Connection, TransactionBehavior, params};
 
 use super::SqliteStore;
 use super::accounts::insert_account;
+use super::blocked_senders::{self, insert_blocked};
 use super::choices::{exported_choices, new_conversation, save_pending_choice};
 use super::codec::{parse, text};
 use super::drafts::{load_draft, replace_draft};
@@ -67,6 +68,7 @@ fn read_rows(conn: &Connection) -> Result<ArchiveRows, StorageError> {
         contacts,
         choices: exported_choices(conn)?,
         drafts: draft_rows(conn)?,
+        blocked: blocked_senders::all(conn)?,
     })
 }
 
@@ -108,6 +110,10 @@ fn restore(conn: &Connection, rows: &RestoreRows, now: Timestamp) -> Result<(), 
         ));
     }
     save_settings(conn, &rows.settings)?;
+    // Before the accounts, which unblock their own addresses.
+    for sender in &rows.blocked {
+        insert_blocked(conn, sender)?;
+    }
     for account in &rows.accounts {
         insert_account(conn, account)?;
     }

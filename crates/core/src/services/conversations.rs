@@ -75,11 +75,14 @@ impl ConversationService {
             return Err(CoreError::NotFound("the conversation".into()));
         }
         let newest = self.store.messages_page(id, None, 1).await?.pop();
+        let blocked = self.store.blocked_senders().await?;
+        let peer = conversation.key.peer().cloned();
         Ok(ChatListItem {
             conversation_id: conversation.id,
             account_id: conversation.account_id,
             title: conversation.title,
-            peer: conversation.key.peer().cloned(),
+            blocked: peer.as_ref().is_some_and(|peer| blocked.contains(peer)),
+            peer,
             category: conversation.category,
             last_message_at: conversation.last_message_at,
             unread_count: conversation.unread_count,

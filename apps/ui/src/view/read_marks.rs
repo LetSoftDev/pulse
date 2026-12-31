@@ -68,6 +68,7 @@ mod tests {
             account_id: AccountId::new(),
             title: None,
             peer: None,
+            blocked: false,
             category: Category::Chat,
             last_message_at: None,
             unread_count,

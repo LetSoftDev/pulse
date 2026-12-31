@@ -6,7 +6,7 @@ use super::{RESTORED_AT, anna, choices, import_of, plan, restored};
 use crate::Timestamp;
 use crate::model::{Category, CategorySource, Lock, PendingChoice, Reminder};
 use crate::ports::Store;
-use crate::testing::fixtures::{OWNER, account, batch, incoming, mailbox};
+use crate::testing::fixtures::{OWNER, account, addr, batch, incoming, mailbox};
 
 /// Sync creates Anna's chat: it is a newsletter by the user's hand, stays
 /// one with more mail, and once the user resets it the choice is gone
@@ -192,4 +192,27 @@ pub async fn a_pending_lock_applies_to_the_new_chat(store: &dyn Store) {
 
     assert_eq!(opened.unwrap().lock, Some(Lock::Closed));
     assert_eq!(store.archive_rows().await.unwrap().choices, [choice]);
+}
+
+/// A restored block is there before the mail: the sender's first message
+/// makes a chat in the archive, and the export names the sender again.
+pub async fn restored_blocks_hold_for_the_mail_to_come(store: &dyn Store) {
+    // Blocked before the accounts were removed, and about to be the user's.
+    store.block_sender(&addr(OWNER)).await.unwrap();
+    let account = restored(store).await;
+    let spam = incoming("s1@casino.example", "win@casino.example", &[OWNER], 1_000);
+    let outcome = store.ingest(&batch(&account, vec![spam], None)).await;
+    let chat = outcome.unwrap().conversations[0];
+    assert!(store.conversation(chat).await.unwrap().archived);
+    let blocked = store.archive_rows().await.unwrap().blocked;
+    assert_eq!(blocked, import_of(&account).blocked);
+
+    // The restored draft made its thread; the mail then says what it is.
+    let to = [OWNER, "anna@pulse.example"];
+    let mut in_thread = incoming("s2@casino.example", "win@casino.example", &to, 2_000);
+    in_thread.references = vec!["plan@pulse.example".into()];
+    let outcome = store.ingest(&batch(&account, vec![in_thread], None)).await;
+    let thread = store.conversation(outcome.unwrap().conversations[0]).await;
+    let thread = thread.unwrap();
+    assert!(thread.key == plan() && thread.archived);
 }

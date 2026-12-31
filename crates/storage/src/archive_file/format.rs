@@ -50,6 +50,9 @@ pub(super) struct ExportFileV1 {
     /// `conversations`, where a Pulse without this list requires one.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     marked: Vec<MarkedV1>,
+    /// The blocked senders. A Pulse without this list leaves them unblocked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    blocked: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -232,6 +235,7 @@ impl ExportFileV1 {
             conversations,
             drafts: archive.drafts.into_iter().map(DraftV1::from).collect(),
             marked,
+            blocked: archive.blocked.iter().map(ToString::to_string).collect(),
         }
     }
 
@@ -249,6 +253,7 @@ impl ExportFileV1 {
             })?,
             conversations: conversations_from_file(self.conversations, self.marked)?,
             drafts: collect(self.drafts, DraftV1::try_into)?,
+            blocked: collect(self.blocked, |blocked| address(&blocked))?,
         })
     }
 }

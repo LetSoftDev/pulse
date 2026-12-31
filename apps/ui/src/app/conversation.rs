@@ -11,6 +11,7 @@ use pulse_core::views::{AccountView, ChatListItem, MessageView};
 use pulse_core::{ConversationId, CoreResult, MessageId, OutboxJobId, Timestamp};
 
 use super::attach::attach;
+use super::blocked::{self, use_blocked};
 use super::chat_actions::{DeleteTarget, ask_delete, chat_handler};
 use super::chat_search;
 use super::composer::{self, ComposerContainer};
@@ -24,11 +25,12 @@ use super::original::{self, OriginalContainer};
 use super::photos::use_photos;
 use super::state::AppState;
 use super::take_back::take_back;
-use crate::components::FileRequest;
+use crate::components::{BlockedLine, FileRequest};
 use crate::context::{use_strings, use_window_focus};
 use crate::i18n::{Strings, error_text};
 use crate::screens::ConversationPane;
 use crate::view::authors;
+use crate::view::blocked::{BlockOffer, without_reply};
 use crate::view::chat_menu::{ChatAction, chat_actions};
 use crate::view::chat_rows::row;
 use crate::view::chat_search::ChatSearchEvent;
@@ -80,6 +82,7 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
     let pages = use_pages(env.pulse.clone(), id, state);
     use_mark_read(env.pulse.clone(), id, (header, pages), state);
     let photos = use_photos(env.pulse.clone(), pages.messages);
+    let blocked = use_blocked(env.pulse.clone(), state);
     let hits = chat_search::use_hits(env.pulse.clone(), id, state, s);
     chat_search::use_jump(env.pulse.clone(), id, pages, state, s);
     let codes = use_memo(move || codes::codes(&pages.messages.read()));
@@ -109,7 +112,12 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
         fill(&mut items, &photos.read());
         codes::fill(&mut items, &codes.read());
         if thread {
-            authors::fill(&mut items, &messages);
+            let blocked = blocked.read();
+            let blocked = blocked.as_deref().unwrap_or_default();
+            authors::fill(&mut items, &messages, blocked);
+        }
+        if item.blocked {
+            without_reply(&mut items);
         }
         uploads::fill(&mut items, &messages, &state.uploads.read(), s);
         fill_encryption(&mut items, &state.decrypting.read());
@@ -142,7 +150,11 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
             file_states: (state.files)(),
             code_copied: code_copied().message,
             composer: rsx! {
-                ComposerContainer { conversation: id, account: item.account_id, own, thread, reply, answers_encrypted: open_answer }
+                if item.blocked {
+                    BlockedLine { onunblock: move |()| on.chat.call(ChatAction::Unblock) }
+                } else {
+                    ComposerContainer { conversation: id, account: item.account_id, own, thread, reply, answers_encrypted: open_answer }
+                }
             },
             onchat: on.chat,
             onsearch: on.search,
@@ -152,6 +164,7 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
             onforward: on.forward,
             onshow_original: on.show_original,
             onsave_original: on.save_original,
+            onblock: on.block,
             ondelete: on.delete,
             ondecrypt: on.decrypt,
             onfile: on.file,
@@ -211,6 +224,7 @@ struct PaneHandlers {
     forward: EventHandler<MessageId>,
     show_original: EventHandler<MessageId>,
     save_original: EventHandler<MessageId>,
+    block: EventHandler<BlockOffer>,
     delete: EventHandler<MessageId>,
     decrypt: EventHandler<MessageId>,
     file: EventHandler<FileRequest>,
@@ -237,6 +251,7 @@ impl PaneHandlers {
         Self {
             chat: chat_handler(env, state, id, s),
             search: chat_search::handler(state),
+            block: blocked::handler(env, state, id, s),
             delete: EventHandler::new(move |message| {
                 ask_delete(state, DeleteTarget::Message(message))
             }),

@@ -59,7 +59,9 @@ pub fn ChatRow(
             span { class: "chat-row-text",
                 span { class: "chat-row-top",
                     span { class: "title", {row.title} }
-                    if row.muted {
+                    if row.blocked {
+                        Mark { icon: IconName::Blocked, label: s.blocked }
+                    } else if row.muted {
                         Mark { icon: IconName::Muted, label: s.muted }
                     }
                     if row.pinned {
@@ -73,7 +75,7 @@ pub fn ChatRow(
                     }
                     span { class: preview_class, {row.preview} }
                     if let Some(badge) = row.unread {
-                        span { class: if row.muted { "badge muted" } else { "badge" }, "aria-label": "{badge.label}", {badge.count} }
+                        span { class: if row.muted || row.blocked { "badge muted" } else { "badge" }, "aria-label": "{badge.label}", {badge.count} }
                     }
                 }
             }

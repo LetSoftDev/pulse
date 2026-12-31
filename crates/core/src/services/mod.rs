@@ -3,6 +3,7 @@
 
 mod accounts;
 mod attachments;
+mod blocked_senders;
 mod cancel;
 mod compose;
 mod conversations;
@@ -33,6 +34,7 @@ mod unsubscribe;
 
 pub use accounts::{AccountPorts, AccountService};
 pub use attachments::AttachmentService;
+pub use blocked_senders::BlockService;
 pub use conversations::ConversationService;
 pub use credentials::{CredentialService, FreshSignIn};
 pub use decrypt::DecryptService;

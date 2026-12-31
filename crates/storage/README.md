@@ -26,7 +26,9 @@ The encrypted local store (spec §2.2, §6).
   outbox (`OutboxRepo`) and the export rows (`ArchiveRepo`) included.
   Categories, pins and mutes an import restored for conversations not
   synced yet wait in `conversation_choices`; `store/choices.rs` is the
-  one place a new conversation is made, and it takes them. Public keys of
+  one place a new conversation is made, and it takes them. Blocked senders
+  are in `blocked_senders`; `store/blocked_senders.rs` keeps their mail in
+  the archive (ADR 0034). Public keys of
   end-to-end encryption are in `own_keys`, `peer_keys` and `offered_keys`
   (`store/keys.rs`);
   the secret halves are in the keychain, never here.

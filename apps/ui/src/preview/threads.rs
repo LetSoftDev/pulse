@@ -70,6 +70,6 @@ pub fn thread_timeline(s: &Strings) -> Vec<TimelineItem> {
         ),
     ];
     let mut items = build(&messages, None, NOW, &zone(), s);
-    authors::fill(&mut items, &messages);
+    authors::fill(&mut items, &messages, &[]);
     items
 }

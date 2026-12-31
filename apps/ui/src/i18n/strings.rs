@@ -524,6 +524,30 @@ strings! {
         move_to_newsletters,
         /// Chat action: let Pulse choose the category again.
         sort_automatically,
+        /// Chat action: block the person the chat is with (asks first).
+        block,
+        /// Button and chat action: take a block back.
+        unblock,
+        /// Message action in a thread: block its sender (asks first).
+        block_sender,
+        /// Message action in a thread: take the block back.
+        unblock_sender,
+        /// What blocking an address does.
+        block_question_text,
+        /// The same, asked in a thread, where others may write too.
+        block_in_thread_text,
+        /// The button that blocks it.
+        block_confirm,
+        /// The address is the user's own.
+        block_own_address,
+        /// The mark of a chat with a blocked person.
+        blocked,
+        /// In place of the composer in such a chat.
+        blocked_line,
+        /// Settings group: the blocked senders.
+        blocked_title,
+        /// What the group is about.
+        blocked_note,
         /// Chat action: delete the whole chat on the server.
         delete_chat,
         /// Title of the question before deleting a chat.
@@ -1202,6 +1226,11 @@ strings! {
         /// "Remove me@example.com": the accessible name of the *Remove*
         /// button of an account or of a sender whose images load.
         remove_account_named: fn(&str) -> String,
+        /// "Block news@shop.example?": the question's title.
+        block_question: fn(&str) -> String,
+        /// "Unblock news@shop.example": the accessible name of the button in
+        /// Settings.
+        unblock_named: fn(&str) -> String,
         /// "Remove me@example.com?": the question's title.
         remove_account_title: fn(&str) -> String,
         /// What switching encryption on does, for the account's address.

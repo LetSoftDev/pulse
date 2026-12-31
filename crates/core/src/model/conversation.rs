@@ -206,11 +206,23 @@ impl Conversation {
         seen: bool,
         date: Timestamp,
     ) {
+        self.come_back_for(direction, date);
+        self.count_message(direction, kind, seen, date);
+    }
+
+    /// The part of [`Self::record_message`] that never brings the
+    /// conversation back.
+    pub(super) fn count_message(
+        &mut self,
+        direction: Direction,
+        kind: MessageKind,
+        seen: bool,
+        date: Timestamp,
+    ) {
         self.stats.record(direction, kind);
         if direction == Direction::Incoming && !seen {
             self.unread_count = self.unread_count.saturating_add(1);
         }
-        self.come_back_for(direction, date);
         self.last_message_at = Some(self.last_message_at.map_or(date, |last| last.max(date)));
         self.recompute_category();
     }

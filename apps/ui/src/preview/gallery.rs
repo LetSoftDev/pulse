@@ -13,12 +13,12 @@ use super::accounts::{
     edit_account, edit_account_browser,
 };
 use super::conversations::{
-    conversation, conversation_codes, conversation_delete, conversation_delete_chat,
-    conversation_drop, conversation_encrypted, conversation_files, conversation_forwarded,
-    conversation_key_changed, conversation_later, conversation_lock_held, conversation_lock_open,
-    conversation_lock_question, conversation_menu, conversation_original,
-    conversation_original_remembered, conversation_original_text, conversation_search,
-    conversation_sender, conversation_thread,
+    conversation, conversation_block, conversation_blocked, conversation_codes,
+    conversation_delete, conversation_delete_chat, conversation_drop, conversation_encrypted,
+    conversation_files, conversation_forwarded, conversation_key_changed, conversation_later,
+    conversation_lock_held, conversation_lock_open, conversation_lock_question, conversation_menu,
+    conversation_original, conversation_original_remembered, conversation_original_text,
+    conversation_search, conversation_sender, conversation_thread,
 };
 use super::encryption::{
     key_changed, key_compare, key_unknown, settings_encryption, settings_replace_key,
@@ -105,6 +105,8 @@ pub const SCREENS: &[Screen] = &[
     ("conversation-sender", conversation_sender),
     ("conversation-later", conversation_later),
     ("conversation-codes", conversation_codes),
+    ("conversation-block", conversation_block),
+    ("conversation-blocked", conversation_blocked),
     ("search", search_results),
     ("search-nothing", search_nothing),
     ("send-later", send_later),
@@ -373,6 +375,8 @@ fn settings_screen(removing: bool, export: ExportForm) -> Element {
                     settings: use_context::<Settings>(),
                     is_default_mail: Some(removing),
                     ondefaultmail: |()| {},
+                    blocked: vec![address("win@casino.example")],
+                    onunblock: |_| {},
                     image_senders: image_sender_rows(&senders, &accounts),
                     onforget: |_| {},
                     notice: None,

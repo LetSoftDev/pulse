@@ -25,6 +25,7 @@ async fn import(
         contacts: Vec::new(),
         conversations: Vec::new(),
         drafts,
+        blocked: Vec::new(),
     };
     let passphrase = || Secret::from(PASSPHRASE.to_owned());
     let file = target.archives.seal(archive, passphrase()).await.unwrap();
@@ -127,6 +128,7 @@ async fn a_refused_import_takes_its_keys_back() {
         contacts: Vec::new(),
         conversations: Vec::new(),
         drafts: Vec::new(),
+        blocked: Vec::new(),
     };
     let passphrase = || Secret::from(PASSPHRASE.to_owned());
     let file = target.archives.seal(archive, passphrase()).await.unwrap();
@@ -139,4 +141,25 @@ async fn a_refused_import_takes_its_keys_back() {
     );
     assert!(target.world.secrets.is_empty());
     assert!(target.world.store.accounts().await.unwrap().is_empty());
+}
+
+/// The blocked senders come along; a crafted file cannot block the user's
+/// own address, which would hide "Notes to self".
+#[tokio::test]
+async fn blocked_senders_come_along_except_the_users_own() {
+    let target = FakeCore::empty();
+    let owner = archived_account(account());
+    let archive = Archive {
+        settings: Settings::default(),
+        blocked: vec![owner.address.clone(), addr("win@casino.example")],
+        accounts: vec![owner],
+        contacts: Vec::new(),
+        conversations: Vec::new(),
+        drafts: Vec::new(),
+    };
+    let passphrase = || Secret::from(PASSPHRASE.to_owned());
+    let file = target.archives.seal(archive, passphrase()).await.unwrap();
+    target.core.import(file, passphrase()).await.unwrap();
+    let blocked = target.core.blocked_senders().await.unwrap();
+    assert_eq!(blocked, [addr("win@casino.example")]);
 }

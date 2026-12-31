@@ -8,6 +8,7 @@ use pulse_core::{AttachmentId, MessageId, OutboxJobId, Timestamp};
 
 use crate::i18n::Strings;
 use crate::view::authors::AuthorView;
+use crate::view::blocked::BlockOffer;
 use crate::view::encryption::{EncryptionView, encryption_view};
 use crate::view::files::{opens_safely, type_badge};
 use crate::view::format::{bubble_time, day_label, file_size, local, moment};
@@ -69,9 +70,15 @@ pub struct BubbleView {
     pub problem: Option<SendProblem>,
     /// Why it failed: the mail server's own words, or that its time passed.
     pub problem_reason: Option<String>,
-    /// Whether *Reply* and *Delete from server* are offered (not while
-    /// the message is unsent: it is not on the server).
+    /// Whether *Reply* is offered (not while the message is unsent, nor to
+    /// a blocked person).
     pub can_reply: bool,
+    /// Whether *Delete from server* is offered (not while the message is
+    /// unsent: it is not on the server).
+    pub can_delete: bool,
+    /// *Block sender…* or *Unblock sender*, in a thread
+    /// ([`authors::fill`](crate::view::authors::fill)).
+    pub block: Option<BlockOffer>,
     /// Whether *Forward* is offered too: there is nothing to forward of a
     /// message that could not be read.
     pub can_forward: bool,
@@ -199,7 +206,7 @@ fn bubble(
     let encryption = message
         .encryption
         .map(|encryption| encryption_view(encryption, outgoing, s));
-    let can_reply = matches!(status, MessageStatus::Received | MessageStatus::Sent);
+    let on_server = matches!(status, MessageStatus::Received | MessageStatus::Sent);
     BubbleView {
         id: message.id,
         outgoing,
@@ -248,8 +255,10 @@ fn bubble(
                 }
                 job.last_error.as_deref().map(s.not_sent_reason)
             }),
-        can_reply,
-        can_forward: can_reply && encryption.is_none_or(EncryptionView::is_read),
+        can_reply: on_server,
+        can_delete: on_server,
+        block: None,
+        can_forward: on_server && encryption.is_none_or(EncryptionView::is_read),
     }
 }
 

@@ -1,10 +1,11 @@
-//! Who wrote each message of a thread. A chat with one person needs none:
+//! Who wrote each message of a thread, and the offer to block them. A chat with one person needs none:
 //! its header says who.
 
-use pulse_core::Mailbox;
 use pulse_core::model::Direction;
 use pulse_core::views::MessageView;
+use pulse_core::{EmailAddress, Mailbox};
 
+use crate::view::blocked::fill_offers;
 use crate::view::timeline::TimelineItem;
 
 /// The author above a bubble. No `Debug`: it is an address.
@@ -26,8 +27,10 @@ impl From<&Mailbox> for AuthorView {
 }
 
 /// Puts the authors of `messages` on their bubbles in `items`: on each
-/// incoming one that does not follow another of the same person.
-pub fn fill(items: &mut [TimelineItem], messages: &[MessageView]) {
+/// incoming one that does not follow another of the same person. The menu of
+/// each offers to block its sender, or to unblock one of the `blocked`.
+pub fn fill(items: &mut [TimelineItem], messages: &[MessageView], blocked: &[EmailAddress]) {
+    fill_offers(items, messages, blocked);
     let mut above = None;
     for item in items {
         let TimelineItem::Message(bubble) = item else {
@@ -52,7 +55,7 @@ pub fn fill(items: &mut [TimelineItem], messages: &[MessageView]) {
 #[cfg(test)]
 mod tests {
     use jiff::tz::TimeZone;
-    use pulse_core::{EmailAddress, Timestamp};
+    use pulse_core::Timestamp;
 
     use super::*;
     use crate::i18n::EN;
@@ -83,7 +86,18 @@ mod tests {
         ];
         let now = Timestamp::from_millis(2 * DAY);
         let mut items = build(&messages, None, now, &TimeZone::UTC, &EN);
-        fill(&mut items, &messages);
+        let blocked = [EmailAddress::parse("anna@other.example").unwrap()];
+        fill(&mut items, &messages, &blocked);
+        let offers: Vec<_> = items
+            .iter()
+            .filter_map(|item| match item {
+                TimelineItem::Message(bubble) => Some(bubble.block.as_ref()),
+                _ => None,
+            })
+            .map(|offer| offer.map(|offer| offer.blocked))
+            .collect();
+        let (offered, taken) = (Some(false), Some(true));
+        assert_eq!(offers, [offered, offered, taken, None, taken, taken]);
         let shown: Vec<_> = items
             .iter()
             .filter_map(|item| match item {

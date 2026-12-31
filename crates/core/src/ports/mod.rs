@@ -16,6 +16,7 @@ mod archive;
 mod archive_codec;
 mod auth;
 mod blobs;
+mod blocked_senders;
 mod clock;
 mod keys;
 mod mime;
@@ -39,6 +40,7 @@ pub use archive_codec::{
 };
 pub use auth::Authenticator;
 pub use blobs::BlobStore;
+pub use blocked_senders::BlockedSenderRepo;
 pub use clock::Clock;
 pub use keys::KeyRepo;
 pub use mime::MimeCodec;

@@ -14,7 +14,7 @@ use super::chat_search;
 use super::env::AppEnv;
 use super::original;
 use super::state::{AppState, Pane};
-use super::{remind, unsubscribe};
+use super::{blocked, remind, unsubscribe};
 use crate::components::{Banner, BannerTone, ConfirmDialog, TextButton};
 use crate::context::use_strings;
 use crate::i18n::{Strings, error_text};
@@ -89,6 +89,22 @@ pub async fn run(
         ChatAction::Unsubscribe => {
             unsubscribe::ask(pulse, conversation, state, s).await;
             Ok(())
+        }
+        ChatAction::Block | ChatAction::Unblock => {
+            let chat = pulse.chat(conversation).await;
+            chat.map(|chat| match chat.peer {
+                Some(peer) if action == ChatAction::Block => {
+                    let asked = blocked::Blocking {
+                        chat: conversation,
+                        sender: peer,
+                        in_thread: false,
+                    };
+                    blocked::ask(state, asked);
+                }
+                Some(peer) => blocked::unblock(pulse, state, conversation, peer, s),
+                // A thread's menu offers neither.
+                None => {}
+            })
         }
         ChatAction::Delete => {
             ask_delete(state, DeleteTarget::Chat(conversation));

@@ -41,6 +41,10 @@ pub enum ChatAction {
     MoveTo(Category),
     /// Let Pulse choose the category again.
     SortAutomatically,
+    /// Block the person the chat is with (asks first).
+    Block,
+    /// Take it back.
+    Unblock,
     /// Move the chat's mail to Trash on the server and delete it here
     /// (asks first).
     Delete,
@@ -67,6 +71,8 @@ impl ChatAction {
             Self::MoveTo(Category::OtherMail) => s.move_to_other,
             Self::MoveTo(Category::Newsletter) => s.move_to_newsletters,
             Self::SortAutomatically => s.sort_automatically,
+            Self::Block => s.block,
+            Self::Unblock => s.unblock,
             Self::Delete => s.delete_chat,
         }
     }
@@ -84,8 +90,10 @@ impl ChatAction {
 /// for the newsletters of one address (a thread belongs to several);
 /// *Remind me*, or for a chat put away *Change reminder*, and *Clear
 /// reminder* once it came; *Archive* or *Unarchive*, a move to each other category, *Sort
-/// automatically* when the category was chosen by hand, and *Delete chat
-/// from server* last.
+/// automatically* when the category was chosen by hand, *Block* for one
+/// person who wrote, and *Delete chat from server* last. A chat with a
+/// blocked person stays in the archive, so it offers *Unblock* in place of
+/// everything that would list it.
 #[must_use]
 pub fn chat_actions(chat: &ChatListItem, has_incoming: bool) -> Vec<ChatAction> {
     let mut actions = Vec::new();
@@ -93,6 +101,13 @@ pub fn chat_actions(chat: &ChatListItem, has_incoming: bool) -> Vec<ChatAction> 
         actions.push(ChatAction::MarkRead);
     } else if has_incoming {
         actions.push(ChatAction::MarkUnread);
+    }
+    let newsletter = chat.category == Category::Newsletter && chat.peer.is_some();
+    let unsubscribe = (newsletter && has_incoming).then_some(ChatAction::Unsubscribe);
+    if chat.blocked {
+        actions.extend(unsubscribe);
+        actions.extend([ChatAction::Unblock, ChatAction::Delete]);
+        return actions;
     }
     if chat.pinned {
         actions.push(ChatAction::Unpin);
@@ -104,10 +119,7 @@ pub fn chat_actions(chat: &ChatListItem, has_incoming: bool) -> Vec<ChatAction> 
     } else {
         ChatAction::Mute
     });
-    let newsletter = chat.category == Category::Newsletter && chat.peer.is_some();
-    if newsletter && has_incoming {
-        actions.push(ChatAction::Unsubscribe);
-    }
+    actions.extend(unsubscribe);
     let reminded = chat.remind_at.is_some();
     actions.push(if reminded && chat.archived {
         ChatAction::RemindAgain
@@ -131,6 +143,9 @@ pub fn chat_actions(chat: &ChatListItem, has_incoming: bool) -> Vec<ChatAction> 
     if chat.manual_category {
         actions.push(ChatAction::SortAutomatically);
     }
+    if chat.peer.is_some() && has_incoming {
+        actions.push(ChatAction::Block);
+    }
     actions.push(ChatAction::Delete);
     actions
 }
@@ -148,6 +163,7 @@ mod tests {
             account_id: AccountId::new(),
             title: None,
             peer: None,
+            blocked: false,
             category,
             last_message_at: None,
             unread_count: 0,
@@ -243,6 +259,39 @@ mod tests {
                 ChatAction::Remind,
                 ChatAction::ClearReminder,
                 ChatAction::Archive
+            ]
+        );
+    }
+
+    /// Nobody is blocked in a thread's menu: its messages offer that.
+    #[test]
+    fn a_person_who_wrote_can_be_blocked_and_unblocked() {
+        let anna = ChatListItem {
+            peer: EmailAddress::parse("anna@pulse.example").ok(),
+            ..chat(Category::Chat, false, false)
+        };
+        let actions = chat_actions(&anna, true);
+        assert_eq!(
+            actions[actions.len() - 2..],
+            [ChatAction::Block, ChatAction::Delete]
+        );
+        assert!(!chat_actions(&anna, false).contains(&ChatAction::Block));
+        let thread = chat(Category::OtherMail, false, false);
+        assert!(!chat_actions(&thread, true).contains(&ChatAction::Block));
+
+        let blocked = ChatListItem {
+            blocked: true,
+            archived: true,
+            category: Category::Newsletter,
+            ..anna
+        };
+        assert_eq!(
+            chat_actions(&blocked, true),
+            [
+                ChatAction::MarkUnread,
+                ChatAction::Unsubscribe,
+                ChatAction::Unblock,
+                ChatAction::Delete,
             ]
         );
     }

@@ -5,6 +5,7 @@ use std::cmp::Reverse;
 use async_trait::async_trait;
 
 use super::InMemoryStore;
+use super::blocked_senders::record_new;
 use super::read_marks::{meet_copy, push_new};
 use super::state::{State, to_usize};
 use crate::model::{
@@ -264,14 +265,8 @@ pub(super) fn ingest(state: &mut State, batch: &IngestBatch) -> CoreResult<Inges
             if let Some(peer) = &filed.filing.peer {
                 conversation.update_title_from_peer(peer);
             }
-            let incoming = &filed.incoming;
-            conversation.record_message(
-                filed.filing.direction,
-                filed.filing.kind,
-                incoming.seen,
-                incoming.date,
-            );
             let conversation_id = conversation.id;
+            record_new(state, conversation_id, filed)?;
             let message = Message::from_filed(filed, batch.account_id, conversation_id);
             let id = message.id;
             let encrypted = message.encryption.is_some();

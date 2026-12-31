@@ -257,6 +257,13 @@ conversation is quiet: only blocked senders write in it. Every write that stores
 or makes a conversation keeps quiet ones in the archive (`store/blocked_senders.rs` in both
 stores); `NoticeService` leaves their mail out.
 
+**Previews in the chat (ADR 0017, 0035).** `app/previews.rs` asks for the photos and the
+invitations of the loaded messages, newest first, one message after another:
+`Pulse::photo_previews` and `Pulse::invitations` → `AttachmentService` takes the files from
+the cache or the mail server → `MimeCodec::photo_preview` or `read_invitation`. Nothing is
+stored but the downloaded files. `view/meetings.rs` puts the invitations on the bubbles in
+place of their files; *Open in calendar* → `Platform::open_meeting` with the file Pulse wrote.
+
 **Show original (ADR 0014).** The message menu's *Show original* →
 `Pulse::original_message(id, RemoteImages::Blocked)` → `OriginalService`
 reads the stored message: HTML goes through `MimeCodec::clean_html`

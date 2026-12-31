@@ -339,6 +339,28 @@ strings! {
         copied,
         /// The clipboard did not take it.
         copy_failed,
+        /// An invitation without a title.
+        meeting,
+        /// Button on an invitation: gives the meeting to the calendar app.
+        meeting_open,
+        /// On an invitation: the meeting does not take place.
+        meeting_cancelled,
+        /// On an invitation: a newer message in the chat says otherwise.
+        meeting_changed,
+        /// Under the time of a meeting whose time zone Pulse cannot tell.
+        meeting_unknown_zone,
+        /// After the date of a meeting without a time.
+        meeting_all_day,
+        /// How a meeting is repeated: every day.
+        meeting_daily,
+        /// Every week.
+        meeting_weekly,
+        /// Every month.
+        meeting_monthly,
+        /// Every year.
+        meeting_yearly,
+        /// In another way.
+        meeting_repeats,
         /// The files a person and the user sent each other; the *Files* tab.
         files,
         /// Field above the files.
@@ -1171,6 +1193,8 @@ strings! {
         remove_file: fn(&str) -> String,
         /// "Copy code 482913": the button under a message with a sign-in code.
         copy_code: fn(&str) -> String,
+        /// "Invited by Anna Novak (anna@example.com)": on an invitation.
+        meeting_from: fn(&str) -> String,
         /// "Saved to Downloads as Contract.pdf".
         saved_to: fn(&str) -> String,
         /// "Subject: Invoice": the line over a message, for screen readers.

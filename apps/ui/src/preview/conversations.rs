@@ -9,6 +9,7 @@ use pulse_core::views::{OriginalView, SenderImages};
 use super::encryption::encrypted_timeline;
 use super::fixtures::{address, anna_timeline, chat_rows, forwarded_timeline};
 use super::gallery::list;
+use super::meetings::meetings_timeline;
 use super::newsletter::{newsletter_header, newsletter_timeline};
 use super::photos::{draft_files, files_timeline, table};
 use super::send_later::later_timeline;
@@ -63,6 +64,8 @@ enum Shown {
     Sender,
     /// Anna's conversation once she is blocked.
     Blocked,
+    /// Invitations from Anna instead.
+    Meetings,
 }
 
 pub(super) fn conversation() -> Element {
@@ -157,6 +160,10 @@ pub(super) fn conversation_blocked() -> Element {
     conversation_screen(Shown::Blocked)
 }
 
+pub(super) fn conversation_meetings() -> Element {
+    conversation_screen(Shown::Meetings)
+}
+
 pub(super) fn conversation_drop() -> Element {
     conversation_screen(Shown::Drop)
 }
@@ -206,6 +213,7 @@ fn conversation_screen(shown: Shown) -> Element {
         Shown::Newsletter => newsletter_timeline(s),
         Shown::Codes => codes,
         Shown::Later => later_timeline(s),
+        Shown::Meetings => meetings_timeline(s),
         Shown::Encrypted | Shown::LockOpen | Shown::LockHeld | Shown::KeyChanged => {
             encrypted_timeline(s)
         }

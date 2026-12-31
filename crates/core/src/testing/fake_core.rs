@@ -11,7 +11,9 @@ use crate::model::IncomingMessage;
 use crate::ports::{MessageRepo, MimeCodec};
 use crate::services::IngestService;
 use crate::testing::fixtures::{OWNER, incoming};
-use crate::testing::server_fixture::{ServerFixture, with_file, with_photo};
+use crate::testing::server_fixture::{
+    ServerFixture, with_file, with_invitation, with_photo, with_photo_and_invitation,
+};
 use crate::testing::{
     FakeArchiveCodec, FakeMimeCodec, FakeServerFinder, FakeUnsubscriber, RecordingNotifier,
     RecordingWorkers,
@@ -206,7 +208,28 @@ impl FakeCore {
         self.seed_file(with_photo(message_id, content)).await
     }
 
-    /// Delivers and stores `raw`, which has one attachment.
+    /// Like [`seed_with_attachment`](Self::seed_with_attachment), with a
+    /// calendar file (`invite.ics`), as from [`meeting`](crate::testing::meeting).
+    pub async fn seed_with_invitation(
+        &self,
+        message_id: &str,
+        content: &[u8],
+    ) -> (ConversationId, AttachmentId) {
+        self.seed_file(with_invitation(message_id, content)).await
+    }
+
+    /// Both of them in one message; the attachment is the photo.
+    pub async fn seed_with_photo_and_invitation(
+        &self,
+        message_id: &str,
+        photo: &[u8],
+        invitation: &[u8],
+    ) -> (ConversationId, AttachmentId) {
+        let raw = with_photo_and_invitation(message_id, photo, invitation);
+        self.seed_file(raw).await
+    }
+
+    /// Delivers and stores `raw`; returns its first attachment.
     async fn seed_file(&self, raw: Vec<u8>) -> (ConversationId, AttachmentId) {
         let location = self.world.deliver("INBOX", &raw);
         let mut message = FakeMimeCodec

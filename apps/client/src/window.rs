@@ -164,7 +164,8 @@ fn started(
         system_locale: side.locale.clone(),
         platform: Platform {
             save_download: platform::save_download(home, clock.clone()),
-            open_file: platform::open_file(open_files.clone(), clock),
+            open_file: platform::open_file(open_files.clone(), clock.clone()),
+            open_meeting: platform::open_meeting(open_files.clone(), clock),
             copy_text: platform::copy_text(),
             wipe: wipe::wipe(live.clone(), extras, scope()),
             quit: Arc::new(main_window::quit),

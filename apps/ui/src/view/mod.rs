@@ -25,6 +25,7 @@ pub mod key_check;
 pub mod keys;
 mod linear;
 pub mod lock;
+pub mod meetings;
 pub mod neighbour;
 pub mod original;
 pub mod other_addresses;

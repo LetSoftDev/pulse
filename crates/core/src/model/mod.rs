@@ -20,6 +20,7 @@ mod folder;
 mod image_sender;
 mod incoming;
 mod ingest;
+mod invitation;
 mod mail_servers;
 mod message;
 mod notice;
@@ -65,6 +66,7 @@ pub use folder::{Folder, FolderRole};
 pub use image_sender::ImageSender;
 pub use incoming::{HeaderFacts, IncomingMessage};
 pub use ingest::{FiledMessage, IngestBatch, IngestOutcome};
+pub use invitation::{Invitation, MAX_INVITATION_BYTES, MeetingTime, Repeats};
 pub use mail_servers::{FoundServers, MailServers};
 pub use message::{
     Direction, Message, MessageContent, MessageKind, MessageLocation, MessageStatus,

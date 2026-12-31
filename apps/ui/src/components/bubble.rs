@@ -12,6 +12,7 @@ use super::bubble_files::BubbleFiles;
 use super::copy_code::CopyCode;
 use super::file_card::{FileRequest, FileState};
 use super::icon::{Icon, IconName};
+use super::meeting_card::MeetingCard;
 use super::menu::{Menu, MenuItem};
 use crate::context::use_strings;
 use crate::view::blocked::BlockOffer;
@@ -51,12 +52,13 @@ pub fn Bubble(
     let s = use_strings();
     let side = if bubble.outgoing { "out" } else { "in" };
     let has_files = !bubble.files.is_empty();
+    let has_cards = has_files || !bubble.meetings.is_empty();
     let has_forward = bubble.forwarded.is_some();
     let onmounted = use_scroll_into_view(highlighted);
     rsx! {
         div {
             class: "message {side}",
-            class: if has_files { "with-files" },
+            class: if has_cards { "with-files" },
             class: if has_forward { "with-forward" },
             "data-highlight": if highlighted.is_some() { "true" },
             "data-replying": if replying { "true" },
@@ -75,6 +77,15 @@ pub fn Bubble(
                 }
                 if let Some(forward) = bubble.forwarded.clone() {
                     Forwarded { forward: *forward, on_accent: bubble.outgoing }
+                }
+                for meeting in bubble.meetings.clone() {
+                    MeetingCard {
+                        key: "{meeting.file.1}",
+                        state: file_states.get(&meeting.file.1).cloned().unwrap_or_default(),
+                        meeting,
+                        on_accent: bubble.outgoing,
+                        onfile,
+                    }
                 }
                 if has_files {
                     BubbleFiles { files: bubble.files.clone(), on_accent: bubble.outgoing, file_states, onfile, onstop: onedit }

@@ -13,6 +13,7 @@ use crate::view::encryption::{EncryptionView, encryption_view};
 use crate::view::files::{opens_safely, type_badge};
 use crate::view::format::{bubble_time, day_label, file_size, local, moment};
 use crate::view::forward::{self, ForwardView};
+use crate::view::meetings::MeetingView;
 use crate::view::photos::PhotoState;
 use crate::view::uploads::UploadView;
 
@@ -64,8 +65,10 @@ pub struct BubbleView {
     /// The message this one forwards inline, as a card (P12). Boxed:
     /// forwards are rare, and every timeline item would carry its size.
     pub forwarded: Option<Box<ForwardView>>,
-    /// The attachments.
+    /// The attachments, but for those that show as `meetings`.
     pub files: Vec<FileView>,
+    /// The meetings it invites to ([`meetings::fill`](crate::view::meetings::fill)).
+    pub meetings: Vec<MeetingView>,
     /// A send that needs the user.
     pub problem: Option<SendProblem>,
     /// Why it failed: the mail server's own words, or that its time passed.
@@ -241,6 +244,7 @@ fn bubble(
                 upload: None,
             })
             .collect(),
+        meetings: Vec::new(),
         problem,
         problem_reason: view
             .outbox

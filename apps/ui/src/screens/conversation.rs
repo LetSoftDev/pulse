@@ -248,14 +248,11 @@ fn states_of(
     bubble: &BubbleView,
     file_states: &HashMap<AttachmentId, FileState>,
 ) -> HashMap<AttachmentId, FileState> {
-    bubble
-        .files
-        .iter()
-        .filter_map(|file| {
-            file_states
-                .get(&file.id)
-                .map(|state| (file.id, state.clone()))
-        })
+    let files = bubble.files.iter().map(|file| file.id);
+    let meetings = bubble.meetings.iter().map(|meeting| meeting.file.1);
+    files
+        .chain(meetings)
+        .filter_map(|id| Some((id, file_states.get(&id)?.clone())))
         .collect()
 }
 

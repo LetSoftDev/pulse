@@ -17,6 +17,9 @@ const PRIVATE_DIR: u32 = 0o700;
 /// Only the user may read the files.
 const PRIVATE_FILE: u32 = 0o600;
 
+/// What a meeting for the calendar app is called.
+const MEETING: &str = "meeting.ics";
+
 /// The private folder of opened files. No `Debug`: it holds a path under
 /// the user's home folder (ENGINEERING §2).
 pub struct OpenFiles {
@@ -79,6 +82,28 @@ impl OpenFiles {
                 "this kind of file is only downloaded",
             ));
         }
+        self.hand_over(name, bytes, tag, launch)
+    }
+
+    /// The same for a meeting: a calendar file Pulse wrote itself, under a
+    /// name of its own. A calendar file from mail is only downloaded: it can
+    /// hold alarms that open other files (ADR 0035).
+    pub fn open_meeting(
+        &self,
+        bytes: &[u8],
+        tag: impl FnOnce(&Path) -> io::Result<()>,
+        launch: impl FnOnce(&Path) -> io::Result<()>,
+    ) -> io::Result<()> {
+        self.hand_over(MEETING, bytes, tag, launch)
+    }
+
+    fn hand_over(
+        &self,
+        name: &str,
+        bytes: &[u8],
+        tag: impl FnOnce(&Path) -> io::Result<()>,
+        launch: impl FnOnce(&Path) -> io::Result<()>,
+    ) -> io::Result<()> {
         let path = self.write(name, bytes)?;
         if let Err(error) = tag(&path) {
             if let Some(dir) = path.parent() {

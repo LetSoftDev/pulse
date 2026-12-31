@@ -4918,6 +4918,7 @@ dependencies = [
  "base64 0.23.1",
  "html5ever 0.40.1",
  "image",
+ "jiff",
  "mail-builder",
  "mail-parser",
  "percent-encoding",

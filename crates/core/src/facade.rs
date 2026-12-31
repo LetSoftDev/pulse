@@ -8,8 +8,8 @@ use async_trait::async_trait;
 use crate::events::EventStream;
 use crate::model::{
     Attachment, Category, Contact, ConversationDeletion, Draft, DraftAttachment, EmbeddedImages,
-    Encryption, Endpoint, FoundServers, ImageSender, KeyDecision, Lock, PhotoPreview, ProviderKind,
-    RemoteImages, Settings, UnreadableMessage,
+    Encryption, Endpoint, FoundServers, ImageSender, Invitation, KeyDecision, Lock, PhotoPreview,
+    ProviderKind, RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{SearchHit, SearchQuery};
 use crate::rules::LockState;
@@ -399,7 +399,17 @@ pub trait Pulse: Send + Sync {
         &self,
         message: MessageId,
     ) -> CoreResult<HashMap<AttachmentId, PhotoPreview>>;
-    /// The same small copy for a file of a draft; `None` if it is no photo
+    /// The meetings that calendar files of the message
+    /// ([`AttachmentMeta::is_invitation`](crate::model::AttachmentMeta::is_invitation))
+    /// invite to, change or cancel, by file (ADR 0035). Fetched, and with the
+    /// errors, as [`photo_previews`](Self::photo_previews). A file missing
+    /// from the result is a file like any other.
+    async fn invitations(
+        &self,
+        message: MessageId,
+    ) -> CoreResult<HashMap<AttachmentId, Invitation>>;
+    /// The same small copy as in [`photo_previews`](Self::photo_previews)
+    /// for a file of a draft; `None` if it is no photo
     /// Pulse can show.
     async fn draft_photo_preview(&self, file: DraftAttachment) -> CoreResult<Option<PhotoPreview>>;
     /// The message as the server holds it (RFC 5322 bytes), for "Save

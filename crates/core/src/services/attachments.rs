@@ -4,13 +4,18 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::events::{CoreEvent, EventBus};
-use crate::model::{Attachment, DownloadedBlob, Message, OutgoingAttachment, PhotoPreview};
+use crate::model::{
+    Attachment, DownloadedBlob, Invitation, Message, OutgoingAttachment, PhotoPreview,
+};
 use crate::ports::{BlobStore, Clock, MailSessions, MimeCodec, Store, on_session};
 use crate::services::MailReader;
 use crate::services::download_locks::DownloadLocks;
 use crate::services::photo_cache::PhotoCache;
 use crate::services::server_fetch::{MAX_FETCH_BYTES, fetch_part_of, fetch_whole};
 use crate::{AttachmentId, BlobId, CoreError, CoreResult, MessageId};
+
+/// The most calendar files looked into per message; real mail has two.
+const MAX_INVITATIONS: usize = 10;
 
 /// Downloads attachments and keeps the downloads under the user's cache
 /// limit.
@@ -132,15 +137,56 @@ impl AttachmentService {
         Ok(previews)
     }
 
+    /// See [`Pulse::invitations`](crate::facade::Pulse::invitations).
+    ///
+    /// # Errors
+    ///
+    /// As the facade method says.
+    pub async fn invitations(
+        &self,
+        message: MessageId,
+    ) -> CoreResult<HashMap<AttachmentId, Invitation>> {
+        let message = self.store.message(message).await?;
+        let mut fetch = Fetch::default();
+        let mut invitations = HashMap::new();
+        let files = message.attachments.iter();
+        let files = files.filter(|a| a.meta.is_invitation()).map(|a| a.id);
+        for id in files.take(MAX_INVITATIONS) {
+            let Some(content) = self.content_if_any(id, &mut fetch).await? else {
+                continue;
+            };
+            match self.codec.read_invitation(content).await {
+                Ok(Some(invitation)) => {
+                    invitations.insert(id, invitation);
+                }
+                Ok(None) | Err(CoreError::Protocol(_)) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(invitations)
+    }
+
+    /// The content of a file nobody asked for; `None` if it cannot be had,
+    /// now or later. Only what may work later is an error.
+    async fn content_if_any(
+        &self,
+        id: AttachmentId,
+        fetch: &mut Fetch,
+    ) -> CoreResult<Option<Vec<u8>>> {
+        match self.content_through(id, fetch).await {
+            Ok(content) => Ok(Some(content)),
+            Err(CoreError::NotFound(_) | CoreError::Validation(_) | CoreError::Protocol(_)) => {
+                Ok(None)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     /// The preview of one photo, downloaded if needed; `None` if it cannot
     /// be had or drawn, now or later. Only what may work later is an error.
     async fn draw(&self, id: AttachmentId, fetch: &mut Fetch) -> CoreResult<Option<PhotoPreview>> {
-        let content = match self.content_through(id, fetch).await {
-            Ok(content) => content,
-            Err(CoreError::NotFound(_) | CoreError::Validation(_) | CoreError::Protocol(_)) => {
-                return Ok(None);
-            }
-            Err(error) => return Err(error),
+        let Some(content) = self.content_if_any(id, fetch).await? else {
+            return Ok(None);
         };
         let preview = match self.codec.photo_preview(content).await {
             Ok(preview) => preview,
@@ -294,3 +340,7 @@ impl Fetch {
 #[cfg(test)]
 #[path = "attachments_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "invitations_tests.rs"]
+mod invitations_tests;

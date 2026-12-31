@@ -1,7 +1,7 @@
 //! A file on a bubble or in the composer (P13).
 
 use dioxus::prelude::*;
-use pulse_core::AttachmentId;
+use pulse_core::{AttachmentId, MessageId};
 
 use super::icon::{Icon, IconName};
 use crate::context::use_strings;
@@ -49,6 +49,9 @@ pub enum FileRequest {
     Download(AttachmentId),
     /// Open it in another app.
     Open(AttachmentId),
+    /// Give the meeting in this calendar file of a message to the calendar
+    /// app.
+    OpenMeeting(MessageId, AttachmentId),
 }
 
 /// A file card; a photo's tile shows it in place of the badge. With

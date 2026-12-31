@@ -8,7 +8,7 @@ use crate::testing::server_fixture::{ServerFixture, mime_with_file, with_file};
 use crate::testing::{FakeMimeCodec, RecordingWorkers};
 use crate::{BlobId, ConversationId, Timestamp};
 
-fn service(f: &ServerFixture) -> AttachmentService {
+pub(super) fn service(f: &ServerFixture) -> AttachmentService {
     AttachmentService::new(
         f.store.clone(),
         f.blobs.clone(),

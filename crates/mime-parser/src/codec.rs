@@ -2,8 +2,8 @@
 
 use async_trait::async_trait;
 use pulse_core::model::{
-    CleanHtml, DecryptedContent, EmbeddedImages, IncomingMessage, OutgoingMessage, PartialMessage,
-    PhotoPreview, RemoteImages, UnsubscribeHeaders,
+    CleanHtml, DecryptedContent, EmbeddedImages, IncomingMessage, Invitation, OutgoingMessage,
+    PartialMessage, PhotoPreview, RemoteImages, UnsubscribeHeaders,
 };
 use pulse_core::ports::MimeCodec;
 use pulse_core::{CoreError, CoreResult, Timestamp};
@@ -13,7 +13,7 @@ use tokio::sync::Semaphore;
 use crate::{
     MimeError, attachment_content, build_content, build_encrypted, build_message, clean_html,
     decode_transfer, embedded_images, encrypted_content, parse_content, parse_message,
-    parse_partial_message, photo_preview, unsubscribe_headers,
+    parse_partial_message, photo_preview, read_invitation, unsubscribe_headers,
 };
 
 /// One photo is drawn at a time: each may take [`MAX_PHOTO_PIXEL_BYTES`].
@@ -94,6 +94,10 @@ impl MimeCodec for MailCodec {
             Ok(photo_preview(&content))
         })
         .await
+    }
+
+    async fn read_invitation(&self, content: Vec<u8>) -> CoreResult<Option<Invitation>> {
+        off_the_runtime(move || Ok(read_invitation(&content))).await
     }
 }
 

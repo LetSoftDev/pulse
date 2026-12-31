@@ -7,6 +7,7 @@
 
 mod autocrypt;
 mod build;
+mod calendar;
 mod cid;
 mod codec;
 mod embedded;
@@ -40,6 +41,7 @@ mod transfer;
 mod unsubscribe;
 
 pub use build::build_message;
+pub use calendar::read_invitation;
 pub use codec::MailCodec;
 pub use embedded::{MAX_EMBEDDED_BYTES, MAX_EMBEDDED_IMAGES, embedded_images};
 pub use encrypted::encrypted_content;

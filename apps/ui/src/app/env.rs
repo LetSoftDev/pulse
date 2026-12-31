@@ -28,6 +28,10 @@ pub type SaveDownload =
 pub type OpenFile =
     Arc<dyn Fn(String, Vec<u8>) -> BoxFuture<'static, io::Result<()>> + Send + Sync>;
 
+/// Hands a meeting, a calendar file Pulse wrote itself (ADR 0035), to the
+/// user's calendar app.
+pub type OpenMeeting = Arc<dyn Fn(Vec<u8>) -> BoxFuture<'static, io::Result<()>> + Send + Sync>;
+
 /// Puts text on the clipboard.
 pub type CopyText = Arc<dyn Fn(String) -> BoxFuture<'static, io::Result<()>> + Send + Sync>;
 
@@ -127,6 +131,8 @@ pub struct Platform {
     pub save_download: SaveDownload,
     /// Opening a file in another app.
     pub open_file: OpenFile,
+    /// Opening a meeting in the calendar app.
+    pub open_meeting: OpenMeeting,
     /// Copying an address or a sign-in code.
     pub copy_text: CopyText,
     /// Deleting all local data.

@@ -17,7 +17,8 @@
 //! <content id> <hex content>` header line is one embedded picture (a
 //! PNG); `clean_html` writes `shown:` over the `cid:` of those it is given
 //! and counts the others as missing. A file starting with `photo` is a
-//! picture of 4 by 3 pixels. `List-Unsubscribe: <links separated by
+//! picture of 4 by 3 pixels, one from [`meeting`](super::meeting) an
+//! invitation. `List-Unsubscribe: <links separated by
 //! spaces>` and `List-Unsubscribe-Post: yes` are the unsubscribe headers.
 //! With `Encrypted: yes` the body is what [`FakeOpenPgp::encrypted`] gives:
 //! header lines and text, hidden from `parse`. `Autocrypt: <key>` is the
@@ -33,11 +34,12 @@ use async_trait::async_trait;
 
 use crate::model::{
     AttachmentMeta, CleanHtml, DecryptedContent, EmbeddedImage, EmbeddedImages, Encryption,
-    HeaderFacts, ImageFormat, IncomingMessage, MessageContent, OutgoingMessage, PartialMessage,
-    PhotoPreview, ProtectedHeader, RemoteImages, SentKey, UnsubscribeHeaders,
+    HeaderFacts, ImageFormat, IncomingMessage, Invitation, MessageContent, OutgoingMessage,
+    PartialMessage, PhotoPreview, ProtectedHeader, RemoteImages, SentKey, UnsubscribeHeaders,
 };
 use crate::ports::MimeCodec;
 use crate::rules::normalize_message_id;
+use crate::testing::fake_invitation;
 use crate::{CoreError, CoreResult, EmailAddress, Mailbox, Timestamp};
 
 /// The fake codec. Stateless.
@@ -164,6 +166,10 @@ impl MimeCodec for FakeMimeCodec {
             height: 3,
             bytes: content.into(),
         }))
+    }
+
+    async fn read_invitation(&self, content: Vec<u8>) -> CoreResult<Option<Invitation>> {
+        Ok(fake_invitation::read(&content))
     }
 
     async fn unsubscribe_headers(&self, raw: Vec<u8>) -> CoreResult<Option<UnsubscribeHeaders>> {

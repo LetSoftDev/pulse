@@ -22,6 +22,8 @@ pub enum IconName {
     Send,
     /// Clock: send later.
     Clock,
+    /// Calendar sheet: a meeting.
+    Calendar,
     /// Cross: remove, close.
     Close,
     /// Arrow into a tray: download.
@@ -93,6 +95,10 @@ fn shape(name: IconName) -> Element {
         IconName::Clock => rsx! {
             circle { cx: "12", cy: "12", r: "8" }
             path { d: "M12 7.5V12l3 2" }
+        },
+        IconName::Calendar => rsx! {
+            rect { x: "4", y: "5.5", width: "16", height: "14.5", rx: "3" }
+            path { d: "M4 10.5h16M8.5 3.5v4M15.5 3.5v4" }
         },
         IconName::Chats => rsx! {
             path { d: "M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-5 4v-4.1A2.5 2.5 0 0 1 4 13.5z" }

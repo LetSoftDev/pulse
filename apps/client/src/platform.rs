@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use futures_util::FutureExt as _;
 use pulse_core::ports::Clock;
-use pulse_ui::app::{CopyText, OpenFile, SaveDownload};
+use pulse_ui::app::{CopyText, OpenFile, OpenMeeting, SaveDownload};
 
 use crate::files::save_and_tag;
 use crate::open_files::OpenFiles;
@@ -51,6 +51,28 @@ pub fn open_file(files: Option<Arc<OpenFiles>>, clock: Arc<dyn Clock>) -> OpenFi
             tokio::task::spawn_blocking(move || {
                 files.open_with(
                     &name,
+                    &bytes,
+                    |path| quarantine::tag(unix_seconds(&*clock), path),
+                    launch,
+                )
+            })
+            .await
+            .map_err(io::Error::other)?
+        }
+        .boxed()
+    })
+}
+
+/// Gives a meeting to the user's calendar app, as [`open_file`] does with a
+/// file.
+pub fn open_meeting(files: Option<Arc<OpenFiles>>, clock: Arc<dyn Clock>) -> OpenMeeting {
+    Arc::new(move |bytes| {
+        let files = files.clone();
+        let clock = clock.clone();
+        async move {
+            let files = files.ok_or_else(|| io::Error::other("the home folder is unknown"))?;
+            tokio::task::spawn_blocking(move || {
+                files.open_meeting(
                     &bytes,
                     |path| quarantine::tag(unix_seconds(&*clock), path),
                     launch,

@@ -88,11 +88,11 @@ fn synthesize(partial: &PartialMessage) -> (Vec<u8>, Vec<&RemotePart>) {
     (out, listed)
 }
 
-/// Text parts shown inline are alternative bodies, not files.
+/// Text parts shown inline are alternative bodies, not files; but for an
+/// invitation, which stands among the bodies and is none.
 fn is_attachment(part: &RemotePart) -> bool {
-    let inline_text =
-        part.mime_type.starts_with("text/") && part.disposition.as_deref() != Some("attachment");
-    !inline_text
+    let text = part.mime_type.starts_with("text/") && part.mime_type != "text/calendar";
+    !text || part.disposition.as_deref() == Some("attachment")
 }
 
 /// `--boundary` and the part's header. `with_body`: declare the transfer
@@ -244,6 +244,25 @@ Content-Type: multipart/mixed;\r\n boundary=\"outer\"\r\n\r\n";
         assert_eq!(photo.part_path, "2");
         assert_eq!(photo.size, 40_000_000);
         assert_eq!(photo.file_name, "Отчёт.jpg");
+    }
+
+    /// Outlook puts it next to the text, without a name.
+    #[test]
+    fn an_invitation_among_the_bodies_is_a_file() {
+        let partial = PartialMessage {
+            header: HEADER.to_vec(),
+            parts: vec![
+                part("1.1", "text/plain", 40),
+                part("1.2", "text/calendar", 900),
+                part("2", "application/pdf", 40_000_000),
+            ],
+            text: Some(("1.1".into(), b"Hi\r\n".to_vec())),
+            fallback_date: Timestamp::from_millis(0),
+        };
+        let files = parse_partial_message(&partial).unwrap().attachments;
+        assert_eq!(files.len(), 2);
+        assert_eq!(files[0].part_path, "1.2");
+        assert!(files[0].is_invitation());
     }
 
     /// The server counts the bytes of a part as it is sent; the user sees

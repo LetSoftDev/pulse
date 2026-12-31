@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Meeting invitations show as a card in the chat: what, when in your time zone, where and
+  who invites. *Open in calendar* hands the meeting to your calendar app, without the
+  sender's alarms and attachments; you save it there yourself. A cancelled meeting and one
+  changed by a newer message say so.
 - Blocking a sender: *Block…* in the chat's menu, or in the menu of a message to several
   people. New mail from the address goes straight to the archive, without notifications,
   and so does the chat. Nothing changes on the mail server and the sender does not know.

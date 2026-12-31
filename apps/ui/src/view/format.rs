@@ -55,6 +55,12 @@ pub fn moment(at: Timestamp, now: Timestamp, tz: &TimeZone, s: &Strings) -> Stri
     format!("{}, {}", date(at, now, tz, s), bubble_time(at, tz))
 }
 
+/// The short name of the weekday: `Thu`.
+#[must_use]
+pub fn weekday(at: Timestamp, tz: &TimeZone, s: &Strings) -> &'static str {
+    s.weekdays[weekday_index(local(at, tz).date())]
+}
+
 /// The time under a bubble: `14:52`.
 #[must_use]
 pub fn bubble_time(at: Timestamp, tz: &TimeZone) -> String {

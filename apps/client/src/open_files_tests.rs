@@ -165,3 +165,23 @@ fn a_file_at_the_root_is_refused() {
     fs::write(&root, b"not a folder").unwrap();
     assert!(files.write("a.pdf", b"x").is_err());
 }
+
+#[test]
+fn a_meeting_is_opened_but_not_a_calendar_file_from_mail() {
+    let parent = tempfile::tempdir().unwrap();
+    let (files, _) = files_in(&parent);
+    let (tagged, launched) = (Recorder::default(), Recorder::default());
+    let tag = |path: &Path| tagged.record(path);
+    let launch = |path: &Path| launched.record(path);
+
+    let refused = files.open_with("invite.ics", b"theirs", tag, launch);
+    assert_eq!(refused.unwrap_err().kind(), io::ErrorKind::PermissionDenied);
+    files.open_meeting(b"ours", tag, launch).unwrap();
+
+    let paths = launched.paths();
+    assert_eq!(paths.len(), 1);
+    assert_eq!(tagged.paths(), paths);
+    assert_eq!(paths[0].file_name().unwrap(), "meeting.ics");
+    assert_eq!(mode(&paths[0]), 0o600);
+    assert_eq!(fs::read(&paths[0]).unwrap(), b"ours");
+}

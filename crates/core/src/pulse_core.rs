@@ -9,8 +9,8 @@ use crate::events::{CoreEvent, EventBus, EventStream};
 use crate::facade::{AccountChange, NewAccount, Pulse};
 use crate::model::{
     Attachment, Category, Contact, ConversationDeletion, Direction, Draft, DraftAttachment,
-    EmbeddedImages, Encryption, FoundServers, ImageSender, KeyDecision, Lock, OutboxJob,
-    PhotoPreview, ProviderKind, RemoteImages, Settings, UnreadableMessage,
+    EmbeddedImages, Encryption, FoundServers, ImageSender, Invitation, KeyDecision, Lock,
+    OutboxJob, PhotoPreview, ProviderKind, RemoteImages, Settings, UnreadableMessage,
 };
 use crate::ports::{
     ArchiveCodec, BlobStore, Clock, MailSessions, MailTransport, MimeCodec, Notifier, SearchHit,
@@ -543,6 +543,13 @@ impl Pulse for PulseCore {
         message: MessageId,
     ) -> CoreResult<HashMap<AttachmentId, PhotoPreview>> {
         self.attachments.photo_previews(message).await
+    }
+
+    async fn invitations(
+        &self,
+        message: MessageId,
+    ) -> CoreResult<HashMap<AttachmentId, Invitation>> {
+        self.attachments.invitations(message).await
     }
 
     async fn draft_photo_preview(&self, file: DraftAttachment) -> CoreResult<Option<PhotoPreview>> {

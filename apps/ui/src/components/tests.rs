@@ -63,6 +63,7 @@ pub(super) fn bubble(outgoing: bool) -> BubbleView {
         outgoing,
         text: "Quiet is all I need".into(),
         code: None,
+        meetings: Vec::new(),
         time_line: "14:31, sent".into(),
         status: if outgoing {
             MessageStatus::Sent

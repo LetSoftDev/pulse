@@ -1,16 +1,17 @@
 //! A file card's buttons: *Download* saves the attachment to Downloads,
 //! *Open* hands it to another app (plan U33, U48), both through the
-//! client's [`Platform`](super::env::Platform).
+//! client's [`Platform`](super::env::Platform). And a meeting's *Open in
+//! calendar*.
 
 use std::sync::Arc;
 
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
-use pulse_core::AttachmentId;
 use pulse_core::facade::Pulse;
 use pulse_core::views::MessageView;
+use pulse_core::{AttachmentId, CoreError, MessageId};
 
-use super::env::{AppEnv, OpenFile, SaveDownload};
+use super::env::{AppEnv, OpenFile, OpenMeeting, SaveDownload};
 use super::state::AppState;
 use crate::components::{FileRequest, FileState};
 use crate::i18n::{Strings, error_text};
@@ -39,6 +40,10 @@ pub(super) fn handler(
                 let name = name_of(attachment);
                 let open = env.platform.open_file.clone();
                 spawn_forever(open_attachment(pulse, open, attachment, name, state, s));
+            }
+            FileRequest::OpenMeeting(message, attachment) => {
+                let open = env.platform.open_meeting.clone();
+                spawn_forever(open_meeting(pulse, open, (message, attachment), state, s));
             }
         }
     })
@@ -90,6 +95,38 @@ pub async fn open_attachment(
     files.write().insert(attachment, FileState::Opening);
     let outcome = match pulse.attachment_content(attachment).await {
         Ok(content) => open(name, content)
+            .await
+            .map_err(|_| s.error_open.to_owned()),
+        Err(error) => Err(error_text(s, &error).headline.to_owned()),
+    };
+    match outcome {
+        Ok(()) => {
+            files.write().remove(&attachment);
+        }
+        Err(reason) => {
+            files.write().insert(attachment, FileState::Failed(reason));
+        }
+    }
+}
+
+/// A meeting's *Open in calendar*: the file Pulse wrote for the calendar app,
+/// never the sender's own (ADR 0035).
+pub async fn open_meeting(
+    pulse: Arc<dyn Pulse>,
+    open: OpenMeeting,
+    (message, attachment): (MessageId, AttachmentId),
+    state: AppState,
+    s: &'static Strings,
+) {
+    let mut files = state.files;
+    files.write().insert(attachment, FileState::Opening);
+    let found = pulse.invitations(message).await.and_then(|mut found| {
+        found
+            .remove(&attachment)
+            .ok_or_else(|| CoreError::NotFound("the invitation".into()))
+    });
+    let outcome = match found {
+        Ok(invitation) => open(invitation.file.to_vec())
             .await
             .map_err(|_| s.error_open.to_owned()),
         Err(error) => Err(error_text(s, &error).headline.to_owned()),

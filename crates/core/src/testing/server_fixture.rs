@@ -270,6 +270,19 @@ pub fn with_photo(message_id: &str, content: &[u8]) -> Vec<u8> {
     with_attachment(message_id, "image/jpeg", content, "sofa.jpg")
 }
 
+/// [`with_file`] with a calendar file.
+pub fn with_invitation(message_id: &str, content: &[u8]) -> Vec<u8> {
+    with_attachment(message_id, "text/calendar", content, "invite.ics")
+}
+
+/// [`with_photo`] and a calendar file after it.
+pub fn with_photo_and_invitation(message_id: &str, photo: &[u8], invitation: &[u8]) -> Vec<u8> {
+    let photo = String::from_utf8(with_photo(message_id, photo)).unwrap();
+    let hex: String = invitation.iter().map(|b| format!("{b:02x}")).collect();
+    let second = format!("\r\nAttachment: text/calendar {hex} invite.ics\r\n\r\n");
+    photo.replacen("\r\n\r\n", &second, 1).into_bytes()
+}
+
 fn with_attachment(message_id: &str, mime_type: &str, content: &[u8], name: &str) -> Vec<u8> {
     let hex: String = content.iter().map(|byte| format!("{byte:02x}")).collect();
     format!(

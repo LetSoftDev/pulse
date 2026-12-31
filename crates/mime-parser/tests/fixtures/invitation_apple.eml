@@ -1,0 +1,36 @@
+From: Anna Novak <anna@pulse.example>
+To: me@pulse.example
+Subject: Cancelled: Weekend at the lake
+Date: Thu, 31 Dec 2026 09:00:00 +0000
+Message-ID: <apple-cancel-1@pulse.example>
+MIME-Version: 1.0 (Mac OS X Mail 16.0)
+Content-Type: multipart/mixed; boundary="Apple-Mail=_1"
+
+--Apple-Mail=_1
+Content-Type: text/plain; charset=us-ascii
+
+Anna Novak has cancelled this event.
+
+--Apple-Mail=_1
+Content-Disposition: attachment; filename=iCal-20261231.ics
+Content-Type: text/calendar; name="iCal-20261231.ics"; method=CANCEL
+Content-Transfer-Encoding: quoted-printable
+
+BEGIN:VCALENDAR
+CALSCALE:GREGORIAN
+VERSION:2.0
+METHOD:CANCEL
+PRODID:-//Apple Inc.//macOS 27.0//EN
+BEGIN:VEVENT
+UID:6F9619FF-8B86-D011-B42D-00CF4FC964FF
+DTSTART;VALUE=3DDATE:20270110
+DTEND;VALUE=3DDATE:20270112
+STATUS:CANCELLED
+SEQUENCE:3
+SUMMARY:Weekend at the lake
+ORGANIZER;CN=3D"Anna Novak";EMAIL=3D"anna@pulse.example":mailto:anna@pulse.example
+DTSTAMP:20261231T090000Z
+END:VEVENT
+END:VCALENDAR
+
+--Apple-Mail=_1--

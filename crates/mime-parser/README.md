@@ -55,6 +55,10 @@ The MIME codec of Pulse (spec §3, §5). The crate directory is
   `src/photo.rs`): decoded by `image` within `MAX_PHOTO_PIXEL_BYTES`,
   turned upright, at most `PREVIEW_EDGE` pixels, encoded anew, so nothing
   but pixels leaves the crate.
+- `read_invitation` — the meeting in a calendar file (ADR 0035,
+  `src/calendar/`): one meeting, with the dates of it that differ, and the file for
+  the calendar app, written anew from a list of properties. What is not certain is `None`,
+  so the file stays a file.
 - `build` — `OutgoingMessage` → MIME with `mail-builder`: the typed text,
   then the quote of a reply ("On <date>, <sender> wrote:" and `> ` lines)
   or the header block of a forward; attachments with safe names and
@@ -102,9 +106,11 @@ through `spawn_blocking`. Hostile input is bounded:
   read as raw MIME.
 
 May depend on: `pulse-core`, `mail-parser`, `mail-builder`, `base64`,
-`percent-encoding`, `ammonia` and `html5ever` (the last two pinned;
+`percent-encoding`, `jiff` (time zones of invitations), `ammonia` and
+`html5ever` (the last two pinned;
 `html5ever` is the version `ammonia` uses, which `cargo test -p xtask`
-checks in `Cargo.lock`). Must not: do I/O, depend on other adapter
+checks in `Cargo.lock`). Must not: do I/O (but for the system's
+time zone database, which `jiff` reads), depend on other adapter
 crates, or log mail content.
 
 Known limits:

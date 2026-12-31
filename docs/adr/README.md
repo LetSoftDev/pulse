@@ -40,6 +40,7 @@ the way they are.
 - [0032. Buttons in notifications](0032-notification-buttons.md)
 - [0033. Pulse as the default mail app](0033-default-mail-app.md)
 - [0034. Blocking a sender](0034-blocking-a-sender.md)
+- [0035. Meeting invitations](0035-meeting-invitations.md)
 
 ## When to write one
 

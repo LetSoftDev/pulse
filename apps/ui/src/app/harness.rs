@@ -122,6 +122,7 @@ impl Harness {
     fn started(fake: &FakeCore, focused: bool, clicked: Option<ConversationId>) -> Self {
         let (saved, opened) = (Saved::default(), Saved::default());
         let (sink, opened_sink) = (saved.clone(), opened.clone());
+        let meetings_sink = opened.clone();
         let copied = Arc::new(Mutex::new(Vec::new()));
         let copied_sink = copied.clone();
         let wipes = Wipes::default();
@@ -149,6 +150,13 @@ impl Harness {
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
                         .push((name, bytes));
+                    async { Ok(()) }.boxed()
+                }),
+                open_meeting: Arc::new(move |bytes| {
+                    meetings_sink
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .push(("meeting".to_owned(), bytes));
                     async { Ok(()) }.boxed()
                 }),
                 copy_text: Arc::new(move |text| {

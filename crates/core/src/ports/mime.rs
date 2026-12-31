@@ -7,8 +7,8 @@
 use async_trait::async_trait;
 
 use crate::model::{
-    CleanHtml, DecryptedContent, EmbeddedImages, IncomingMessage, OutgoingMessage, PartialMessage,
-    PhotoPreview, RemoteImages, UnsubscribeHeaders,
+    CleanHtml, DecryptedContent, EmbeddedImages, IncomingMessage, Invitation, OutgoingMessage,
+    PartialMessage, PhotoPreview, RemoteImages, UnsubscribeHeaders,
 };
 use crate::{CoreResult, Timestamp};
 
@@ -124,4 +124,10 @@ pub trait MimeCodec: Send + Sync {
     /// and turned upright (ADR 0017). `None` if it is not a picture the
     /// codec can read, is damaged, or has too many pixels.
     async fn photo_preview(&self, content: Vec<u8>) -> CoreResult<Option<PhotoPreview>>;
+
+    /// The meeting the calendar file `content` invites to, changes or
+    /// cancels (ADR 0035), with a file for a calendar app that is written
+    /// anew. `None` if it is no such file, holds no meeting or several, or is
+    /// a guest's answer.
+    async fn read_invitation(&self, content: Vec<u8>) -> CoreResult<Option<Invitation>>;
 }

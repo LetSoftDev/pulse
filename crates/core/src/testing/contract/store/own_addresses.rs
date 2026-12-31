@@ -310,6 +310,29 @@ pub async fn a_chat_made_of_groups_has_the_persons_name(store: &dyn Store) {
     assert_eq!(people[0].name.as_deref(), Some("Anna Novak"));
 }
 
+/// The user took somebody's address for their own, and takes that back: the
+/// chat has the person's name again, as their messages say it.
+pub async fn an_address_taken_away_has_its_name_again(store: &dyn Store) {
+    let account = setup(store).await;
+    let mut before = incoming("n1@pulse.example", WORK, &[OWNER], 1_000);
+    before.from = mailbox(WORK, Some("Wanda Work"));
+    let mut meanwhile = incoming("n2@pulse.example", BEN, &[OWNER], 2_000);
+    meanwhile.from = mailbox(BEN, Some("Ben Novak"));
+    let first = stored(store, &account, vec![before]).await;
+    let account = owning(store, &account, &[WORK, BEN]).await;
+    let second = stored(store, &account, vec![meanwhile]).await;
+
+    owning(store, &account, &[]).await;
+
+    for (id, name) in [(first[0], "Wanda Work"), (second[0], "Ben Novak")] {
+        let chat = store.conversation(chat_of(store, id).await).await.unwrap();
+        assert_eq!(chat.title.as_deref(), Some(name));
+    }
+    let people = store.contacts("", 10).await.unwrap();
+    let names: Vec<_> = people.iter().map(|p| p.name.as_deref()).collect();
+    assert_eq!(names, [Some("Ben Novak"), Some("Wanda Work")]);
+}
+
 /// The chat an encrypted message comes to goes on encrypted.
 pub async fn an_encrypted_message_that_moves_closes_the_lock(store: &dyn Store) {
     let account = setup(store).await;

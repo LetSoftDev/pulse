@@ -66,6 +66,7 @@ macro_rules! store_contract_tests {
             other_addresses_and_the_signature_are_stored,
             a_new_own_address_brings_a_false_group_into_the_chat,
             a_real_group_stays_a_group,
+            an_address_taken_away_has_its_name_again,
             an_address_taken_away_is_somebody_else_again,
             a_conversation_that_ends_leaves_its_settings_and_draft,
             a_draft_does_not_answer_a_message_that_moved,

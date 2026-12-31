@@ -1,9 +1,9 @@
 //! Copies whose flag on the server is not known: rows stored before
-//! migration 0013. The rest is in the store contract.
+//! migration 0013 (0028 for stars). The rest is in the store contract.
 
 use pulse_core::AccountId;
-use pulse_core::model::{MessageLocation, ReadMark};
-use pulse_core::ports::ReadMarkRepo;
+use pulse_core::model::{Mark, MessageFlags, MessageLocation, ServerMark};
+use pulse_core::ports::MarkRepo;
 
 use super::SqliteStore;
 use crate::schema_tests::{message, run, seeded};
@@ -17,7 +17,7 @@ async fn upgraded() -> (SqliteStore, AccountId) {
         &format!(
             "{};
              UPDATE messages SET seen = 1;
-             INSERT INTO message_locations VALUES ('a', 'INBOX', 3, 7, 1, 0, NULL);",
+             INSERT INTO message_locations VALUES ('a', 'INBOX', 3, 7, 1, 0, NULL, 0, NULL);",
             message(1, "m", "m1@pulse.example", "Plan", "See")
         ),
     )
@@ -43,11 +43,13 @@ async fn upgraded() -> (SqliteStore, AccountId) {
 
 /// Whether hearing `seen` from the server changes the conversation.
 async fn news(store: &SqliteStore, account: AccountId, seen: bool) -> bool {
-    let changed = store
-        .apply_server_seen(account, "INBOX", 3, &[(7, seen)])
-        .await
-        .unwrap();
-    !changed.is_empty()
+    let flags = MessageFlags {
+        seen,
+        ..MessageFlags::default()
+    };
+    let flags = [(7, flags)];
+    let changed = store.apply_server_flags(account, "INBOX", 3, &flags);
+    !changed.await.unwrap().is_empty()
 }
 
 /// "Unread" heard first may be a mark the server refused long ago.
@@ -83,19 +85,20 @@ async fn a_refused_mark_of_an_unknown_copy_stays_here() {
     .await
     .unwrap();
     store.mark_unread(id).await.unwrap().unwrap();
-    let marks = store.read_marks_to_push(account).await.unwrap();
+    let marks = store.marks_to_push(account).await.unwrap();
     let location = MessageLocation {
         folder: "INBOX".into(),
         uidvalidity: 3,
         uid: 7,
     };
-    let unread = ReadMark {
+    let unread = ServerMark {
         location,
-        seen: false,
+        mark: Mark::Read,
+        set: false,
     };
     assert_eq!(marks, [unread]);
 
-    store.read_marks_refused(account, &marks).await.unwrap();
+    store.marks_refused(account, &marks).await.unwrap();
 
     assert!(!news(&store, account, true).await);
 }

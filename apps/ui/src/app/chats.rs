@@ -35,7 +35,7 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
     let env = use_context::<AppEnv>();
     let state = use_context::<AppState>();
     let s = use_strings();
-    let query = search::use_query(state.search);
+    let query = search::use_query(move || state.search.cloned());
     let (pulse, clock, time_zone) = (env.pulse.clone(), env.clock.clone(), env.time_zone.clone());
     let items: Loaded = use_resource(move || {
         let list = ((state.category)(), (state.archive)());
@@ -72,7 +72,8 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
             category: (state.category)(),
             search: (state.search)(),
             search_focus: (state.search_focus)(),
-            searching: !(state.search)().trim().is_empty(),
+            searching: search::is_searching(state),
+            starred: (state.search_filters)().starred,
             archive: (state.archive)(),
             tab,
             unread: (state.unread)() > 0,
@@ -88,6 +89,7 @@ pub fn ChatsContainer(accounts: Vec<AccountView>) -> Element {
             onsearch: move |text| {
                 search::set_text(state, text);
             },
+            onstarred: move |only| search::set_starred(state, only),
             filters: rsx! { SearchFilters { query } },
             onreset: (state.search_filters)().is_set().then(|| EventHandler::new(move |()| search::reset(state))),
             onopen: move |id| match &*items.peek() {
@@ -168,13 +170,14 @@ pub(super) enum Listed {
 }
 
 impl Listed {
-    /// Search results while `query` has a text, else the category's list.
+    /// Search results while `query` has something to look for, else the
+    /// category's list.
     async fn load(
         pulse: Arc<dyn Pulse>,
         (category, archive): (Category, bool),
         query: SearchQuery,
     ) -> CoreResult<Self> {
-        if !query.text.is_empty() {
+        if !query.text.is_empty() || query.starred {
             return search::find(pulse, query).await.map(Self::Found);
         }
         let list = ChatListQuery::new(category);

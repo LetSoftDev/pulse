@@ -188,6 +188,19 @@ impl InMemoryMailServer {
         raw: &[u8],
         internal_date: Option<Timestamp>,
     ) -> Option<u32> {
+        let flags = MessageFlags::default();
+        self.deliver_with_flags(login, folder, raw, internal_date, flags)
+    }
+
+    /// [`Self::deliver`] with the flags another client already set.
+    pub fn deliver_with_flags(
+        &self,
+        login: &str,
+        folder: &str,
+        raw: &[u8],
+        internal_date: Option<Timestamp>,
+        flags: MessageFlags,
+    ) -> Option<u32> {
         let uid = self
             .state()
             .users
@@ -195,7 +208,7 @@ impl InMemoryMailServer {
             .folders
             .get_mut(folder)?
             .add(MemoryMessage {
-                flags: MessageFlags::default(),
+                flags,
                 internal_date,
                 raw: raw.to_vec(),
                 modseq: 0,

@@ -238,6 +238,24 @@ async fn measure(pulse: &dyn Pulse) -> bool {
         pulse.search(query).await.unwrap().len()
     })
     .await;
+    let page = pulse.conversation_page(anna, None, 20).await.unwrap();
+    for view in &page {
+        pulse.set_starred(view.message.id, true).await.unwrap();
+    }
+    let starred = page.len();
+    ok &= slowest(
+        "search: starred, no words",
+        SEARCH_LIMIT,
+        starred,
+        || async {
+            let query = SearchQuery {
+                starred: true,
+                ..SearchQuery::new("")
+            };
+            pulse.search(query).await.unwrap().len()
+        },
+    )
+    .await;
     ok &= slowest("files: the newest hundred", SEARCH_LIMIT, 101, || async {
         pulse.files(file_query("")).await.unwrap().len()
     })

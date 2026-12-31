@@ -379,6 +379,14 @@ impl Pulse for PulseCore {
         Ok(())
     }
 
+    async fn set_starred(&self, message: MessageId, starred: bool) -> CoreResult<()> {
+        if self.conversations.set_starred(message, starred).await? {
+            let account = self.store.message(message).await?.account_id;
+            self.workers.sync_now(Some(account));
+        }
+        Ok(())
+    }
+
     async fn archive(&self, conversation: ConversationId) -> CoreResult<()> {
         self.conversations.archive(conversation).await
     }

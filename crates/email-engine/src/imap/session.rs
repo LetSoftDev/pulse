@@ -250,11 +250,9 @@ impl<S: Stream + 'static> MailSession for ImapSession<S> {
     ) -> CoreResult<()> {
         uid_list(uids)?;
         self.select_checked(folder, uidvalidity, uids).await?;
-        let seen = matches!(
-            change,
-            FlagChange::Add(Flag::Seen) | FlagChange::Remove(Flag::Seen)
-        );
-        if seen && self.selected.as_ref().is_some_and(|s| s.seen_is_lost) {
+        let (FlagChange::Add(flag) | FlagChange::Remove(flag)) = change;
+        let kept = matches!(flag, Flag::Seen | Flag::Flagged);
+        if kept && self.selected.as_ref().is_some_and(|s| s.loses(flag)) {
             return Err(EmailError::Refused.into());
         }
         self.call(async |session| fetch::store(session, uids, change).await)

@@ -472,6 +472,24 @@ async fn a_refused_search_is_an_error() {
     }
 }
 
+/// So does one that leaves `\Flagged` out drop a star.
+#[tokio::test]
+async fn a_star_the_folder_does_not_keep_is_refused() {
+    let (mut session, server) = scripted(
+        FULL,
+        vec![(
+            "SELECT \"INBOX\"",
+            "* 3 EXISTS\r\n* OK [PERMANENTFLAGS (\\Seen)] ok\r\n* OK [UIDVALIDITY 7] ok\r\n* OK [UIDNEXT 12] ok\r\n{tag} OK [READ-WRITE] done\r\n",
+        )],
+        None,
+    )
+    .await;
+    let star = session.store_flags("INBOX", 7, &[5], FlagChange::Add(Flag::Flagged));
+    let refused = star.await.unwrap_err();
+    assert!(matches!(refused, CoreError::Protocol(_)), "{refused:?}");
+    server.await.unwrap();
+}
+
 /// A folder whose `PERMANENTFLAGS` leaves `\Seen` out would drop the mark
 /// without a word, and the next flag refresh would undo it here: it counts
 /// as refused, and nothing is sent.

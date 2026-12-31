@@ -132,6 +132,8 @@ pub struct Message {
     pub quotable: bool,
     /// Read by the user.
     pub seen: bool,
+    /// The user put a star on it.
+    pub starred: bool,
     /// Attachments.
     pub attachments: Vec<Attachment>,
 }
@@ -329,6 +331,7 @@ impl Message {
             content_digest: incoming.content_digest,
             quotable: incoming.quotable,
             seen: incoming.seen || outgoing,
+            starred: incoming.starred,
             attachments: incoming
                 .attachments
                 .iter()
@@ -370,6 +373,7 @@ mod tests {
             quotable: false,
             headers: HeaderFacts::default(),
             seen,
+            starred: false,
             attachments: Vec::new(),
             location: None,
         };

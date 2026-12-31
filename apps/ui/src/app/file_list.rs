@@ -25,7 +25,7 @@ pub fn FilesContainer() -> Element {
     let mut field = use_signal(String::new);
     let mut kind = use_signal(|| 0_usize);
     let mut shown = use_signal(|| PAGE);
-    let text = search::use_query(field);
+    let text = search::use_query(move || field.cloned());
     let pulse = env.pulse.clone();
     let found = use_resource(move || {
         let _ = (state.chats)();

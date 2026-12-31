@@ -6,9 +6,10 @@
 //! `pulse-search`.
 
 use crate::Timestamp;
-use crate::model::{Account, AttachmentMeta, IncomingMessage};
+use crate::model::{Account, AttachmentMeta, Category, IncomingMessage};
 use crate::ports::{SearchFrom, SearchIndex, SearchQuery, Store};
 use crate::testing::fixtures::{OWNER, account, account_at, addr, batch, incoming, reaction};
+use crate::views::ChatListQuery;
 
 /// Stores `messages` (id, date, subject, body) for a fresh account.
 async fn seed(store: &dyn Store, messages: &[(&str, i64, &str, &str)]) -> Account {
@@ -308,6 +309,64 @@ pub async fn filters_narrow_the_hits(store: &dyn Store, search: &dyn SearchIndex
         ..from(anna())
     };
     assert!(dates(search, none).await.is_empty());
+}
+
+/// The starred messages, those with the words if there are any; all of them,
+/// each with how its text starts, if there are none.
+pub async fn starred_messages_are_found(store: &dyn Store, search: &dyn SearchIndex) {
+    seed_authors(store).await;
+    let starred = |text| SearchQuery {
+        starred: true,
+        ..SearchQuery::new(text)
+    };
+    assert!(dates(search, starred("")).await.is_empty());
+    for hit in search.search(&SearchQuery::new("budget")).await.unwrap() {
+        if [1, 3, 4].contains(&hit.date.as_millis()) {
+            store.set_starred(hit.message_id, true).await.unwrap();
+        }
+    }
+    assert_eq!(dates(search, starred("budget")).await, [4, 3, 1]);
+    assert!(dates(search, starred("dinner")).await.is_empty());
+    assert_eq!(dates(search, starred(" ,")).await, [4, 3, 1]);
+    assert_eq!(dates(search, starred("").newest_per_chat()).await, [4, 3]);
+    let files = SearchQuery {
+        with_files: true,
+        ..starred("")
+    };
+    assert_eq!(dates(search, files).await, [4]);
+    let hits = search.search(&starred("")).await.unwrap();
+    let message = store.message(hits[0].message_id).await.unwrap();
+    assert!(!hits[0].snippet.is_empty());
+    assert!(message.body_text.starts_with(&hits[0].snippet));
+    let senders = search.senders(&starred(""), 10).await.unwrap();
+    assert_eq!(senders.len(), 2);
+    store.set_starred(hits[0].message_id, false).await.unwrap();
+    assert_eq!(dates(search, starred("")).await, [3, 1]);
+}
+
+/// Without words the snippet is how the text starts, else the subject, else
+/// nothing; the user's spelling stays as it is.
+pub async fn starred_messages_show_how_they_start(store: &dyn Store, search: &dyn SearchIndex) {
+    let long = "я".repeat(500);
+    let mails = [
+        ("m1@pulse.example", 1, "Отчёт года", "\n Отчет"),
+        ("m2@pulse.example", 2, "Photo", "\n\u{a0}\n"),
+        ("m3@pulse.example", 3, " ", " "),
+        ("m4@pulse.example", 4, "Long", &long),
+    ];
+    seed(store, &mails).await;
+    let plan = ChatListQuery::new(Category::Chat);
+    let chat = store.chat_list(&plan).await.unwrap()[0].conversation_id;
+    for view in store.messages_page(chat, None, 10).await.unwrap() {
+        store.set_starred(view.id, true).await.unwrap();
+    }
+    let query = SearchQuery {
+        starred: true,
+        ..SearchQuery::new("")
+    };
+    let hits = search.search(&query).await.unwrap();
+    let snippets: Vec<_> = hits.iter().rev().map(|hit| &*hit.snippet).collect();
+    assert_eq!(snippets, ["Отчет", "Photo", "", &long[..400]]);
 }
 
 /// Who sent what a query finds: the one with the most messages first, under

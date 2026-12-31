@@ -8,6 +8,10 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- Stars: *Star* in the menu of a message marks it, here and in Gmail and other programs, and a
+  star put there shows in Pulse. The star beside a search field shows only starred messages,
+  in every chat or in the open one. For mail Pulse has already, the stars of the newest
+  1 000 messages in each folder come after the update.
 - Templates: texts you send often, made in *Settings → Templates*. Type / in an empty
   message, or choose *Insert Template…* in the *Chat* menu, find one by its name or text
   and press Enter: it goes into the message, which you send yourself. They stay on this Mac,

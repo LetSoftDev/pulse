@@ -163,11 +163,13 @@ encrypted for the right keys (ADR 0028); if not, it waits for the user.
   last task, with a 15-minute limit per task; `stop_account` and shutdown
   cancel it. Downloads are counted against the attachment cache limit
   and the least recently used are forgotten (`evict_attachments`).
-- **Read marks (ADR 0016).** `mark_read` and `mark_unread` queue the mark
-  in the database (`message_locations.seen_pending`); each sync pass
+- **Read marks and stars (ADR 0016, 0040).** `mark_read`, `mark_unread`
+  and `set_starred` queue the mark in the database
+  (`message_locations.seen_pending`, `star_pending`); each sync pass
   pushes the queue first, so a mark made offline or before a restart
   still arrives. The pass then takes over what other clients changed:
-  only a change of the server's last known flag (`server_seen`), and
+  only a change of the server's last known flag (`server_seen`,
+  `server_starred`), and
   never while a mark of that message waits.
 - **Mail deleted elsewhere (ADR 0019).** When messages are missing from a
   synced folder, the pass looks for each by Message-ID in the other
@@ -391,7 +393,8 @@ for the newest hit of each chat (`SearchQuery::newest_per_chat`); a row
 shows the text found and opens the chat at it, as above. The filters
 (`view/search_filters.rs`) become fields of the query, and
 `Pulse::search_senders` lists the authors to choose from. Clearing the
-field clears them.
+field clears them. The star beside the field (`SearchQuery::starred`, ADR 0040) needs no
+text and stays when it is cleared; the search inside a chat has one, too.
 
 **The *Files* tab** (ADR 0023) lists `Pulse::files`: rows of attachments
 whose messages came or went out, filtered in Rust by

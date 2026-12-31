@@ -60,8 +60,9 @@ fn screen(rows: Vec<ChatRowView>, filters: &SearchFilters, s: &Strings) -> Eleme
                     rows,
                     selected: None,
                     category: Category::Chat,
-                    search: "van",
+                    search: if filters.starred { "" } else { "van" },
                     searching: true,
+                    starred: filters.starred,
                     filters: rsx! {
                         SearchFilterBar { view, onfrom: |_| {}, onperiod: |_| {}, onfiles: |_| {} }
                     },
@@ -98,6 +99,17 @@ pub(super) fn search_nothing() -> Element {
             last: "2026-12-15".into(),
         },
         with_files: true,
+        starred: false,
     };
     screen(Vec::new(), &filters, s)
+}
+
+/// The chats with starred messages; no words are needed for them.
+pub(super) fn search_starred() -> Element {
+    let s = use_strings();
+    let filters = SearchFilters {
+        starred: true,
+        ..SearchFilters::default()
+    };
+    screen(found_rows(s), &filters, s)
 }

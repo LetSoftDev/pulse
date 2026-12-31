@@ -797,6 +797,17 @@ a.btn-primary {
   align-self: center;
 }
 
+/* The user's star on a message. */
+.star {
+  align-self: center;
+  display: inline-flex;
+  color: var(--accent-text);
+}
+
+.star .icon {
+  fill: currentColor;
+}
+
 /* That a message was encrypted, and about its signature. */
 .encryption-line {
   display: flex;
@@ -2067,6 +2078,31 @@ a.btn-primary {
   background: var(--accent);
   box-shadow: none;
   color: var(--on-accent);
+}
+
+/* A search field with the switch for starred messages beside it. */
+.list-search {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-s);
+}
+
+.list-search .search {
+  flex: 1;
+  min-width: 0;
+}
+
+.starred-toggle {
+  justify-content: center;
+  width: var(--control);
+  height: var(--control);
+  padding: 0;
+  border-radius: var(--radius-search);
+  color: var(--muted);
+}
+
+.starred-toggle[aria-pressed="true"] .icon {
+  fill: currentColor;
 }
 
 .search-days {

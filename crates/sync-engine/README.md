@@ -10,8 +10,8 @@ is `pulse-sync`.
   SPECIAL-USE), syncs the account's plan (Gmail: All Mail; others: Sent,
   then INBOX), waits in IDLE, reconnects with backoff. New mail in explicit
   UID ranges; history backfilled downward to the account's window; a
-  UIDVALIDITY change resets the folder; `\Seen` from the server marks mail
-  read; drafts on the server are skipped. A message the server refuses,
+  UIDVALIDITY change resets the folder; `\Seen` and `\Flagged` from the server
+  mark mail read and starred; drafts on the server are skipped. A message the server refuses,
   leaves out or the codec cannot read is isolated (bisection) and recorded
   as unreadable, then fetched again on a schedule: three more tries within
   a day once the message is blamed; mail the server held back
@@ -19,11 +19,11 @@ is `pulse-sync`.
   The worker leaves IDLE when a record is due. Nothing is recorded while the server fails every fetch of a
   folder: that is an outage, retried with backoff. Mail over the fetch
   limit is stored from its header, its text part and its part list.
-  Each pass first pushes the read marks made in Pulse (`\Seen` set or
-  removed, queued in the store, so a mark made offline or before a quit
+  Each pass first pushes the read marks and stars made in Pulse (`\Seen`
+  and `\Flagged` set or removed, queued in the store, so a mark made offline or before a quit
   is not lost); a mark the server refuses, or whose folder or UIDVALIDITY
   changed, is dropped. It ends with taking over the marks other clients
-  changed (ADR 0016), and with messages that are missing from the folder
+  changed (ADR 0016, 0040), and with messages that are missing from the folder
   (`vanished.rs`, `whereabouts.rs`): one that another program filed in
   another folder stays, one it deleted goes here too, and one whose
   whereabouts the server does not tell stays (ADR 0019).

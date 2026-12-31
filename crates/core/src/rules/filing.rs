@@ -176,6 +176,7 @@ mod tests {
             quotable: false,
             headers: HeaderFacts::default(),
             seen: false,
+            starred: false,
             attachments: Vec::new(),
             location: None,
         }

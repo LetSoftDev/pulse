@@ -89,6 +89,9 @@ pub struct BubbleView {
     /// Whether *Reply* is offered (not while the message is unsent, nor to
     /// a blocked person).
     pub can_reply: bool,
+    /// Whether it has the user's star; `None` if none is offered: the
+    /// message is unsent, or a reaction, which no search finds.
+    pub star: Option<bool>,
     /// Whether *Delete from server* is offered (not while the message is
     /// unsent: it is not on the server).
     pub can_delete: bool,
@@ -277,6 +280,7 @@ fn bubble(
         reactions: Reactions::default(),
         is_reaction: message.reaction.is_some(),
         can_reply: on_server,
+        star: (on_server && message.reaction.is_none()).then_some(message.starred),
         can_delete: on_server,
         block: None,
         can_forward: on_server && encryption.is_none_or(EncryptionView::is_read),

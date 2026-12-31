@@ -53,7 +53,9 @@ pub(super) fn remove_messages(state: &mut State, ids: &[MessageId]) -> CoreResul
     state
         .locations
         .retain(|(_, _, message)| !ids.contains(message));
-    state.seen_pending.retain(|entry| !gone.contains(entry));
+    state
+        .pending_marks
+        .retain(|(account, at, _)| !gone.contains(&(*account, at.clone())));
     for draft in &mut state.drafts {
         if draft
             .reply_to

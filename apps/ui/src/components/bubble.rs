@@ -16,6 +16,7 @@ use super::icon::{Icon, IconName};
 use super::meeting_card::MeetingCard;
 use super::message_actions::MessageActions;
 use super::reactions::{QuickReactions, ReactionProblems, ReactionRow};
+use super::star::Star;
 use crate::context::use_strings;
 use crate::view::blocked::BlockOffer;
 use crate::view::encryption::{Decrypt, EncryptionView};
@@ -24,7 +25,7 @@ use crate::view::reactions::ReactionTap;
 use crate::view::timeline::{BubbleView, QuoteView, SendProblem};
 
 /// A bubble. Incoming bubbles are white on the left, the user's are
-/// accent on the right. The actions button opens *Reply*, *Forward…*,
+/// accent on the right. The actions button opens *Reply*, *Forward…*, *Star* (`onstar`),
 /// *Show original*, *Save original*, *Block sender…* and *Delete from server…*; a failed send
 /// offers *Try again* and *Edit*, one not begun *Undo* (`onedit`), one being sent *Cancel sending* on its
 /// files (`onedit` too: the message goes back to the composer), an uncertain one *Send again* after a
@@ -47,6 +48,7 @@ pub fn Bubble(
     #[props(default)] oncopy_code: EventHandler<String>,
     #[props(default)] onreact: EventHandler<ReactionTap>,
     #[props(default)] onpickemoji: EventHandler<PickerPlace>,
+    #[props(default)] onstar: EventHandler<bool>,
     onprint: EventHandler<()>,
     onreply: EventHandler<()>,
     onforward: EventHandler<()>,
@@ -140,6 +142,8 @@ pub fn Bubble(
                     onreact: pick,
                     can_reply: bubble.can_reply,
                     can_forward: bubble.can_forward,
+                    star: bubble.star,
+                    onstar,
                     is_readable: bubble.encryption.is_none_or(EncryptionView::is_read),
                     can_delete: bubble.can_delete,
                     block: bubble.block.clone(),
@@ -188,6 +192,9 @@ pub fn Bubble(
                         if let Some(name) = status_icon(&bubble) {
                             Icon { name, size: 14 }
                         }
+                    }
+                    if bubble.star == Some(true) {
+                        Star {}
                     }
                     if let Some(job) = bubble.cancel {
                         button {

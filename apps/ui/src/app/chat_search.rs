@@ -10,7 +10,7 @@ use pulse_core::ports::{SearchHit, SearchQuery};
 use pulse_core::{ConversationId, MessageId, Timestamp};
 
 use super::pages::{Pages, load_older};
-use super::search::SEARCH_PAUSE;
+use super::search::use_query;
 use super::state::AppState;
 use crate::i18n::{Strings, error_text};
 use crate::view::chat_search::{ChatSearchEvent, ChatSearchView, Highlight, hit_rows};
@@ -37,6 +37,12 @@ pub fn set_text(state: AppState, text: String) {
     search.set(Some(text));
 }
 
+/// Only starred messages are looked for, or all.
+pub fn set_starred(state: AppState, only: bool) {
+    let mut starred = state.chat_search_starred;
+    starred.set(only);
+}
+
 /// A hit was chosen: the chat loads back to it and highlights it, again if
 /// it was the last one chosen.
 pub fn choose(state: AppState, message: MessageId) {
@@ -49,6 +55,7 @@ pub fn choose(state: AppState, message: MessageId) {
 /// opens).
 pub fn close(state: AppState) {
     let (mut search, mut highlight) = (state.chat_search, state.highlight);
+    set_starred(state, false);
     search.set(None);
     highlight.set(None);
 }
@@ -58,13 +65,15 @@ pub fn handler(state: AppState) -> EventHandler<ChatSearchEvent> {
     EventHandler::new(move |event| match event {
         ChatSearchEvent::Open => open(state),
         ChatSearchEvent::Text(text) => set_text(state, text),
+        ChatSearchEvent::Starred(only) => set_starred(state, only),
         ChatSearchEvent::Choose(message) => choose(state, message),
         ChatSearchEvent::Close => close(state),
     })
 }
 
 /// The hits for the field's text in conversation `id`, once typing pauses
-/// as long as in the chat list (250 ms); `None` while there is no text. A
+/// as long as in the chat list (250 ms), read again when a star was put on a
+/// message or taken off; `None` while there is nothing to look for. A
 /// failed search says why on the notice line and shows no hits.
 pub fn use_hits(
     pulse: Arc<dyn Pulse>,
@@ -72,15 +81,22 @@ pub fn use_hits(
     state: AppState,
     s: &'static Strings,
 ) -> Resource<Option<Vec<SearchHit>>> {
+    let text = use_query(move || (state.chat_search)().unwrap_or_default());
     use_resource(move || {
-        let text = (state.chat_search)().unwrap_or_default().trim().to_owned();
+        let text = text().unwrap_or_default();
+        let starred = (state.chat_search_starred)();
+        if starred {
+            let _ = (state.conversation)();
+        }
         let (pulse, mut notice) = (pulse.clone(), state.notice);
         async move {
-            if text.is_empty() {
+            if text.is_empty() && !starred {
                 return None;
             }
-            tokio::time::sleep(SEARCH_PAUSE).await;
-            let query = SearchQuery::new(text).in_conversation(id);
+            let query = SearchQuery {
+                starred,
+                ..SearchQuery::new(text).in_conversation(id)
+            };
             match pulse.search(query).await {
                 Ok(hits) => Some(hits),
                 Err(error) => {
@@ -102,12 +118,15 @@ pub fn view(
     s: &Strings,
 ) -> Option<ChatSearchView> {
     let text = (state.chat_search)()?;
+    let starred = (state.chat_search_starred)();
     Some(ChatSearchView {
         hits: found
             .map(|hits| hit_rows(hits, now, tz, s))
             .unwrap_or_default(),
-        no_results: !text.trim().is_empty() && found.is_some_and(<[SearchHit]>::is_empty),
+        no_results: (starred || !text.trim().is_empty())
+            && found.is_some_and(<[SearchHit]>::is_empty),
         text,
+        starred,
         focus: (state.chat_search_focus)(),
     })
 }

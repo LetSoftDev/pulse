@@ -9,7 +9,7 @@
 use pulse_core::rules::fold_search_char;
 
 /// What FTS5 puts around a snippet that does not start or end with its
-/// column (the `…` passed to `snippet()` in `SEARCH_SQL`).
+/// column (the `…` passed to `snippet()` in `fts.rs`).
 pub(crate) const ELLIPSIS: &str = "…";
 
 /// `folded` (a snippet of folded text) in the spelling of the first of

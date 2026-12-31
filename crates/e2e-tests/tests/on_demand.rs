@@ -251,6 +251,13 @@ fn server_work_on_demand_end_to_end() {
     handle.block_on(pulse.mark_unread(ben_chat)).unwrap();
     wait_for("\\Seen removed from one", || marked("UNSEEN") == 1);
 
+    // And a star, put on and taken off.
+    let small_id = small_message.message.id;
+    handle.block_on(pulse.set_starred(small_id, true)).unwrap();
+    wait_for("one star on the server", || marked("FLAGGED") == 1);
+    handle.block_on(pulse.set_starred(small_id, false)).unwrap();
+    wait_for("no star on the server", || marked("FLAGGED") == 0);
+
     // Deleting moves the message to Trash.
     handle
         .block_on(pulse.delete_on_provider(vec![small_message.message.id]))

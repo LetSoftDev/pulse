@@ -38,6 +38,8 @@ pub struct SearchQuery {
     pub before: Option<Timestamp>,
     /// Only messages with attachments.
     pub with_files: bool,
+    /// Only messages with the user's star. Such a search needs no words.
+    pub starred: bool,
     /// Only the newest hit of every conversation; `limit` then counts
     /// conversations, so one that is full of hits hides no other.
     pub newest_per_chat: bool,
@@ -60,6 +62,7 @@ impl SearchQuery {
             after: None,
             before: None,
             with_files: false,
+            starred: false,
             newest_per_chat: false,
             limit: Self::DEFAULT_LIMIT,
         }
@@ -103,6 +106,7 @@ impl fmt::Debug for SearchQuery {
             .field("after", &self.after)
             .field("before", &self.before)
             .field("with_files", &self.with_files)
+            .field("starred", &self.starred)
             .field("newest_per_chat", &self.newest_per_chat)
             .field("limit", &self.limit)
             .finish_non_exhaustive()
@@ -126,6 +130,18 @@ pub struct SearchHit {
     pub date: Timestamp,
 }
 
+impl SearchHit {
+    /// The snippet of a message that no word found: how its text starts, or
+    /// its subject if there is none; empty without both.
+    #[must_use]
+    pub fn start_of(body: &str, subject: Option<&str>) -> String {
+        const LIMIT: usize = 200;
+        let texts = [body.trim(), subject.unwrap_or_default().trim()];
+        let text = texts.into_iter().find(|text| !text.is_empty());
+        text.unwrap_or_default().chars().take(LIMIT).collect()
+    }
+}
+
 impl fmt::Debug for SearchHit {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("SearchHit")
@@ -146,7 +162,8 @@ pub trait SearchIndex: Send + Sync {
     /// finds `Отчёт`) and every filter `query` sets, newest first, at most
     /// `query.limit` of those; of each conversation
     /// only the newest if `query.newest_per_chat`. A query without words
-    /// returns nothing.
+    /// returns nothing, unless it asks for the starred messages: then every
+    /// one of them counts, with [`SearchHit::start_of`] as its snippet.
     ///
     /// Queries are bounded: only the first words count and each is cut short
     /// (see `pulse_search::MAX_TERMS` and `pulse_search::MAX_WORD_CHARS`),

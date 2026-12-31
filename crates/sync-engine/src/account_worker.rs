@@ -17,7 +17,7 @@ use crate::activity::ActivityBoard;
 use crate::backoff::Backoff;
 use crate::connection::Connection;
 use crate::folder_sync::{FolderMemory, sync_folder};
-use crate::read_marks::push_read_marks;
+use crate::marks::push_marks;
 use crate::{SyncContext, SyncSettings};
 
 /// Runs until `cancel` fires. Errors never end the worker: they set the
@@ -109,7 +109,7 @@ impl AccountWorker {
         loop {
             self.activity.set(self.account, AccountActivity::Syncing);
             let pass_started = self.ctx.clock.now();
-            if let Err(error) = push_read_marks(conn, &self.ctx, self.account).await {
+            if let Err(error) = push_marks(conn, &self.ctx, self.account).await {
                 return error;
             }
             let mut unfinished = false;

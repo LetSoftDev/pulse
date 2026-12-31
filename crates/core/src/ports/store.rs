@@ -10,8 +10,8 @@ use crate::model::{
     Message, MessageContent, MessageLocation, Reaction, Reminder, Settings, UnreadableMessage,
 };
 use crate::ports::{
-    ArchiveRepo, BlockedSenderRepo, ConfirmedSenderRepo, JoinedAddressRepo, KeyRepo, OutboxRepo,
-    ReadMarkRepo, TemplateRepo,
+    ArchiveRepo, BlockedSenderRepo, ConfirmedSenderRepo, JoinedAddressRepo, KeyRepo, MarkRepo,
+    OutboxRepo, TemplateRepo,
 };
 use crate::views::{ChatListItem, ChatListQuery, Correspondence, FileItem, FileQuery};
 use crate::{
@@ -187,8 +187,8 @@ pub trait MessageRepo: Send + Sync {
     ///    blocked sender: see [`BlockedSenderRepo`].
     /// 4. Locations already known are ignored. A stored message's
     ///    location also ends any unreadable record there: it was read.
-    ///    new location of a duplicate brings its read state: see
-    ///    [`ReadMarkRepo`].
+    ///    new location of a duplicate brings its read state and star: see
+    ///    [`MarkRepo`].
     /// 5. The unreadable messages are recorded, replacing a record at the
     ///    same location (a retry that failed again) unless the stored one
     ///    has more tries. The record keeps the earliest `found_at` and
@@ -427,7 +427,7 @@ pub trait Store:
     + KeyRepo
     + MessageRepo
     + OutboxRepo
-    + ReadMarkRepo
+    + MarkRepo
     + SettingsRepo
     + SyncStateRepo
     + TemplateRepo
@@ -449,7 +449,7 @@ impl<T> Store for T where
         + KeyRepo
         + MessageRepo
         + OutboxRepo
-        + ReadMarkRepo
+        + MarkRepo
         + SettingsRepo
         + SyncStateRepo
         + TemplateRepo

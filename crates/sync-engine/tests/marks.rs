@@ -1,6 +1,6 @@
-//! Read marks in both directions (ADR 0016): those made in Pulse reach
-//! the server (`\Seen`), also after an outage or a restart, and those
-//! another client changes reach Pulse.
+//! Read marks and stars in both directions (ADR 0016, 0040): those made in
+//! Pulse reach the server (`\Seen`, `\Flagged`), also after an outage or a
+//! restart, and those another client changes reach Pulse.
 
 // Test code: a panic is the failure report.
 #![allow(clippy::unwrap_used, missing_docs)]
@@ -11,11 +11,14 @@ use std::time::Duration;
 
 use pulse_core::Secret;
 use pulse_core::events::CoreEvent;
-use pulse_core::model::{AccountActivity, Credentials, Flag, FlagChange, ProviderKind};
-use pulse_core::ports::{MailTransport, MessageRepo, ReadMarkRepo, SyncStateRepo, WorkerControl};
+use pulse_core::model::{
+    AccountActivity, Credentials, Flag, FlagChange, MessageFlags, ProviderKind,
+};
+use pulse_core::ports::{MailTransport, MarkRepo, MessageRepo, SyncStateRepo, WorkerControl};
+use pulse_core::testing::FakeMimeCodec;
 use pulse_core::testing::fixtures::{OWNER, batch};
 use pulse_sync::SyncSettings;
-use support::{DAY, Harness, eventually, run_for, settings};
+use support::{DAY, Harness, PEER, START, eventually, run_for, settings};
 
 fn seen_on_server(h: &Harness, uid: u32) -> bool {
     h.server
@@ -23,7 +26,7 @@ fn seen_on_server(h: &Harness, uid: u32) -> bool {
         .is_some_and(|flags| flags.seen)
 }
 
-/// Another client sets or removes `\Seen`.
+/// Another client sets or removes a flag.
 async fn other_client(h: &Harness, uid: u32, change: FlagChange) {
     let credentials = Credentials::Password(Secret::from("owner-pw".to_owned()));
     let mut session = h.server.connect(&h.account, &credentials).await.unwrap();
@@ -41,7 +44,7 @@ async fn mark_read(h: &Harness) {
 
 async fn nothing_queued(h: &Harness) -> bool {
     h.store
-        .read_marks_to_push(h.account.id)
+        .marks_to_push(h.account.id)
         .await
         .unwrap()
         .is_empty()
@@ -343,4 +346,85 @@ async fn condstore_harness() -> Harness {
     let h = Harness::with_settings(ProviderKind::Generic, settings).await;
     h.server.use_condstore(OWNER, "INBOX");
     h
+}
+
+fn starred_on_server(h: &Harness, uid: u32) -> bool {
+    let flags = h.server.flags_of(OWNER, "INBOX", uid);
+    flags.is_some_and(|flags| flags.flagged)
+}
+
+/// Starred while there is no connection: the star waits, reaches the server
+/// with the next one, and comes off there, too.
+#[tokio::test(start_paused = true)]
+async fn a_star_reaches_the_server_also_later() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let uid = h.deliver("INBOX", "m1@pulse.example", DAY);
+    let workers = h.start().await;
+    eventually("stored", || async { h.messages().len() == 1 }).await;
+    workers.shutdown().await;
+    let id = h.messages()[0].id;
+    assert!(h.store.set_starred(id, true).await.unwrap().is_some());
+    assert!(!nothing_queued(&h).await);
+
+    let workers = h.start().await;
+    eventually("starred there", || async { starred_on_server(&h, uid) }).await;
+    eventually("queue cleared", || async { nothing_queued(&h).await }).await;
+    assert!(!seen_on_server(&h, uid), "it is still unread");
+
+    h.store.set_starred(id, false).await.unwrap();
+    workers.sync_now(Some(h.account.id));
+    eventually("no star there", || async { !starred_on_server(&h, uid) }).await;
+    workers.shutdown().await;
+}
+
+/// A star put or taken off by another client shows here, and Pulse leaves
+/// the server's flag alone.
+#[tokio::test(start_paused = true)]
+async fn stars_made_elsewhere_are_followed_both_ways() {
+    let h = Harness::new(ProviderKind::Generic).await;
+    let uid = h.deliver("INBOX", "m1@pulse.example", DAY);
+    let workers = h.start().await;
+    eventually("stored", || async { h.messages().len() == 1 }).await;
+
+    for (change, starred) in [
+        (FlagChange::Add(Flag::Flagged), true),
+        (FlagChange::Remove(Flag::Flagged), false),
+    ] {
+        other_client(&h, uid, change).await;
+        eventually("followed", || async { h.messages()[0].starred == starred }).await;
+        run_for(Duration::from_secs(180)).await;
+        assert_eq!(starred_on_server(&h, uid), starred);
+        assert!(!h.messages()[0].seen);
+    }
+    workers.shutdown().await;
+}
+
+/// The star comes with the message, not with a later look at the flags: that
+/// one does not reach far back.
+#[tokio::test(start_paused = true)]
+async fn mail_starred_before_pulse_sees_it_has_its_star() {
+    let only_the_newest = SyncSettings {
+        flag_window: 0,
+        ..settings()
+    };
+    let h = Harness::with_settings(ProviderKind::Generic, only_the_newest).await;
+    let raw = FakeMimeCodec::mail("m1@pulse.example", PEER, &[OWNER], START.as_millis());
+    let flagged = MessageFlags {
+        flagged: true,
+        ..MessageFlags::default()
+    };
+    h.server
+        .deliver_with_flags(OWNER, "INBOX", &raw, Some(START), flagged)
+        .unwrap();
+    h.deliver("INBOX", "m2@pulse.example", DAY);
+    let workers = h.start().await;
+    eventually("both stored", || async { h.messages().len() == 2 }).await;
+    let starred = |id: &str| {
+        let messages = h.messages();
+        let message = messages.iter().find(|m| m.message_id_header == id);
+        message.unwrap().starred
+    };
+    assert!(starred("m1@pulse.example"));
+    assert!(!starred("m2@pulse.example"));
+    workers.shutdown().await;
 }

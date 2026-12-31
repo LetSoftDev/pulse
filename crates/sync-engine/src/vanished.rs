@@ -13,6 +13,7 @@ use pulse_core::{AccountId, CoreError, CoreResult, MessageId, Timestamp};
 use crate::SyncContext;
 use crate::connection::Connection;
 use crate::fetch::uidvalidity_changed;
+use crate::marks::take_over_flags;
 use crate::whereabouts::{Place, Whereabouts};
 
 /// Messages looked up per pass, a search per folder each: new mail must
@@ -158,11 +159,7 @@ async fn settle(
         match place {
             Place::Gone => gone.push(message.id),
             // Still where it was: the list was wrong, not the store.
-            Place::At(new) if new != old => {
-                ctx.store
-                    .move_location(account.id, &old, Some(&new))
-                    .await?;
-            }
+            Place::At(new) if new != old => follow(conn, ctx, account.id, (&old, &new)).await?,
             Place::At(_) | Place::Unsure => {
                 compared.unsure.insert((old.uidvalidity, old.uid));
             }
@@ -173,6 +170,32 @@ async fn settle(
     }
     tracing::info!(messages = gone.len(), "mail deleted by another program");
     forget(ctx, account.id, &gone).await
+}
+
+/// The message at `old` is at `new` now. Its flags there are read once, for
+/// what changed on the way (the star taken off, then archived): a folder that
+/// is not synced is not looked at again.
+async fn follow(
+    conn: &mut Connection,
+    ctx: &SyncContext,
+    account: AccountId,
+    (old, new): (&MessageLocation, &MessageLocation),
+) -> CoreResult<()> {
+    let result = conn
+        .session()
+        .await?
+        .fetch_flags(&new.folder, new.uid..=new.uid, None)
+        .await;
+    let flags = match conn.after(result) {
+        Ok(batch) => Some(batch).filter(|batch| batch.uidvalidity == new.uidvalidity),
+        Err(CoreError::NotFound(_) | CoreError::Protocol(_)) => None,
+        Err(other) => return Err(other),
+    };
+    ctx.store.move_location(account, old, Some(new)).await?;
+    match flags {
+        Some(batch) => take_over_flags(ctx, account, &new.folder, &batch).await,
+        None => Ok(()),
+    }
 }
 
 async fn forget(ctx: &SyncContext, account: AccountId, gone: &[MessageId]) -> CoreResult<()> {

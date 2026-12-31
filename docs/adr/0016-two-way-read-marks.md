@@ -49,7 +49,8 @@ and again in the last case.
   made on the phone at once. The chat menu offers *Mark as read* then.
   New mail ends that: a chat is marked read as a whole.
 
-All of it is one port, `ReadMarkRepo`.
+All of it is one port, `ReadMarkRepo` (since [0040](0040-stars.md)
+`MarkRepo`, which keeps stars the same way).
 
 ## Consequences
 

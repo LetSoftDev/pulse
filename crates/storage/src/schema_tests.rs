@@ -58,7 +58,7 @@ async fn deleting_an_account_removes_everything_it_owns() {
     run(
         &db,
         "INSERT INTO message_recipients VALUES (1,'to',0,'c@pulse.example',NULL);
-         INSERT INTO message_locations VALUES ('a','INBOX',1,7,1,0,NULL);
+         INSERT INTO message_locations VALUES ('a','INBOX',1,7,1,0,NULL,0,NULL);
          INSERT INTO attachments VALUES ('att',1,0,'1.2','f.txt','text/plain',3,NULL,0,NULL);
          INSERT INTO folder_cursors VALUES ('a','INBOX',1,7,NULL,0,NULL);",
     )
@@ -383,7 +383,7 @@ async fn every_enum_variant_fits_its_check_list() {
         .max(encryptions.len());
     for i in 0..message_rows {
         sql.push_str(&format!(
-            "INSERT INTO messages VALUES ({seq},'m{i}','a0','c0','<{i}@pulse.example>',NULL,'','{}','{}','{}','b@pulse.example',NULL,1,'s','b',NULL,NULL,0,0,0,'{}',NULL,0,NULL);",
+            "INSERT INTO messages VALUES ({seq},'m{i}','a0','c0','<{i}@pulse.example>',NULL,'','{}','{}','{}','b@pulse.example',NULL,1,'s','b',NULL,NULL,0,0,0,'{}',NULL,0,NULL,0);",
             directions[i % directions.len()],
             kinds[i % kinds.len()],
             statuses[i % statuses.len()],

@@ -66,7 +66,8 @@ pub struct AppState {
     pub archive: Signal<bool>,
     /// The search text.
     pub search: Signal<String>,
-    /// Its filters; only while there is a text.
+    /// Its filters; only while there is a text, or starred messages are
+    /// looked for.
     pub search_filters: Signal<SearchFilters>,
     /// Bumped to move the keyboard focus to the search across all chats.
     pub search_focus: Signal<u64>,
@@ -75,6 +76,8 @@ pub struct AppState {
     pub chat_search: Signal<Option<String>>,
     /// Bumped to move the keyboard focus to that search while it is open.
     pub chat_search_focus: Signal<u64>,
+    /// It looks for starred messages only.
+    pub chat_search_starred: Signal<bool>,
     /// Bumped to move the keyboard focus to the composer.
     pub composer_focus: Signal<u64>,
     /// Bumped to print the original that is shown.
@@ -187,6 +190,7 @@ impl AppState {
             search_focus: Signal::new(0),
             chat_search: Signal::new(None),
             chat_search_focus: Signal::new(0),
+            chat_search_starred: Signal::new(false),
             composer_focus: Signal::new(0),
             print_original: Signal::new(0),
             highlight: Signal::new(None),

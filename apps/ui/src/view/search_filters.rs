@@ -57,6 +57,8 @@ pub struct SearchFilters {
     pub period: Period,
     /// Only messages with files.
     pub with_files: bool,
+    /// Only starred messages; this one needs no text.
+    pub starred: bool,
 }
 
 impl SearchFilters {
@@ -79,6 +81,7 @@ impl SearchFilters {
             after,
             before,
             with_files: self.with_files,
+            starred: self.starred,
             ..SearchQuery::new(text).newest_per_chat()
         }
     }
@@ -258,11 +261,12 @@ mod tests {
             from: FromFilter::Sender(anna.clone()),
             period: Period::Week,
             with_files: true,
+            starred: true,
         };
         let query = filters.query("budget", at(0, 14, 55), &zone());
         assert_eq!(query.from, Some(SearchFrom::Sender(anna.address)));
         assert_eq!(query.after, Some(at(-7, 0, 0)));
-        assert!(query.with_files && query.newest_per_chat);
+        assert!(query.with_files && query.starred && query.newest_per_chat);
         assert!(filters.is_set() && !SearchFilters::default().is_set());
     }
 

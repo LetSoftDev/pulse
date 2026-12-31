@@ -45,6 +45,7 @@ the way they are.
 - [0037. Names and photos from the address book](0037-names-from-the-address-book.md)
 - [0038. Reactions to messages](0038-reactions.md)
 - [0039. A known name on a new address](0039-known-names-on-new-addresses.md)
+- [0040. Stars on messages](0040-stars.md)
 
 ## When to write one
 

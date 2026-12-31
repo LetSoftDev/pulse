@@ -25,6 +25,7 @@ mod ingest;
 mod invitation;
 mod joined_address;
 mod mail_servers;
+mod mark;
 mod message;
 mod notice;
 mod outbox;
@@ -37,7 +38,6 @@ mod photo;
 mod presets;
 mod protected;
 mod reaction;
-mod read_mark;
 mod reminder;
 mod remote;
 mod rgb;
@@ -76,6 +76,7 @@ pub use ingest::{FiledMessage, IngestBatch, IngestOutcome};
 pub use invitation::{Invitation, MAX_INVITATION_BYTES, MeetingTime, Repeats};
 pub use joined_address::JoinedAddress;
 pub use mail_servers::{FoundServers, MailServers};
+pub use mark::{Mark, ServerMark};
 pub use message::{
     Direction, Message, MessageContent, MessageKind, MessageLocation, MessageStatus,
 };
@@ -91,7 +92,6 @@ pub use photo::{MAX_PHOTO_BYTES, PhotoPreview};
 pub use presets::ServerPreset;
 pub use protected::{DecryptedContent, ProtectedHeader, ShownHeader};
 pub use reaction::Reaction;
-pub use read_mark::ReadMark;
 pub use reminder::Reminder;
 pub use remote::{
     Envelope, FetchLimits, FetchedBatch, FetchedContent, FetchedMessage, Flag, FlagBatch,

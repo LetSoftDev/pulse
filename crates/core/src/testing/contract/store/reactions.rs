@@ -1,9 +1,10 @@
 //! Reactions (ADR 0038): cases of the [`Store`] contract.
 
+use super::marks::seen;
 use super::setup;
 use crate::model::{
-    Account, Category, Direction, Encryption, FiledMessage, IncomingMessage, IngestOutcome,
-    MessageContent, MessageLocation, MessageStatus, Reaction, ReadMark, Reminder,
+    Account, Category, Direction, Encryption, FiledMessage, IncomingMessage, IngestOutcome, Mark,
+    MessageContent, MessageLocation, MessageStatus, Reaction, Reminder, ServerMark,
 };
 use crate::ports::{QueuedSend, Store};
 use crate::testing::fixtures::{self, OWNER, addr, batch, incoming};
@@ -167,21 +168,22 @@ pub async fn reactions_are_marked_but_not_counted(store: &dyn Store) {
     assert_eq!(store.unread_in_chats().await.unwrap(), 1);
 
     assert_eq!(store.mark_read(chat).await.unwrap(), ids);
-    let mark = |uid| ReadMark {
+    let mark = |uid| ServerMark {
         location: at(uid),
-        seen: true,
+        mark: Mark::Read,
+        set: true,
     };
-    let marks = store.read_marks_to_push(account.id).await.unwrap();
+    let marks = store.marks_to_push(account.id).await.unwrap();
     assert_eq!(marks, [mark(1), mark(2)]);
     let account = account.id;
-    store.read_marks_pushed(account, &marks).await.unwrap();
+    store.marks_pushed(account, &marks).await.unwrap();
 
-    let unseen = [(2, false)];
-    let changed = store.apply_server_seen(account, "INBOX", 7, &unseen);
+    let (unseen, read) = (seen(&[(2, false)]), seen(&[(2, true)]));
+    let changed = store.apply_server_flags(account, "INBOX", 7, &unseen);
     changed.await.unwrap();
     assert!(!store.message(ids[1]).await.unwrap().seen);
     assert_eq!(store.conversation(chat).await.unwrap().unread_count, 0);
-    let changed = store.apply_server_seen(account, "INBOX", 7, &[(2, true)]);
+    let changed = store.apply_server_flags(account, "INBOX", 7, &read);
     changed.await.unwrap();
     assert_eq!(store.conversation(chat).await.unwrap().unread_count, 0);
 

@@ -34,6 +34,7 @@ fn Codes(items: Vec<TimelineItem>) -> Element {
             onreply: |_| {},
             onforward: |_| {},
             onshow_original: |_| {},
+            onstar: |_| {},
             onprint: |_| {},
             onsave_original: |_| {},
             onblock: |_| {},

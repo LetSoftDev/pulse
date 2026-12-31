@@ -8,8 +8,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pulse_core::events::CoreEvent;
-use pulse_core::model::{Category, Draft, FolderRole, ProviderKind};
-use pulse_core::ports::{ConversationRepo, DraftRepo, MessageRepo, WorkerControl};
+use pulse_core::model::{Category, Draft, FolderRole, MessageFlags, ProviderKind};
+use pulse_core::ports::{ConversationRepo, DraftRepo, MarkRepo, MessageRepo, WorkerControl};
 use pulse_core::testing::FakeMimeCodec;
 use pulse_core::testing::fixtures::OWNER;
 use pulse_core::views::ChatListQuery;
@@ -94,6 +94,46 @@ async fn mail_filed_in_another_folder_stays() {
     })
     .await;
     assert_eq!(h.messages().len(), 2);
+    workers.shutdown().await;
+}
+
+/// The star taken off or put on, then filed: common on a phone, between two
+/// looks of Pulse. The folder is not synced, so the flags are read on the way.
+#[tokio::test(start_paused = true)]
+async fn a_message_filed_elsewhere_brings_its_flags() {
+    let (h, workers) = synced(ProviderKind::Generic, 2).await;
+    let (done, kept) = (h.messages()[0].id, h.messages()[1].id);
+    h.store.set_starred(done, true).await.unwrap();
+    workers.sync_now(Some(h.account.id));
+    eventually("the star there", || async {
+        let flags = h.server.flags_of(OWNER, "INBOX", 1);
+        flags.is_some_and(|flags| flags.flagged)
+    })
+    .await;
+
+    let mut events = h.events.subscribe();
+    let raw = FakeMimeCodec::mail(&id(2), PEER, &[OWNER], START.as_millis());
+    let flagged = MessageFlags {
+        flagged: true,
+        ..MessageFlags::default()
+    };
+    let received = Some(START);
+    h.server
+        .deliver_with_flags(OWNER, "Work", &raw, received, flagged)
+        .unwrap();
+    h.server.expunge(OWNER, "INBOX", 2);
+    move_to(&h, 1, "Work");
+
+    eventually("both followed", || async {
+        let starred = |id| h.messages().iter().any(|m| m.id == id && m.starred);
+        !starred(done) && starred(kept)
+    })
+    .await;
+    let mut told = false;
+    while let Some(event) = events.try_recv() {
+        told |= matches!(event, CoreEvent::MessagesChanged { .. });
+    }
+    assert!(told, "the open chat is told");
     workers.shutdown().await;
 }
 

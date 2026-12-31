@@ -253,6 +253,9 @@ fn conversation_screen(shown: Shown) -> Element {
     if shown == Shown::Blocked {
         without_reply(&mut items);
     }
+    if matches!(shown, Shown::Search | Shown::Encrypted) {
+        star(&mut items);
+    }
     let files = if shown == Shown::Files {
         draft_files()
     } else {
@@ -373,7 +376,7 @@ fn conversation_screen(shown: Shown) -> Element {
                     onpickemoji: |_| {},
                     onreply: |_| {},
                     onforward: |_| {},
-                    onshow_original: |_| {}, onprint: |_| {},
+                    onshow_original: |_| {}, onstar: |_| {}, onprint: |_| {},
                     onsave_original: |_| {},
                     onblock: |_| {},
                     ondelete: |_| {},
@@ -429,6 +432,19 @@ fn anna_quote(items: &[TimelineItem]) -> Option<(pulse_core::MessageId, QuoteVie
     })
 }
 
+/// Puts a star on a message of each side.
+fn star(items: &mut [TimelineItem]) {
+    for outgoing in [false, true] {
+        let mut bubbles = items.iter_mut().filter_map(|item| match item {
+            TimelineItem::Message(bubble) => Some(bubble),
+            _ => None,
+        });
+        if let Some(bubble) = bubbles.find(|bubble| bubble.outgoing == outgoing) {
+            bubble.star = Some(true);
+        }
+    }
+}
+
 /// The search for "Friday" in `items`: the bubbles that mention it,
 /// newest first.
 fn friday_search(items: &[TimelineItem]) -> ChatSearchView {
@@ -446,6 +462,7 @@ fn friday_search(items: &[TimelineItem]) -> ChatSearchView {
         .collect();
     ChatSearchView {
         text: "Friday".into(),
+        starred: false,
         hits,
         no_results: false,
         focus: 0,

@@ -175,6 +175,7 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
             onreply: on.reply,
             onforward: on.forward,
             onshow_original: on.show_original,
+            onstar: on.star,
             onprint: move |message| on.print.call(PrintRequest { message, original: None }),
             onsave_original: on.save_original,
             onblock: on.block,
@@ -247,6 +248,7 @@ struct PaneHandlers {
     reply: EventHandler<MessageId>,
     forward: EventHandler<MessageId>,
     show_original: EventHandler<MessageId>,
+    star: EventHandler<(MessageId, bool)>,
     print: EventHandler<PrintRequest>,
     save_original: EventHandler<MessageId>,
     block: EventHandler<BlockOffer>,
@@ -274,6 +276,7 @@ impl PaneHandlers {
         let (env_retry, env_edit, env_confirm) = (env.clone(), env.clone(), env.clone());
         let (env_drop, env_decrypt) = (env.clone(), env.clone());
         let (env_react, env_unreact) = (env.clone(), env.clone());
+        let env_star = env.clone();
         Self {
             chat: chat_handler(env, state, id, s),
             search: chat_search::handler(state),
@@ -285,6 +288,9 @@ impl PaneHandlers {
                 encryption::decrypt(env_decrypt.pulse.clone(), state, (id, message), s);
             }),
             show_original: EventHandler::new(move |message| original::show(state, message)),
+            star: EventHandler::new(move |(message, starred)| {
+                spawn(star(env_star.pulse.clone(), (message, starred), state, s));
+            }),
             print: print::handler(env, state, messages, s),
             more: EventHandler::new(move |()| {
                 spawn(load_older(env_more.pulse.clone(), id, pages));
@@ -389,6 +395,19 @@ pub async fn save_original(
         Err(error) => error_text(s, &error).headline.to_owned(),
     };
     notice.set(Some(text));
+}
+
+/// *Star* and *Remove star*.
+pub async fn star(
+    pulse: Arc<dyn Pulse>,
+    (message, starred): (MessageId, bool),
+    state: AppState,
+    s: &'static Strings,
+) {
+    if let Err(error) = pulse.set_starred(message, starred).await {
+        let mut notice = state.notice;
+        notice.set(Some(error_text(s, &error).headline.to_owned()));
+    }
 }
 
 /// *It arrived*.

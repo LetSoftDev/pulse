@@ -25,15 +25,26 @@ pub fn found_row(
     ChatRowView {
         time: list_time(hit.date, now, tz, s),
         tag: new_address(item, s),
-        preview: one_line(&hit.snippet),
+        preview: hit_text(hit, s),
         preview_tone: PreviewTone::Muted,
         ..row(item, book, now, tz, s)
     }
 }
 
-/// A snippet without its line breaks.
+/// What a list shows of a hit, on one line. A starred message may be nothing
+/// but a photo.
 #[must_use]
-pub fn one_line(snippet: &str) -> String {
+pub fn hit_text(hit: &SearchHit, s: &Strings) -> String {
+    let text = one_line(&hit.snippet);
+    if text.is_empty() {
+        s.found_no_text.to_owned()
+    } else {
+        text
+    }
+}
+
+/// A snippet without its line breaks.
+fn one_line(snippet: &str) -> String {
     snippet.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 

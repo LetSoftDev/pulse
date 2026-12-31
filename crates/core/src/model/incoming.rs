@@ -2,7 +2,9 @@
 
 use std::fmt;
 
-use crate::model::{AttachmentMeta, ContentDigest, Encryption, MessageLocation, Reaction, SentKey};
+use crate::model::{
+    AttachmentMeta, ContentDigest, Encryption, MessageFlags, MessageLocation, Reaction, SentKey,
+};
 use crate::{Mailbox, Timestamp};
 
 /// Header facts used to recognise bulk mail (spec §3.1). The MIME parser
@@ -91,10 +93,24 @@ pub struct IncomingMessage {
     pub headers: HeaderFacts,
     /// The server's `\Seen` flag.
     pub seen: bool,
+    /// The server's `\Flagged` flag: the user's star.
+    pub starred: bool,
     /// Attachment metadata.
     pub attachments: Vec<AttachmentMeta>,
     /// Where it was found on the server; `None` for local outgoing mail.
     pub location: Option<MessageLocation>,
+}
+
+impl IncomingMessage {
+    /// The flags it was found with that Pulse keeps in step with the server.
+    #[must_use]
+    pub fn flags(&self) -> MessageFlags {
+        MessageFlags {
+            seen: self.seen,
+            flagged: self.starred,
+            ..MessageFlags::default()
+        }
+    }
 }
 
 impl fmt::Debug for HeaderFacts {

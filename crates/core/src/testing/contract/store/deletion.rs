@@ -84,7 +84,7 @@ pub async fn deleting_messages_updates_their_conversation_and_returns_blobs(stor
         Err(CoreError::NotFound(_))
     ));
     let queued_uids: Vec<u32> = store
-        .read_marks_to_push(account.id)
+        .marks_to_push(account.id)
         .await
         .unwrap()
         .into_iter()

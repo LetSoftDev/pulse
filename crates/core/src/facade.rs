@@ -264,6 +264,9 @@ pub trait Pulse: Send + Sync {
     /// on the server like [`Self::mark_read`]. Nothing happens if it is
     /// unread already or there is no incoming message.
     async fn mark_unread(&self, conversation: ConversationId) -> CoreResult<()>;
+    /// Puts a star on the message, or takes it off, here and on the server
+    /// (`\Flagged`) like [`Self::mark_read`]. `NotFound` if it is gone.
+    async fn set_starred(&self, message: MessageId, starred: bool) -> CoreResult<()>;
     /// Moves the conversation to the archive.
     async fn archive(&self, conversation: ConversationId) -> CoreResult<()>;
     /// Brings the conversation back from the archive, and ends its

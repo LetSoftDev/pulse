@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::model::{
     Account, Attachment, Contact, Conversation, ConversationKey, Draft, Folder, FolderCursor,
-    ImageSender, JoinedAddress, Lock, Message, MessageLocation, OutboxJob, OwnKey, PeerKey,
+    ImageSender, JoinedAddress, Lock, Mark, Message, MessageLocation, OutboxJob, OwnKey, PeerKey,
     PendingChoice, Settings, Template, UnreadableMessage,
 };
 use crate::ports::Typed;
@@ -68,13 +68,14 @@ pub(super) struct State {
     /// Downloaded attachments: decoded size and when last used (the
     /// SQLite store's `blob_bytes` and `blob_used_at`).
     pub(super) cached: HashMap<AttachmentId, (u64, Timestamp)>,
-    /// Locations whose `\Seen` mark is not pushed yet (the SQLite store's
-    /// `message_locations.seen_pending`). Only those still in `locations`
-    /// count.
-    pub(super) seen_pending: Vec<(AccountId, MessageLocation)>,
-    /// The `\Seen` flag the server last had at a location (the SQLite
-    /// store's `message_locations.server_seen`); absent: not known.
-    pub(super) server_seen: HashMap<(AccountId, MessageLocation), bool>,
+    /// The marks not pushed yet, by location (the SQLite store's
+    /// `message_locations.seen_pending` and `star_pending`). Only those still
+    /// in `locations` count.
+    pub(super) pending_marks: Vec<(AccountId, MessageLocation, Mark)>,
+    /// The flag the server last had at a location (the SQLite store's
+    /// `message_locations.server_seen` and `server_starred`); absent: not
+    /// known.
+    pub(super) server_marks: HashMap<(AccountId, MessageLocation, Mark), bool>,
     /// Accounts whose deletion was begun (the SQLite store's
     /// `accounts.deleting`).
     pub(super) deleting: Vec<AccountId>,

@@ -4,7 +4,6 @@
 use std::ops::RangeInclusive;
 use std::time::Duration;
 
-use pulse_core::events::CoreEvent;
 use pulse_core::model::{
     Account, FolderCursor, FolderStatus, IdleBaseline, IncomingMessage, UnreadableMessage,
 };
@@ -14,6 +13,7 @@ use pulse_core::{CoreError, CoreResult, MessageId, Timestamp};
 use crate::SyncContext;
 use crate::connection::Connection;
 use crate::fetch::{Source, fetch_range, uidvalidity_changed};
+use crate::marks::take_over_flags;
 use crate::notify;
 use crate::retry::retry_unreadable;
 use crate::vanished::{Compared, compare_folder};
@@ -283,8 +283,8 @@ async fn history_floor(
     Ok(search.uids.first().copied().unwrap_or(status.uid_next))
 }
 
-/// Takes over `\Seen` set or removed on the server (another client read
-/// the mail, or marked it unread; ADR 0016).
+/// Takes over `\Seen` and `\Flagged` set or removed on the server (another
+/// client read the mail, marked it unread or put a star on it; ADR 0016, 0040).
 /// With CONDSTORE only changes since the stored HIGHESTMODSEQ are read;
 /// without it, the newest `flag_window` UIDs every `flag_refresh`.
 async fn refresh_flags(
@@ -327,24 +327,7 @@ async fn refresh_flags(
     if batch.uidvalidity != cursor.uidvalidity {
         return Err(uidvalidity_changed());
     }
-    let flags: Vec<(u32, bool)> = batch
-        .flags
-        .iter()
-        .map(|(uid, flags)| (*uid, flags.seen))
-        .collect();
-    let changed = ctx
-        .store
-        .apply_server_seen(cursor.account_id, folder, cursor.uidvalidity, &flags)
-        .await?;
-    if !changed.is_empty() {
-        ctx.events.publish(CoreEvent::ConversationsChanged {
-            account: cursor.account_id,
-        });
-    }
-    for conversation in changed {
-        ctx.events
-            .publish(CoreEvent::MessagesChanged { conversation });
-    }
+    take_over_flags(ctx, cursor.account_id, folder, &batch).await?;
     cursor.highest_modseq = batch.highest_modseq.or(status.highest_modseq);
     memory.flags_read_at = Some(now);
     Ok(())

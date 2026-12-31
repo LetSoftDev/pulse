@@ -4,19 +4,32 @@
 use super::setup;
 use super::sync::located;
 use crate::ConversationId;
-use crate::model::{Account, MessageLocation, ReadMark};
+use crate::model::{Account, Mark, MessageFlags, MessageLocation, ServerMark};
 use crate::ports::Store;
 use crate::testing::fixtures::{OWNER, batch, incoming};
 
-fn mark(folder: &str, uidvalidity: u32, uid: u32, seen: bool) -> ReadMark {
-    ReadMark {
+fn mark(folder: &str, uidvalidity: u32, uid: u32, seen: bool) -> ServerMark {
+    ServerMark {
         location: MessageLocation {
             folder: folder.into(),
             uidvalidity,
             uid,
         },
-        seen,
+        mark: Mark::Read,
+        set: seen,
     }
+}
+
+/// The flags of messages that are seen, or not, and nothing else.
+pub(super) fn seen(flags: &[(u32, bool)]) -> Vec<(u32, MessageFlags)> {
+    let flags = flags.iter().map(|(uid, seen)| {
+        let flags = MessageFlags {
+            seen: *seen,
+            ..MessageFlags::default()
+        };
+        (*uid, flags)
+    });
+    flags.collect()
 }
 
 /// A chat with one message, unread, at INBOX (UIDVALIDITY 7) UID 10.
@@ -44,9 +57,9 @@ async fn unread(store: &dyn Store, chat: ConversationId) -> u32 {
 }
 
 /// What the server says about INBOX (UIDVALIDITY 7) UID 10.
-async fn server_says(store: &dyn Store, account: &Account, seen: bool) -> Vec<ConversationId> {
+async fn server_says(store: &dyn Store, account: &Account, set: bool) -> Vec<ConversationId> {
     store
-        .apply_server_seen(account.id, "INBOX", 7, &[(10, seen)])
+        .apply_server_flags(account.id, "INBOX", 7, &seen(&[(10, set)]))
         .await
         .unwrap()
 }
@@ -83,7 +96,7 @@ pub async fn a_read_message_found_again_unread_queues_its_mark(store: &dyn Store
         .unwrap();
 
     assert_eq!(
-        store.read_marks_to_push(account.id).await.unwrap(),
+        store.marks_to_push(account.id).await.unwrap(),
         vec![mark("INBOX", 8, 1, true)]
     );
     let unread = store
@@ -103,7 +116,7 @@ pub async fn a_read_message_found_again_unread_queues_its_mark(store: &dyn Store
         ))
         .await
         .unwrap();
-    assert_eq!(store.read_marks_to_push(account.id).await.unwrap().len(), 1);
+    assert_eq!(store.marks_to_push(account.id).await.unwrap().len(), 1);
 }
 
 /// `mark_read` queues a mark for every location of the messages it marks;
@@ -126,7 +139,7 @@ pub async fn mark_read_queues_its_marks_for_the_server(store: &dyn Store) {
         .ingest(&batch(&account, vec![copy], None))
         .await
         .unwrap();
-    let queued = || async { store.read_marks_to_push(account.id).await.unwrap() };
+    let queued = || async { store.marks_to_push(account.id).await.unwrap() };
     assert!(queued().await.is_empty());
 
     let chat = first.conversations[0];
@@ -139,7 +152,7 @@ pub async fn mark_read_queues_its_marks_for_the_server(store: &dyn Store) {
         [archived.clone(), inbox[0].clone(), inbox[1].clone()]
     );
     store
-        .read_marks_pushed(account.id, &[archived, mark("INBOX", 7, 99, true)])
+        .marks_pushed(account.id, &[archived, mark("INBOX", 7, 99, true)])
         .await
         .unwrap();
     assert_eq!(queued().await, inbox);
@@ -170,15 +183,15 @@ pub async fn mark_unread_marks_the_newest_incoming_message(store: &dyn Store) {
         "unread already"
     );
     store.mark_read(chat).await.unwrap();
-    let marks = store.read_marks_to_push(account.id).await.unwrap();
-    store.read_marks_pushed(account.id, &marks).await.unwrap();
+    let marks = store.marks_to_push(account.id).await.unwrap();
+    store.marks_pushed(account.id, &marks).await.unwrap();
 
     let marked = store.mark_unread(chat).await.unwrap();
 
     assert_eq!(marked, Some(outcome.inserted[0]));
     assert_eq!(unread(store, chat).await, 1);
     assert_eq!(
-        store.read_marks_to_push(account.id).await.unwrap(),
+        store.marks_to_push(account.id).await.unwrap(),
         [mark("INBOX", 7, 11, false)]
     );
     assert_eq!(store.mark_unread(chat).await.unwrap(), None);
@@ -208,17 +221,14 @@ pub async fn mark_unread_needs_an_incoming_message(store: &dyn Store) {
 pub async fn a_mark_changed_while_it_was_pushed_stays_queued(store: &dyn Store) {
     let (account, chat) = unread_chat(store).await;
     store.mark_read(chat).await.unwrap();
-    let on_its_way = store.read_marks_to_push(account.id).await.unwrap();
+    let on_its_way = store.marks_to_push(account.id).await.unwrap();
     assert_eq!(on_its_way, [mark("INBOX", 7, 10, true)]);
     store.mark_unread(chat).await.unwrap();
 
-    store
-        .read_marks_pushed(account.id, &on_its_way)
-        .await
-        .unwrap();
+    store.marks_pushed(account.id, &on_its_way).await.unwrap();
 
     assert_eq!(
-        store.read_marks_to_push(account.id).await.unwrap(),
+        store.marks_to_push(account.id).await.unwrap(),
         [mark("INBOX", 7, 10, false)]
     );
 }
@@ -247,7 +257,7 @@ pub async fn seen_on_server_marks_read_once(store: &dyn Store) {
     let chat = outcome.conversations[0];
     let apply = |uidvalidity, flags: &'static [(u32, bool)]| async move {
         store
-            .apply_server_seen(account.id, "INBOX", uidvalidity, flags)
+            .apply_server_flags(account.id, "INBOX", uidvalidity, &seen(flags))
             .await
             .unwrap()
     };
@@ -271,19 +281,15 @@ pub async fn seen_on_server_marks_read_once(store: &dyn Store) {
 pub async fn unread_on_server_marks_unread(store: &dyn Store) {
     let (account, chat) = unread_chat(store).await;
     store.mark_read(chat).await.unwrap();
-    let marks = store.read_marks_to_push(account.id).await.unwrap();
-    store.read_marks_pushed(account.id, &marks).await.unwrap();
+    let marks = store.marks_to_push(account.id).await.unwrap();
+    store.marks_pushed(account.id, &marks).await.unwrap();
     assert!(server_says(store, &account, true).await.is_empty());
 
     assert_eq!(server_says(store, &account, false).await, [chat]);
     assert_eq!(unread(store, chat).await, 1);
     assert!(server_says(store, &account, false).await.is_empty());
     assert!(
-        store
-            .read_marks_to_push(account.id)
-            .await
-            .unwrap()
-            .is_empty(),
+        store.marks_to_push(account.id).await.unwrap().is_empty(),
         "nothing to tell the server"
     );
 
@@ -298,8 +304,8 @@ pub async fn a_queued_mark_wins_over_the_server(store: &dyn Store) {
     store.mark_read(chat).await.unwrap();
     assert!(server_says(store, &account, false).await.is_empty());
     assert_eq!(unread(store, chat).await, 0);
-    let marks = store.read_marks_to_push(account.id).await.unwrap();
-    store.read_marks_pushed(account.id, &marks).await.unwrap();
+    let marks = store.marks_to_push(account.id).await.unwrap();
+    store.marks_pushed(account.id, &marks).await.unwrap();
 
     store.mark_unread(chat).await.unwrap();
     assert!(server_says(store, &account, true).await.is_empty());
@@ -309,15 +315,15 @@ pub async fn a_queued_mark_wins_over_the_server(store: &dyn Store) {
 
     // Read, and marked unread and read again before the next sync, while
     // another client marked it unread: read is the last word here.
-    let marks = store.read_marks_to_push(account.id).await.unwrap();
-    store.read_marks_pushed(account.id, &marks).await.unwrap();
+    let marks = store.marks_to_push(account.id).await.unwrap();
+    store.marks_pushed(account.id, &marks).await.unwrap();
     assert_eq!(server_says(store, &account, true).await, [chat]);
     store.mark_unread(chat).await.unwrap();
     store.mark_read(chat).await.unwrap();
     assert!(server_says(store, &account, false).await.is_empty());
     assert_eq!(unread(store, chat).await, 0);
     assert_eq!(
-        store.read_marks_to_push(account.id).await.unwrap(),
+        store.marks_to_push(account.id).await.unwrap(),
         [mark("INBOX", 7, 10, true)]
     );
 }
@@ -329,8 +335,8 @@ pub async fn a_queued_mark_wins_over_the_server(store: &dyn Store) {
 pub async fn a_message_that_comes_back_unread_is_unread(store: &dyn Store) {
     let (account, chat) = unread_chat(store).await;
     store.mark_read(chat).await.unwrap();
-    let marks = store.read_marks_to_push(account.id).await.unwrap();
-    store.read_marks_pushed(account.id, &marks).await.unwrap();
+    let marks = store.marks_to_push(account.id).await.unwrap();
+    store.marks_pushed(account.id, &marks).await.unwrap();
     let copy = |uid| {
         let message = located("s1@pulse.example", "INBOX", 7, uid);
         batch(&account, vec![message], None)
@@ -338,16 +344,16 @@ pub async fn a_message_that_comes_back_unread_is_unread(store: &dyn Store) {
 
     let older = store.ingest(&copy(4)).await.unwrap();
     assert!(older.remarked.is_empty());
-    let marks = store.read_marks_to_push(account.id).await.unwrap();
+    let marks = store.marks_to_push(account.id).await.unwrap();
     assert_eq!(marks, [mark("INBOX", 7, 4, true)]);
-    store.read_marks_pushed(account.id, &marks).await.unwrap();
+    store.marks_pushed(account.id, &marks).await.unwrap();
 
     let back = store.ingest(&copy(50)).await.unwrap();
 
     assert_eq!(back.remarked, [chat]);
     assert!(back.inserted.is_empty());
     assert_eq!(unread(store, chat).await, 1);
-    let queued = store.read_marks_to_push(account.id).await.unwrap();
+    let queued = store.marks_to_push(account.id).await.unwrap();
     assert!(queued.is_empty(), "{queued:?}");
 }
 
@@ -365,7 +371,7 @@ pub async fn a_waiting_mark_covers_a_copy_found_meanwhile(store: &dyn Store) {
     assert!(outcome.remarked.is_empty());
     assert_eq!(unread(store, chat).await, 0);
     assert_eq!(
-        store.read_marks_to_push(account.id).await.unwrap(),
+        store.marks_to_push(account.id).await.unwrap(),
         [mark("INBOX", 7, 10, true), mark("INBOX", 7, 50, true)]
     );
 }
@@ -375,17 +381,11 @@ pub async fn a_waiting_mark_covers_a_copy_found_meanwhile(store: &dyn Store) {
 pub async fn a_refused_mark_stays_here(store: &dyn Store) {
     let (account, chat) = unread_chat(store).await;
     store.mark_read(chat).await.unwrap();
-    let marks = store.read_marks_to_push(account.id).await.unwrap();
+    let marks = store.marks_to_push(account.id).await.unwrap();
 
-    store.read_marks_refused(account.id, &marks).await.unwrap();
+    store.marks_refused(account.id, &marks).await.unwrap();
 
-    assert!(
-        store
-            .read_marks_to_push(account.id)
-            .await
-            .unwrap()
-            .is_empty()
-    );
+    assert!(store.marks_to_push(account.id).await.unwrap().is_empty());
     assert!(server_says(store, &account, false).await.is_empty());
     assert_eq!(unread(store, chat).await, 0);
 }
@@ -403,9 +403,9 @@ pub async fn only_a_change_of_a_copy_counts(store: &dyn Store) {
     store.ingest(&copy(5, false)).await.unwrap();
     assert_eq!(server_says(store, &account, true).await, [chat]);
 
-    let archive = |uid, seen| async move {
+    let archive = |uid, set| async move {
         store
-            .apply_server_seen(account.id, "Archive", 2, &[(uid, seen)])
+            .apply_server_flags(account.id, "Archive", 2, &seen(&[(uid, set)]))
             .await
             .unwrap()
     };

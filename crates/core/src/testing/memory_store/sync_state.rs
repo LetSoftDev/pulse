@@ -3,7 +3,7 @@
 use async_trait::async_trait;
 
 use super::InMemoryStore;
-use crate::model::{Folder, FolderCursor, MessageLocation, UnreadableMessage};
+use crate::model::{Folder, FolderCursor, Mark, MessageLocation, UnreadableMessage};
 use crate::ports::SyncStateRepo;
 use crate::{AccountId, CoreResult, MessageId, Timestamp};
 
@@ -30,8 +30,8 @@ impl SyncStateRepo for InMemoryStore {
             .unreadable
             .retain(|(a, unreadable)| !(*a == account && unreadable.location.folder == folder));
         state
-            .seen_pending
-            .retain(|(a, location)| !(*a == account && location.folder == folder));
+            .pending_marks
+            .retain(|(a, location, _)| !(*a == account && location.folder == folder));
         Ok(())
     }
 
@@ -67,15 +67,22 @@ impl SyncStateRepo for InMemoryStore {
         let to = to.filter(|to| !state.locations.iter().any(|(o, at, _)| is(at, *o, to)));
         let Some(to) = to else {
             state.locations.retain(|(o, at, _)| !is(at, *o, from));
-            state.seen_pending.retain(|(o, at)| !is(at, *o, from));
+            state.pending_marks.retain(|(o, at, _)| !is(at, *o, from));
+            state.server_marks.retain(|(o, at, _), _| !is(at, *o, from));
             return Ok(());
         };
+        for mark in Mark::ALL {
+            // What the server last said goes along.
+            if let Some(set) = state.server_marks.remove(&(account, from.clone(), mark)) {
+                state.server_marks.insert((account, to.clone(), mark), set);
+            }
+        }
         for (owner, at, _) in &mut state.locations {
             if is(at, *owner, from) {
                 *at = to.clone();
             }
         }
-        for (owner, at) in &mut state.seen_pending {
+        for (owner, at, _) in &mut state.pending_marks {
             if is(at, *owner, from) {
                 *at = to.clone();
             }

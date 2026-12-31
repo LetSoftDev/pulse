@@ -2,6 +2,7 @@
 //! again.
 
 use async_imap::types::Flag as ImapFlag;
+use pulse_core::model::Flag;
 
 use super::Stream;
 use super::session::ImapSession;
@@ -15,9 +16,26 @@ pub(super) struct Selected {
     pub(super) uid_next: u32,
     pub(super) messages: u32,
     pub(super) highest_modseq: Option<u64>,
-    /// `PERMANENTFLAGS` names flags, and `\Seen` is not one of them: the
+    /// The flags of `PERMANENTFLAGS`; empty if the server named none.
+    pub(super) kept_flags: Vec<ImapFlag<'static>>,
+}
+
+const fn imap_flag(flag: Flag) -> ImapFlag<'static> {
+    match flag {
+        Flag::Seen => ImapFlag::Seen,
+        Flag::Answered => ImapFlag::Answered,
+        Flag::Flagged => ImapFlag::Flagged,
+        Flag::Deleted => ImapFlag::Deleted,
+        Flag::Draft => ImapFlag::Draft,
+    }
+}
+
+impl Selected {
+    /// `PERMANENTFLAGS` names flags, and `flag` is not one of them: the
     /// server would drop a change of it without a word (RFC 3501 §7.1).
-    pub(super) seen_is_lost: bool,
+    pub(super) fn loses(&self, flag: Flag) -> bool {
+        !self.kept_flags.is_empty() && !self.kept_flags.contains(&imap_flag(flag))
+    }
 }
 
 pub(super) fn folder_error(error: async_imap::error::Error) -> EmailError {
@@ -77,8 +95,7 @@ impl<S: Stream + 'static> ImapSession<S> {
             uid_next: mailbox.uid_next.unwrap_or(1),
             messages: mailbox.exists,
             highest_modseq: mailbox.highest_modseq,
-            seen_is_lost: !mailbox.permanent_flags.is_empty()
-                && !mailbox.permanent_flags.contains(&ImapFlag::Seen),
+            kept_flags: mailbox.permanent_flags,
         };
         self.selected = Some(selected.clone());
         Ok(selected)

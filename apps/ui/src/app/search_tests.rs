@@ -113,3 +113,54 @@ async fn filters_narrow_the_list_until_the_field_is_cleared() {
     })
     .await;
 }
+
+/// The starred messages of every chat without a word to look for, then
+/// narrowed by one; without both the list is the usual one.
+#[tokio::test(flavor = "multi_thread")]
+async fn the_star_lists_the_chats_with_starred_messages() {
+    let fake = FakeCore::new().await;
+    let anna = "anna@pulse.example";
+    let chat = fake
+        .seed_incoming("a@pulse.example", anna, "The address", 1_000)
+        .await;
+    fake.seed_incoming("a2@pulse.example", anna, "See you", 2_000)
+        .await;
+    fake.seed_incoming("b@pulse.example", "boris@pulse.example", "Hello", 3_000)
+        .await;
+    let page = fake.core.conversation_page(chat, None, 9).await;
+    let page = page.unwrap_or_else(|error| panic!("{error:?}"));
+    let first = page[0].message.id;
+    let mut app = Harness::running(&fake, true);
+    app.until("the usual list", |html| {
+        html.contains("See you") && html.contains("Hello")
+    })
+    .await;
+
+    app.act(|state| search::set_starred(state, true));
+    app.until("nothing yet", |html| html.contains("Nothing found"))
+        .await;
+    let starred = fake.core.set_starred(first, true).await;
+    starred.unwrap_or_else(|error| panic!("{error:?}"));
+    app.until("the starred message", |html| {
+        html.contains("The address") && !html.contains("Hello")
+    })
+    .await;
+    app.act(|state| search::set_text(state, "nowhere".to_owned()));
+    app.until("nothing", |html| html.contains("Nothing found"))
+        .await;
+    app.act(|state| search::set_text(state, String::new()));
+    app.until("the starred message again", |html| {
+        html.contains("The address") && !html.contains("Hello")
+    })
+    .await;
+    app.act(|state| {
+        let mut filters = state.search_filters;
+        filters.write().with_files = true;
+        search::set_starred(state, false);
+    });
+    assert!(!app.act(|state| state.search_filters.peek().is_set()));
+    app.until("the usual list again", |html| {
+        html.contains("See you") && html.contains("Hello")
+    })
+    .await;
+}

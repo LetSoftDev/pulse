@@ -42,6 +42,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../migrations/0025_reactions.sql"),
     include_str!("../migrations/0026_confirmed_senders.sql"),
     include_str!("../migrations/0027_templates.sql"),
+    include_str!("../migrations/0028_stars.sql"),
 ];
 
 /// Brings the schema up to date, one transaction per migration.
@@ -544,6 +545,45 @@ mod tests {
             })
             .unwrap();
         assert_eq!(row, (String::new(), None));
+    }
+
+    /// 0028: nothing has a star yet, and the folder's flags are read again
+    /// (its HIGHESTMODSEQ is forgotten), so those on the server come.
+    #[test]
+    fn a_version_27_database_reads_the_stars_when_upgraded() {
+        let mut connection = Connection::open_in_memory().unwrap();
+        register_search_fold(&connection).unwrap();
+        apply(&mut connection, &MIGRATIONS[..27]).unwrap();
+        connection
+            .execute_batch(&format!(
+                "{ACCOUNT}; {CONVERSATION}; {};
+                 INSERT INTO message_locations VALUES ('a', 'INBOX', 3, 7, 1, 0, 1);
+                 INSERT INTO folder_cursors VALUES ('a', 'INBOX', 3, 7, 1, 1, 42);",
+                message(1, "m", "m1@pulse.example", "Plan", "See")
+            ))
+            .unwrap();
+
+        migrate(&mut connection).unwrap();
+
+        let row: (i64, i64, Option<i64>, i64, Option<i64>, Option<i64>) = connection
+            .query_row(
+                "SELECT m.starred, star_pending, server_starred, server_seen, high_uid,
+                        highest_modseq
+                 FROM messages m, message_locations, folder_cursors",
+                [],
+                |row| {
+                    Ok((
+                        row.get(0)?,
+                        row.get(1)?,
+                        row.get(2)?,
+                        row.get(3)?,
+                        row.get(4)?,
+                        row.get(5)?,
+                    ))
+                },
+            )
+            .unwrap();
+        assert_eq!(row, (0, 0, None, 1, Some(7), None));
     }
 
     #[test]

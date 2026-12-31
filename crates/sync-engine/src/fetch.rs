@@ -267,6 +267,7 @@ async fn read_message(
     match parsed {
         Ok(mut incoming) => {
             incoming.seen = message.flags.seen;
+            incoming.starred = message.flags.flagged;
             incoming.location = Some(location(source, message.uid));
             fetched.messages.push(incoming);
         }

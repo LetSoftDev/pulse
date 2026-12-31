@@ -147,6 +147,21 @@ impl ConversationService {
         Ok(marked)
     }
 
+    /// Puts a star on the message, or takes it off (the store queues that for
+    /// the server); returns whether that changed anything.
+    pub async fn set_starred(&self, id: MessageId, starred: bool) -> CoreResult<bool> {
+        let account = self.store.message(id).await?.account_id;
+        let changed = self.store.set_starred(id, starred).await?;
+        if let Some(conversation) = changed {
+            // The list may show the starred messages.
+            self.events
+                .publish(CoreEvent::ConversationsChanged { account });
+            self.events
+                .publish(CoreEvent::MessagesChanged { conversation });
+        }
+        Ok(changed.is_some())
+    }
+
     /// Hides the conversation from the main list (local only).
     /// Publishes `ConversationsChanged` even if nothing changed.
     pub async fn archive(&self, id: ConversationId) -> CoreResult<()> {

@@ -5,7 +5,7 @@
 //! caller's transaction.
 
 use pulse_core::model::{
-    Direction, FiledMessage, IngestBatch, IngestOutcome, Message, MessageLocation,
+    Direction, FiledMessage, IngestBatch, IngestOutcome, Message, MessageFlags, MessageLocation,
 };
 use pulse_core::rules::{StoredCopy, apart_from, conversation_title};
 use pulse_core::{AccountId, ConversationId, MessageId, Timestamp};
@@ -17,7 +17,7 @@ use super::choices::new_conversation;
 use super::codec::{address, enum_value, first_row, text};
 use super::contacts::upsert_contact;
 use super::keys::close_lock;
-use super::read_marks::meet_copy;
+use super::marks::meet_copy;
 use super::rows::{find_conversation, insert_message, save_conversation};
 use super::sync_state::{forget_unreadable, save_cursor, save_unreadable};
 use crate::StorageError;
@@ -51,10 +51,10 @@ pub(super) fn ingest(
             }
         };
         if let Some(location) = &filed.incoming.location {
-            let seen = filed.incoming.seen;
-            let new = save_location(conn, batch.account_id, location, seq, seen)?;
+            let flags = filed.incoming.flags();
+            let new = save_location(conn, batch.account_id, location, seq, flags)?;
             if new && existing.is_some() {
-                let changed = meet_copy(conn, batch.account_id, location, seq, seen)?;
+                let changed = meet_copy(conn, batch.account_id, location, seq, flags)?;
                 outcome
                     .remarked
                     .extend(changed.filter(|id| !outcome.remarked.contains(id)));
@@ -145,17 +145,17 @@ pub(super) fn insert_new(
 
 const SAVE_LOCATION_SQL: &str = "\
     INSERT OR IGNORE INTO message_locations
-        (account_id, folder, uidvalidity, uid, message_seq, server_seen)
-    VALUES (?1, ?2, ?3, ?4, ?5, ?6)";
+        (account_id, folder, uidvalidity, uid, message_seq, server_seen, server_starred)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)";
 
-/// Records `location` of message `seq`, where the server's flag is `seen`;
+/// Records `location` of message `seq`, where the server has `flags`;
 /// whether it was new.
 fn save_location(
     conn: &Connection,
     account: AccountId,
     location: &MessageLocation,
     seq: i64,
-    seen: bool,
+    flags: MessageFlags,
 ) -> Result<bool, StorageError> {
     let added = conn.prepare_cached(SAVE_LOCATION_SQL)?.execute(params![
         account.to_string(),
@@ -163,7 +163,8 @@ fn save_location(
         location.uidvalidity,
         location.uid,
         seq,
-        seen
+        flags.seen,
+        flags.flagged
     ])?;
     Ok(added > 0)
 }

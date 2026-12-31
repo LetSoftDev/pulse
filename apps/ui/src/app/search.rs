@@ -19,12 +19,12 @@ use crate::context::use_strings;
 use crate::view::search_filters::{SearchFilters as Filters, search_filters_view};
 
 /// How long typing pauses before a search runs.
-pub(super) const SEARCH_PAUSE: Duration = Duration::from_millis(250);
+const SEARCH_PAUSE: Duration = Duration::from_millis(250);
 
 /// The text of a search field, once typing pauses for [`SEARCH_PAUSE`] (at once when
 /// it is cleared). A resource of its own, so a busy sync refreshing the
 /// list cannot keep restarting the pause.
-pub(super) fn use_query(field: Signal<String>) -> Resource<String> {
+pub(super) fn use_query(field: impl Fn() -> String + 'static) -> Resource<String> {
     use_resource(move || {
         let text = field().trim().to_owned();
         async move {
@@ -37,13 +37,30 @@ pub(super) fn use_query(field: Signal<String>) -> Resource<String> {
 }
 
 /// The field's text changed. An empty one ends the search, and its filters
-/// with it.
+/// with it, unless it is the starred messages that are shown.
 pub(super) fn set_text(state: AppState, text: String) {
-    if text.trim().is_empty() {
+    if text.trim().is_empty() && !state.search_filters.peek().starred {
         reset(state);
     }
     let mut search = state.search;
     search.set(text);
+}
+
+/// Shows the chats with starred messages, or no longer.
+pub(super) fn set_starred(state: AppState, only: bool) {
+    let mut filters = state.search_filters;
+    if !only && state.search.peek().trim().is_empty() {
+        // That ends the search.
+        reset(state);
+    } else {
+        filters.write().starred = only;
+    }
+}
+
+/// Whether the list shows what a search found: it has a text, or looks for
+/// starred messages.
+pub(super) fn is_searching(state: AppState) -> bool {
+    !(state.search)().trim().is_empty() || (state.search_filters)().starred
 }
 
 /// Searches without filters again.

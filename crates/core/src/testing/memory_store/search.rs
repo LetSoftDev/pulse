@@ -26,7 +26,7 @@ impl SearchIndex for InMemoryStore {
                     message_id: message.id,
                     conversation_id: message.conversation_id,
                     account_id: message.account_id,
-                    snippet: snippet(message, &terms)?,
+                    snippet: snippet(message, &terms, query)?,
                     date: message.date,
                 };
                 Some((message.date, index, hit))
@@ -83,7 +83,7 @@ fn matching<'a>(
         .enumerate()
         .filter(|(_, message)| !state.deleting.contains(&message.account_id))
         .filter(|(_, message)| passes(message, query))
-        .filter(move |(_, message)| snippet(message, &terms).is_some())
+        .filter(move |(_, message)| snippet(message, &terms, query).is_some())
 }
 
 /// Whether `message` passes every filter of `query`.
@@ -104,6 +104,7 @@ fn passes(message: &Message, query: &SearchQuery) -> bool {
         && query.after.is_none_or(|after| message.date >= after)
         && query.before.is_none_or(|before| message.date < before)
         && (!query.with_files || !message.attachments.is_empty())
+        && (!query.starred || message.starred)
 }
 
 /// Lowercased, folded words without Latin accents: what both the index and
@@ -121,10 +122,15 @@ fn words(text: &str) -> Vec<String> {
 }
 
 /// The column to show when every term is a prefix of a word in the
-/// subject or body; `None` when the message does not match.
-fn snippet(message: &Message, terms: &[String]) -> Option<String> {
+/// subject or body; `None` when the message does not match. Without terms
+/// only a query for the starred messages finds any.
+fn snippet(message: &Message, terms: &[String], query: &SearchQuery) -> Option<String> {
     let subject = message.subject.as_deref().unwrap_or_default();
     let columns = [message.body_text.as_str(), subject];
+    if terms.is_empty() {
+        let start = || SearchHit::start_of(&message.body_text, message.subject.as_deref());
+        return query.starred.then(start);
+    }
     let found: Vec<String> = columns.iter().flat_map(|column| words(column)).collect();
     let all_match = terms
         .iter()

@@ -10,10 +10,11 @@ use dioxus_html::SerializedMouseData;
 use pulse_core::EmailAddress;
 
 use super::tests::bubble;
-use super::{Bubble, Menu, MenuItem};
+use super::{Bubble, ChatSearchPanel, Menu, MenuItem, StarredToggle};
 use crate::i18n::{EN, Language};
 use crate::test_events;
 use crate::view::blocked::BlockOffer;
+use crate::view::chat_search::{ChatSearchEvent, ChatSearchView};
 use crate::view::timeline::BubbleView;
 
 /// The only button of a plain message is the one of its menu.
@@ -75,9 +76,9 @@ fn the_menu_of_a_message_stays_inside_the_window() {
     let html = dioxus_ssr::render(&dom);
     let menu = html.split("context-menu").nth(1).unwrap_or_default();
     let items = menu.matches("<button").count();
-    assert_eq!(items, 6, "{html}");
+    assert_eq!(items, 7, "{html}");
     assert!(
-        menu.contains("--menu-x: 850px; --menu-y: 590px; --menu-items: 6"),
+        menu.contains("--menu-x: 850px; --menu-y: 590px; --menu-items: 7"),
         "{menu}"
     );
 }
@@ -106,7 +107,8 @@ fn an_open_menu_takes_the_focus() {
     assert!(menu.contains(r#"aria-label="Chat actions""#), "{html}");
 }
 
-/// Two messages of a thread: Ben is blocked, the other sender is not. What
+/// Two messages of a thread: Ben is blocked and that message has a star; the
+/// other sender is not, and the message has none. What
 /// their menus ask for goes on the page.
 fn thread_messages() -> Element {
     use_context_provider(|| Signal::new(Language::English));
@@ -115,6 +117,7 @@ fn thread_messages() -> Element {
         block: EmailAddress::parse(sender)
             .ok()
             .map(|sender| BlockOffer { sender, blocked }),
+        star: Some(blocked),
         ..bubble(false)
     };
     rsx! {
@@ -124,6 +127,7 @@ fn thread_messages() -> Element {
                 onreply: |()| {},
                 onforward: |()| {},
                 onshow_original: |()| {},
+                onstar: move |on: bool| asked.push(format!("asked star {on}")),
                 onprint: move |()| asked.push("asked to print".into()),
                 onsave_original: |()| {},
                 onblock: move |offer: BlockOffer| {
@@ -155,7 +159,7 @@ pub(crate) fn click_new(dom: &VirtualDom, page: &Mutations) {
 }
 
 #[test]
-fn the_menu_of_a_message_blocks_its_sender_and_prints_it() {
+fn the_menu_of_a_message_blocks_its_sender_stars_and_prints_it() {
     test_events::install();
     let mut dom = VirtualDom::new(thread_messages);
     let mut page = Mutations::default();
@@ -172,5 +176,46 @@ fn the_menu_of_a_message_blocks_its_sender_and_prints_it() {
     let html = dioxus_ssr::render(&dom);
     assert!(html.contains("asked ben@pulse.example true"), "{html}");
     assert!(html.contains("asked win@casino.example false"), "{html}");
+    assert!(html.contains("asked star true"), "{html}");
+    assert!(html.contains("asked star false"), "{html}");
     assert_eq!(html.matches("asked to print").count(), 2, "{html}");
+}
+
+/// Each toggle, pressed or not, asks for the other state.
+#[test]
+fn the_star_beside_a_search_field_switches() {
+    test_events::install();
+    let mut dom = VirtualDom::new(|| {
+        use_context_provider(|| Signal::new(Language::English));
+        let mut asked = use_signal(Vec::<String>::new);
+        let search = |starred| ChatSearchView {
+            text: String::new(),
+            starred,
+            hits: vec![],
+            no_results: false,
+            focus: 0,
+        };
+        rsx! {
+            StarredToggle { pressed: false, ontoggle: move |on| asked.push(format!("list {on}")) }
+            ChatSearchPanel {
+                search: search(true),
+                onsearch: move |event| {
+                    if let ChatSearchEvent::Starred(on) = event {
+                        asked.push(format!("chat {on}"));
+                    }
+                },
+            }
+            for line in asked() {
+                p { {line} }
+            }
+        }
+    });
+    let mut page = Mutations::default();
+    dom.rebuild(&mut page);
+    click_new(&dom, &page);
+    dom.render_immediate(&mut Mutations::default());
+    let html = dioxus_ssr::render(&dom);
+    assert!(html.contains("list true"), "{html}");
+    assert!(html.contains("chat false"), "{html}");
+    assert_eq!(html.matches(EN.only_starred).count(), 4, "{html}");
 }

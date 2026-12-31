@@ -6,7 +6,7 @@ use super::menu::{Menu, MenuItem};
 use crate::context::use_strings;
 use crate::view::blocked::BlockOffer;
 
-/// The actions button and its menu: *React…*, *Reply*, *Forward…* and *Delete from
+/// The actions button and its menu: *React…*, *Reply*, *Forward…*, *Star* or *Remove star* and *Delete from
 /// server…* (once the message is sent or received), *Show original*, *Print…*, *Save
 /// original*, and in a thread *Block sender…* or *Unblock sender*. One that could not be decrypted can be neither forwarded,
 /// shown nor printed; its original is saved as it came.
@@ -16,11 +16,13 @@ pub(super) fn MessageActions(
     onreact: EventHandler<()>,
     can_reply: bool,
     can_forward: bool,
+    star: Option<bool>,
     is_readable: bool,
     can_delete: bool,
     block: Option<BlockOffer>,
     onreply: EventHandler<()>,
     onforward: EventHandler<()>,
+    onstar: EventHandler<bool>,
     onshow_original: EventHandler<()>,
     onprint: EventHandler<()>,
     onsave_original: EventHandler<()>,
@@ -32,6 +34,7 @@ pub(super) fn MessageActions(
         can_react,
         can_reply,
         can_forward,
+        star.is_some(),
         is_readable,
         is_readable,
         true,
@@ -49,6 +52,12 @@ pub(super) fn MessageActions(
             }
             if can_forward {
                 MenuItem { onclick: onforward, {s.forward} }
+            }
+            if let Some(starred) = star {
+                MenuItem {
+                    onclick: move |()| onstar.call(!starred),
+                    if starred { {s.star_remove} } else { {s.star_add} }
+                }
             }
             if is_readable {
                 MenuItem { onclick: onshow_original, {s.show_original} }

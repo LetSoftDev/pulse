@@ -11,6 +11,7 @@ use pulse_core::model::Category;
 use crate::components::into_sight::scroll_into_sight;
 use crate::components::{
     ChatRow, Icon, IconButton, IconName, MenuPoint, NothingFound, SearchField, Segmented,
+    StarredToggle,
 };
 use crate::context::use_strings;
 use crate::view::chat_rows::ChatRowView;
@@ -33,7 +34,8 @@ pub enum Tab {
 
 /// The chat-list panel. `searching` means `rows` are search results (the
 /// category switch and the archive button are hidden then); `archive`,
-/// that they are the category's archived chats. `filters` is the bar under
+/// that they are the category's archived chats. `starred`: only starred messages
+/// are looked for (`onstarred`). `filters` is the bar under
 /// the search field; `onreset`, there while a filter is set, clears them
 /// when nothing was found. `menu_for` is the chat
 /// whose menu a right click opened (`onmenu`).
@@ -46,6 +48,8 @@ pub fn ChatListPanel(
     search: String,
     #[props(default)] search_focus: u64,
     searching: bool,
+    #[props(default)] starred: bool,
+    #[props(default)] onstarred: EventHandler<bool>,
     #[props(default)] filters: Option<Element>,
     #[props(default)] onreset: Option<EventHandler<()>>,
     #[props(default)] archive: bool,
@@ -65,7 +69,7 @@ pub fn ChatListPanel(
     let archive = archive && !searching;
     rsx! {
         section { class: "list", "aria-label": s.chats,
-            ListHeader { category, search, search_focus, searching, filters, oncategory, onsearch, onnew_chat }
+            ListHeader { category, search, search_focus, searching, starred, onstarred, filters, oncategory, onsearch, onnew_chat }
             {banners}
             ChatRows { rows, selected, menu_for, searching, onreset, archive, onopen, onmenu, onarchive }
             BottomTabs { tab, unread, ontab }
@@ -81,6 +85,8 @@ fn ListHeader(
     search: String,
     search_focus: u64,
     searching: bool,
+    starred: bool,
+    onstarred: EventHandler<bool>,
     filters: Option<Element>,
     oncategory: EventHandler<Category>,
     onsearch: EventHandler<String>,
@@ -94,7 +100,10 @@ fn ListHeader(
                 h1 { class: "list-title", {s.chats} }
                 IconButton { icon: IconName::Plus, label: s.new_chat, accent: true, onclick: onnew_chat }
             }
-            SearchField { value: search, label: s.search, focus: search_focus, oninput: move |text| onsearch.call(text) }
+            div { class: "list-search",
+                SearchField { value: search, label: s.search, focus: search_focus, oninput: move |text| onsearch.call(text) }
+                StarredToggle { pressed: starred, ontoggle: onstarred }
+            }
             if !searching {
                 Segmented {
                     label: s.categories_label,

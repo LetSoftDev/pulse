@@ -36,6 +36,7 @@ pub mod segmented;
 pub mod select;
 mod sender;
 pub mod setting_row;
+mod star;
 pub mod switch;
 pub(crate) mod typed;
 mod undo_pill;
@@ -67,6 +68,7 @@ pub use search_filters::SearchFilterBar;
 pub use segmented::Segmented;
 pub use select::{PillSelect, Select};
 pub use setting_row::{SettingRow, SettingsGroup};
+pub use star::StarredToggle;
 pub use switch::Switch;
 pub use undo_pill::UndoPill;
 

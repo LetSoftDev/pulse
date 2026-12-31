@@ -7,7 +7,7 @@ use pulse_core::{MessageId, Timestamp};
 
 use crate::i18n::Strings;
 use crate::view::format::list_time;
-use crate::view::search::one_line;
+use crate::view::search::hit_text;
 
 /// The search inside the open chat, as the pane shows it. No `Debug`: it
 /// holds what the user typed and mail text.
@@ -15,6 +15,8 @@ use crate::view::search::one_line;
 pub struct ChatSearchView {
     /// What the user typed.
     pub text: String,
+    /// Only starred messages are looked for.
+    pub starred: bool,
     /// The hits, newest first.
     pub hits: Vec<HitRow>,
     /// The search ran and found nothing.
@@ -52,6 +54,8 @@ pub enum ChatSearchEvent {
     Open,
     /// The field's text changed.
     Text(String),
+    /// Look for starred messages only, or for all.
+    Starred(bool),
     /// A hit was chosen: show that message.
     Choose(MessageId),
     /// Close the search and drop the highlight.
@@ -64,7 +68,7 @@ pub fn hit_rows(hits: &[SearchHit], now: Timestamp, tz: &TimeZone, s: &Strings) 
     hits.iter()
         .map(|hit| HitRow {
             id: hit.message_id,
-            snippet: one_line(&hit.snippet),
+            snippet: hit_text(hit, s),
             date: list_time(hit.date, now, tz, s),
         })
         .collect()
@@ -99,5 +103,7 @@ mod tests {
         assert_eq!(rows[0].date, "12:05");
         assert_eq!(rows[1].snippet, "Lunch on Monday");
         assert_eq!(rows[1].date, "Mon");
+        let photo = hit_rows(&[hit("", at(0, 9, 0))], at(0, 14, 55), &zone(), &EN);
+        assert_eq!(photo[0].snippet, EN.found_no_text);
     }
 }

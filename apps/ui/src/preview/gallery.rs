@@ -38,7 +38,7 @@ use super::people::{
 };
 use super::reactions::quick_reactions;
 use super::reminders::{archived_rows, remind};
-use super::search::{search_nothing, search_results};
+use super::search::{search_nothing, search_results, search_starred};
 use super::send_later::send_later;
 use super::templates::{template_delete, template_form, template_picker, templates};
 use crate::app::wipe::failed_text;
@@ -130,6 +130,7 @@ pub const SCREENS: &[Screen] = &[
     ("join-question", join_asked),
     ("search", search_results),
     ("search-nothing", search_nothing),
+    ("search-starred", search_starred),
     ("send-later", send_later),
     ("remind", remind),
     ("unsubscribe-asking", unsubscribe_asking),

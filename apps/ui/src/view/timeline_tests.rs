@@ -152,7 +152,7 @@ fn failed_and_uncertain_outgoing_messages_carry_their_job() {
         Some(uncertain_job.map(SendProblem::Uncertain))
     );
     assert_eq!(bubbles[0].time_line, "08:00", "the problem row says it");
-    assert!(!bubbles[0].can_reply);
+    assert!(!bubbles[0].can_reply && bubbles[0].star.is_none());
 }
 
 /// A failure without a reason leaves the user guessing, and "sending" for
@@ -219,6 +219,7 @@ fn a_message_for_later_says_when_and_then_why_not() {
     let when = moment(at(1, 9, 0), now, &tz(), &EN);
     assert_eq!(bubbles[0].time_line, format!("Goes out {when}"));
     assert!(bubbles[0].cancel.is_some() && !bubbles[0].can_reply);
+    assert!(bubbles[0].star.is_none(), "no copy on a server yet");
     assert_eq!(
         bubbles[1].problem_reason.as_deref(),
         Some(EN.send_later_missed)

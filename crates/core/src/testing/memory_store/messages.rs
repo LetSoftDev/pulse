@@ -6,11 +6,11 @@ use async_trait::async_trait;
 
 use super::InMemoryStore;
 use super::blocked_senders::record_new;
-use super::read_marks::{meet_copy, push_new};
+use super::marks::{meet_copy, push_new};
 use super::state::{State, to_usize};
 use crate::model::{
-    Attachment, ConversationKey, DownloadedBlob, FiledMessage, IngestBatch, IngestOutcome, Message,
-    MessageContent, MessageLocation, Reaction,
+    Attachment, ConversationKey, DownloadedBlob, FiledMessage, IngestBatch, IngestOutcome, Mark,
+    Message, MessageContent, MessageLocation, Reaction,
 };
 use crate::ports::MessageRepo;
 use crate::rules::{StoredCopy, apart_from, conversation_title};
@@ -325,12 +325,13 @@ pub(super) fn ingest(state: &mut State, batch: &IngestBatch) -> CoreResult<Inges
                 state
                     .locations
                     .push((batch.account_id, location.clone(), message_id));
-                let seen = filed.incoming.seen;
-                state
-                    .server_seen
-                    .insert((batch.account_id, location.clone()), seen);
+                let flags = filed.incoming.flags();
+                for mark in Mark::ALL {
+                    let key = (batch.account_id, location.clone(), mark);
+                    state.server_marks.insert(key, mark.is_in(flags));
+                }
                 if existing.is_some() {
-                    let changed = meet_copy(state, batch.account_id, location, message_id, seen)?;
+                    let changed = meet_copy(state, batch.account_id, location, message_id, flags)?;
                     push_new(&mut outcome.remarked, changed);
                 }
             }

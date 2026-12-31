@@ -364,6 +364,40 @@ async fn mark_read_wakes_the_account() {
     assert_eq!(wakes, vec![WorkerCall::SyncNow(Some(f.account.id))]);
 }
 
+/// A star wakes the sync worker like a read mark, but only when it changes.
+#[tokio::test]
+async fn a_star_wakes_the_account_and_is_told() {
+    let f = fixture().await;
+    let message = incoming("r1@pulse.example", "anna@pulse.example", &[OWNER], 1_000);
+    let outcome = f
+        .store
+        .ingest(&batch(&f.account, vec![message], None))
+        .await;
+    let chat = outcome.unwrap().conversations[0];
+    let page = f.core.conversation_page(chat, None, 9).await.unwrap();
+    let id = page[0].message.id;
+    let mut events = f.core.subscribe();
+
+    f.core.set_starred(id, true).await.unwrap();
+    f.core.set_starred(id, true).await.unwrap();
+
+    let page = f.core.conversation_page(chat, None, 9).await.unwrap();
+    assert!(page[0].message.starred);
+    let calls = f.workers.calls().into_iter();
+    let wakes = calls.filter(|call| matches!(call, WorkerCall::SyncNow(_)));
+    assert_eq!(wakes.count(), 1);
+    let account = f.account.id;
+    for expected in [
+        CoreEvent::ConversationsChanged { account },
+        CoreEvent::MessagesChanged { conversation: chat },
+    ] {
+        assert_eq!(events.try_recv(), Some(expected));
+    }
+    assert_eq!(events.try_recv(), None);
+    let gone = f.core.set_starred(crate::MessageId::new(), true).await;
+    assert!(matches!(gone, Err(CoreError::NotFound(_))));
+}
+
 /// A page reads the jobs of its outgoing messages in one call.
 #[tokio::test]
 async fn a_page_reads_its_jobs_at_once() {

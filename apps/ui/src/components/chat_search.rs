@@ -6,6 +6,7 @@ use dioxus::prelude::*;
 use super::buttons::IconButton;
 use super::fields::SearchField;
 use super::icon::IconName;
+use super::star::StarredToggle;
 use crate::context::use_strings;
 use crate::view::chat_search::{ChatSearchEvent, ChatSearchView};
 
@@ -31,6 +32,10 @@ pub fn ChatSearchPanel(search: ChatSearchView, onsearch: EventHandler<ChatSearch
                     autofocus: true,
                     focus: search.focus,
                     oninput: move |text| onsearch.call(ChatSearchEvent::Text(text)),
+                }
+                StarredToggle {
+                    pressed: search.starred,
+                    ontoggle: move |starred| onsearch.call(ChatSearchEvent::Starred(starred)),
                 }
                 IconButton {
                     icon: IconName::Close,

@@ -82,6 +82,7 @@ pub(super) fn bubble(outgoing: bool) -> BubbleView {
         reactions: Reactions::default(),
         is_reaction: false,
         can_reply: true,
+        star: Some(false),
         can_delete: true,
         block: None,
         can_forward: true,

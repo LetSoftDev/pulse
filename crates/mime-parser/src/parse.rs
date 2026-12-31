@@ -48,6 +48,7 @@ pub fn parse_message(raw: &[u8], fallback_date: Timestamp) -> Result<IncomingMes
         quotable: false,
         headers: header_facts(&message),
         seen: false,
+        starred: false,
         attachments: content.attachments,
         location: None,
     })

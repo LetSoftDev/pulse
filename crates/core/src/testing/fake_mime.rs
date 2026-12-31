@@ -383,6 +383,7 @@ fn parse(raw: &[u8], fallback_date: Timestamp) -> CoreResult<IncomingMessage> {
             ..HeaderFacts::default()
         },
         seen: false,
+        starred: false,
         attachments,
         location: None,
     })

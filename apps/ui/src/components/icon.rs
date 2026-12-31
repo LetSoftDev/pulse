@@ -56,6 +56,8 @@ pub enum IconName {
     Unlocked,
     /// Push pin: listed before the others.
     Pin,
+    /// Star.
+    Star,
     /// Crossed bell: no notices.
     Muted,
     /// Circle with a slash: a blocked sender.
@@ -145,6 +147,9 @@ fn shape(name: IconName) -> Element {
         IconName::Lock => rsx! {
             rect { x: "5", y: "10.5", width: "14", height: "10", rx: "3" }
             path { d: "M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" }
+        },
+        IconName::Star => rsx! {
+            path { d: "M12 3.8l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z" }
         },
         IconName::Unlocked => rsx! {
             rect { x: "5", y: "10.5", width: "14", height: "10", rx: "3" }

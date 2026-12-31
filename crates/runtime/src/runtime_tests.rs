@@ -94,6 +94,7 @@ fn orphan_files_are_removed_at_start() {
             attachments: Vec::new(),
             updated_at: Timestamp::from_millis(0),
             from: None,
+            to: None,
             unsigned: false,
         });
         draft.body_text = "later".into();

@@ -22,12 +22,14 @@ pub struct LockView {
 }
 
 /// The lock of a message with `addressing`. `None` when there is nothing to
-/// choose: encryption is off, or somebody has no key and the lock is open.
+/// choose: encryption is off, or somebody has no key and the lock is open. The
+/// reason names the address of a person with `several`: another one may do.
 #[must_use]
-pub fn lock_view(addressing: &Addressing, s: &Strings) -> Option<LockView> {
+pub fn lock_view(addressing: &Addressing, several: bool, s: &Strings) -> Option<LockView> {
     let lock = addressing.lock.as_ref()?;
     let to = &addressing.recipients;
-    let everyone: Vec<&Mailbox> = to.to.iter().chain(&to.cc).collect();
+    let everyone = to.to.iter().chain(&to.cc).filter(|_| !several);
+    let everyone: Vec<&Mailbox> = everyone.collect();
     // With a changed key too: closing the lock then brings the question.
     (lock.closed || lock.has_keys()).then(|| LockView {
         closed: lock.closed,
@@ -134,9 +136,10 @@ mod tests {
             recipients,
             lock,
             from,
+            to: None,
             signature: None,
         };
-        lock_view(&addressing, &EN)
+        lock_view(&addressing, false, &EN)
     }
 
     #[test]
@@ -158,6 +161,24 @@ mod tests {
         let many = ["a@x.example", "b@x.example", "c@x.example", "d@x.example"];
         let held = view(Some(state(Lock::Closed, &many))).unwrap().held;
         assert!(held.unwrap().contains("c@x.example and 1 more."));
+    }
+
+    /// Their name would not say which address has no key.
+    #[test]
+    fn the_reason_names_the_address_of_a_person_with_several() {
+        let addressing = Addressing {
+            recipients: Recipients {
+                to: vec![mailbox("anna@pulse.example", Some("Anna"))],
+                cc: Vec::new(),
+                bcc: Vec::new(),
+            },
+            lock: Some(state(Lock::Closed, &["anna@pulse.example"])),
+            from: addr("me@pulse.example"),
+            to: Some(addr("anna@pulse.example")),
+            signature: None,
+        };
+        let held = lock_view(&addressing, true, &EN).unwrap().held;
+        assert_eq!(held, Some((EN.lock_no_key)("anna@pulse.example", 0)));
     }
 
     #[test]

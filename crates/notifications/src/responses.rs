@@ -145,6 +145,12 @@ pub(crate) fn identifier(notice: &Notice) -> String {
     }
 }
 
+/// Every [`identifier`] a notice about `conversation` can have.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn identifiers_of(conversation: ConversationId) -> [String; 3] {
+    ["", REMINDER, SEND].map(|kind| format!("{kind}{conversation}"))
+}
+
 /// The conversation behind an [`identifier`]; `None` for the counting
 /// notices, which belong to no single chat, and for anything unknown.
 #[cfg(any(target_os = "macos", test))]
@@ -249,6 +255,7 @@ mod tests {
             text: None,
         };
         assert_eq!(conversation_of(&identifier(&notice)), Some(conversation));
+        assert!(identifiers_of(conversation).contains(&identifier(&notice)));
     }
 
     #[test]
@@ -263,6 +270,7 @@ mod tests {
         let id = identifier(&notice);
         assert_ne!(id, conversation.to_string());
         assert_eq!(conversation_of(&id), Some(conversation));
+        assert!(identifiers_of(conversation).contains(&id));
     }
 
     #[test]
@@ -276,6 +284,7 @@ mod tests {
         });
         assert_ne!(id, conversation.to_string());
         assert_eq!(conversation_of(&id), Some(conversation));
+        assert!(identifiers_of(conversation).contains(&id));
         let count = identifier(&Notice::Reminders { count: 5 });
         assert_eq!(conversation_of(&count), None);
     }

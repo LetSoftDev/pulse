@@ -5,15 +5,16 @@ use std::sync::Arc;
 
 use dioxus::prelude::*;
 use pulse_core::model::Category;
-use pulse_core::{AccountId, AttachmentId, ConversationId, EmailAddress, MessageId};
+use pulse_core::{AccountId, AttachmentId, ConversationId, MessageId};
 
 use super::blocked::Blocking;
 use super::chat_actions::DeleteQuestion;
 use super::encryption::MakingKey;
 use super::forward::{Forward, Forwards};
+use super::join::Joining;
 use super::key_check::Checking;
 use super::lock::ShownLock;
-use super::new_chat::NewChat;
+use super::new_chat::{NewChat, PickedAddresses};
 use super::original::ShownOriginal;
 use super::remind::Reminding;
 use super::row_menu::RowMenu;
@@ -98,6 +99,9 @@ pub struct AppState {
     pub composer: Signal<Composer>,
     /// Bumped to reload the draft from the core (after *Edit*).
     pub draft: Signal<u64>,
+    /// Bumped when messages moved between chats: what the open one has loaded
+    /// may have gaps, so it is opened anew.
+    pub regrouped: Signal<u64>,
     /// The notice line of the open pane (under the timeline, or at the
     /// top of Settings).
     pub notice: Signal<Option<String>>,
@@ -124,9 +128,9 @@ pub struct AppState {
     pub mail_link: Signal<Option<NewChat>>,
     /// The lock beside the composer; `None` until it is known.
     pub lock: Signal<Option<ShownLock>>,
-    /// The address picked in *New chat*, for the chat that opens; its
-    /// composer takes it.
-    pub picked_sender: Signal<Option<(ConversationId, EmailAddress)>>,
+    /// The addresses picked in *New chat*, for the chat that opens; its
+    /// composer takes them.
+    pub picked: Signal<Option<PickedAddresses>>,
     /// The chat whose lock is about to open: the question is shown.
     pub unlocking: Signal<Option<ConversationId>>,
     /// The messages being decrypted.
@@ -136,6 +140,8 @@ pub struct AppState {
     pub delete_question: Signal<Option<DeleteQuestion>>,
     /// The open question before a sender is blocked.
     pub blocking: Signal<Option<Blocking>>,
+    /// The open dialog that joins the addresses of a person.
+    pub joining: Signal<Option<Joining>>,
     /// The open dialog that asks when a chat comes back.
     pub reminding: Signal<Option<Reminding>>,
     /// The open dialog that asks when a message goes out.
@@ -172,6 +178,7 @@ impl AppState {
             settings_lock: Signal::new(Arc::new(tokio::sync::Mutex::new(()))),
             composer: Signal::new(Composer::default()),
             draft: Signal::new(0),
+            regrouped: Signal::new(0),
             notice: Signal::new(None),
             list_notice: Signal::new(None),
             mail_link: Signal::new(None),
@@ -184,11 +191,12 @@ impl AppState {
             making_key: Signal::new(None),
             checking_key: Signal::new(None),
             lock: Signal::new(None),
-            picked_sender: Signal::new(None),
+            picked: Signal::new(None),
             unlocking: Signal::new(None),
             decrypting: Signal::new(HashSet::new()),
             delete_question: Signal::new(None),
             blocking: Signal::new(None),
+            joining: Signal::new(None),
             reminding: Signal::new(None),
             sending_later: Signal::new(None),
             unsubscribing: Signal::new(None),

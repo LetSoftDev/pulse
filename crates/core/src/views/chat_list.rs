@@ -61,6 +61,9 @@ pub struct ChatListItem {
     /// Whom the chat is with; `None` for a thread. The title is a name the
     /// peer chose, so this is what tells two people apart.
     pub peer: Option<EmailAddress>,
+    /// The other addresses of the same person, whose mail is in this chat
+    /// too (ADR 0036).
+    pub joined: Vec<EmailAddress>,
     /// Whether [`Self::peer`] is blocked.
     pub blocked: bool,
     /// Its category.

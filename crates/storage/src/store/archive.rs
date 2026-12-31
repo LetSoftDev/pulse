@@ -13,6 +13,7 @@ use super::blocked_senders::{self, insert_blocked};
 use super::choices::{exported_choices, new_conversation, save_pending_choice};
 use super::codec::{parse, text};
 use super::drafts::{load_draft, replace_draft};
+use super::joined_addresses;
 use super::keys::insert_own_key;
 use super::rows::{ACCOUNT_COLUMNS, account_from_row, contact_from_row, save_conversation};
 use super::settings::{load_settings, save_settings};
@@ -69,6 +70,7 @@ fn read_rows(conn: &Connection) -> Result<ArchiveRows, StorageError> {
         choices: exported_choices(conn)?,
         drafts: draft_rows(conn)?,
         blocked: blocked_senders::all(conn)?,
+        joined: joined_addresses::all(conn)?,
     })
 }
 
@@ -110,10 +112,11 @@ fn restore(conn: &Connection, rows: &RestoreRows, now: Timestamp) -> Result<(), 
         ));
     }
     save_settings(conn, &rows.settings)?;
-    // Before the accounts, which unblock their own addresses.
+    // Before the accounts, which unblock and separate their own addresses.
     for sender in &rows.blocked {
         insert_blocked(conn, sender)?;
     }
+    joined_addresses::replace_all(conn, &rows.joined)?;
     for account in &rows.accounts {
         insert_account(conn, account)?;
     }
@@ -135,6 +138,7 @@ fn restore(conn: &Connection, rows: &RestoreRows, now: Timestamp) -> Result<(), 
             bcc: restored.bcc.clone(),
             attachments: restored.attachments.clone(),
             from: None,
+            to: None,
             unsigned: false,
             updated_at: now,
         };

@@ -15,7 +15,8 @@ ADR 0010).
   is asked once when the notifier is created, and macOS itself drops
   notices while they are off, so turning them on applies at once.
   Elsewhere notices are dropped (no desktop build yet).
-  `withdraw_all` removes Pulse's delivered and pending notices (the
+  `withdraw` removes the notices about conversations whose messages moved
+  (ADR 0036), `withdraw_all` removes Pulse's delivered and pending notices (the
   wipe calls it, so no notice quotes deleted mail).
   A notice of one new message has buttons (ADR 0032): *Reply* (only if it
   shows the text; *Reply to all* in a group), *Mark as read*, *Archive*.

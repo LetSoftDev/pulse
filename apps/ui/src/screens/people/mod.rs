@@ -21,15 +21,16 @@ use list::{PeopleSection, ServicesSection};
 /// `card` is the person shown on the right. A narrow window has room for
 /// one of the two: the card once the user has `chosen` someone, until
 /// `onback`. `keys` are the card's encryption keys, which `onkey` shows.
-/// `notice` is the pane's notice line; `copied` says that the
-/// card's address is on the clipboard.
+/// `notice` is the pane's notice line; `copied` is the
+/// address on the clipboard. `onjoin` asks whom to join the person with, and
+/// `onseparate` takes an address off them.
 #[component]
 pub fn PeoplePane(
     search: String,
     sections: PeopleSections,
     card: Option<PersonCardView>,
     #[props(default)] chosen: bool,
-    #[props(default)] copied: bool,
+    #[props(default)] copied: Option<String>,
     #[props(default)] keys: Vec<PersonKeyRow>,
     #[props(default)] file_states: HashMap<AttachmentId, FileState>,
     notice: Option<String>,
@@ -39,7 +40,9 @@ pub fn PeoplePane(
     onback: EventHandler<()>,
     onmessage: EventHandler<PersonRowView>,
     oncopy: EventHandler<String>,
-    onkey: EventHandler<AccountId>,
+    onkey: EventHandler<(AccountId, String)>,
+    onjoin: EventHandler<PersonRowView>,
+    onseparate: EventHandler<String>,
     onfile: EventHandler<FileRequest>,
 ) -> Element {
     let s = use_strings();
@@ -80,6 +83,8 @@ pub fn PeoplePane(
                     onmessage,
                     oncopy,
                     onkey,
+                    onjoin,
+                    onseparate,
                     onfile,
                 }
             }

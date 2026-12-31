@@ -44,6 +44,7 @@ async fn ask(app: &mut Harness, chat: ConversationId, sender: &str) {
     let asked = Blocking {
         chat,
         sender: addr(sender),
+        joined: Vec::new(),
         in_thread: false,
     };
     app.act(|state| blocked::ask(state, asked));

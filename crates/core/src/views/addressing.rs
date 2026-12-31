@@ -11,6 +11,10 @@ use crate::rules::{LockState, Recipients};
 pub struct Addressing {
     /// Which of the user's addresses it goes out from.
     pub from: EmailAddress,
+    /// Which address of the person it goes to
+    /// ([`SendRequest::to`](crate::services::SendRequest)); `None` in a
+    /// thread.
+    pub to: Option<EmailAddress>,
     /// Whom it goes to.
     pub recipients: Recipients,
     /// The lock; `None` while the account has encryption switched off.
@@ -40,6 +44,7 @@ mod tests {
     fn debug_hides_addresses_and_the_signature() {
         let addressing = Addressing {
             from: addr("me@pulse.example"),
+            to: Some(addr("anna@pulse.example")),
             recipients: Recipients {
                 to: vec![mailbox("anna@pulse.example", Some("Anna"))],
                 cc: Vec::new(),

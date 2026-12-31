@@ -23,6 +23,8 @@ pub struct Blocking {
     pub chat: ConversationId,
     /// Whom to block.
     pub sender: EmailAddress,
+    /// The other addresses of that person, which it goes for as well.
+    pub joined: Vec<EmailAddress>,
     /// Whether it was asked in a thread, where others may write too.
     pub in_thread: bool,
 }
@@ -56,17 +58,41 @@ pub(super) fn handler(
         if offer.blocked {
             unblock(pulse.clone(), state, chat, offer.sender, s);
         } else {
-            let sender = offer.sender;
-            ask(
-                state,
-                Blocking {
+            let (pulse, sender) = (pulse.clone(), offer.sender);
+            spawn_forever(async move {
+                let joined = others_of(&*pulse, &sender).await;
+                let asked = Blocking {
                     chat,
                     sender,
+                    joined,
                     in_thread: true,
-                },
-            );
+                };
+                ask(state, asked);
+            });
         }
     })
+}
+
+/// The other addresses of the person with `address`. Best effort: none if that
+/// cannot be read.
+async fn others_of(pulse: &dyn Pulse, address: &EmailAddress) -> Vec<EmailAddress> {
+    let people = pulse.people(address.as_str().to_owned()).await;
+    let addresses = people.unwrap_or_default().into_iter().map(|person| {
+        let mut all = person.joined;
+        all.insert(0, person.contact.address);
+        all
+    });
+    let mut theirs = addresses.filter(|all| all.contains(address));
+    let mut others = theirs.next().unwrap_or_default();
+    others.retain(|other| other != address);
+    others
+}
+
+/// What a question says about the `addresses` of one person, if there are
+/// several.
+pub(super) fn every_address(addresses: &[EmailAddress], s: &Strings) -> Option<String> {
+    let shown: Vec<_> = addresses.iter().map(EmailAddress::as_str).collect();
+    (shown.len() > 1).then(|| (s.every_address)(&shown.join(", ")))
 }
 
 /// *Block* in the question. Not tied to the pane, so leaving it cannot cut
@@ -128,8 +154,10 @@ pub fn BlockingDialog() -> Element {
     let Some(asked) = question() else {
         return rsx! {};
     };
+    let addresses = [vec![asked.sender.clone()], asked.joined].concat();
     rsx! {
         ConfirmDialog {
+            detail: every_address(&addresses, s),
             title: (s.block_question)(asked.sender.as_str()),
             text: if asked.in_thread { s.block_in_thread_text } else { s.block_question_text },
             confirm: s.block_confirm,

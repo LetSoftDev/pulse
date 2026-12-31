@@ -7,8 +7,8 @@ use dioxus::prelude::*;
 use pulse_core::{AttachmentId, MessageId, OutboxJobId};
 
 use crate::components::{
-    Avatar, AvatarSize, Bubble, ChatMenu, ChatSearchPanel, DaySeparator, FileRequest, FileState,
-    Icon, IconButton, IconName, Logo, NewMarker, SoftButton, SubjectLine,
+    AddressLine, Avatar, AvatarSize, Bubble, ChatMenu, ChatSearchPanel, DaySeparator, FileRequest,
+    FileState, Icon, IconButton, IconName, Logo, NewMarker, SoftButton, SubjectLine,
 };
 use crate::context::use_strings;
 use crate::view::blocked::BlockOffer;
@@ -161,6 +161,7 @@ fn Timeline(
                 TimelineItem::Day(label) => rsx! { DaySeparator { label } },
                 TimelineItem::New => rsx! { NewMarker {} },
                 TimelineItem::Subject(subject) => rsx! { SubjectLine { subject } },
+                TimelineItem::Address(address) => rsx! { AddressLine { address } },
                 TimelineItem::Message(bubble) => {
                     let id = bubble.id;
                     let states = states_of(&bubble, &file_states);

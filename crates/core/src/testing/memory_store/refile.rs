@@ -207,6 +207,13 @@ fn absorb(
         gone.no_longer_quiet();
     }
     state.conversation_mut(heir)?.absorb(&gone, is_new);
+    hand_over(state, left, heir);
+    Ok(())
+}
+
+/// Moves the draft of the conversation `left` to `heir`, after one that is
+/// there, and deletes `left`.
+pub(super) fn hand_over(state: &mut State, left: ConversationId, heir: ConversationId) {
     let draft_of = |state: &State, id| {
         let mut drafts = state.drafts.iter();
         drafts.find(|draft| draft.conversation_id == id).cloned()
@@ -220,12 +227,11 @@ fn absorb(
         replace_draft(state, &draft);
     }
     state.conversations.retain(|chat| chat.id != left);
-    Ok(())
 }
 
 /// Drafts, and what was typed for jobs, no longer answer messages that are
 /// in another conversation now.
-fn forget_answers(state: &mut State) {
+pub(super) fn forget_answers(state: &mut State) {
     let place = |id| {
         let mut messages = state.messages.iter();
         let message = messages.find(|message| Some(message.id) == id)?;

@@ -13,7 +13,7 @@ use rusqlite::{Row, params};
 use super::SqliteStore;
 use super::accounts::require_account;
 use super::choices::{lock_of, new_conversation};
-use super::codec::{enum_value, limit, parse, text};
+use super::codec::{decode_addresses, enum_value, limit, parse, text};
 use super::contacts::upsert_contact;
 use super::deletion::delete_empty_conversation;
 use super::rows::{
@@ -29,7 +29,11 @@ const CHAT_LIST_SQL: &str = "
            m.body_text, m.direction, m.status, c.archived, c.category_source,
            c.key_kind, c.key_value, c.pinned, c.muted, c.remind_at,
            m.encryption,
-           c.key_kind = 'direct' AND c.key_value IN (SELECT address FROM blocked_senders)
+           c.key_kind = 'direct' AND c.key_value IN (SELECT address FROM blocked_senders),
+           CASE c.key_kind WHEN 'direct' THEN (
+               SELECT group_concat(address, char(10)) FROM (
+                   SELECT address FROM joined_addresses
+                   WHERE main = c.key_value ORDER BY rowid)) END
     FROM conversations c
     LEFT JOIN messages m ON m.seq = (
         SELECT seq FROM messages WHERE conversation_id = c.id ORDER BY date DESC, seq DESC LIMIT 1)
@@ -245,12 +249,14 @@ fn chat_list_item(row: &Row<'_>) -> Result<ChatListItem, StorageError> {
     let direction: Option<String> = row.get(7)?;
     let status: Option<String> = row.get(8)?;
     let encryption: Option<String> = row.get(16)?;
+    let joined: Option<String> = row.get(18)?;
     Ok(ChatListItem {
         conversation_id: parse(&text(row, 0)?, "conversation id")?,
         account_id: parse(&text(row, 1)?, "account id")?,
         title: row.get(2)?,
         peer: ConversationKey::from_parts(&text(row, 11)?, &text(row, 12)?)
             .and_then(|key| key.peer().cloned()),
+        joined: decode_addresses(joined.as_deref().unwrap_or_default())?,
         blocked: row.get(17)?,
         category: enum_value(&text(row, 3)?, Category::parse, "category")?,
         last_message_at: row.get::<_, Option<i64>>(4)?.map(Timestamp::from_millis),

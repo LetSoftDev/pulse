@@ -45,7 +45,7 @@ async fn writing(fake: &FakeCore, text: &str) -> (Harness, ConversationId) {
 }
 
 fn has_from_line(html: &str) -> bool {
-    html.contains(r#"class="composer-sender""#)
+    html.contains(r#"class="composer-address""#)
 }
 
 fn has_signature(html: &str) -> bool {
@@ -175,7 +175,12 @@ async fn a_new_chat_starts_from_the_picked_address() {
     app.act(|state| {
         let from = (account, Some(addr(WORK)));
         let busy = Signal::new(false);
-        new_chat::start(&env, state, busy, from, (ANNA.into(), None), &EN);
+        let whom = new_chat::Whom {
+            address: ANNA.into(),
+            name: None,
+            this_address: true,
+        };
+        new_chat::start(&env, state, busy, from, whom, &EN);
     });
     ready_from(&mut app, &addr(WORK)).await;
     let chat = app.act(|state| state.open_conversation());

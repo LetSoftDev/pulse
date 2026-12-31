@@ -9,6 +9,7 @@ use rusqlite::{Connection, Row, params};
 
 use super::SqliteStore;
 use super::codec::{parse, text};
+use super::joined_addresses::main_of;
 use super::rows::{attachment_from_row, contact_from_row};
 use crate::StorageError;
 
@@ -39,13 +40,15 @@ impl ContactRepo for SqliteStore {
         address: &EmailAddress,
         files: u32,
     ) -> CoreResult<Correspondence> {
-        let address = address.as_str().to_owned();
+        let address = address.clone();
         Ok(self
             .db
             .read(move |conn| {
+                let main = main_of(conn, &address)?.unwrap_or(address);
+                let address = main.as_str();
                 let first: Option<i64> = conn
                     .prepare_cached(FIRST_MESSAGE_SQL)?
-                    .query_row([&address], |row| row.get(0))?;
+                    .query_row([address], |row| row.get(0))?;
                 Ok(Correspondence {
                     first_message_at: first.map(Timestamp::from_millis),
                     files: conn
@@ -111,9 +114,13 @@ pub(super) fn upsert_contact(
 // definition at prepare time.
 const PRUNE_CONTACTS_SQL: &str = "\
     DELETE FROM contacts WHERE address NOT IN
-        (SELECT key_value FROM conversations WHERE key_kind = 'direct')";
+        (SELECT key_value FROM conversations WHERE key_kind = 'direct'
+         UNION ALL
+         SELECT j.address FROM joined_addresses j
+         WHERE j.main IN (SELECT key_value FROM conversations WHERE key_kind = 'direct'))";
 
-/// Deletes contacts that no direct conversation refers to any more.
+/// Deletes contacts that no direct conversation refers to any more, not
+/// even with another address of the same person.
 pub(super) fn prune_contacts(conn: &Connection) -> Result<(), StorageError> {
     conn.execute(PRUNE_CONTACTS_SQL, [])?;
     Ok(())

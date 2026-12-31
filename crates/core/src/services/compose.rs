@@ -7,7 +7,8 @@ use crate::model::{
 };
 use crate::ports::{BlobStore, Store};
 use crate::rules::{
-    Recipients, forward_subject, new_message_id, opening_subject, recipients, reply_subject, sender,
+    Recipients, addresses_of, forward_subject, new_message_id, opening_subject, receiver,
+    recipients, reply_subject, sender,
 };
 use crate::services::SendRequest;
 use crate::{ConversationId, CoreError, CoreResult, EmailAddress, Mailbox, Timestamp};
@@ -21,8 +22,8 @@ use crate::{ConversationId, CoreError, CoreResult, EmailAddress, Mailbox, Timest
 /// `forwarded_files` are the files of the message `forward_of` names, after
 /// the user's own.
 ///
-/// `Validation` if it would not go out from the address the user saw
-/// (`request.from`), both `reply_to` and `forward_of` are set, they name a
+/// `Validation` if it would not go out from or to the address the user saw
+/// (`request.from`, `request.to`), both `reply_to` and `forward_of` are set, they name a
 /// message the conversation (the account) does not hold, the forwarded
 /// message has files `forwarded_files` lacks (they must not get lost), or it
 /// was encrypted and the user has not agreed to pass it on in the open.
@@ -36,7 +37,16 @@ pub(super) async fn outgoing(
     forwarded_files: Vec<OutgoingAttachment>,
 ) -> CoreResult<OutgoingMessage> {
     let place = place(store, request, conversation).await?;
-    let to = addressees(conversation, account, place.latest.as_ref(), &request.bcc)?;
+    let to = peer(store, request, conversation, place.latest.as_ref()).await?;
+    // A forward to another address of the user's own goes to "Notes to self".
+    let shown = request.to.clone().map(|to| account.chat_with(to));
+    if shown.is_some() && shown.as_ref() != to.as_ref().map(|to| &to.address) {
+        return Err(CoreError::Validation(
+            "the address to write to is not in this chat any more".into(),
+        ));
+    }
+    let latest = place.latest.as_ref();
+    let to = addressees(to.as_ref(), account, latest, &request.bcc)?;
     if let Some(original) = &place.forwarded {
         check_forward(original, request, forwarded_files.len())?;
     }
@@ -87,21 +97,32 @@ fn check_forward(original: &Message, request: &SendRequest, files: usize) -> Cor
     Err(CoreError::Validation(refused.into()))
 }
 
-/// Whom a message in `conversation` goes to when it answers `latest`.
-fn addressees(
+/// Whom a message in the direct `conversation` goes to when it answers
+/// `latest`: the person may have several addresses. `None` for a thread.
+async fn peer(
+    store: &dyn Store,
+    request: &SendRequest,
     conversation: &Conversation,
+    latest: Option<&Message>,
+) -> CoreResult<Option<Mailbox>> {
+    let Some(main) = conversation.key.peer() else {
+        return Ok(None);
+    };
+    let person = addresses_of(&store.joined_addresses().await?, main);
+    let address = receiver(&person, latest, request.to.as_ref());
+    Ok(address.map(|address| Mailbox::new(address, conversation.title.clone())))
+}
+
+/// Whom a message goes to when it answers `latest`: `peer`, or everybody in
+/// the thread.
+fn addressees(
+    peer: Option<&Mailbox>,
     account: &Account,
     latest: Option<&Message>,
     bcc: &[Mailbox],
 ) -> CoreResult<Recipients> {
-    recipients(
-        &conversation.key,
-        conversation.title.as_deref(),
-        latest,
-        &account.own_addresses(),
-        bcc,
-    )
-    .ok_or_else(|| CoreError::Validation("the thread has no messages".into()))
+    recipients(peer, latest, &account.own_addresses(), bcc)
+        .ok_or_else(|| CoreError::Validation("the thread has no messages".into()))
 }
 
 /// How a message goes out: what the composer shows before the user presses
@@ -113,8 +134,10 @@ pub(super) struct Shown {
     pub account: Account,
     /// The address it goes out from.
     pub from: EmailAddress,
+    /// The address of the person it goes to; `None` in a thread.
+    pub to: Option<EmailAddress>,
     /// Whom it goes to.
-    pub to: Recipients,
+    pub recipients: Recipients,
     /// The signature it gets unless the user takes it off.
     pub signature: Option<String>,
 }
@@ -124,9 +147,11 @@ pub(super) async fn shown(store: &dyn Store, request: &SendRequest) -> CoreResul
     let conversation = store.conversation(request.conversation).await?;
     let account = store.account(conversation.account_id).await?;
     let place = place(store, request, &conversation).await?;
+    let to = peer(store, request, &conversation, place.latest.as_ref()).await?;
     Ok(Shown {
         from: place.sender(&account, request),
-        to: addressees(&conversation, &account, place.latest.as_ref(), &request.bcc)?,
+        recipients: addressees(to.as_ref(), &account, place.latest.as_ref(), &request.bcc)?,
+        to: to.map(|to| to.address),
         signature: signature(store, request, &conversation, &account).await?,
         conversation,
         account,

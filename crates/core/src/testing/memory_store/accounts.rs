@@ -5,6 +5,7 @@ use async_trait::async_trait;
 use super::InMemoryStore;
 use super::blocked_senders::unblock_own;
 use super::deletion::remove_messages;
+use super::joined_addresses::{prune_joined, separate_own};
 use super::refile::refile_account;
 use super::state::{State, to_usize};
 use crate::model::{Account, DeletionStep, OutboxState};
@@ -24,6 +25,7 @@ impl AccountRepo for InMemoryStore {
                 "an account with this address already exists".into(),
             ));
         }
+        separate_own(&mut state, account)?;
         state.accounts.push(account.clone());
         unblock_own(&mut state, account)
     }
@@ -71,6 +73,7 @@ impl AccountRepo for InMemoryStore {
             created_at: stored.created_at,
             ..account.clone()
         };
+        separate_own(&mut state, account)?;
         unblock_own(&mut state, account)?;
         if before != account.aliases {
             refile_account(&mut state, account, &before)?;
@@ -180,5 +183,6 @@ fn remove_account(state: &mut State, id: AccountId) -> Vec<BlobId> {
     state.own_keys.retain(|key| key.account_id != id);
     state.peer_keys.retain(|key| key.account_id != id);
     state.prune_contacts();
+    prune_joined(state);
     drafts
 }

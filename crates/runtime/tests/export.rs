@@ -85,6 +85,7 @@ fn export_from(dir: &Path, server: &Arc<InMemoryMailServer>) -> Vec<u8> {
             attachments: Vec::new(),
             updated_at: Timestamp::from_millis(1_000),
             from: None,
+            to: None,
             unsigned: false,
         };
         pulse.save_draft(draft).await.unwrap();

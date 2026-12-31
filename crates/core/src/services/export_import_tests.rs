@@ -26,6 +26,7 @@ async fn import(
         conversations: Vec::new(),
         drafts,
         blocked: Vec::new(),
+        joined: Vec::new(),
     };
     let passphrase = || Secret::from(PASSPHRASE.to_owned());
     let file = target.archives.seal(archive, passphrase()).await.unwrap();
@@ -129,6 +130,7 @@ async fn a_refused_import_takes_its_keys_back() {
         conversations: Vec::new(),
         drafts: Vec::new(),
         blocked: Vec::new(),
+        joined: Vec::new(),
     };
     let passphrase = || Secret::from(PASSPHRASE.to_owned());
     let file = target.archives.seal(archive, passphrase()).await.unwrap();
@@ -152,6 +154,7 @@ async fn blocked_senders_come_along_except_the_users_own() {
     let archive = Archive {
         settings: Settings::default(),
         blocked: vec![owner.address.clone(), addr("win@casino.example")],
+        joined: Vec::new(),
         accounts: vec![owner],
         contacts: Vec::new(),
         conversations: Vec::new(),

@@ -14,6 +14,8 @@ mod drafts;
 mod files;
 mod image_senders;
 mod ingest;
+mod join_chats;
+mod joined_addresses;
 mod keys;
 mod messages;
 mod outbox;

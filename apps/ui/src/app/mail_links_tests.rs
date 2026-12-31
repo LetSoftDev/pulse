@@ -43,7 +43,11 @@ fn start(app: &Harness, fake: &FakeCore) {
             panic!("New chat is not open");
         };
         let busy = Signal::new(false);
-        let person = (pane.address, None);
+        let person = new_chat::Whom {
+            address: pane.address,
+            name: None,
+            this_address: true,
+        };
         new_chat::start(&env, state, busy, (account, None), person, &EN);
     });
 }

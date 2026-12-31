@@ -6,14 +6,15 @@
 use std::sync::Arc;
 
 use dioxus::prelude::*;
-use pulse_core::EmailAddress;
 use pulse_core::facade::Pulse;
 use pulse_core::views::{AccountView, Correspondence};
+use pulse_core::{AccountId, EmailAddress};
 
 use super::env::{AppEnv, CopyText};
 use super::files;
+use super::join;
 use super::key_check::{self, use_person_keys};
-use super::new_chat;
+use super::new_chat::{self, Whom};
 use super::state::AppState;
 use crate::context::{use_language, use_strings};
 use crate::i18n::Strings;
@@ -39,16 +40,24 @@ pub fn PeopleContainer(accounts: Vec<AccountView>) -> Element {
         picked.or_else(|| sections.first()).cloned()
     });
     let letters = use_letters(env.pulse.clone(), state, person);
-    let address = use_memo(move || person().map(|person| person.address));
-    let keys = use_person_keys(env.pulse.clone(), state, address);
-    let keys = person().map_or_else(Vec::new, |person| keys(&person.address));
+    let addresses = use_memo(move || {
+        let person = person();
+        person.map_or_else(Vec::new, |person| person.addresses())
+    });
+    let keys = use_person_keys(env.pulse.clone(), state, addresses);
+    let keys = addresses().into_iter().map(|address| {
+        let keys = keys(&address);
+        (address, keys)
+    });
+    let keys: Vec<_> = keys.collect();
     let card = person().map(|person| {
         let letters = letters(&person.address);
         person_card(person, &letters, env.clock.now(), &env.time_zone, s)
     });
-    let shown = |address: &Option<String>| {
-        address.is_some() && *address == card.as_ref().map(|card| card.person.address.clone())
-    };
+    let is_shown = card.as_ref().is_some_and(|card| {
+        let chosen = chosen.read();
+        chosen.as_ref() == Some(&card.person.address)
+    });
     let names: Vec<_> = card
         .iter()
         .flat_map(|card| &card.files)
@@ -61,12 +70,13 @@ pub fn PeopleContainer(accounts: Vec<AccountView>) -> Element {
             .map(|(_, n)| n.clone())
     };
     let copy = env.platform.copy_text.clone();
+    let (pulse, env_separate) = (env.pulse.clone(), env.clone());
     rsx! {
         PeoplePane {
             search: search(),
             sections: sections(),
-            chosen: shown(&chosen()),
-            copied: shown(&copied()),
+            chosen: is_shown,
+            copied: copied(),
             card,
             keys: person_key_rows(&keys, s),
             file_states: (state.files)(),
@@ -80,12 +90,17 @@ pub fn PeopleContainer(accounts: Vec<AccountView>) -> Element {
                 chosen.set(Some(person.address));
             },
             onback: move |()| chosen.set(None),
-            onkey: move |account| {
-                let address = person.peek().as_ref().map(|person| EmailAddress::parse(&person.address));
-                if let Some(Ok(address)) = address {
+            onkey: move |(account, address): (AccountId, String)| {
+                if let Ok(address) = EmailAddress::parse(&address) {
                     key_check::ask(state, account, address);
                 }
             },
+            onjoin: move |person| {
+                let mut notice = state.notice;
+                notice.set(None);
+                spawn(join::ask(pulse.clone(), state, None, person, s));
+            },
+            onseparate: move |address| join::separate(&env_separate, state, address, s),
             onfile: files::handler(&env, state, name_of, s),
             onmessage: move |person| choose(&env, state, busy, &accounts, person, s),
             oncopy: move |address| copy_address(&copy, state, address, copied, s),
@@ -173,7 +188,11 @@ pub fn choose(
             state,
             busy,
             (only.account.id, None),
-            (person.address, person.name),
+            Whom {
+                address: person.address,
+                name: person.name,
+                this_address: false,
+            },
             s,
         ),
         _ => new_chat::open(state, person.address),

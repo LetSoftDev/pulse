@@ -146,6 +146,7 @@ async fn an_emptied_chat_with_a_draft_stays() {
         attachments: Vec::new(),
         updated_at: START,
         from: None,
+        to: None,
         unsigned: false,
     };
     h.store.save_draft(&draft).await.unwrap();

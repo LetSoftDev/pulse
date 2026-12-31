@@ -14,8 +14,8 @@
 use std::fmt;
 
 use crate::model::{
-    AuthMethod, Category, CategorySource, Conversation, ConversationKey, Endpoint, Lock,
-    ProviderKind, Reminder, SecretRef, Settings,
+    AuthMethod, Category, CategorySource, Conversation, ConversationKey, Endpoint, JoinedAddress,
+    Lock, ProviderKind, Reminder, SecretRef, Settings,
 };
 use crate::{AccountId, EmailAddress, Mailbox, Secret};
 
@@ -65,6 +65,8 @@ pub struct Archive {
     pub drafts: Vec<ArchivedDraft>,
     /// The blocked senders.
     pub blocked: Vec<EmailAddress>,
+    /// The addresses joined to others.
+    pub joined: Vec<JoinedAddress>,
 }
 
 /// An account as exported: its settings without the secret.
@@ -205,15 +207,22 @@ impl PendingChoice {
     /// the chat was cleared.
     #[must_use]
     pub fn left_by(conversation: &Conversation) -> Option<Self> {
-        (conversation.lock == Some(Lock::Closed)).then(|| Self {
-            account_id: conversation.account_id,
-            key: conversation.key.clone(),
+        let closed = conversation.lock == Some(Lock::Closed);
+        closed.then(|| Self::locked(conversation.account_id, conversation.key.clone()))
+    }
+
+    /// A closed lock waiting for the conversation of `account` with `key`.
+    #[must_use]
+    pub const fn locked(account: AccountId, key: ConversationKey) -> Self {
+        Self {
+            account_id: account,
+            key,
             category: None,
             pinned: false,
             muted: false,
             reminder: None,
-            lock: conversation.lock,
-        })
+            lock: Some(Lock::Closed),
+        }
     }
 
     /// Sets the choice on `conversation`, just created.
@@ -240,6 +249,7 @@ impl fmt::Debug for Archive {
             .field("conversations", &self.conversations.len())
             .field("drafts", &self.drafts.len())
             .field("blocked", &self.blocked.len())
+            .field("joined", &self.joined.len())
             .finish_non_exhaustive()
     }
 }
@@ -371,6 +381,10 @@ mod tests {
                 }],
             }],
             blocked: vec![addr("secret@pulse.example")],
+            joined: vec![JoinedAddress {
+                address: addr("secret@pulse.example"),
+                main: addr("secret@work.example"),
+            }],
         }
     }
 

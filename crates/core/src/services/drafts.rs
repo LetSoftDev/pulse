@@ -119,6 +119,7 @@ mod tests {
             attachments: vec![first.clone(), second.clone()],
             updated_at: Timestamp::from_millis(2),
             from: None,
+            to: None,
             unsigned: false,
         };
         service.save(&draft).await.unwrap();

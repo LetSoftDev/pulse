@@ -9,7 +9,9 @@ use crate::model::{
     DownloadedBlob, Draft, Folder, FolderCursor, ImageSender, IngestBatch, IngestOutcome, Lock,
     Message, MessageContent, MessageLocation, Reminder, Settings, UnreadableMessage,
 };
-use crate::ports::{ArchiveRepo, BlockedSenderRepo, KeyRepo, OutboxRepo, ReadMarkRepo};
+use crate::ports::{
+    ArchiveRepo, BlockedSenderRepo, JoinedAddressRepo, KeyRepo, OutboxRepo, ReadMarkRepo,
+};
 use crate::views::{ChatListItem, ChatListQuery, Correspondence, FileItem, FileQuery};
 use crate::{
     AccountId, AttachmentId, BlobId, ConversationId, CoreResult, EmailAddress, Mailbox, MessageId,
@@ -21,7 +23,8 @@ use crate::{
 pub trait AccountRepo: Send + Sync {
     /// Stores a new account. `Validation` if its address is already connected.
     /// Its addresses are unblocked, as by
-    /// [`BlockedSenderRepo::unblock_sender`](super::BlockedSenderRepo::unblock_sender).
+    /// [`BlockedSenderRepo::unblock_sender`](super::BlockedSenderRepo::unblock_sender),
+    /// and separated, as by [`JoinedAddressRepo::separate_address`].
     async fn insert_account(&self, account: &Account) -> CoreResult<()>;
     /// The account; `NotFound` if missing.
     async fn account(&self, id: AccountId) -> CoreResult<Account>;
@@ -36,7 +39,8 @@ pub trait AccountRepo: Send + Sync {
     /// `Validation` if `account.address` differs from the stored one.
     /// `NotFound` if missing.
     ///
-    /// Its addresses are unblocked, as in [`Self::insert_account`].
+    /// Its addresses are unblocked and separated, as in
+    /// [`Self::insert_account`].
     ///
     /// If the other addresses change, every message from or to an address
     /// that came or went is filed again ([`refile`](crate::rules::refile)),
@@ -64,8 +68,8 @@ pub trait AccountRepo: Send + Sync {
     /// Deletes up to `limit` messages of an account being deleted, with
     /// everything that hangs off them, in one transaction. When none are
     /// left, the same call deletes the rest: conversations, drafts,
-    /// folders, cursors, the account row, and contacts no remaining
-    /// conversation refers to. Returns the blobs of the deleted rows
+    /// folders, cursors, the account row, contacts no remaining
+    /// conversation refers to, and with the last account the joined addresses. Returns the blobs of the deleted rows
     /// (downloaded attachments, outbox MIME, and with the last step draft
     /// files): the caller deletes them from the
     /// [`BlobStore`](crate::ports::BlobStore) after this call, so a crash
@@ -87,7 +91,8 @@ pub trait ContactRepo: Send + Sync {
     /// adapters filter with [`Contact::matches`] in Rust.
     async fn contacts(&self, query: &str, limit: u32) -> CoreResult<Vec<Contact>>;
     /// The oldest message and the newest `files` files of the direct
-    /// conversations with `address`, on every account not being deleted.
+    /// conversations with the person who has `address`, on every account not
+    /// being deleted.
     /// Empty for an unknown address.
     async fn correspondence(
         &self,
@@ -99,7 +104,8 @@ pub trait ContactRepo: Send + Sync {
 /// Conversations and the chat list.
 #[async_trait]
 pub trait ConversationRepo: Send + Sync {
-    /// The direct conversation with `peer`, created (with its contact) if
+    /// The direct conversation with `peer`, or with the person it was joined
+    /// to ([`JoinedAddressRepo`]), created (with its contact) if
     /// needed — "New chat" (P11). The title is refreshed from the peer's
     /// name. `NotFound` if the account is missing.
     async fn open_direct(
@@ -400,6 +406,7 @@ pub trait Store:
     + DraftRepo
     + FileRepo
     + ImageSenderRepo
+    + JoinedAddressRepo
     + KeyRepo
     + MessageRepo
     + OutboxRepo
@@ -419,6 +426,7 @@ impl<T> Store for T where
         + DraftRepo
         + FileRepo
         + ImageSenderRepo
+        + JoinedAddressRepo
         + KeyRepo
         + MessageRepo
         + OutboxRepo

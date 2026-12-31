@@ -259,7 +259,8 @@ async fn nobody_sees_a_key_under_another_name() {
     let fake = FakeCore::new().await;
     ok(fake.core.enable_encryption(fake.world.account.id).await);
     fake.world.knows_key(ANNA, false).await;
-    let read = (ANNA.to_owned(), ok(fake.core.person_keys(addr(ANNA)).await));
+    let keys = ok(fake.core.person_keys(addr(ANNA)).await);
+    let read = [(ANNA.to_owned(), keys)];
     assert_eq!(key_check::keys_of(&read, ANNA).len(), 1);
     assert!(key_check::keys_of(&read, "ben@pulse.example").is_empty());
 }

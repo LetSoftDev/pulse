@@ -76,6 +76,7 @@ fn request(chat: ConversationId, text: &str) -> SendRequest {
         draft_revision: None,
         send_at: None,
         from: None,
+        to: None,
         unsigned: false,
     }
 }
@@ -103,6 +104,7 @@ async fn send_queues_files_and_wakes_the_worker() {
             attachments: vec![file.clone()],
             updated_at: Timestamp::from_millis(4_000),
             from: None,
+            to: None,
             unsigned: false,
         })
         .await
@@ -391,6 +393,7 @@ async fn a_draft_saved_meanwhile_is_kept_with_its_files() {
         attachments: vec![shared.clone(), sent_only.clone()],
         updated_at: Timestamp::from_millis(4_000),
         from: None,
+        to: None,
         unsigned: false,
     };
     f.store.save_draft(&first).await.unwrap();
@@ -436,6 +439,7 @@ async fn cancel_adds_the_text_after_a_draft_already_there() {
             attachments: Vec::new(),
             updated_at: Timestamp::from_millis(5_500),
             from: None,
+            to: None,
             unsigned: false,
         })
         .await
@@ -461,6 +465,7 @@ async fn a_draft_saved_after_the_composer_read_it_is_kept() {
         attachments: Vec::new(),
         updated_at: Timestamp::from_millis(at),
         from: None,
+        to: None,
         unsigned: false,
     };
     f.store.save_draft(&draft("Hello", 4_000)).await.unwrap();

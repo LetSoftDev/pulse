@@ -1,26 +1,31 @@
-//! Around the composer's text: the address the message goes out from, and
-//! the signature it gets (ADR 0031).
+//! Around the composer's text: the addresses the message goes out from and to
+//! (ADR 0031, 0036), and the signature it gets.
 
 use dioxus::prelude::*;
 
 use super::icon::{Icon, IconName};
 use super::select::PillSelect;
 use crate::context::use_strings;
-use crate::view::sender::SenderView;
+use crate::view::address_choice::AddressChoice;
 
-/// The *From* line. `onfrom` gets the index of the address the user picks.
+/// The *From* or the *To* line. `onpick` gets the index of the address the
+/// user picks.
 #[component]
-pub(super) fn SenderLine(sender: SenderView, busy: bool, onfrom: EventHandler<usize>) -> Element {
-    let s = use_strings();
+pub(super) fn AddressPicker(
+    label: &'static str,
+    choice: AddressChoice,
+    busy: bool,
+    onpick: EventHandler<usize>,
+) -> Element {
     rsx! {
-        div { class: "composer-sender",
-            span { "aria-hidden": "true", {s.from_address} }
+        div { class: "composer-address",
+            span { "aria-hidden": "true", {label} }
             PillSelect {
-                label: s.from_address,
-                options: sender.options,
-                selected: sender.selected,
+                label,
+                options: choice.options,
+                selected: choice.selected,
                 disabled: busy,
-                onselect: onfrom,
+                onselect: onpick,
             }
         }
     }

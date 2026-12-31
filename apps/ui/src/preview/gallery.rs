@@ -26,6 +26,7 @@ use super::encryption::{
 };
 use super::files::{files_empty, files_tab};
 use super::fixtures::{account, address, chat_rows};
+use super::joining::{conversation_joined, join_asked, join_choice, people_joined};
 use super::newsletter::{
     unsubscribe_accepted, unsubscribe_asking, unsubscribe_failed, unsubscribe_not_offered,
     unsubscribe_page, unsubscribe_question,
@@ -84,6 +85,7 @@ pub const SCREENS: &[Screen] = &[
     ("forward-sealed", forward_sealed),
     ("people", people_tab),
     ("people-card", people_card),
+    ("people-joined", people_joined),
     ("key-unknown", key_unknown),
     ("key-compare", key_compare),
     ("key-changed", key_changed),
@@ -109,6 +111,9 @@ pub const SCREENS: &[Screen] = &[
     ("conversation-block", conversation_block),
     ("conversation-blocked", conversation_blocked),
     ("conversation-meetings", conversation_meetings),
+    ("conversation-joined", conversation_joined),
+    ("join", join_choice),
+    ("join-question", join_asked),
     ("search", search_results),
     ("search-nothing", search_nothing),
     ("send-later", send_later),

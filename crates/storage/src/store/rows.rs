@@ -14,6 +14,7 @@ use super::codec::{
     address, decode_addresses, decode_references, encode_references, enum_value, first_row,
     mailbox, parse, text, to_i64, to_u64,
 };
+use super::joined_addresses::person_key;
 use crate::StorageError;
 
 pub(super) const ACCOUNT_COLUMNS: &str = "id, address, display_name, provider, imap_host, \
@@ -179,6 +180,7 @@ pub(super) fn find_conversation(
     account: AccountId,
     key: &ConversationKey,
 ) -> Result<Option<Conversation>, StorageError> {
+    let key = person_key(conn, key)?;
     let sql = format!(
         "SELECT {CONVERSATION_COLUMNS} FROM conversations
          WHERE account_id = ?1 AND key_kind = ?2 AND key_value = ?3"

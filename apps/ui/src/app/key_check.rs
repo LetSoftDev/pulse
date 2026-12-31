@@ -112,38 +112,41 @@ fn run<F>(
     });
 }
 
-/// The keys of `address`, read again with every change of the chats or the
-/// accounts: mail may have brought another one. Best effort: empty until it
-/// is there.
+/// The keys of each of `addresses`, read again with every change of the chats
+/// or the accounts: mail may have brought another one. Best effort: empty until
+/// it is there.
 pub fn use_person_keys(
     pulse: Arc<dyn Pulse>,
     state: AppState,
-    address: Memo<Option<String>>,
+    addresses: Memo<Vec<String>>,
 ) -> impl Fn(&str) -> Vec<PersonKeys> {
     let keys = use_resource(move || {
         let _ = (state.chats)();
-        let (address, pulse) = (address(), pulse.clone());
+        let (addresses, pulse) = (addresses(), pulse.clone());
         async move {
-            let address = address?;
-            let parsed = EmailAddress::parse(&address).ok()?;
-            let keys = pulse.person_keys(parsed).await.ok()?;
-            Some((address, keys))
+            let mut read = Vec::new();
+            for address in addresses {
+                if let Ok(parsed) = EmailAddress::parse(&address)
+                    && let Ok(keys) = pulse.person_keys(parsed).await
+                {
+                    read.push((address, keys));
+                }
+            }
+            read
         }
     });
     move |address| match &*keys.read() {
-        Some(Some(read)) => keys_of(read, address),
-        _ => Vec::new(),
+        Some(read) => keys_of(read, address),
+        None => Vec::new(),
     }
 }
 
-/// What was `read` last, if that is about `address` and not about the person
+/// What was `read` last about `address`; nothing if that was about the person
 /// shown before: nobody is to compare a number under another name.
-pub(super) fn keys_of(read: &(String, Vec<PersonKeys>), address: &str) -> Vec<PersonKeys> {
-    if read.0 == address {
-        read.1.clone()
-    } else {
-        Vec::new()
-    }
+pub(super) fn keys_of(read: &[(String, Vec<PersonKeys>)], address: &str) -> Vec<PersonKeys> {
+    let mut read = read.iter();
+    let found = read.find(|(of, _)| of == address);
+    found.map_or_else(Vec::new, |(_, keys)| keys.clone())
 }
 
 /// The dialog, while it is open.
@@ -154,8 +157,8 @@ pub fn KeyCheckContainer() -> Element {
     let s = use_strings();
     let address = use_memo(move || {
         let checking = state.checking_key.read();
-        let address = checking.as_ref().map(|checked| &checked.address);
-        address.map(|address| address.as_str().to_owned())
+        let checked = checking.iter();
+        checked.map(|checked| checked.address.to_string()).collect()
     });
     let keys = use_person_keys(env.pulse.clone(), state, address);
     let Some(checked) = (state.checking_key)() else {

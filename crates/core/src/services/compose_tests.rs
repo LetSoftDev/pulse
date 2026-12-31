@@ -2,7 +2,9 @@
 
 use super::*;
 use crate::model::{FiledMessage, OutboxJob, OutboxState};
-use crate::ports::{AccountRepo, ConversationRepo, MessageRepo, OutboxRepo, QueuedSend};
+use crate::ports::{
+    AccountRepo, ConversationRepo, JoinedAddressRepo, MessageRepo, OutboxRepo, QueuedSend,
+};
 use crate::testing::fixtures::{OWNER, account, addr, batch, incoming, mailbox};
 use crate::testing::{InMemoryBlobStore, InMemoryStore};
 
@@ -85,6 +87,7 @@ fn request(conversation: ConversationId, text: &str) -> SendRequest {
         draft_revision: None,
         send_at: None,
         from: None,
+        to: None,
         unsigned: false,
     }
 }
@@ -126,7 +129,10 @@ async fn the_recipients_shown_are_the_recipients_used() {
     let thread = f
         .received("t1@pulse.example", &[OWNER, BEN], "Plan", 1_000)
         .await;
-    let shown = shown(&f.store, &request(thread, "")).await.unwrap().to;
+    let shown = shown(&f.store, &request(thread, ""))
+        .await
+        .unwrap()
+        .recipients;
     let message = f.compose(thread, "Fine").await;
     assert_eq!((&shown.to, &shown.cc), (&message.to, &message.cc));
     assert_eq!(shown.to[0].address.as_str(), ANNA);
@@ -347,4 +353,54 @@ async fn a_note_to_self_is_not_signed() {
     let at = Timestamp::from_millis(1);
     let notes = f.store.open_direct(f.account.id, &me, at).await.unwrap().id;
     assert_eq!(f.compose(notes, "Milk").await.signature, None);
+}
+
+/// Anna writes from two addresses: the answer goes where the letter came
+/// from, or to the one the user chose.
+#[tokio::test]
+async fn an_answer_goes_to_the_address_that_wrote() {
+    let f = fixture().await;
+    let chat = f.received("j1@pulse.example", &[OWNER], "Hi", 1_000).await;
+    let home = addr("anna@home.example");
+    let mail = incoming("j2@home.example", home.as_str(), &[OWNER], 2_000);
+    let stored = f.store.ingest(&batch(&f.account, vec![mail], None)).await;
+    let from_home = stored.unwrap().inserted[0];
+    let from_anna = f.store.message_ids(chat).await.unwrap()[0];
+    f.store.join_addresses(&addr(ANNA), &home).await.unwrap();
+
+    let goes_to = async |asked: &SendRequest| {
+        let shown = shown(&f.store, asked).await.unwrap();
+        let sent = f.compose_request(asked).await.to;
+        assert_eq!(sent, shown.recipients.to);
+        assert_eq!(shown.to.as_ref(), Some(&sent[0].address));
+        sent[0].address.clone()
+    };
+    assert_eq!(goes_to(&request(chat, "Hi")).await, home, "the newest");
+    let mut answer = request(chat, "Hi");
+    answer.reply_to = Some(from_anna);
+    assert_eq!(goes_to(&answer).await, addr(ANNA));
+    answer.to = Some(home.clone());
+    assert_eq!(goes_to(&answer).await, home);
+    answer.reply_to = Some(from_home);
+    answer.to = Some(addr(ANNA));
+    assert_eq!(goes_to(&answer).await, addr(ANNA));
+}
+
+/// It must not reach another address than the user saw.
+#[tokio::test]
+async fn a_message_to_an_address_that_left_the_chat_is_refused() {
+    let f = fixture().await;
+    let chat = f.received("j1@pulse.example", &[OWNER], "Hi", 1_000).await;
+    let group = [OWNER, BEN];
+    let thread = f.received("j2@pulse.example", &group, "Hi", 1_000).await;
+    for conversation in [chat, thread] {
+        let mut asked = request(conversation, "Hi");
+        asked.to = Some(addr("anna@home.example"));
+        let chat = f.store.conversation(conversation).await.unwrap();
+        let blobs = InMemoryBlobStore::new();
+        let now = Timestamp::from_millis(9_000);
+        let refused = outgoing(&f.store, &blobs, &asked, &chat, &f.account, now, Vec::new());
+        let refused = refused.await;
+        assert!(matches!(refused, Err(CoreError::Validation(_))));
+    }
 }

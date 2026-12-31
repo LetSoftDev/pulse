@@ -14,6 +14,7 @@ mod deletion;
 mod drafts;
 mod files;
 mod image_senders;
+mod joined_addresses;
 mod keys;
 mod latin_fold;
 mod messages;

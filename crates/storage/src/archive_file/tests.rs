@@ -2,9 +2,9 @@
 
 use pulse_core::model::{
     Accent, Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft,
-    ArchivedFile, Category, ConversationKey, DarkTheme, Endpoint, LanguageSetting, LightTheme,
-    Lock, NotificationContent, NotificationSettings, OwnMessages, ProviderKind, Reminder, Rgb,
-    Security, Settings, SignInKind, Theme,
+    ArchivedFile, Category, ConversationKey, DarkTheme, Endpoint, JoinedAddress, LanguageSetting,
+    LightTheme, Lock, NotificationContent, NotificationSettings, OwnMessages, ProviderKind,
+    Reminder, Rgb, Security, Settings, SignInKind, Theme,
 };
 use pulse_core::ports::{ArchiveCodec, ExportFileError};
 use pulse_core::testing::fixtures::{addr, mailbox};
@@ -131,6 +131,10 @@ fn archive() -> Archive {
             }],
         }],
         blocked: vec![addr("win@casino.example")],
+        joined: vec![JoinedAddress {
+            address: addr("anna@home.example"),
+            main: addr("anna@corp.example"),
+        }],
     }
 }
 
@@ -164,6 +168,7 @@ async fn a_tampered_file_fails() {
         conversations: Vec::new(),
         drafts: Vec::new(),
         blocked: Vec::new(),
+        joined: Vec::new(),
     };
     let sealed = codec().seal(empty, secret(PASSPHRASE)).await.unwrap();
     // Magic, version, a cost parameter, the salt, the nonce, the
@@ -335,7 +340,7 @@ async fn a_mark_without_a_category_does_not_break_an_older_pulse() {
 }
 
 /// Files written before undo send, pins, mutes, reminders, colours,
-/// locks and blocked senders open with the defaults.
+/// locks, blocked senders and joined addresses open with the defaults.
 #[tokio::test]
 async fn a_file_without_the_later_fields_opens() {
     let mut json = String::from_utf8(sealed_json(archive()).await).unwrap();
@@ -376,7 +381,7 @@ async fn a_file_without_the_later_fields_opens() {
     assert_eq!(conversation.category, Some(Category::Newsletter));
     assert!(!conversation.pinned && !conversation.muted);
     assert_eq!((conversation.reminder, conversation.lock), (None, None));
-    assert!(opened.blocked.is_empty());
+    assert!(opened.blocked.is_empty() && opened.joined.is_empty());
 }
 
 #[tokio::test]

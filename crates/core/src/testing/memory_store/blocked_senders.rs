@@ -7,6 +7,7 @@ use super::InMemoryStore;
 use super::state::State;
 use crate::model::{Account, ConversationKey, Direction, FiledMessage};
 use crate::ports::BlockedSenderRepo;
+use crate::rules::addresses_of;
 use crate::{ConversationId, CoreResult, EmailAddress};
 
 #[async_trait]
@@ -17,8 +18,12 @@ impl BlockedSenderRepo for InMemoryStore {
 
     async fn block_sender(&self, address: &EmailAddress) -> CoreResult<()> {
         let mut state = self.lock();
-        state.blocked.insert(address.clone());
-        set_quiet_archived(&mut state, address, true)
+        let person = addresses_of(&state.joined, address);
+        state.blocked.extend(person.iter().cloned());
+        for address in &person {
+            set_quiet_archived(&mut state, address, true)?;
+        }
+        Ok(())
     }
 
     async fn unblock_sender(&self, address: &EmailAddress) -> CoreResult<()> {
@@ -26,12 +31,18 @@ impl BlockedSenderRepo for InMemoryStore {
     }
 }
 
-fn unblock(state: &mut State, address: &EmailAddress) -> CoreResult<()> {
-    if state.blocked.contains(address) {
-        // First, while it still says which ones are quiet.
-        set_quiet_archived(state, address, false)?;
-        state.blocked.remove(address);
+/// Unblocks the person with `address`, whose addresses are all blocked or
+/// none is.
+pub(super) fn unblock(state: &mut State, address: &EmailAddress) -> CoreResult<()> {
+    if !state.blocked.contains(address) {
+        return Ok(());
     }
+    let person = addresses_of(&state.joined, address);
+    // First, while it still says which ones are quiet.
+    for address in &person {
+        set_quiet_archived(state, address, false)?;
+    }
+    state.blocked.retain(|blocked| !person.contains(blocked));
     Ok(())
 }
 

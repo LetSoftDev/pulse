@@ -4,7 +4,7 @@
 use std::sync::LazyLock;
 
 use pulse_core::model::{MessageStatus, OutboxJob, OutboxState};
-use pulse_core::{MessageId, Timestamp};
+use pulse_core::{ConversationId, MessageId, Timestamp};
 use rusqlite::{Connection, Row, params};
 
 use super::codec::{enum_value, first_row, parse, text};
@@ -33,10 +33,17 @@ const SAVE_JOB_SQL: &str = "\
 fn set_date(conn: &Connection, job: &OutboxJob, date: Timestamp) -> Result<(), StorageError> {
     conn.prepare_cached("UPDATE messages SET date = ?2 WHERE id = ?1")?
         .execute(params![job.message_id.to_string(), date.as_millis()])?;
-    let mut conversation = load_conversation(conn, job.conversation_id)?;
+    // Not the job's: the message may have moved while it was on its way.
+    let chat = first_row(
+        &mut conn.prepare_cached("SELECT conversation_id FROM messages WHERE id = ?1")?,
+        [job.message_id.to_string()],
+        |row| parse(&text(row, 0)?, "conversation id"),
+    )?;
+    let chat: ConversationId = chat.ok_or(StorageError::NotFound("message"))?;
+    let mut conversation = load_conversation(conn, chat)?;
     let last: Option<i64> = conn
         .prepare_cached("SELECT max(date) FROM messages WHERE conversation_id = ?1")?
-        .query_row([job.conversation_id.to_string()], |row| row.get(0))?;
+        .query_row([chat.to_string()], |row| row.get(0))?;
     conversation.last_message_at = last.map(Timestamp::from_millis);
     if job.state == OutboxState::Accepted {
         conversation.scheduled_message_sent(date);

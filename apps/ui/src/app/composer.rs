@@ -31,12 +31,12 @@ use super::{key_check, lock, send_later};
 use crate::components::{Composer, ComposerFile};
 use crate::context::use_strings;
 use crate::i18n::{Strings, error_text};
+use crate::view::address_choice::address_choice;
 use crate::view::composer::Composer as Draft;
 use crate::view::files::type_badge;
 use crate::view::format::file_size;
 use crate::view::photos::PhotoState;
 use crate::view::recipients::recipients_view;
-use crate::view::sender::sender_view;
 use crate::view::timeline::QuoteView;
 
 /// The pause after the last edit before the draft is saved (plan U22).
@@ -53,6 +53,9 @@ pub fn ComposerContainer(
     account: AccountId,
     /// The user's addresses in that account, the main one first.
     own: Vec<EmailAddress>,
+    /// The addresses of the person the chat is with, the main one first;
+    /// empty in a thread.
+    person: Vec<EmailAddress>,
     /// Whether several people get what is written here.
     thread: bool,
     reply: Option<QuoteView>,
@@ -68,7 +71,12 @@ pub fn ComposerContainer(
     use_save_on_leave(env.clone(), owner, state);
     use_pasted_files(env.clone(), owner, state, s);
     let photos = use_draft_photos(env.pulse.clone(), state);
-    let addressing = use_addressing(env.pulse.clone(), conversation, state, s);
+    let addressing = use_addressing(
+        env.pulse.clone(),
+        (conversation, person.len() > 1),
+        state,
+        s,
+    );
     let shown_lock = (state.lock)().filter(|shown| shown.chat == conversation);
     let current = state.composer.read().clone();
     // Until the lock of this very message is known, the user cannot see how
@@ -83,11 +91,13 @@ pub fn ComposerContainer(
     let env_edit = env.clone();
     let edit = move |change: Change| edit_draft(&env_edit, owner, state, change);
     let (remove, clear_reply) = (edit.clone(), edit.clone());
-    let (change_from, unsign) = (edit.clone(), edit.clone());
+    let (change_from, change_to, unsign) = (edit.clone(), edit.clone(), edit.clone());
     let addressing = addressing();
     // What the user picked shows at once; how it goes out is asked meanwhile.
-    let from = shown.from.clone().filter(|from| own.contains(from));
-    let from = from.or_else(|| addressing.as_ref().map(|found| found.from.clone()));
+    let from = addressing.as_ref().map(|found| found.from.clone());
+    let from = picked_or(shown.from.as_ref(), &own, from);
+    let to = addressing.as_ref().and_then(|found| found.to.clone());
+    let to = picked_or(shown.to.as_ref(), &person, to);
     let signature = addressing
         .as_ref()
         .and_then(|found| found.signature.clone());
@@ -98,7 +108,8 @@ pub fn ComposerContainer(
             files: composer_files(&shown, &photos.read(), s),
             reply: reply.filter(|_| shown.reply_to.is_some()),
             recipients: addressing.and_then(|found| recipients_view(&found.recipients, thread, s)),
-            sender: from.and_then(|from| sender_view(&own, &from)),
+            sender: from.and_then(|from| address_choice(&own, &from)),
+            receiver: to.and_then(|to| address_choice(&person, &to)),
             signature: signature.filter(|_| !shown.unsigned),
             answers_encrypted,
             lock: shown_lock.and_then(|shown| shown.lock),
@@ -122,9 +133,25 @@ pub fn ComposerContainer(
                     change_from(Change::From(from.clone()));
                 }
             },
+            onto: move |index: usize| {
+                if let Some(to) = person.get(index) {
+                    change_to(Change::To(to.clone()));
+                }
+            },
             onunsign: move |()| unsign(Change::Unsigned),
         }
     }
+}
+
+/// The address the user `picked`, if it is among the `offered`, else the one
+/// the core `found`.
+fn picked_or(
+    picked: Option<&EmailAddress>,
+    offered: &[EmailAddress],
+    found: Option<EmailAddress>,
+) -> Option<EmailAddress> {
+    let picked = picked.filter(|picked| offered.contains(picked));
+    picked.cloned().or(found)
 }
 
 /// The files of `draft` as the composer shows them.
@@ -155,6 +182,8 @@ pub enum Change {
     Reply(pulse_core::MessageId),
     /// Another address to write from was picked.
     From(EmailAddress),
+    /// Another address of the person to write to was picked.
+    To(EmailAddress),
     /// The signature was taken off.
     Unsigned,
 }
@@ -188,9 +217,15 @@ pub fn apply(state: AppState, conversation: ConversationId, change: Change) -> b
         }
         Change::RemoveFile(_) => return false,
         Change::ClearReply => draft.reply_to = None,
-        Change::Reply(message) => draft.reply_to = Some(message),
+        Change::Reply(message) => {
+            draft.reply_to = Some(message);
+            // It goes to the address that wrote it.
+            draft.to = None;
+        }
         Change::From(from) if draft.from.as_ref() == Some(&from) => return false,
         Change::From(from) => draft.from = Some(from),
+        Change::To(to) if draft.to.as_ref() == Some(&to) => return false,
+        Change::To(to) => draft.to = Some(to),
         Change::Unsigned => draft.unsigned = true,
     }
     draft.edited();
@@ -232,13 +267,14 @@ fn use_draft(env: AppEnv, conversation: ConversationId, state: AppState, s: &'st
             match env.pulse.draft(conversation).await {
                 Ok(draft) => {
                     let mut draft = Draft::load(conversation, draft);
-                    let mut picked = state.picked_sender;
+                    let mut picked = state.picked;
                     let ours = picked
                         .peek()
                         .as_ref()
-                        .is_some_and(|(id, _)| *id == conversation);
-                    if let Some((_, from)) = ours.then(|| picked.take()).flatten() {
-                        draft.from = Some(from);
+                        .is_some_and(|picked| picked.chat == conversation);
+                    if let Some(picked) = ours.then(|| picked.take()).flatten() {
+                        draft.from = picked.from.or(draft.from);
+                        draft.to = picked.to.or(draft.to);
                     }
                     composer.set(draft);
                     env.drafts.loaded(conversation, appended);
@@ -337,8 +373,8 @@ pub async fn save_now(
     }
 }
 
-/// Sends the composer's message, encrypted if the user sees a closed lock and
-/// from the address they see: now, or `at` the time they chose. The composer
+/// Sends the composer's message, encrypted if the user sees a closed lock,
+/// from and to the addresses they see: now, or `at` the time they chose. The composer
 /// is read-only meanwhile; on success it is emptied, on failure the text stays
 /// and the error shows.
 /// Nothing happens while the lock holds it back. The lock is the one of this
@@ -382,6 +418,7 @@ async fn send_as(
         };
         request.send_at = at;
         request.from = Some(how.from);
+        request.to = how.to;
         draft.sending = true;
         request
     };

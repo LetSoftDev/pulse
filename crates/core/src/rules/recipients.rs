@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use crate::model::{ConversationKey, Message};
+use crate::model::Message;
 use crate::rules::Parties;
 use crate::{EmailAddress, Mailbox};
 
@@ -30,8 +30,8 @@ impl fmt::Debug for Recipients {
 }
 
 /// The recipients of a new message in a conversation:
-/// - a direct conversation: its peer (`peer_name` from the contact);
-/// - a thread: "reply all" to `latest`, its newest message (or the one
+/// - a direct conversation: `peer`, whom it is with;
+/// - a thread (no `peer`): "reply all" to `latest`, its newest message (or the one
 ///   replied to): its sender in `To` (its `To` when the user sent it),
 ///   everyone else but the user in `Cc`. Its `Bcc` is never included:
 ///   the people the user blind-copied must stay hidden.
@@ -44,18 +44,14 @@ impl fmt::Debug for Recipients {
 /// created by its first message).
 #[must_use]
 pub fn recipients(
-    key: &ConversationKey,
-    peer_name: Option<&str>,
+    peer: Option<&Mailbox>,
     latest: Option<&Message>,
     own: &[EmailAddress],
     bcc: &[Mailbox],
 ) -> Option<Recipients> {
-    let (to, cc) = match key {
-        ConversationKey::Direct { peer } => (
-            vec![Mailbox::new(peer.clone(), peer_name.map(str::to_owned))],
-            Vec::new(),
-        ),
-        ConversationKey::Thread { .. } => {
+    let (to, cc) = match peer {
+        Some(peer) => (vec![peer.clone()], Vec::new()),
+        None => {
             let latest = latest?;
             let others = Parties::from(latest).others(own).into_iter().cloned();
             if own.contains(&latest.from.address) {
@@ -97,18 +93,10 @@ mod tests {
         list.iter().map(|m| m.address.as_str()).collect()
     }
 
-    fn thread() -> ConversationKey {
-        ConversationKey::Thread {
-            root: "t1@pulse.example".into(),
-        }
-    }
-
     #[test]
     fn a_direct_conversation_writes_to_its_peer() {
-        let key = ConversationKey::Direct {
-            peer: addr("anna@pulse.example"),
-        };
-        let r = recipients(&key, Some("Anna"), None, &[addr(OWNER)], &[]).unwrap();
+        let anna = mailbox("anna@pulse.example", Some("Anna"));
+        let r = recipients(Some(&anna), None, &[addr(OWNER)], &[]).unwrap();
         assert_eq!(r.to, vec![mailbox("anna@pulse.example", Some("Anna"))]);
         assert!(r.cc.is_empty() && r.bcc.is_empty());
     }
@@ -121,7 +109,7 @@ mod tests {
             &["cleo@pulse.example"],
             &[],
         );
-        let r = recipients(&thread(), None, Some(&received), &[addr(OWNER)], &[]).unwrap();
+        let r = recipients(None, Some(&received), &[addr(OWNER)], &[]).unwrap();
         assert_eq!(addresses(&r.to), ["anna@pulse.example"]);
         assert_eq!(
             addresses(&r.cc),
@@ -134,35 +122,33 @@ mod tests {
             &["cleo@pulse.example"],
             &[],
         );
-        let r = recipients(&thread(), None, Some(&sent), &[addr(OWNER)], &[]).unwrap();
+        let r = recipients(None, Some(&sent), &[addr(OWNER)], &[]).unwrap();
         assert_eq!(
             addresses(&r.to),
             ["anna@pulse.example", "ben@pulse.example"]
         );
         assert_eq!(addresses(&r.cc), ["cleo@pulse.example"]);
-        assert_eq!(recipients(&thread(), None, None, &[addr(OWNER)], &[]), None);
+        assert_eq!(recipients(None, None, &[addr(OWNER)], &[]), None);
     }
 
     #[test]
     fn reply_all_never_reveals_who_was_blind_copied() {
         let sent = stored(OWNER, &["anna@pulse.example"], &[], &["dana@pulse.example"]);
-        let r = recipients(&thread(), None, Some(&sent), &[addr(OWNER)], &[]).unwrap();
+        let r = recipients(None, Some(&sent), &[addr(OWNER)], &[]).unwrap();
         assert_eq!(addresses(&r.to), ["anna@pulse.example"]);
         assert!(r.cc.is_empty() && r.bcc.is_empty(), "{r:?}");
     }
 
     #[test]
     fn added_bcc_drops_the_owner_repeats_and_visible_recipients() {
-        let key = ConversationKey::Direct {
-            peer: addr("anna@pulse.example"),
-        };
+        let anna = mailbox("anna@pulse.example", None);
         let bcc = [
             mailbox("dana@pulse.example", None),
             mailbox("anna@pulse.example", None),
             mailbox(OWNER, None),
             mailbox("dana@pulse.example", Some("Dana")),
         ];
-        let r = recipients(&key, None, None, &[addr(OWNER)], &bcc).unwrap();
+        let r = recipients(Some(&anna), None, &[addr(OWNER)], &bcc).unwrap();
         assert_eq!(addresses(&r.bcc), ["dana@pulse.example"]);
     }
 
@@ -170,17 +156,15 @@ mod tests {
     fn a_thread_whose_newest_message_was_bcc_only_gives_a_bcc_only_reply() {
         let blind = stored(OWNER, &[], &[], &["dana@pulse.example"]);
         let bcc = [mailbox("dana@pulse.example", None)];
-        let r = recipients(&thread(), None, Some(&blind), &[addr(OWNER)], &bcc).unwrap();
+        let r = recipients(None, Some(&blind), &[addr(OWNER)], &bcc).unwrap();
         assert!(r.to.is_empty() && r.cc.is_empty());
         assert_eq!(addresses(&r.bcc), ["dana@pulse.example"]);
     }
 
     #[test]
     fn debug_shows_counts_only() {
-        let key = ConversationKey::Direct {
-            peer: addr("anna@pulse.example"),
-        };
-        let r = recipients(&key, Some("Anna"), None, &[addr(OWNER)], &[]).unwrap();
+        let anna = mailbox("anna@pulse.example", Some("Anna"));
+        let r = recipients(Some(&anna), None, &[addr(OWNER)], &[]).unwrap();
         assert!(!format!("{r:?}").contains("anna"));
     }
 }

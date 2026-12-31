@@ -7,7 +7,8 @@ use crate::context::use_strings;
 use crate::view::people::PersonRowView;
 
 /// A button with the person's avatar, name and address; `onchoose` when
-/// it is pressed. A person with no name shows the address once. `last` is
+/// it is pressed. A person with no name shows the address once, unless they
+/// have several. `last` is
 /// the day of the last message; `current` marks the one whose card shows.
 #[component]
 pub fn PersonRow(
@@ -16,6 +17,8 @@ pub fn PersonRow(
     #[props(default)] current: bool,
     onchoose: EventHandler<()>,
 ) -> Element {
+    let named = person.name.is_some() || !person.joined.is_empty();
+    let addresses = person.addresses().join(", ");
     rsx! {
         button {
             r#type: "button",
@@ -25,8 +28,8 @@ pub fn PersonRow(
             Avatar { initial: person.initial, tone: person.tone, size: AvatarSize::Header }
             span { class: "person-text",
                 span { class: "person-name", {person.title} }
-                if person.name.is_some() {
-                    span { class: "person-address", {person.address} }
+                if named {
+                    span { class: "person-address", {addresses} }
                 }
             }
             if let Some(last) = last {

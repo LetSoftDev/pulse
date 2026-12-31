@@ -3,6 +3,7 @@
 
 use dioxus::prelude::*;
 use pulse_core::model::AccountActivity;
+use pulse_core::views::PersonView;
 
 use super::encryption::annas_key;
 use super::fixtures::{NOW, account, letters_with_anna, people, people_views, zone};
@@ -11,7 +12,7 @@ use crate::context::use_strings;
 use crate::screens::{DesktopLayout, ForwardPane, NewChatPane, PeoplePane, Tab};
 use crate::view::key_check::person_key_rows;
 use crate::view::lock::ForwardLock;
-use crate::view::people::{new_chat_target, people_sections, person_card};
+use crate::view::people::{PersonRowView, new_chat_target, people_sections, person_card};
 use crate::view::timeline::QuoteView;
 
 pub(super) fn new_chat() -> Element {
@@ -129,8 +130,18 @@ pub(super) fn people_card() -> Element {
 }
 
 fn people_screen(chosen: bool) -> Element {
+    people_pane(&people_views(), chosen)
+}
+
+/// The tab with `people`, the first one's card shown.
+pub(super) fn people_pane(people: &[PersonView], chosen: bool) -> Element {
     let s = use_strings();
-    let sections = people_sections(&people_views(), NOW, &zone(), s);
+    let sections = people_sections(people, NOW, &zone(), s);
+    let first = sections.first().map(PersonRowView::addresses);
+    let keys = first.unwrap_or_default().into_iter();
+    let keys: Vec<_> = keys
+        .map(|address| (address, vec![annas_key(Some((chosen, false)))]))
+        .collect();
     let card = sections
         .first()
         .cloned()
@@ -144,7 +155,7 @@ fn people_screen(chosen: bool) -> Element {
                     sections,
                     card,
                     chosen,
-                    keys: person_key_rows(&[annas_key(Some((chosen, false)))], s),
+                    keys: person_key_rows(&keys, s),
                     notice: None,
                     onsearch: |_| {},
                     onchoose: |_| {},
@@ -152,6 +163,8 @@ fn people_screen(chosen: bool) -> Element {
                     onmessage: |_| {},
                     oncopy: |_| {},
                     onkey: |_| {},
+                    onjoin: |_| {},
+                    onseparate: |_| {},
                     onfile: |_| {},
                 }
             },

@@ -1,4 +1,5 @@
-//! Lines between bubbles: the day, the *New* marker and the subject.
+//! Lines between bubbles: the day, the *New* marker, the subject and the
+//! address.
 
 use dioxus::prelude::*;
 
@@ -25,6 +26,21 @@ pub fn SubjectLine(#[props(into)] subject: String) -> Element {
             title: "{subject}",
             dir: "auto",
             {subject.clone()}
+        }
+    }
+}
+
+/// Which address of the person the messages from here on are from or to.
+#[component]
+pub fn AddressLine(#[props(into)] address: String) -> Element {
+    let s = use_strings();
+    rsx! {
+        div {
+            class: "address-line",
+            role: "separator",
+            "aria-label": (s.address_line)(&address),
+            title: "{address}",
+            {address.clone()}
         }
     }
 }

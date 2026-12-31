@@ -321,6 +321,8 @@ strings! {
         link_others_left_out,
         /// Field: which of the user's addresses a message goes out from.
         from_address,
+        /// Field: which of a person's addresses a message goes to.
+        to_address,
         /// An empty people list.
         no_people,
         /// The *People* tab's search field.
@@ -546,6 +548,19 @@ strings! {
         move_to_newsletters,
         /// Chat action: let Pulse choose the category again.
         sort_automatically,
+        /// Chat action, and a button on a person's card: join the chat with
+        /// the one of another address of theirs (asks which).
+        join_with,
+        /// What picking someone in that dialog does.
+        join_text,
+        /// The question's button.
+        join_confirm,
+        /// In the question: one of the two is blocked, and will not be.
+        join_unblocks,
+        /// Nobody can be joined with the user.
+        join_own_address,
+        /// Button beside an address of a person: a chat of its own again.
+        separate,
         /// Chat action: block the person the chat is with (asks first).
         block,
         /// Button and chat action: take a block back.
@@ -1199,6 +1214,9 @@ strings! {
         saved_to: fn(&str) -> String,
         /// "Subject: Invoice": the line over a message, for screen readers.
         subject_line: fn(&str) -> String,
+        /// "Messages with anna@home.example": the line over the messages of
+        /// one address of a person, for screen readers.
+        address_line: fn(&str) -> String,
         /// "Forwarded from Karol": a forwarded message's card, for screen
         /// readers.
         forwarded_from: fn(&str) -> String,
@@ -1250,6 +1268,23 @@ strings! {
         /// "Remove me@example.com": the accessible name of the *Remove*
         /// button of an account or of a sender whose images load.
         remove_account_named: fn(&str) -> String,
+        /// Title of the dialog that joins a person's chats, by their name.
+        join_title: fn(&str) -> String,
+        /// "Merge “Anna” and “Anna Novak”?": the question's title.
+        join_question: fn(&str, &str) -> String,
+        /// What happens; the chat keeps this name.
+        join_question_text: fn(&str) -> String,
+        /// The addresses, separated by commas, whose mail is in one chat then.
+        join_addresses: fn(&str) -> String,
+        /// "Copy anna@home.example": the accessible name of the button.
+        copy_named: fn(&str) -> String,
+        /// "Show the key of anna@home.example": the accessible name of the
+        /// button.
+        key_open_named: fn(&str) -> String,
+        /// "Separate anna@home.example": the accessible name of the button.
+        separate_named: fn(&str) -> String,
+        /// In a question about a person: the addresses it goes for.
+        every_address: fn(&str) -> String,
         /// "Block news@shop.example?": the question's title.
         block_question: fn(&str) -> String,
         /// "Unblock news@shop.example": the accessible name of the button in

@@ -8,8 +8,8 @@ use std::fmt;
 use async_trait::async_trait;
 
 use crate::model::{
-    Account, ArchivedContact, Contact, ConversationKey, Draft, DraftAttachment, OwnKey,
-    PendingChoice, Settings,
+    Account, ArchivedContact, Contact, ConversationKey, Draft, DraftAttachment, JoinedAddress,
+    OwnKey, PendingChoice, Settings,
 };
 use crate::{AccountId, CoreError, CoreResult, EmailAddress, Mailbox, Timestamp};
 
@@ -21,14 +21,15 @@ pub trait ArchiveRepo: Send + Sync {
     /// [`Contact::sort_key`]; for those accounts, what the user
     /// set for each conversation ([`PendingChoice::of`]) and the pending
     /// choices not used yet; and their drafts with the key and
-    /// title of their conversation; and the blocked senders. Choices and
+    /// title of their conversation; the blocked senders; and the joined
+    /// addresses. Choices and
     /// drafts come in no particular order.
     async fn archive_rows(&self) -> CoreResult<ArchiveRows>;
 
     /// Writes `rows` in one transaction: the settings are replaced; the
     /// accounts and contacts inserted (an address listed twice keeps the
-    /// first name given); the senders blocked, but for the addresses of the
-    /// accounts; the choices stored as pending (one per account and key, the
+    /// first name given); the senders blocked and the addresses
+    /// joined, but for those of the accounts; the choices stored as pending (one per account and key, the
     /// last wins); and for every non-empty draft its
     /// conversation is created (title from the draft, created at `now`,
     /// taking a pending choice for its key) and the draft saved with no
@@ -55,6 +56,8 @@ pub struct ArchiveRows {
     pub drafts: Vec<DraftRow>,
     /// The blocked senders.
     pub blocked: Vec<EmailAddress>,
+    /// The addresses joined to others, in the order they were joined.
+    pub joined: Vec<JoinedAddress>,
 }
 
 /// A stored draft with what identifies its conversation across an import.
@@ -85,13 +88,17 @@ pub struct RestoreRows {
     pub keys: Vec<OwnKey>,
     /// The blocked senders.
     pub blocked: Vec<EmailAddress>,
+    /// The addresses joined to others, in the order they were joined.
+    pub joined: Vec<JoinedAddress>,
 }
 
 impl RestoreRows {
     /// The checks of [`ArchiveRepo::restore`] that need no stored data:
     /// `Validation` if two accounts share an id or an address of the user, a choice or
     /// a draft names an account not in [`Self::accounts`], or two drafts
-    /// share a conversation (account and key).
+    /// share a conversation (account and key), or one address is joined
+    /// to two, or to one that is joined itself, or has a choice or a draft of
+    /// its own, or is blocked without the other addresses of its person.
     pub fn check(&self) -> CoreResult<()> {
         for (index, account) in self.accounts.iter().enumerate() {
             if self.accounts[..index]
@@ -120,6 +127,25 @@ impl RestoreRows {
                     "two drafts in the export share a conversation".into(),
                 ));
             }
+        }
+        let is_joined = |address: &EmailAddress| self.joined.iter().any(|j| j.address == *address);
+        let keys = self.choices.iter().map(|choice| &choice.key);
+        let mut keys = keys.chain(self.drafts.iter().map(|draft| &draft.key));
+        let twice = |(index, joined): (usize, &JoinedAddress)| {
+            let mut before = self.joined[..index].iter();
+            before.any(|other| other.address == joined.address)
+        };
+        let is_blocked = |address: &EmailAddress| self.blocked.contains(address);
+        let blocked_apart =
+            |joined: &JoinedAddress| is_blocked(&joined.address) != is_blocked(&joined.main);
+        if self.joined.iter().any(|joined| is_joined(&joined.main))
+            || self.joined.iter().enumerate().any(twice)
+            || keys.any(|key| key.peer().is_some_and(is_joined))
+            || self.joined.iter().any(blocked_apart)
+        {
+            return Err(CoreError::Validation(
+                "the export joins addresses that cannot be".into(),
+            ));
         }
         Ok(())
     }
@@ -154,6 +180,7 @@ impl fmt::Debug for ArchiveRows {
             .field("choices", &self.choices.len())
             .field("drafts", &self.drafts.len())
             .field("blocked", &self.blocked.len())
+            .field("joined", &self.joined.len())
             .finish_non_exhaustive()
     }
 }
@@ -175,6 +202,7 @@ impl fmt::Debug for RestoreRows {
             .field("choices", &self.choices.len())
             .field("drafts", &self.drafts.len())
             .field("blocked", &self.blocked.len())
+            .field("joined", &self.joined.len())
             .finish_non_exhaustive()
     }
 }
@@ -240,6 +268,7 @@ mod tests {
             attachments: vec![attachment()],
             updated_at: Timestamp::from_millis(1),
             from: None,
+            to: None,
             unsigned: false,
         };
         let choice = PendingChoice {
@@ -262,6 +291,7 @@ mod tests {
                 draft,
             }],
             blocked: vec![addr("secret@pulse.example")],
+            joined: Vec::new(),
         };
         let restored = RestoreRows {
             settings: Settings::default(),
@@ -281,6 +311,7 @@ mod tests {
             }],
             keys: Vec::new(),
             blocked: vec![addr("secret@pulse.example")],
+            joined: Vec::new(),
         };
         let debugs = [
             format!("{read:?}"),

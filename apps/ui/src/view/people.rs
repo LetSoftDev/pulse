@@ -4,7 +4,7 @@
 
 use jiff::tz::TimeZone;
 use pulse_core::model::Contact;
-use pulse_core::views::{ContactKind, Correspondence, PersonView};
+use pulse_core::views::{ChatListItem, ContactKind, Correspondence, PersonView};
 use pulse_core::{AttachmentId, EmailAddress, Timestamp};
 
 use crate::i18n::Strings;
@@ -17,6 +17,8 @@ use crate::view::format::{date, file_size, recent_day};
 pub struct PersonRowView {
     /// The address a chat with them goes to.
     pub address: String,
+    /// The other addresses the user joined to it.
+    pub joined: Vec<String>,
     /// The name seen in their mail, if any.
     pub name: Option<String>,
     /// What the row shows in bold: the name, else the address.
@@ -27,24 +29,55 @@ pub struct PersonRowView {
     pub tone: AvatarTone,
 }
 
+impl PersonRowView {
+    /// The person with `address` and the ones `joined` to it.
+    #[must_use]
+    pub fn new(address: String, name: Option<String>, joined: Vec<String>) -> Self {
+        let name = name.map(|name| name.trim().to_owned());
+        let name = name.filter(|name| !name.is_empty());
+        let title = name.clone().unwrap_or_else(|| address.clone());
+        Self {
+            initial: initial(&title),
+            tone: tone_for(&address),
+            address,
+            joined,
+            name,
+            title,
+        }
+    }
+
+    /// Every address of theirs, the main one first.
+    #[must_use]
+    pub fn addresses(&self) -> Vec<String> {
+        let main = std::iter::once(&self.address);
+        main.chain(&self.joined).cloned().collect()
+    }
+}
+
 /// The row of `contact`.
 #[must_use]
 pub fn person_row(contact: &Contact) -> PersonRowView {
-    let address = contact.address.as_str().to_owned();
-    let name = contact
-        .name
-        .as_deref()
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .map(str::to_owned);
-    let title = name.clone().unwrap_or_else(|| address.clone());
-    PersonRowView {
-        initial: initial(&title),
-        tone: tone_for(&address),
-        address,
-        name,
-        title,
-    }
+    PersonRowView::new(
+        contact.address.to_string(),
+        contact.name.clone(),
+        Vec::new(),
+    )
+}
+
+/// The row of `person`, with every address of theirs.
+#[must_use]
+pub fn listed_person(person: &PersonView) -> PersonRowView {
+    let joined = person.joined.iter().map(ToString::to_string).collect();
+    let contact = &person.contact;
+    PersonRowView::new(contact.address.to_string(), contact.name.clone(), joined)
+}
+
+/// The person `chat` is with, by the name it has; `None` for a thread.
+#[must_use]
+pub fn chat_person(chat: &ChatListItem) -> Option<PersonRowView> {
+    let address = chat.peer.as_ref()?.to_string();
+    let joined = chat.joined.iter().map(ToString::to_string).collect();
+    Some(PersonRowView::new(address, chat.title.clone(), joined))
 }
 
 /// The most rows the *People* tab shows of a section: a mailbox can hold
@@ -116,7 +149,7 @@ pub fn people_sections(
     let mut groups: Vec<LetterGroup> = Vec::new();
     for view in people.iter().take(SHOWN) {
         let listed = ListedPerson {
-            person: person_row(&view.contact),
+            person: listed_person(view),
             last: view.last_message_at.map(|at| recent_day(at, now, tz, s)),
         };
         let letter = listed.person.initial.clone();
@@ -134,7 +167,7 @@ pub fn people_sections(
         services: services
             .iter()
             .take(SHOWN)
-            .map(|view| person_row(&view.contact))
+            .map(|view| listed_person(view))
             .collect(),
         service_count: services.len(),
     }
@@ -220,6 +253,7 @@ mod tests {
             },
             kind,
             last_message_at: Some(at(-14, 10, 0)),
+            joined: Vec::new(),
         }
     }
 

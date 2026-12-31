@@ -29,11 +29,13 @@ impl SendService {
             draft_revision: None,
             send_at: None,
             from: None,
+            to: None,
             unsigned: false,
         };
         let shown = self.recipients(&request).await?;
         request.encrypted = shown.lock.is_some_and(|lock| lock.closed);
         request.from = Some(shown.from);
+        request.to = shown.to;
         self.send(request).await
     }
 }

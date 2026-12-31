@@ -50,6 +50,7 @@ async fn a_chat_goes_to_trash_with_its_draft_and_others_stay() {
         }],
         updated_at: Timestamp::from_millis(1),
         from: None,
+        to: None,
         unsigned: false,
     };
     f.store.save_draft(&draft).await.unwrap();

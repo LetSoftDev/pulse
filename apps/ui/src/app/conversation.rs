@@ -29,6 +29,7 @@ use crate::components::{BlockedLine, FileRequest};
 use crate::context::{use_strings, use_window_focus};
 use crate::i18n::{Strings, error_text};
 use crate::screens::ConversationPane;
+use crate::view::addresses;
 use crate::view::authors;
 use crate::view::blocked::{BlockOffer, without_reply};
 use crate::view::chat_menu::{ChatAction, chat_actions};
@@ -103,12 +104,14 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
     let own = account.own_addresses();
     let (now, tz) = (env.clock.now(), &env.time_zone);
     let thread = item.peer.is_none();
+    let person: Vec<_> = item.peer.iter().chain(&item.joined).cloned().collect();
     let (items, reply, open_answer, has_incoming) = {
         let messages = pages.messages.read();
         let new_from = (pages.new_from)().flatten();
         let mut items = build(&messages, new_from, now, tz, s);
         let locked = lock::is_closed(state, id);
         let title = item.title.as_deref().unwrap_or_default();
+        addresses::fill(&mut items, &messages, &person);
         subjects::fill(&mut items, &messages, title, locked);
         photos::fill(&mut items, &previews.photos.read());
         let invitations = previews.invitations.read();
@@ -156,7 +159,7 @@ pub fn ConversationContainer(id: ConversationId, accounts: Vec<AccountView>) -> 
                 if item.blocked {
                     BlockedLine { onunblock: move |()| on.chat.call(ChatAction::Unblock) }
                 } else {
-                    ComposerContainer { conversation: id, account: item.account_id, own, thread, reply, answers_encrypted: open_answer }
+                    ComposerContainer { conversation: id, account: item.account_id, own, person, thread, reply, answers_encrypted: open_answer }
                 }
             },
             onchat: on.chat,

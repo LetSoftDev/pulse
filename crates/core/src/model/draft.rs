@@ -30,6 +30,10 @@ pub struct Draft {
     /// `None` for the one the conversation goes on with
     /// ([`sender`](crate::rules::sender)).
     pub from: Option<EmailAddress>,
+    /// Which address of the person it goes to (ADR 0036), if the user chose,
+    /// or the chats of two addresses became one; `None` for the one the
+    /// conversation goes on with ([`receiver`](crate::rules::receiver)).
+    pub to: Option<EmailAddress>,
     /// Whether the user took the signature off.
     pub unsigned: bool,
     /// When the draft was last saved. Also its revision: sending clears
@@ -63,7 +67,9 @@ impl Draft {
     /// `self` with `returned` added after it: the text of a cancelled send
     /// coming back to a composer that already holds text. Nothing is lost:
     /// the texts are joined by a blank line, the files appended, and the
-    /// reply target and the sender kept unless `self` has none.
+    /// reply target, the sender and the receiver kept unless `self` has none.
+    /// With the reply target of `returned` comes its receiver: the answer goes
+    /// to who wrote that message.
     #[must_use]
     pub fn merged_with(mut self, returned: Self) -> Self {
         self.body_text = match (
@@ -74,7 +80,10 @@ impl Draft {
             (false, true) => self.body_text,
             (false, false) => format!("{}\n\n{}", self.body_text, returned.body_text),
         };
-        self.reply_to = self.reply_to.or(returned.reply_to);
+        if self.reply_to.is_none() && returned.reply_to.is_some() {
+            self.reply_to = returned.reply_to;
+            self.to = None;
+        }
         for mailbox in returned.bcc {
             if !self.bcc.iter().any(|m| m.address == mailbox.address) {
                 self.bcc.push(mailbox);
@@ -82,6 +91,7 @@ impl Draft {
         }
         self.attachments.extend(returned.attachments);
         self.from = self.from.or(returned.from);
+        self.to = self.to.or(returned.to);
         self.unsigned |= returned.unsigned;
         self.updated_at = self.updated_at.max(returned.updated_at);
         self
@@ -131,6 +141,7 @@ mod tests {
                 })
                 .collect(),
             from: None,
+            to: None,
             unsigned: false,
             updated_at: Timestamp::from_millis(1),
         }
@@ -174,9 +185,13 @@ mod tests {
         let address = |text| Some(EmailAddress::parse(text).unwrap());
         let mut returned = draft("sent", 0);
         returned.from = address("work@pulse.example");
+        returned.to = address("anna@work.example");
         returned.unsigned = true;
         let merged = draft("typing", 0).merged_with(returned.clone());
-        assert_eq!(merged.from, returned.from);
+        assert_eq!(
+            (merged.from, merged.to),
+            (returned.from.clone(), returned.to.clone())
+        );
         assert!(merged.unsigned);
         let mut typing = draft("typing", 0);
         typing.from = address("shop@pulse.example");

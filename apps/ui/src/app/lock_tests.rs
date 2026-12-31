@@ -143,6 +143,7 @@ async fn nothing_is_sent_before_the_lock_is_known() {
         chat: ConversationId::new(),
         lock: None,
         from: fake.world.account.address.clone(),
+        to: None,
         asked: Addressed::default(),
     };
     for unknown in [None, Some(elsewhere)] {

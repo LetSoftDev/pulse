@@ -2,9 +2,10 @@
 //! of the original go along.
 
 use crate::facade::Pulse;
-use crate::model::MessageStatus;
-use crate::ports::{MimeCodec, OutboxRepo};
+use crate::model::{Account, MessageStatus};
+use crate::ports::{AccountRepo, MimeCodec, OutboxRepo};
 use crate::services::SendRequest;
+use crate::testing::fixtures::addr;
 use crate::testing::{FakeCore, FakeMimeCodec};
 use crate::{ConversationId, CoreError, MessageId};
 
@@ -34,6 +35,7 @@ fn forward(original: MessageId, to: ConversationId) -> SendRequest {
         draft_revision: None,
         send_at: None,
         from: None,
+        to: None,
         unsigned: false,
     }
 }
@@ -61,6 +63,25 @@ async fn a_forward_carries_the_originals_files_and_needs_no_text() {
         .await
         .unwrap();
     assert_eq!(content, b"%PDF");
+}
+
+/// Every address of the user's own stands for "Notes to self".
+#[tokio::test]
+async fn a_message_is_forwarded_to_another_address_of_ones_own() {
+    let (fake, original, _) = fixture().await;
+    let alias = addr("me@other.example");
+    let account = Account {
+        aliases: vec![alias.clone()],
+        ..fake.world.account.clone()
+    };
+    fake.world.store.update_account(&account).await.unwrap();
+    let to = alias.to_string();
+    let notes = fake.core.start_chat(account.id, to, None).await.unwrap();
+    let request = SendRequest {
+        to: Some(alias),
+        ..forward(original, notes)
+    };
+    fake.core.send_message(request).await.unwrap();
 }
 
 #[tokio::test]

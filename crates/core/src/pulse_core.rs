@@ -19,9 +19,9 @@ use crate::ports::{
 use crate::rules::LockState;
 use crate::services::{
     AccountPorts, AccountService, AttachmentService, BlockService, ConversationService,
-    CredentialService, DecryptService, DeleteService, DraftService, ExportService, KeyService,
-    MailReader, MailWriter, NoticeService, OriginalService, ReminderService, SendRequest,
-    SendService, UnsubscribeService, find_servers, people,
+    CredentialService, DecryptService, DeleteService, DraftService, ExportService, JoinService,
+    KeyService, MailReader, MailWriter, NoticeService, OriginalService, ReminderService,
+    SendRequest, SendService, UnsubscribeService, find_servers, people,
 };
 use crate::views::{
     AccountView, Addressing, ChatListItem, ChatListQuery, Correspondence, ExportFile, FileItem,
@@ -87,6 +87,7 @@ pub struct PulseCore {
     originals: OriginalService,
     deletes: DeleteService,
     blocks: BlockService,
+    joins: JoinService,
     conversations: ConversationService,
     notices: NoticeService,
     reminders: ReminderService,
@@ -177,6 +178,7 @@ impl PulseCore {
             ),
             deletes: DeleteService::new(store.clone(), blobs.clone(), sessions, events.clone()),
             blocks: BlockService::new(store.clone(), events.clone()),
+            joins: JoinService::new(store.clone(), events.clone(), notifier.clone()),
             conversations: ConversationService::new(store.clone(), clock.clone(), events.clone()),
             notices: NoticeService::new(store.clone(), notifier.clone()),
             reminders: ReminderService::new(store.clone(), clock.clone(), events.clone()),
@@ -599,6 +601,14 @@ impl Pulse for PulseCore {
 
     async fn unblock_sender(&self, address: EmailAddress) -> CoreResult<()> {
         self.blocks.unblock(&address).await
+    }
+
+    async fn join_addresses(&self, address: EmailAddress, other: EmailAddress) -> CoreResult<()> {
+        self.joins.join(&address, &other).await
+    }
+
+    async fn separate_address(&self, address: EmailAddress) -> CoreResult<()> {
+        self.joins.separate(&address).await
     }
 
     async fn embedded_images(&self, message: MessageId) -> CoreResult<EmbeddedImages> {

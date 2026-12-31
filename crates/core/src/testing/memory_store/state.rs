@@ -5,10 +5,11 @@ use std::collections::{BTreeSet, HashMap};
 
 use crate::model::{
     Account, Attachment, Contact, Conversation, ConversationKey, Draft, Folder, FolderCursor,
-    ImageSender, Lock, Message, MessageLocation, OutboxJob, OwnKey, PeerKey, PendingChoice,
-    Settings, UnreadableMessage,
+    ImageSender, JoinedAddress, Lock, Message, MessageLocation, OutboxJob, OwnKey, PeerKey,
+    PendingChoice, Settings, UnreadableMessage,
 };
 use crate::ports::Typed;
+use crate::rules::main_address;
 use crate::{
     AccountId, AttachmentId, ContactId, ConversationId, CoreError, CoreResult, EmailAddress,
     Mailbox, MessageId, OutboxJobId, Timestamp,
@@ -41,6 +42,8 @@ pub(super) struct State {
     pub(super) image_senders: Vec<ImageSender>,
     /// Blocked senders (the SQLite store's `blocked_senders`).
     pub(super) blocked: BTreeSet<EmailAddress>,
+    /// Joined addresses (the SQLite store's `joined_addresses`).
+    pub(super) joined: Vec<JoinedAddress>,
     /// The user's keys (the SQLite store's `own_keys`).
     pub(super) own_keys: Vec<OwnKey>,
     /// Other people's keys (the SQLite store's `peer_keys`).
@@ -127,9 +130,19 @@ impl State {
         peer.name.clone()
     }
 
+    /// `key`, or the one of the person whom its address was joined to.
+    pub(super) fn person_key(&self, key: &ConversationKey) -> ConversationKey {
+        let main = |peer| main_address(&self.joined, peer).clone();
+        match key.peer() {
+            Some(peer) => ConversationKey::Direct { peer: main(peer) },
+            None => key.clone(),
+        }
+    }
+
     /// Index of the conversation with `key`, created if missing. The one
     /// place conversations are created: a new one takes the pending
-    /// choice for its key, which is used up.
+    /// choice for its key, which is used up. A joined address means the chat
+    /// of its person.
     pub(super) fn conversation_index(
         &mut self,
         account: AccountId,
@@ -137,6 +150,17 @@ impl State {
         title: Option<String>,
         now: Timestamp,
     ) -> usize {
+        let (key, title) = match key.peer() {
+            Some(peer) if main_address(&self.joined, peer) != peer => {
+                let main = main_address(&self.joined, peer).clone();
+                let nameless = |address: &EmailAddress| Mailbox::new(address.clone(), None);
+                let name = self.upsert_contact(&nameless(&main));
+                let name = name.or_else(|| self.upsert_contact(&nameless(peer)));
+                let title = Mailbox::new(main.clone(), name).display_name().to_owned();
+                (&ConversationKey::Direct { peer: main }, Some(title))
+            }
+            _ => (key, title),
+        };
         if let Some(index) = self
             .conversations
             .iter()
@@ -188,8 +212,9 @@ impl State {
                 ConversationKey::Thread { .. } => None,
             })
             .collect();
+        let joined = &self.joined;
         self.contacts
-            .retain(|contact| peers.contains(&contact.address));
+            .retain(|contact| peers.contains(main_address(joined, &contact.address)));
     }
 }
 

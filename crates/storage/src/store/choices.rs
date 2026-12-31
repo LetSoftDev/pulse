@@ -3,11 +3,13 @@
 //! new conversation is made, which takes them.
 
 use pulse_core::model::{Category, Conversation, ConversationKey, Lock, PendingChoice};
-use pulse_core::{AccountId, Timestamp};
+use pulse_core::{AccountId, EmailAddress, Mailbox, Timestamp};
 use rusqlite::{Connection, Row, params};
 
 use super::blocked_senders::is_blocked;
 use super::codec::{enum_value, first_row, parse, text};
+use super::contacts::upsert_contact;
+use super::joined_addresses::{main_of, person_key};
 use super::rows::{came_at, lock, reminder};
 use crate::StorageError;
 
@@ -17,7 +19,7 @@ use crate::StorageError;
 /// `key` and deletes it, in the caller's transaction.
 /// The caller applies its first message after this, so the manual
 /// category is not recomputed away. A chat with a blocked sender begins in
-/// the archive.
+/// the archive. For a joined address it is the one with its person.
 pub(super) fn new_conversation(
     conn: &Connection,
     account: AccountId,
@@ -25,6 +27,17 @@ pub(super) fn new_conversation(
     title: Option<String>,
     now: Timestamp,
 ) -> Result<Conversation, StorageError> {
+    let main = match key.peer() {
+        Some(peer) => main_of(conn, peer)?.map(|main| (main, peer.clone())),
+        None => None,
+    };
+    let (key, title) = match main {
+        Some((main, peer)) => {
+            let title = person_title(conn, &main, peer)?;
+            (ConversationKey::Direct { peer: main }, Some(title))
+        }
+        None => (key, title),
+    };
     let chosen = take_pending_choice(conn, account, &key)?;
     let mut conversation = Conversation::new(account, key, title, now);
     if let Some(choice) = chosen {
@@ -38,6 +51,21 @@ pub(super) fn new_conversation(
     Ok(conversation)
 }
 
+/// The name of the person whose main address is `main`; if it has none, the
+/// one that `peer`, joined to it, has.
+fn person_title(
+    conn: &Connection,
+    main: &EmailAddress,
+    peer: EmailAddress,
+) -> Result<String, StorageError> {
+    let mut name = upsert_contact(conn, &Mailbox::new(main.clone(), None))?;
+    if name.is_none() {
+        name = upsert_contact(conn, &Mailbox::new(peer, None))?;
+    }
+    let person = Mailbox::new(main.clone(), name);
+    Ok(person.display_name().to_owned())
+}
+
 const TAKE_CHOICE_SQL: &str = "\
     DELETE FROM conversation_choices
     WHERE account_id = ?1 AND key_kind = ?2 AND key_value = ?3
@@ -45,7 +73,7 @@ const TAKE_CHOICE_SQL: &str = "\
               remind_at, remind_set_at, remind_came_at, lock";
 
 /// Deletes the pending choice for `key` and returns it.
-fn take_pending_choice(
+pub(super) fn take_pending_choice(
     conn: &Connection,
     account: AccountId,
     key: &ConversationKey,
@@ -65,6 +93,7 @@ pub(super) fn lock_of(
     account: AccountId,
     key: &ConversationKey,
 ) -> Result<Option<Lock>, StorageError> {
+    let key = person_key(conn, key)?;
     let found = first_row(
         &mut conn.prepare_cached(
             "SELECT lock FROM conversations

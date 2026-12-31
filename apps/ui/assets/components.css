@@ -612,7 +612,8 @@ a.btn-primary {
   color: var(--muted);
 }
 
-.subject {
+.subject,
+.address-line {
   align-self: center;
   max-width: 100%;
   font: var(--text-meta-strong);
@@ -620,6 +621,10 @@ a.btn-primary {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.address-line {
+  font: var(--text-meta);
 }
 
 .new-marker {
@@ -1408,9 +1413,9 @@ a.btn-primary {
   overflow-wrap: anywhere;
 }
 
-/* Which address it goes out from, above the text, and the signature under it. */
+/* Which addresses it goes out from and to, above the text, and the signature under it. */
 
-.composer-sender {
+.composer-address {
   display: flex;
   align-items: center;
   gap: var(--gap-s);
@@ -1420,7 +1425,7 @@ a.btn-primary {
   color: var(--muted);
 }
 
-.composer-sender .pill-select {
+.composer-address .pill-select {
   flex: 0 1 auto;
   min-width: 0;
 }
@@ -2458,6 +2463,11 @@ a.btn-primary {
   flex-direction: column;
   gap: var(--gap-s);
   font: var(--text-body);
+}
+
+/* The list under it scrolls instead. */
+.dialog-text:has(~ .join-people) {
+  flex: none;
 }
 
 /* A host or a subject may be one very long word. */

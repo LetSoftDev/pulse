@@ -85,6 +85,7 @@ async fn the_draft_of_the_chat_stays() {
         bcc: Vec::new(),
         attachments: Vec::new(),
         from: None,
+        to: None,
         unsigned: false,
         updated_at: Timestamp::from_millis(2_000),
     };

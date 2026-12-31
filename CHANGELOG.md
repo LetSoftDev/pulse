@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- One chat for a person with several addresses: *Merge with…* in the chat's menu or on the
+  person's card. The mail of both addresses is then in one chat, old mail too, and a line
+  shows where the address changes. *To* above the message says which address the answer
+  goes to and changes it. *Separate* on the card in *People* undoes it. Nothing changes on
+  the mail server.
 - Meeting invitations show as a card in the chat: what, when in your time zone, where and
   who invites. *Open in calendar* hands the meeting to your calendar app, without the
   sender's alarms and attachments; you save it there yourself. A cancelled meeting and one

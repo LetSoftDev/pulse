@@ -12,16 +12,16 @@ use async_trait::async_trait;
 use block2::RcBlock;
 use objc2::rc::autoreleasepool;
 use objc2::runtime::Bool;
-use objc2_foundation::{NSBundle, NSError, NSString};
+use objc2_foundation::{NSArray, NSBundle, NSError, NSString};
 use objc2_user_notifications::{
     UNAuthorizationOptions, UNMutableNotificationContent, UNNotificationRequest,
     UNUserNotificationCenter,
 };
-use pulse_core::CoreResult;
 use pulse_core::model::Notice;
 use pulse_core::ports::Notifier;
+use pulse_core::{ConversationId, CoreResult};
 
-use crate::responses::{Buttons, identifier};
+use crate::responses::{Buttons, identifier, identifiers_of};
 use crate::{NoticeTexts, OnNoticeResponse, SharedNoticeTexts, render};
 
 /// Shows notices in the macOS Notification Center.
@@ -71,6 +71,13 @@ impl Notifier for DesktopNotifier {
             return Ok(());
         }
         show(&notice, &self.texts.current());
+        Ok(())
+    }
+
+    async fn withdraw(&self, conversations: &[ConversationId]) -> CoreResult<()> {
+        if self.bundled {
+            withdraw(conversations);
+        }
         Ok(())
     }
 
@@ -134,6 +141,18 @@ fn show(notice: &Notice, texts: &NoticeTexts) {
     });
 }
 
+/// Removes the notices about `conversations`; returns at once.
+fn withdraw(conversations: &[ConversationId]) {
+    autoreleasepool(|_| {
+        let ids = conversations.iter().flat_map(|id| identifiers_of(*id));
+        let ids: Vec<_> = ids.map(|id| NSString::from_str(&id)).collect();
+        let ids = NSArray::from_retained_slice(&ids);
+        let center = UNUserNotificationCenter::currentNotificationCenter();
+        center.removeDeliveredNotificationsWithIdentifiers(&ids);
+        center.removePendingNotificationRequestsWithIdentifiers(&ids);
+    });
+}
+
 /// Removes Pulse's notices from the Notification Center and the ones
 /// not yet shown; returns at once.
 fn withdraw_all() {
@@ -147,8 +166,6 @@ fn withdraw_all() {
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
-
-    use pulse_core::ConversationId;
 
     use super::*;
     use crate::NoticeTexts;

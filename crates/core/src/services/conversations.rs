@@ -5,6 +5,7 @@ use std::sync::Arc;
 use crate::events::{CoreEvent, EventBus};
 use crate::model::{Category, CategorySource, Message};
 use crate::ports::{Clock, Store};
+use crate::rules::joined_to;
 use crate::views::{ChatListItem, ChatListQuery, preview_of};
 use crate::{AccountId, ConversationId, CoreError, CoreResult, EmailAddress, Mailbox, MessageId};
 
@@ -77,10 +78,14 @@ impl ConversationService {
         let newest = self.store.messages_page(id, None, 1).await?.pop();
         let blocked = self.store.blocked_senders().await?;
         let peer = conversation.key.peer().cloned();
+        let joined = self.store.joined_addresses().await?;
         Ok(ChatListItem {
             conversation_id: conversation.id,
             account_id: conversation.account_id,
             title: conversation.title,
+            joined: peer
+                .as_ref()
+                .map_or_else(Vec::new, |peer| joined_to(&joined, peer)),
             blocked: peer.as_ref().is_some_and(|peer| blocked.contains(peer)),
             peer,
             category: conversation.category,

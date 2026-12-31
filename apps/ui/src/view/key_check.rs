@@ -33,6 +33,10 @@ impl From<&Fingerprint> for KeyNumber {
 /// The key of a person in their card, for one account of the user.
 #[derive(Clone, PartialEq, Eq)]
 pub struct PersonKeyRow {
+    /// The address of theirs it is about.
+    pub address: String,
+    /// Whether they have several, to tell apart.
+    pub names_address: bool,
     /// The account.
     pub account: AccountId,
     /// Its address, if there are several to tell apart.
@@ -43,9 +47,21 @@ pub struct PersonKeyRow {
     pub attention: bool,
 }
 
-/// The rows of a person's card.
+/// The rows of a person's card, from the keys of each address of theirs.
 #[must_use]
-pub fn person_key_rows(keys: &[PersonKeys], s: &Strings) -> Vec<PersonKeyRow> {
+pub fn person_key_rows(person: &[(String, Vec<PersonKeys>)], s: &Strings) -> Vec<PersonKeyRow> {
+    let several = person.len() > 1;
+    let rows = person.iter().flat_map(|(address, keys)| {
+        let rows = address_key_rows(address, keys, s).into_iter();
+        rows.map(move |row| PersonKeyRow {
+            names_address: several,
+            ..row
+        })
+    });
+    rows.collect()
+}
+
+fn address_key_rows(address: &str, keys: &[PersonKeys], s: &Strings) -> Vec<PersonKeyRow> {
     let rows = keys.iter().map(|key| {
         let (status, attention) = match &key.known {
             _ if key.offered.is_some() => (s.key_changed, true),
@@ -55,6 +71,8 @@ pub fn person_key_rows(keys: &[PersonKeys], s: &Strings) -> Vec<PersonKeyRow> {
             Some(_) => (s.key_not_compared, false),
         };
         PersonKeyRow {
+            address: address.to_owned(),
+            names_address: false,
             account: key.account,
             account_address: (keys.len() > 1).then(|| key.account_address.as_str().to_owned()),
             status,
@@ -128,9 +146,16 @@ mod tests {
 
     #[test]
     fn the_card_says_how_things_stand() {
+        let rows = |keys: &[PersonKeys], addresses: &[&str]| {
+            let of = |address: &&str| ((*address).to_owned(), keys.to_vec());
+            let person: Vec<_> = addresses.iter().map(of).collect();
+            person_key_rows(&person, &EN)
+        };
+        let (anna, home) = ("anna@pulse.example", "anna@home.example");
         let row = |keys: &PersonKeys| {
-            let rows = person_key_rows(std::slice::from_ref(keys), &EN);
+            let rows = rows(std::slice::from_ref(keys), &[anna]);
             assert!(rows[0].account_address.is_none(), "one account");
+            assert!(!rows[0].names_address, "one address");
             (rows[0].status, rows[0].attention)
         };
         let nobody = PersonKeys {
@@ -145,10 +170,13 @@ mod tests {
         for state in [KeyState::Revoked, KeyState::Unusable] {
             assert_eq!(row(&keys(state, true, false)), (EN.key_unusable, true));
         }
-        let two = [nobody.clone(), nobody];
-        let rows = person_key_rows(&two, &EN);
-        let named = rows.iter().all(|row| row.account_address.is_some());
+        let two = rows(&[nobody.clone(), nobody.clone()], &[anna]);
+        let named = two.iter().all(|row| row.account_address.is_some());
         assert!(named, "which account it is about");
+        let two = rows(&[nobody], &[anna, home]);
+        let named: Vec<_> = two.iter().map(|row| row.address.as_str()).collect();
+        assert_eq!(named, [anna, home]);
+        assert!(two.iter().all(|row| row.names_address));
     }
 
     #[test]

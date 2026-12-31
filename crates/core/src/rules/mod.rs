@@ -11,6 +11,7 @@ mod lock;
 mod mailto;
 mod message_id;
 mod parties;
+mod person;
 mod recipients;
 mod reply;
 mod same_message;
@@ -31,6 +32,10 @@ pub use message_id::{
     resolve_message_id,
 };
 pub use parties::Parties;
+pub use person::{
+    addresses_of, correspondent, join_addresses, joined_to, main_address, receiver,
+    separate_address,
+};
 pub use recipients::{Recipients, recipients};
 pub use reply::{
     MAX_REFERENCES, forward_subject, has_subject_prefix, is_forward_subject, new_message_id,

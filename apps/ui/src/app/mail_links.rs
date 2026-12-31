@@ -32,6 +32,7 @@ fn opened_by(link: MailtoLink, nth: u64) -> NewChat {
     let address = link.address.map(|address| address.to_string());
     NewChat {
         address: address.unwrap_or_default(),
+        whole_person: false,
         text: link.text,
         others_left_out: link.others_left_out,
         link: nth,

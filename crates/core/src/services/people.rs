@@ -1,10 +1,11 @@
 //! The *People* tab: contacts, told apart from the programs that send
 //! mail.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::model::Conversation;
 use crate::ports::Store;
+use crate::rules::addresses_of;
 use crate::views::{ContactKind, PersonView};
 use crate::{CoreResult, EmailAddress};
 
@@ -14,7 +15,15 @@ use crate::{CoreResult, EmailAddress};
 ///
 /// `Storage` if the store cannot be read.
 pub async fn people(store: &dyn Store, query: &str) -> CoreResult<Vec<PersonView>> {
-    let contacts = store.contacts(query, u32::MAX).await?;
+    let joined = store.joined_addresses().await?;
+    let found = store.contacts(query, u32::MAX).await?;
+    let matches: HashSet<_> = found.iter().map(|c| c.address.clone()).collect();
+    // One found by another address of theirs is not among the found.
+    let contacts = if joined.is_empty() {
+        found
+    } else {
+        store.contacts("", u32::MAX).await?
+    };
     let conversations = store.direct_conversations().await?;
     let mut by_peer: HashMap<&EmailAddress, Vec<&Conversation>> = HashMap::new();
     for conversation in &conversations {
@@ -25,7 +34,13 @@ pub async fn people(store: &dyn Store, query: &str) -> CoreResult<Vec<PersonView
     Ok(contacts
         .into_iter()
         .filter_map(|contact| {
-            // None: only on an account that is being removed.
+            let addresses = addresses_of(&joined, &contact.address);
+            // Any of their addresses, or the names it goes by, may match.
+            if !addresses.iter().any(|address| matches.contains(address)) {
+                return None;
+            }
+            // None: only on an account that is being removed, or an address
+            // joined to another.
             let with_them = by_peer.get(&contact.address)?;
             let service = with_them.iter().all(|chat| chat.is_with_a_service());
             Some(PersonView {
@@ -35,6 +50,7 @@ pub async fn people(store: &dyn Store, query: &str) -> CoreResult<Vec<PersonView
                     ContactKind::Person
                 },
                 last_message_at: with_them.iter().filter_map(|c| c.last_message_at).max(),
+                joined: addresses.into_iter().skip(1).collect(),
                 contact,
             })
         })
@@ -46,9 +62,9 @@ mod tests {
     use super::*;
     use crate::Timestamp;
     use crate::model::Category;
-    use crate::ports::{AccountRepo, ConversationRepo, MessageRepo};
+    use crate::ports::{AccountRepo, ConversationRepo, JoinedAddressRepo, MessageRepo};
     use crate::testing::InMemoryStore;
-    use crate::testing::fixtures::{OWNER, account, account_at, batch, incoming, mailbox};
+    use crate::testing::fixtures::{OWNER, account, account_at, addr, batch, incoming, mailbox};
 
     async fn list(store: &InMemoryStore, query: &str) -> Vec<(String, ContactKind, Option<i64>)> {
         let people = people(store, query).await.unwrap();
@@ -127,5 +143,32 @@ mod tests {
         assert_eq!(list(&store, "").await, anna(Some(1_000)));
         store.begin_account_deletion(me.id).await.unwrap();
         assert_eq!(list(&store, "").await, []);
+    }
+    /// Joined addresses are one person, found by any of them.
+    #[tokio::test]
+    async fn joined_addresses_are_one_person() {
+        let store = InMemoryStore::new();
+        let me = account();
+        store.insert_account(&me).await.unwrap();
+        let work = incoming("w@work.example", "anna@work.example", &[OWNER], 1_000);
+        let home = incoming("h@home.example", "novak@home.example", &[OWNER], 2_000);
+        let ben = incoming("b@pulse.example", "ben@pulse.example", &[OWNER], 3_000);
+        let mail = batch(&me, vec![work, home, ben], None);
+        store.ingest(&mail).await.unwrap();
+        let (work, home) = (addr("anna@work.example"), addr("novak@home.example"));
+        store.join_addresses(&work, &home).await.unwrap();
+
+        assert_eq!(list(&store, "").await.len(), 2);
+        for query in ["anna", "novak"] {
+            let found = people(&store, query).await.unwrap();
+            assert_eq!(found.len(), 1, "{query}");
+            assert_eq!(found[0].contact.address, work);
+            assert_eq!(found[0].joined, std::slice::from_ref(&home));
+            assert_eq!(
+                found[0].last_message_at,
+                Some(Timestamp::from_millis(2_000))
+            );
+        }
+        assert_eq!(list(&store, "nobody").await, []);
     }
 }

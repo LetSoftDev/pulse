@@ -8,7 +8,7 @@ use pulse_core::model::{Encryption, Message};
 use pulse_core::rules::{opens_with_topic, same_topic, topic};
 use pulse_core::views::MessageView;
 
-use crate::view::timeline::TimelineItem;
+use crate::view::timeline::{TimelineItem, insert_over};
 
 /// Puts the subjects of `messages` between their bubbles in `items`: over
 /// the first one, and wherever the subject changes. Not where the reader sees
@@ -18,19 +18,9 @@ use crate::view::timeline::TimelineItem;
 /// say: anybody can write a message in the clear in another's name, and the
 /// line would pass for a word of the encrypted chat.
 pub fn fill(items: &mut Vec<TimelineItem>, messages: &[MessageView], title: &str, locked: bool) {
-    let mut lines = changes(messages, title, locked);
-    if lines.is_empty() {
-        return;
-    }
-    let bubbles = std::mem::take(items);
-    for item in bubbles {
-        if let TimelineItem::Message(bubble) = &item
-            && let Some(subject) = lines.remove(&bubble.id)
-        {
-            items.push(TimelineItem::Subject(subject));
-        }
-        items.push(item);
-    }
+    let lines = changes(messages, title, locked).into_iter();
+    let lines = lines.map(|(message, subject)| (message, TimelineItem::Subject(subject)));
+    insert_over(items, lines.collect());
 }
 
 /// The messages that get a line over them, with its text.
@@ -88,7 +78,7 @@ mod tests {
         let lines = items.into_iter().filter_map(|item| match item {
             TimelineItem::Subject(subject) => Some(subject),
             TimelineItem::Message(_) => Some("-".to_owned()),
-            TimelineItem::Day(_) | TimelineItem::New => None,
+            TimelineItem::Day(_) | TimelineItem::New | TimelineItem::Address(_) => None,
         });
         lines.collect()
     }

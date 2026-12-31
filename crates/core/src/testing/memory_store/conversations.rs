@@ -10,6 +10,7 @@ use crate::model::{
     Category, CategorySource, Conversation, ConversationKey, Direction, Lock, Reminder,
 };
 use crate::ports::ConversationRepo;
+use crate::rules::joined_to;
 use crate::views::{ChatListItem, ChatListQuery, preview_of};
 use crate::{AccountId, BlobId, ConversationId, CoreResult, Mailbox, Timestamp};
 
@@ -63,6 +64,10 @@ impl ConversationRepo for InMemoryStore {
                     account_id: c.account_id,
                     title: c.title.clone(),
                     peer: c.key.peer().cloned(),
+                    joined: c
+                        .key
+                        .peer()
+                        .map_or_else(Vec::new, |peer| joined_to(&state.joined, peer)),
                     blocked: c.key.peer().is_some_and(|p| state.blocked.contains(p)),
                     category: c.category,
                     last_message_at: c.last_message_at,
@@ -129,6 +134,7 @@ impl ConversationRepo for InMemoryStore {
 
     async fn lock_of(&self, account: AccountId, key: &ConversationKey) -> CoreResult<Option<Lock>> {
         let state = self.lock();
+        let key = &state.person_key(key);
         let mut chats = state.conversations.iter();
         if let Some(chat) = chats.find(|c| c.account_id == account && c.key == *key) {
             return Ok(chat.lock);

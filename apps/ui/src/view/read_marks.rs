@@ -68,6 +68,7 @@ mod tests {
             account_id: AccountId::new(),
             title: None,
             peer: None,
+            joined: Vec::new(),
             blocked: false,
             category: Category::Chat,
             last_message_at: None,

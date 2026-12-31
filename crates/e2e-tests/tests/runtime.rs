@@ -84,6 +84,7 @@ fn pulse_end_to_end_through_the_runtime() {
             draft_revision: None,
             send_at: None,
             from: None,
+            to: None,
             unsigned: false,
         }))
         .unwrap();

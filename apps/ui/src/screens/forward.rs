@@ -8,8 +8,8 @@ use crate::components::{
     FieldKind, PeopleList, Quote, Select, Switch, TextArea, TextButton, TextField,
 };
 use crate::context::use_strings;
+use crate::view::address_choice::AddressChoice;
 use crate::view::people::PersonRowView;
-use crate::view::sender::SenderView;
 use crate::view::timeline::QuoteView;
 
 /// The forward pane. `sender` is there when the user has several addresses. `to` is the field; `people` match it, and choosing
@@ -24,7 +24,7 @@ use crate::view::timeline::QuoteView;
 /// pane's notice line (a forward that could not be sent).
 #[component]
 pub fn ForwardPane(
-    #[props(default)] sender: Option<SenderView>,
+    #[props(default)] sender: Option<AddressChoice>,
     to: String,
     addressed: bool,
     people: Vec<PersonRowView>,

@@ -58,7 +58,7 @@ pub struct ChatRowView {
     pub id: ConversationId,
     /// The title (the subject, or the "no subject" word).
     pub title: String,
-    /// The peer's address, unless the title is it; `None` for a thread. The
+    /// The peer's addresses, unless the title says it; `None` for a thread. The
     /// title is a name the peer chose: this says who it really is.
     pub address: Option<String>,
     /// The avatar letter.
@@ -85,6 +85,13 @@ pub struct ChatRowView {
     pub blocked: bool,
 }
 
+/// Every address of the person the chat is with; `None` for a thread.
+fn addresses(item: &ChatListItem) -> Option<String> {
+    let all = item.peer.iter().chain(&item.joined);
+    let all: Vec<_> = all.map(pulse_core::EmailAddress::as_str).collect();
+    (!all.is_empty()).then(|| all.join(", "))
+}
+
 /// The row of `item`.
 #[must_use]
 pub fn row(item: &ChatListItem, now: Timestamp, tz: &TimeZone, s: &Strings) -> ChatRowView {
@@ -102,11 +109,7 @@ pub fn row(item: &ChatListItem, now: Timestamp, tz: &TimeZone, s: &Strings) -> C
     let (preview, preview_tone) = preview(item, s);
     ChatRowView {
         id: item.conversation_id,
-        address: item
-            .peer
-            .as_ref()
-            .map(ToString::to_string)
-            .filter(|address| *address != title),
+        address: addresses(item).filter(|address| *address != title),
         initial: initial(&title),
         tone: tone_of(item.conversation_id),
         time: time(item, now, tz, s),
@@ -207,6 +210,7 @@ mod tests {
             account_id: AccountId::new(),
             title: Some("Lunch".into()),
             peer: None,
+            joined: Vec::new(),
             blocked: false,
             category: Category::Chat,
             last_message_at: Some(Timestamp::from_millis(0)),
@@ -238,6 +242,16 @@ mod tests {
         };
         assert_eq!(shown("Your bank").as_deref(), Some("anna@pulse.example"));
         assert_eq!(shown("anna@pulse.example"), None, "the title says it");
+        let mut joined = item();
+        joined.peer = pulse_core::EmailAddress::parse("anna@pulse.example").ok();
+        joined.joined = pulse_core::EmailAddress::parse("anna@home.example")
+            .into_iter()
+            .collect();
+        let joined = row(&joined, Timestamp::from_millis(0), &TimeZone::UTC, &EN);
+        assert_eq!(
+            joined.address.as_deref(),
+            Some("anna@pulse.example, anna@home.example")
+        );
         let thread = row(&item(), Timestamp::from_millis(0), &TimeZone::UTC, &EN);
         assert_eq!(thread.address, None);
     }

@@ -34,13 +34,7 @@ async fn anna_wrote(fake: &FakeCore) -> pulse_core::ConversationId {
 
 /// Anna as the people list shows her.
 fn anna() -> PersonRowView {
-    PersonRowView {
-        address: "anna@pulse.example".into(),
-        name: None,
-        title: "anna@pulse.example".into(),
-        initial: "A".into(),
-        tone: crate::view::chat_rows::AvatarTone::Accent,
-    }
+    PersonRowView::new("anna@pulse.example".into(), None, Vec::new())
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -58,7 +52,11 @@ async fn starting_a_chat_opens_it() {
             state,
             busy,
             (account, None),
-            ("lena@studio.example".into(), None),
+            new_chat::Whom {
+                address: "lena@studio.example".into(),
+                name: None,
+                this_address: true,
+            },
             &EN,
         );
     });
@@ -207,6 +205,7 @@ async fn with_two_accounts_new_chat_asks_which() {
     assert!(
         pane == Pane::NewChat(NewChat {
             address: "anna@pulse.example".into(),
+            whole_person: true,
             ..NewChat::default()
         }),
         "New chat with Anna's address"

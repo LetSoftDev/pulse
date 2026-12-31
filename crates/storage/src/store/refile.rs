@@ -9,7 +9,7 @@ use pulse_core::model::{
     Account, Conversation, ConversationKey, Counted, Direction, Message, MessageKind,
 };
 use pulse_core::rules::{Filing, conversation_title, refile};
-use pulse_core::{ConversationId, EmailAddress, Mailbox, MessageId, Timestamp};
+use pulse_core::{AccountId, ConversationId, EmailAddress, Mailbox, MessageId, Timestamp};
 use rusqlite::{Connection, params};
 
 use super::blocked_senders::is_quiet;
@@ -78,7 +78,7 @@ pub(super) fn refile_account(
     for (id, was_quiet) in touched {
         settle(conn, id, was_quiet, new.contains(&id))?;
     }
-    forget_answers(conn, account)?;
+    forget_answers(conn, account.id)?;
     prune_contacts(conn)
 }
 
@@ -233,7 +233,7 @@ fn settle(
 }
 
 /// What the conversation counts of each of its messages.
-fn counted(conn: &Connection, id: ConversationId) -> Result<Vec<Counted>, StorageError> {
+pub(super) fn counted(conn: &Connection, id: ConversationId) -> Result<Vec<Counted>, StorageError> {
     conn.prepare_cached(
         "SELECT direction, kind, seen, date FROM messages WHERE conversation_id = ?1",
     )?
@@ -288,6 +288,16 @@ fn absorb(
     }
     conversation.absorb(&gone, is_new);
     save_conversation(conn, &conversation)?;
+    hand_over(conn, left, heir)
+}
+
+/// Moves the draft of the conversation `left` to `heir`, after one that is
+/// there, and deletes `left`.
+pub(super) fn hand_over(
+    conn: &Connection,
+    left: ConversationId,
+    heir: ConversationId,
+) -> Result<(), StorageError> {
     if let Some(mut draft) = load_draft(conn, left)? {
         draft.conversation_id = heir;
         if let Some(current) = load_draft(conn, heir)? {
@@ -303,7 +313,7 @@ fn absorb(
 
 /// Drafts, and what was typed for jobs, no longer answer messages that are
 /// in another conversation now.
-fn forget_answers(conn: &Connection, account: &Account) -> Result<(), StorageError> {
+pub(super) fn forget_answers(conn: &Connection, account: AccountId) -> Result<(), StorageError> {
     for sql in [
         "UPDATE drafts SET reply_to = NULL
          WHERE account_id = ?1 AND reply_to IS NOT NULL AND drafts.conversation_id IS NOT
@@ -312,8 +322,7 @@ fn forget_answers(conn: &Connection, account: &Account) -> Result<(), StorageErr
          WHERE account_id = ?1 AND typed_reply_to IS NOT NULL AND outbox_jobs.conversation_id IS NOT
              (SELECT m.conversation_id FROM messages m WHERE m.id = outbox_jobs.typed_reply_to)",
     ] {
-        conn.prepare_cached(sql)?
-            .execute([account.id.to_string()])?;
+        conn.prepare_cached(sql)?.execute([account.to_string()])?;
     }
     Ok(())
 }

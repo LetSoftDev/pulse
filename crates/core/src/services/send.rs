@@ -71,8 +71,8 @@ impl SendService {
     /// conversation (the account) does not hold; `NotFound` if the
     /// conversation is missing. `Validation` too if it cannot go out
     /// as the user saw it, encrypted or not (`request.encrypted`): the lock
-    /// changed meanwhile, or a key is missing; or from another address than
-    /// the one they saw (`request.from`).
+    /// changed meanwhile, or a key is missing; or from or to another address
+    /// than the one they saw (`request.from`, `request.to`).
     /// A forward of a message with files goes through [`Self::forward`]:
     /// here it is refused (`Validation`).
     ///
@@ -182,11 +182,12 @@ impl SendService {
         let shown = shown(self.store.as_ref(), request).await?;
         let stored = shown.conversation.lock;
         let writer = &self.writer;
-        let lock = writer.lock(&shown.account, &shown.from, stored, &shown.to);
+        let lock = writer.lock(&shown.account, &shown.from, stored, &shown.recipients);
         Ok(Addressing {
             lock: lock.await?,
             from: shown.from,
-            recipients: shown.to,
+            to: shown.to,
+            recipients: shown.recipients,
             signature: shown.signature,
         })
     }
@@ -336,6 +337,8 @@ impl SendService {
             reply_to: None,
             unsigned: false,
             from: Some(message.from.address.clone()),
+            // A thread has no use for it.
+            to: message.to.first().map(|to| to.address.clone()),
             bcc: message.bcc.clone(),
             attachments,
             updated_at: self.clock.now(),

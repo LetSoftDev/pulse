@@ -216,3 +216,18 @@ pub async fn restored_blocks_hold_for_the_mail_to_come(store: &dyn Store) {
     let thread = thread.unwrap();
     assert!(thread.key == plan() && thread.archived);
 }
+
+/// A restored person is one before the mail comes: whichever address writes
+/// first, the chat is the one the choice waited for.
+pub async fn restored_joins_hold_for_the_mail_to_come(store: &dyn Store) {
+    let account = restored(store).await;
+    let from_home = incoming("h1@home.example", "anna@home.example", &[OWNER], 1_000);
+    let outcome = store.ingest(&batch(&account, vec![from_home], None)).await;
+    let chat = outcome.unwrap().conversations[0];
+    let chat = store.conversation(chat).await.unwrap();
+    assert_eq!(chat.key, anna());
+    assert_eq!(chat.category, Category::Newsletter);
+    assert_eq!(chat.title.as_deref(), Some("Anna"));
+    let joined = store.archive_rows().await.unwrap().joined;
+    assert_eq!(joined, import_of(&account).joined);
+}

@@ -10,6 +10,7 @@ mod encryption;
 mod files;
 pub mod fixtures;
 pub mod gallery;
+mod joining;
 mod meetings;
 mod newsletter;
 mod people;

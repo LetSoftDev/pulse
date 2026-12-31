@@ -5,10 +5,11 @@ use super::{
     restored_draft,
 };
 use crate::model::{
-    Category, CategorySource, ConversationKey, Fingerprint, OwnKey, PublicKey, Settings,
+    Category, CategorySource, ConversationKey, Fingerprint, JoinedAddress, OwnKey, PublicKey,
+    Settings,
 };
 use crate::ports::{RestoreRows, Store};
-use crate::testing::fixtures::{account, account_at};
+use crate::testing::fixtures::{account, account_at, addr};
 use crate::views::ChatListQuery;
 use crate::{AccountId, CoreError};
 
@@ -99,7 +100,8 @@ pub async fn restore_into_a_pulse_with_accounts_is_refused(store: &dyn Store) {
 
 /// Rows that contradict each other are refused before anything is
 /// written: accounts sharing an address or an id, a choice or a draft of
-/// an account not in the import, two drafts of one conversation.
+/// an account not in the import, two drafts of one conversation, addresses
+/// joined in a way they cannot be, or blocked one without the other.
 pub async fn restore_refuses_inconsistent_rows(store: &dyn Store) {
     let owner = account();
     let stranger = AccountId::new();
@@ -131,6 +133,26 @@ pub async fn restore_refuses_inconsistent_rows(store: &dyn Store) {
         .drafts
         .push(restored_draft(owner.id, plan(), "Second"));
     broken.push(two_drafts);
+    let joined = |address: &str, main: &str| JoinedAddress {
+        address: addr(address),
+        main: addr(main),
+    };
+    let mut joined_twice = import_of(&owner);
+    let again = joined("anna@home.example", "ben@pulse.example");
+    joined_twice.joined.push(again);
+    broken.push(joined_twice);
+    let mut joined_in_a_row = import_of(&owner);
+    let next = joined("ben@pulse.example", "anna@home.example");
+    joined_in_a_row.joined.push(next);
+    broken.push(joined_in_a_row);
+    let mut chat_of_a_joined_one = import_of(&owner);
+    // It has a choice.
+    let to_ben = joined("anna@pulse.example", "ben@pulse.example");
+    chat_of_a_joined_one.joined = vec![to_ben];
+    broken.push(chat_of_a_joined_one);
+    let mut blocked_apart = import_of(&owner);
+    blocked_apart.blocked = vec![addr("anna@home.example")];
+    broken.push(blocked_apart);
 
     for rows in &broken {
         let refused = store.restore(rows, RESTORED_AT).await;

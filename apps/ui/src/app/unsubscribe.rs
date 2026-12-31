@@ -118,7 +118,13 @@ pub fn confirm(env: &AppEnv, state: AppState) {
         UnsubscribeStep::Failed { .. } => open.set(None),
         UnsubscribeStep::Accepted => {
             open.set(None);
-            chat_actions::ask_delete_named(state, asked.chat, Some(asked.title));
+            let pulse = env.pulse.clone();
+            spawn_forever(async move {
+                // Gone already if it cannot be read.
+                if let Ok(chat) = pulse.chat(asked.chat).await {
+                    chat_actions::ask_delete_chat(state, &chat, Some(asked.title));
+                }
+            });
         }
     }
 }

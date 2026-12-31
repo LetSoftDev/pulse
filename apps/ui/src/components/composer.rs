@@ -9,15 +9,15 @@ use super::buttons::SoftButton;
 use super::fields::use_focus_on_change;
 use super::file_card::{FileAction, FileCard};
 use super::icon::{Icon, IconName};
-use super::sender::{SenderLine, SignatureLine};
+use super::sender::{AddressPicker, SignatureLine};
 use super::typed::TypedTextArea;
 use crate::context::use_strings;
+use crate::view::address_choice::AddressChoice;
 use crate::view::keys::{ComposerKey, composer_action};
 use crate::view::lock::LockView;
 use crate::view::photos::PhotoState;
 use crate::view::picked::{ANY_FILE, in_order};
 use crate::view::recipients::RecipientsView;
-use crate::view::sender::SenderView;
 use crate::view::timeline::QuoteView;
 
 /// A file attached to the draft, as the composer shows it.
@@ -38,7 +38,7 @@ pub struct ComposerFile {
 /// warns that the answer goes out in the clear, unless the `lock` is closed;
 /// a lock that holds the message back says why, and nothing can be sent;
 /// `onkey` shows the key of the person it waits for. `sender` is there when
-/// the user has several addresses; the `signature` shows once there is
+/// the user has several addresses, `receiver` when the person has; the `signature` shows once there is
 /// something to send, and `onunsign` drops it. Each change of `focus`
 /// moves the keyboard focus to the text.
 #[component]
@@ -47,7 +47,8 @@ pub fn Composer(
     files: Vec<ComposerFile>,
     reply: Option<QuoteView>,
     #[props(default)] recipients: Option<RecipientsView>,
-    #[props(default)] sender: Option<SenderView>,
+    #[props(default)] sender: Option<AddressChoice>,
+    #[props(default)] receiver: Option<AddressChoice>,
     #[props(default)] signature: Option<String>,
     #[props(default)] answers_encrypted: bool,
     #[props(default)] lock: Option<LockView>,
@@ -63,6 +64,7 @@ pub fn Composer(
     onlock: EventHandler<()>,
     onkey: EventHandler<EmailAddress>,
     #[props(default)] onfrom: EventHandler<usize>,
+    #[props(default)] onto: EventHandler<usize>,
     #[props(default)] onunsign: EventHandler<()>,
 ) -> Element {
     let s = use_strings();
@@ -75,8 +77,11 @@ pub fn Composer(
         held.or_else(|| (answers_encrypted && !closed).then(|| s.reply_not_encrypted.to_owned()));
     rsx! {
         div { class: "composer",
-            if let Some(sender) = sender {
-                SenderLine { sender, busy, onfrom }
+            if let Some(choice) = sender {
+                AddressPicker { label: s.from_address, choice, busy, onpick: onfrom }
+            }
+            if let Some(choice) = receiver {
+                AddressPicker { label: s.to_address, choice, busy, onpick: onto }
             }
             if let Some(recipients) = recipients {
                 RecipientList { recipients }

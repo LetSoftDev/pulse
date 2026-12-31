@@ -10,6 +10,8 @@ End-to-end tests against a GreenMail container (ADR 0007):
   the browser and the system notifications.
 - `tests/blocked_sender.rs`: mail from a blocked sender is loaded into the
   archive, without a notification.
+- `tests/joined_addresses.rs`: mail from two addresses of one person is one
+  chat, the answer reaches the one that wrote last, and separating undoes it.
 - `tests/send_later.rs`: *Send later*: nothing leaves before its time,
   and the recipient sees that time as the date.
 - `tests/on_demand.rs`: server work outside the sync loop, through the

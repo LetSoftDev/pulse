@@ -1,7 +1,7 @@
 //! The people the user writes with, as the *People* tab shows them.
 
 use crate::model::{AttachmentMeta, Contact};
-use crate::{AttachmentId, Timestamp};
+use crate::{AttachmentId, EmailAddress, Timestamp};
 
 /// Who is behind a contact's address.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -14,18 +14,21 @@ pub enum ContactKind {
 
 /// A contact in the *People* tab.
 ///
-/// `Debug` is safe to log: [`Contact`]'s redacts the name and address.
+/// `Debug` is safe to log: [`Contact`]'s redacts the name and address, and
+/// so does [`EmailAddress`]'s.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PersonView {
     /// Name and address.
     pub contact: Contact,
+    /// The other addresses of the same person (ADR 0036).
+    pub joined: Vec<EmailAddress>,
     /// A person, or a program that sends mail.
     pub kind: ContactKind,
     /// The newest message to or from them; `None` for an empty chat.
     pub last_message_at: Option<Timestamp>,
 }
 
-/// What the user and one address have sent each other, on every account.
+/// What the user and one person have sent each other, on every account.
 /// Threads with several people are not part of it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Correspondence {

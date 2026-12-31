@@ -14,9 +14,9 @@
 
 use pulse_core::model::{
     Accent, Archive, ArchivedAccount, ArchivedContact, ArchivedConversation, ArchivedDraft,
-    ArchivedFile, Category, ConversationKey, DarkTheme, Endpoint, LanguageSetting, LightTheme,
-    Lock, NotificationContent, NotificationSettings, OwnMessages, ProviderKind, Reminder, Rgb,
-    Security, Settings, SignInKind, Theme,
+    ArchivedFile, Category, ConversationKey, DarkTheme, Endpoint, JoinedAddress, LanguageSetting,
+    LightTheme, Lock, NotificationContent, NotificationSettings, OwnMessages, ProviderKind,
+    Reminder, Rgb, Security, Settings, SignInKind, Theme,
 };
 use pulse_core::ports::ExportFileError;
 use pulse_core::{EmailAddress, Mailbox, Secret, Timestamp};
@@ -53,6 +53,15 @@ pub(super) struct ExportFileV1 {
     /// The blocked senders. A Pulse without this list leaves them unblocked.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     blocked: Vec<String>,
+    /// The joined addresses. A Pulse without this list keeps a chat for each.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    joined: Vec<JoinedV1>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct JoinedV1 {
+    address: String,
+    main: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -236,6 +245,14 @@ impl ExportFileV1 {
             drafts: archive.drafts.into_iter().map(DraftV1::from).collect(),
             marked,
             blocked: archive.blocked.iter().map(ToString::to_string).collect(),
+            joined: archive
+                .joined
+                .iter()
+                .map(|joined| JoinedV1 {
+                    address: joined.address.to_string(),
+                    main: joined.main.to_string(),
+                })
+                .collect(),
         }
     }
 
@@ -254,6 +271,12 @@ impl ExportFileV1 {
             conversations: conversations_from_file(self.conversations, self.marked)?,
             drafts: collect(self.drafts, DraftV1::try_into)?,
             blocked: collect(self.blocked, |blocked| address(&blocked))?,
+            joined: collect(self.joined, |joined| {
+                Ok(JoinedAddress {
+                    address: address(&joined.address)?,
+                    main: address(&joined.main)?,
+                })
+            })?,
         })
     }
 }

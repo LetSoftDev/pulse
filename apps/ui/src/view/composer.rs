@@ -22,6 +22,9 @@ pub struct Composer {
     /// The address the user chose to write from; `None` for the one the
     /// core takes.
     pub from: Option<EmailAddress>,
+    /// Which address of the person the user chose to write to; `None` for the
+    /// one the core takes.
+    pub to: Option<EmailAddress>,
     /// Whether the user took the signature off.
     pub unsigned: bool,
     /// The `updated_at` of the draft last loaded or saved; sent with the
@@ -49,6 +52,8 @@ pub struct Addressed {
     pub bcc: Vec<Mailbox>,
     /// The address the user chose to write from.
     pub from: Option<EmailAddress>,
+    /// The address the user chose to write to.
+    pub to: Option<EmailAddress>,
 }
 
 impl Composer {
@@ -63,6 +68,7 @@ impl Composer {
             reply_to: self.reply_to,
             bcc: self.bcc.clone(),
             from: self.from.clone(),
+            to: self.to.clone(),
         }
     }
 
@@ -76,6 +82,7 @@ impl Composer {
             reply_to: draft.reply_to,
             bcc: draft.bcc,
             from: draft.from,
+            to: draft.to,
             unsigned: draft.unsigned,
             revision: Some(draft.updated_at),
             ..Self::default()
@@ -115,6 +122,7 @@ impl Composer {
             bcc: self.bcc.clone(),
             attachments: self.files.clone(),
             from: self.from.clone(),
+            to: self.to.clone(),
             unsigned: self.unsigned,
             updated_at: now,
         }
@@ -140,6 +148,7 @@ impl Composer {
             draft_revision: self.revision,
             send_at: None,
             from: self.from.clone(),
+            to: self.to.clone(),
             unsigned: self.unsigned,
         };
         request.has_content().then_some(request)
@@ -249,6 +258,7 @@ mod tests {
             bcc: vec![bcc],
             attachments: vec![file()],
             from: EmailAddress::parse("me@work.example").ok(),
+            to: EmailAddress::parse("anna@home.example").ok(),
             unsigned: true,
             updated_at: Timestamp::from_millis(5),
         };
@@ -264,8 +274,8 @@ mod tests {
         );
         let request = composer.send_request(draft.conversation_id, false);
         assert_eq!(
-            request.map(|r| (r.from, r.unsigned)),
-            Some((draft.from, true))
+            request.map(|r| (r.from, r.to, r.unsigned)),
+            Some((draft.from, draft.to, true))
         );
         let empty = Composer::load(draft.conversation_id, None);
         assert!(empty.text.is_empty() && empty.revision.is_none());

@@ -258,6 +258,7 @@ pub(crate) fn item(
         account_id: AccountId::new(),
         title: Some(title.to_owned()),
         peer: Some(address(&peer_address(title))),
+        joined: Vec::new(),
         blocked: false,
         category: Category::Chat,
         last_message_at: Some(at),
@@ -385,6 +386,7 @@ pub fn people_views() -> Vec<PersonView> {
         },
         kind,
         last_message_at: Some(at(day, 10, 0)),
+        joined: Vec::new(),
     })
     .collect()
 }

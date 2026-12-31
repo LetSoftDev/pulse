@@ -227,7 +227,8 @@ pub trait Pulse: Send + Sync {
     /// [`remove_account`](Self::remove_account).
     async fn unfinished_sends(&self, account: AccountId) -> CoreResult<UnfinishedSends>;
 
-    /// Opens (or creates) the chat with `address`.
+    /// Opens (or creates) the chat with `address`, or with the person it was
+    /// joined to.
     async fn start_chat(
         &self,
         account: AccountId,
@@ -290,7 +291,7 @@ pub trait Pulse: Send + Sync {
     /// address contains `query`, by name; programs that send mail are
     /// marked ([`PersonView::kind`]).
     async fn people(&self, query: String) -> CoreResult<Vec<PersonView>>;
-    /// Since when Pulse has mail with `address`, and the newest files in
+    /// Since when Pulse has mail with the person who has `address`, and the newest files in
     /// it.
     async fn correspondence(&self, address: EmailAddress) -> CoreResult<Correspondence>;
     /// The files of every chat, sent and received ([`FileQuery`]).
@@ -457,7 +458,8 @@ pub trait Pulse: Send + Sync {
     async fn forget_image_sender(&self, sender: ImageSender) -> CoreResult<()>;
     /// Every blocked sender, by address: the list in Settings.
     async fn blocked_senders(&self) -> CoreResult<Vec<EmailAddress>>;
-    /// Blocks `address` on every account (ADR 0034): its mail goes straight to
+    /// Blocks `address`, and every other the same person has (ADR 0036), on
+    /// every account (ADR 0034): their mail goes straight to
     /// the archive, without notices, and so do its conversations. Nothing
     /// changes on the server, and the sender learns nothing. A thread stays
     /// where it is while the user or somebody else writes in it. `Validation`
@@ -466,6 +468,15 @@ pub trait Pulse: Send + Sync {
     /// Takes it back: the conversations return from the archive. Does nothing
     /// if the address is not blocked.
     async fn unblock_sender(&self, address: EmailAddress) -> CoreResult<()>;
+    /// Makes the person with `other` the one with `address` (ADR 0036): on
+    /// every account their mail is in one chat, which has the name of
+    /// `address`. New mail from either goes there. Nothing changes on the
+    /// server. If only one of them is blocked, both are unblocked.
+    /// `Validation` for an address of the user's own.
+    async fn join_addresses(&self, address: EmailAddress, other: EmailAddress) -> CoreResult<()>;
+    /// Takes it back for `address`: its mail goes to a chat of its own. Does
+    /// nothing if it is not joined.
+    async fn separate_address(&self, address: EmailAddress) -> CoreResult<()>;
     /// The pictures inside the message that its HTML shows, fetched from
     /// the user's own mail server: the sender learns nothing. Call it when
     /// an original has

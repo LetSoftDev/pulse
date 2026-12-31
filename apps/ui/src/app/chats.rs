@@ -22,7 +22,7 @@ use super::original;
 use super::row_menu;
 use super::search::{self, SearchFilters};
 use super::state::{AppState, Pane};
-use super::{key_check, lock, remind, send_later, unsubscribe};
+use super::{join, key_check, lock, remind, send_later, unsubscribe};
 use crate::context::use_strings;
 use crate::i18n::Strings;
 use crate::screens::{ChatListPanel, Tab};
@@ -146,6 +146,7 @@ pub fn open(state: AppState, id: ConversationId) {
     // Nor does a question about the last chat, or about removing an account
     // (a clicked notification leaves Settings under it).
     chat_actions::cancel_delete(state);
+    join::cancel(state);
     remind::cancel(state);
     send_later::cancel(state);
     unsubscribe::cancel(state);

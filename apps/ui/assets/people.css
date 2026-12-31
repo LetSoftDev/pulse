@@ -223,6 +223,30 @@
   box-shadow: var(--shadow-raised);
 }
 
+.person-join {
+  display: flex;
+  justify-content: flex-start;
+}
+
+/* Whom to join a chat with: the list scrolls, the search above it stays. */
+.join-people {
+  max-height: 40vh;
+  overflow-y: auto;
+}
+
+.join-people .people-list {
+  padding: 0;
+  box-shadow: none;
+}
+
+/* An address tells people of one name apart: all of it shows. */
+.join-people .person-name,
+.join-people .person-address,
+.person-contact .person-address {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .person-label {
   font: var(--text-meta);
   color: var(--muted);

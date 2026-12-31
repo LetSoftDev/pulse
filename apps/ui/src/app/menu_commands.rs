@@ -135,6 +135,7 @@ pub(super) fn asks_something(state: AppState) -> bool {
         || state.checking_key.peek().is_some()
         || state.unlocking.peek().is_some()
         || state.blocking.peek().is_some()
+        || state.joining.peek().is_some()
         || state.reminding.peek().is_some()
         || state.sending_later.peek().is_some()
         || state.unsubscribing.peek().is_some()

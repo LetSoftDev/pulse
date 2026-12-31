@@ -38,6 +38,7 @@ fn request(chat: ConversationId, text: &str, encrypted: bool) -> SendRequest {
         draft_revision: None,
         send_at: None,
         from: None,
+        to: None,
         unsigned: false,
     }
 }

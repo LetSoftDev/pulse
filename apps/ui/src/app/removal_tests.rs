@@ -49,6 +49,7 @@ async fn seed_uncertain_send(fake: &FakeCore) -> OutboxJobId {
             draft_revision: None,
             send_at: None,
             from: None,
+            to: None,
             unsigned: false,
         })
         .await

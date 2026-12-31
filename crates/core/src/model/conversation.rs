@@ -304,9 +304,12 @@ impl Conversation {
     }
 
     /// Uses the peer's display name as the title of a direct conversation
-    /// when the peer has one.
+    /// when the peer has one. Another address joined to it (ADR 0036) names
+    /// nothing.
     pub fn update_title_from_peer(&mut self, peer: &Mailbox) {
-        if let (ConversationKey::Direct { .. }, Some(name)) = (&self.key, &peer.name) {
+        if self.key.peer() == Some(&peer.address)
+            && let Some(name) = &peer.name
+        {
             self.title = Some(name.clone());
         }
     }

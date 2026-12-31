@@ -66,6 +66,7 @@ async fn source() -> (FakeCore, ConversationId) {
         attachments: vec![file],
         updated_at: Timestamp::from_millis(3_000),
         from: None,
+        to: None,
         unsigned: false,
     };
     fake.core.save_draft(draft).await.unwrap();
@@ -328,6 +329,7 @@ async fn an_export_with_bad_settings_is_not_imported() {
         conversations: Vec::new(),
         drafts: Vec::new(),
         blocked: Vec::new(),
+        joined: Vec::new(),
     };
     let file = target
         .archives
@@ -411,6 +413,7 @@ async fn a_refused_import_stores_no_file() {
         conversations: Vec::new(),
         drafts: vec![draft],
         blocked: Vec::new(),
+        joined: Vec::new(),
     };
     let file = target
         .archives

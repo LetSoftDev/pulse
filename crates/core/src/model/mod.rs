@@ -10,6 +10,7 @@ mod clean_html;
 mod contact;
 mod conversation;
 mod conversation_blocked;
+mod conversation_joined;
 mod conversation_refile;
 mod credentials;
 mod deletion;
@@ -21,6 +22,7 @@ mod image_sender;
 mod incoming;
 mod ingest;
 mod invitation;
+mod joined_address;
 mod mail_servers;
 mod message;
 mod notice;
@@ -67,6 +69,7 @@ pub use image_sender::ImageSender;
 pub use incoming::{HeaderFacts, IncomingMessage};
 pub use ingest::{FiledMessage, IngestBatch, IngestOutcome};
 pub use invitation::{Invitation, MAX_INVITATION_BYTES, MeetingTime, Repeats};
+pub use joined_address::JoinedAddress;
 pub use mail_servers::{FoundServers, MailServers};
 pub use message::{
     Direction, Message, MessageContent, MessageKind, MessageLocation, MessageStatus,

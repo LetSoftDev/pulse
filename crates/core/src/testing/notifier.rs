@@ -6,7 +6,7 @@ use async_trait::async_trait;
 
 use crate::model::Notice;
 use crate::ports::Notifier;
-use crate::{CoreError, CoreResult};
+use crate::{ConversationId, CoreError, CoreResult};
 
 /// Records every notice, for tests. Shows nothing.
 #[derive(Debug, Default)]
@@ -18,6 +18,7 @@ pub struct RecordingNotifier {
 struct State {
     notices: Vec<Notice>,
     withdrawals: u32,
+    withdrawn: Vec<ConversationId>,
     fail_next: Option<CoreError>,
 }
 
@@ -41,6 +42,12 @@ impl RecordingNotifier {
         self.lock().withdrawals
     }
 
+    /// The conversations whose notices were withdrawn (`withdraw`), in order.
+    #[must_use]
+    pub fn withdrawn(&self) -> Vec<ConversationId> {
+        self.lock().withdrawn.clone()
+    }
+
     /// The next `notify` fails with `error` (and records nothing).
     pub fn fail_next(&self, error: CoreError) {
         self.lock().fail_next = Some(error);
@@ -59,6 +66,11 @@ impl Notifier for RecordingNotifier {
             return Err(error);
         }
         state.notices.push(notice);
+        Ok(())
+    }
+
+    async fn withdraw(&self, conversations: &[ConversationId]) -> CoreResult<()> {
+        self.lock().withdrawn.extend(conversations);
         Ok(())
     }
 

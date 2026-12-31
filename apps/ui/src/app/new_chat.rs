@@ -23,6 +23,9 @@ pub struct NewChat {
     /// What the field starts with: empty, the person chosen in *People* when
     /// there are several accounts, or the address of a `mailto:` link.
     pub address: String,
+    /// The address stands for the person chosen in *People*: which of theirs
+    /// the message goes to is up to their conversation (ADR 0036).
+    pub whole_person: bool,
     /// The text of the link, for the chat's draft.
     pub text: String,
     /// The link named more people than one.
@@ -30,6 +33,37 @@ pub struct NewChat {
     /// Which of the links followed so far it is; 0 for none. A new one opens
     /// the pane anew.
     pub link: u64,
+}
+
+impl NewChat {
+    /// Whether starting with `address` picks this very one: not if it only
+    /// stands for the person the pane opened with.
+    fn is_picked(&self, address: &str) -> bool {
+        !(self.whole_person && self.address == address)
+    }
+}
+
+/// The addresses the user picked for the message to come in `chat`. No
+/// `Debug`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PickedAddresses {
+    /// The chat.
+    pub chat: ConversationId,
+    /// The one to write from; `None` if they did not pick any.
+    pub from: Option<EmailAddress>,
+    /// The one to write to, of a person with several.
+    pub to: Option<EmailAddress>,
+}
+
+/// Whom to start a chat with. No `Debug`: a name and an address.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Whom {
+    /// The address.
+    pub address: String,
+    /// Their name, if known.
+    pub name: Option<String>,
+    /// Whether the user picked this very address, and not just the person.
+    pub this_address: bool,
 }
 
 /// The new-chat pane, opened with `start`.
@@ -50,36 +84,40 @@ pub fn NewChatContainer(start: NewChat, accounts: Vec<AccountView>) -> Element {
     let (choose, begin) = (chosen.clone(), chosen.clone());
     let (choose_env, start_env) = (env.clone(), env.clone());
     let target = new_chat_target(&text());
+    let (chooses, begins) = (start.clone(), start.clone());
     rsx! {
-        NewChatPane {
-            text: text(),
-            people: people(),
-            senders: senders.iter().map(|(_, from)| from.to_string()).collect::<Vec<_>>(),
-            sender: selected.unwrap_or(0),
-            can_start: target.is_some() && chosen.is_some(),
-            busy: busy(),
-            notice: (state.notice)(),
-            link_text: start.text,
-            others_left_out: start.others_left_out,
-            oninput: move |typed| text.set(typed),
-            onsender: move |index| picked.set(Some(index)),
-            onchoose: move |person: PersonRowView| {
-                if let Some(chosen) = choose.clone() {
-                    let person = (person.address, person.name);
-                    self::start(&choose_env, state, busy, chosen, person, s);
-                }
-            },
-            onstart: move |()| {
-                if let (Some(chosen), Some(address)) = (begin.clone(), target.clone()) {
-                    self::start(&start_env, state, busy, chosen, (address, None), s);
-                }
-            },
-            oncancel: move |()| {
-                let mut pane = state.pane;
-                pane.set(Pane::Empty);
-            },
-        }
-    }
+           NewChatPane {
+               text: text(),
+               people: people(),
+               senders: senders.iter().map(|(_, from)| from.to_string()).collect::<Vec<_>>(),
+               sender: selected.unwrap_or(0),
+               can_start: target.is_some() && chosen.is_some(),
+               busy: busy(),
+               notice: (state.notice)(),
+               link_text: start.text,
+               others_left_out: start.others_left_out,
+               oninput: move |typed| text.set(typed),
+               onsender: move |index| picked.set(Some(index)),
+               onchoose: move |person: PersonRowView| {
+                   if let Some(chosen) = choose.clone() {
+                       let this_address = chooses.is_picked(&person.address);
+    let whom = Whom { address: person.address, name: person.name, this_address };
+                       self::start(&choose_env, state, busy, chosen, whom, s);
+                   }
+               },
+               onstart: move |()| {
+                   if let (Some(chosen), Some(address)) = (begin.clone(), target.clone()) {
+                       let this_address = begins.is_picked(&address);
+                       let whom = Whom { address, name: None, this_address };
+                       self::start(&start_env, state, busy, chosen, whom, s);
+                   }
+               },
+               oncancel: move |()| {
+                   let mut pane = state.pane;
+                   pane.set(Pane::Empty);
+               },
+           }
+       }
 }
 
 /// Every address the user can write from, with its account.
@@ -112,18 +150,19 @@ pub(super) fn use_people(
     })
 }
 
-/// Opens *New chat* with the field holding `address`, and a fresh notice
-/// line.
+/// Opens *New chat* for the person with `address`, empty for nobody yet, and
+/// a fresh notice line.
 pub fn open(state: AppState, address: String) {
     let (mut pane, mut notice) = (state.pane, state.notice);
     notice.set(None);
     pane.set(Pane::NewChat(NewChat {
         address,
+        whole_person: true,
         ..NewChat::default()
     }));
 }
 
-/// Starts (or finds) the chat with `address` on `account` and opens it, with
+/// Starts (or finds) the chat with `whom` on `account` and opens it, with
 /// `from` as the address to write from if the user picked one. The text of the
 /// link *New chat* was opened by goes into its draft. Not tied to the pane: the
 /// text would be lost. Whoever has left the pane meanwhile stays where they
@@ -133,7 +172,7 @@ pub fn start(
     state: AppState,
     mut busy: Signal<bool>,
     (account, from): (AccountId, Option<EmailAddress>),
-    person: (String, Option<String>),
+    whom: Whom,
     s: &'static Strings,
 ) {
     if *busy.peek() {
@@ -147,19 +186,20 @@ pub fn start(
         _ => String::new(),
     };
     spawn_forever(async move {
-        let started = started(&env, account, person, text).await;
+        let started = started(&env, account, whom, text).await;
         let stayed = *state.pane.peek() == pane;
         // Gone with the pane.
         if let Ok(mut busy) = busy.try_write() {
             *busy = false;
         }
         match started {
-            Ok(id) => {
-                // Its composer takes it, whenever the chat is opened.
-                let mut picked = state.picked_sender;
-                picked.set(from.map(|from| (id, from)));
+            Ok((chat, to)) => {
+                // Its composer takes them, whenever the chat is opened.
+                let mut picked = state.picked;
+                let any = from.is_some() || to.is_some();
+                picked.set(any.then_some(PickedAddresses { chat, from, to }));
                 if stayed {
-                    chats::open(state, id);
+                    chats::open(state, chat);
                 }
             }
             Err(error) => {
@@ -174,16 +214,41 @@ pub fn start(
     });
 }
 
+/// The chat, and the address to write to if the user picked one of several.
 async fn started(
     env: &AppEnv,
     account: AccountId,
-    (address, name): (String, Option<String>),
+    whom: Whom,
     text: String,
-) -> CoreResult<ConversationId> {
-    let id = env.pulse.start_chat(account, address, name).await?;
+) -> CoreResult<(ConversationId, Option<EmailAddress>)> {
+    let picked = EmailAddress::parse(&whom.address).ok();
+    let id = env
+        .pulse
+        .start_chat(account, whom.address, whom.name)
+        .await?;
+    let several = whom.this_address && !env.pulse.chat(id).await?.joined.is_empty();
     if !text.is_empty() {
         let now = env.clock.now();
         env.drafts.append(&*env.pulse, id, text, now).await?;
     }
-    Ok(id)
+    Ok((id, picked.filter(|_| several)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Each address has a row of its own: a click is about that one.
+    #[test]
+    fn only_the_person_from_people_stands_for_all_their_addresses() {
+        let mut start = NewChat {
+            address: "anna@work.example".into(),
+            whole_person: true,
+            ..NewChat::default()
+        };
+        assert!(!start.is_picked("anna@work.example"));
+        assert!(start.is_picked("anna@home.example"));
+        start.whole_person = false;
+        assert!(start.is_picked("anna@work.example"));
+    }
 }

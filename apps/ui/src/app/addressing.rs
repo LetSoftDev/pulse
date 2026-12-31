@@ -1,5 +1,5 @@
 //! How the composer's message would go out, asked of the core: whom to, from
-//! which address, with which lock and signature.
+//! and to which address, with which lock and signature.
 
 use std::sync::Arc;
 
@@ -15,14 +15,15 @@ use crate::i18n::{Strings, error_text};
 use crate::view::composer::Addressed;
 use crate::view::lock::lock_view;
 
-/// How the composer's message would go out; its lock and sender go to
+/// How the composer's message would go out; its lock and addresses go to
 /// [`AppState::lock`]. Read again when the draft answers another message or
-/// goes out from another address, when the conversation changes, and when
-/// anything about the account does (its key, somebody else's). If that
+/// goes out from or to another address, when the conversation changes, and when
+/// anything about the account does (its key, somebody else's). `several`: the
+/// chat is with a person who has several addresses. If that
 /// fails, what was known stays: the core looks again before it sends.
 pub fn use_addressing(
     pulse: Arc<dyn Pulse>,
-    conversation: ConversationId,
+    (conversation, several): (ConversationId, bool),
     state: AppState,
     s: &'static Strings,
 ) -> Signal<Option<Addressing>> {
@@ -36,6 +37,7 @@ pub fn use_addressing(
                 reply_to,
                 bcc,
                 from,
+                to,
             } = asked.clone();
             let request = SendRequest {
                 conversation,
@@ -49,6 +51,7 @@ pub fn use_addressing(
                 draft_revision: None,
                 send_at: None,
                 from,
+                to,
                 unsigned: false,
             };
             let (mut lock, mut notice) = (state.lock, state.notice);
@@ -61,8 +64,9 @@ pub fn use_addressing(
                 Ok(found) => {
                     lock.set(Some(ShownLock {
                         chat: conversation,
-                        lock: lock_view(&found, s),
+                        lock: lock_view(&found, several, s),
                         from: found.from.clone(),
+                        to: found.to.clone(),
                         asked,
                     }));
                     addressing.set(Some(found));

@@ -196,6 +196,7 @@ pub(super) fn request(chat: crate::ConversationId) -> SendRequest {
         draft_revision: None,
         send_at: None,
         from: None,
+        to: None,
         unsigned: false,
     }
 }

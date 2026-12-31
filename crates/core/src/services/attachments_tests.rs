@@ -163,6 +163,7 @@ async fn a_message_not_on_the_server_yet_takes_the_file_from_its_outbox_job() {
         draft_revision: None,
         send_at: None,
         from: None,
+        to: None,
         unsigned: false,
     })
     .await

@@ -83,9 +83,9 @@ Each crate's `README.md` says what it may depend on and what it must not do.
 | Module | What lives there |
 |---|---|
 | `model/` | Entities (`Account`, `Contact`, `Conversation`, `Message`, `Attachment`, `OutboxJob`, `FolderCursor`, `Folder`), the ingest types (`IncomingMessage`, `FiledMessage`, `IngestBatch`) and `OutgoingMessage` (new mail, reply or forward). |
-| `rules/` | Pure functions: message kind, conversation key, category, which of the user's addresses a message goes out from (`sender`) and where it belongs when those change (`refile`, ADR 0031), Message-ID normalization and the fallback id (ADR 0003), reply threading and subjects, what a mail is about (`topic`, for the line in a chat where that changes), the lock (`LockState`, ADR 0027), search folding (ADR 0005), inline forwards (`FORWARD_MARKERS`, `split_forward`, shared by the quote splitter and the UI's forward card). |
+| `rules/` | Pure functions: message kind, conversation key, category, which of the user's addresses a message goes out from (`sender`) and where it belongs when those change (`refile`, ADR 0031), which addresses are one person's and which of them an answer goes to (`person`, ADR 0036), Message-ID normalization and the fallback id (ADR 0003), reply threading and subjects, what a mail is about (`topic`, for the line in a chat where that changes), the lock (`LockState`, ADR 0027), search folding (ADR 0005), inline forwards (`FORWARD_MARKERS`, `split_forward`, shared by the quote splitter and the UI's forward card). |
 | `ports/` | Traits adapters implement: the store repos (one `Store`, the outbox, drafts, settings and `ArchiveRepo` included), `BlobStore`, `SearchIndex`, `MimeCodec`, `OpenPgp`, `ArchiveCodec` (export files), `MailTransport`/`MailSession`, `ServerFinder`, `Unsubscriber`, `Clock`, `Notifier`, and `WorkerControl` (start, stop and nudge the background workers; implemented by `pulse-sync`). |
-| `services/` | `IngestService` (files and stores a batch), `ConversationService` (chat list, paging, read, archive, classify, new chat), `SendService` (send now or at a chosen time (ADR 0022), reply from a notification (ADR 0032), retry, cancel), `DraftService`, `AccountService` (add after a checked sign-in, change, remove), `NoticeService` (what a notification may say), `OriginalService` (*Save original*, *Show original*), `UnsubscribeService` (how to leave a newsletter, and the request), `MailReader` and `MailWriter` (decrypt and encrypt around the codec, ADR 0025 and 0027), `KeyService` (the user's own key in `keys.rs`, other people's in `peer_keys.rs`, ADR 0028), `BlockService` (blocks senders, ADR 0034), `ReminderService` (puts a chat away until a time and brings it back, ADR 0021) and `ExportService` (export and import). |
+| `services/` | `IngestService` (files and stores a batch), `ConversationService` (chat list, paging, read, archive, classify, new chat), `SendService` (send now or at a chosen time (ADR 0022), reply from a notification (ADR 0032), retry, cancel), `DraftService`, `AccountService` (add after a checked sign-in, change, remove), `NoticeService` (what a notification may say), `OriginalService` (*Save original*, *Show original*), `UnsubscribeService` (how to leave a newsletter, and the request), `MailReader` and `MailWriter` (decrypt and encrypt around the codec, ADR 0025 and 0027), `KeyService` (the user's own key in `keys.rs`, other people's in `peer_keys.rs`, ADR 0028), `BlockService` (blocks senders, ADR 0034), `JoinService` (joins the addresses of one person, ADR 0036), `ReminderService` (puts a chat away until a time and brings it back, ADR 0021) and `ExportService` (export and import). |
 | `facade.rs`, `pulse_core.rs` | The `Pulse` trait (spec §2.3), the core as the UI sees it, and `PulseCore`, which implements it over the services from `CorePorts`. |
 | `views/` | Read models for screens (`ChatListQuery`, `ChatListItem` with its archived and sorted-by-hand flags and its reminder, `AccountView`, `MessageView` with its outbox job, `OriginalView`, `ImportReport`). |
 | `events.rs` | `EventBus` and `CoreEvent`: refetch hints for the UI. |
@@ -230,7 +230,7 @@ bumps a generation signal that reloads the affected view
 the passphrase twice → `Pulse::export(passphrase)` → `ExportService`
 reads the rows in one store read (`ArchiveRepo::archive_rows`: settings,
 accounts not being deleted, contacts, manual categories and pending
-choices, drafts with their conversation keys, blocked senders), refuses an export whose
+choices, drafts with their conversation keys, blocked senders, joined addresses), refuses an export whose
 draft files would pass 256 MiB, reads the draft files from the blob
 store, and seals the `Archive` through the `ArchiveCodec` port
 (`PassphraseArchiveCodec`: NFC passphrase, JSON, `pulse-crypto`'s `PLSP`
@@ -256,6 +256,12 @@ mail un-archives.
 conversation is quiet: only blocked senders write in it. Every write that stores a message
 or makes a conversation keeps quiet ones in the archive (`store/blocked_senders.rs` in both
 stores); `NoticeService` leaves their mail out.
+
+**One person, several addresses (ADR 0036).** `JoinedAddressRepo` keeps which addresses the
+user joined. A direct chat has the key of the person's main address, so every lookup and
+filing by address goes through it (`store/joined_addresses.rs` in both stores), and nothing
+that reads a chat knows about it. `rules::receiver` says which address a message goes to;
+the composer asks for it, shows it and sends with it.
 
 **Previews in the chat (ADR 0017, 0035).** `app/previews.rs` asks for the photos and the
 invitations of the loaded messages, newest first, one message after another:

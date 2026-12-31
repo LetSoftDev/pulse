@@ -33,6 +33,7 @@ fn request(chat: ConversationId, text: String) -> SendRequest {
         draft_revision: None,
         send_at: None,
         from: None,
+        to: None,
         unsigned: false,
     }
 }

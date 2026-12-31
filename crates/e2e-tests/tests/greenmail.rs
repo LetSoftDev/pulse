@@ -211,6 +211,7 @@ async fn a_sent_message_is_synced_once_and_a_restart_adds_nothing() {
             draft_revision: None,
             send_at: None,
             from: None,
+            to: None,
             unsigned: false,
         })
         .await
@@ -267,6 +268,7 @@ async fn a_sent_message_is_synced_once_and_a_restart_adds_nothing() {
             draft_revision: None,
             send_at: None,
             from: None,
+            to: None,
             unsigned: false,
         })
         .await

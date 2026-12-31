@@ -96,6 +96,7 @@ mod tests {
             conversations: Vec::new(),
             drafts: Vec::new(),
             blocked: Vec::new(),
+            joined: Vec::new(),
         }
     }
 

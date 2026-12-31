@@ -131,6 +131,7 @@ fn wipe_sends_nothing_that_could_still_be_taken_back() {
             draft_revision: None,
             send_at: None,
             from: None,
+            to: None,
             unsigned: false,
         };
         pulse.send_message(request).await.unwrap();

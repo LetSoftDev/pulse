@@ -1,6 +1,8 @@
 //! The conversation as a list of day separators, the *New* marker and
 //! bubbles (P10).
 
+use std::collections::HashMap;
+
 use jiff::tz::TimeZone;
 use pulse_core::model::{Direction, Encryption, MessageStatus, OutboxState};
 use pulse_core::views::{MessageView, preview_of};
@@ -27,6 +29,9 @@ pub enum TimelineItem {
     /// What the messages from here on are about
     /// ([`subjects::fill`](crate::view::subjects::fill)).
     Subject(String),
+    /// Which address of the person the messages from here on are from or to
+    /// ([`addresses::fill`](crate::view::addresses::fill)).
+    Address(String),
     /// A message.
     Message(Box<BubbleView>),
 }
@@ -122,6 +127,25 @@ pub enum SendProblem {
     Failed(OutboxJobId),
     /// *Status unknown · Send again · It arrived*: the mail may have arrived.
     Uncertain(OutboxJobId),
+}
+
+/// Puts `lines` into `items`, each over the message it is for.
+pub(super) fn insert_over(
+    items: &mut Vec<TimelineItem>,
+    mut lines: HashMap<MessageId, TimelineItem>,
+) {
+    if lines.is_empty() {
+        return;
+    }
+    let bubbles = std::mem::take(items);
+    for item in bubbles {
+        if let TimelineItem::Message(bubble) = &item
+            && let Some(line) = lines.remove(&bubble.id)
+        {
+            items.push(line);
+        }
+        items.push(item);
+    }
 }
 
 /// The timeline of `messages` (oldest first), with the *New* marker before

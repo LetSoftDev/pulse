@@ -9,6 +9,7 @@ use rusqlite::Connection;
 
 use super::SqliteStore;
 use super::codec::{address, parse, text};
+use super::joined_addresses::person;
 use super::rows::{load_conversation, save_conversation};
 use crate::StorageError;
 
@@ -24,8 +25,13 @@ impl BlockedSenderRepo for SqliteStore {
             .db
             .call(move |conn| {
                 let transaction = conn.transaction()?;
-                insert_blocked(&transaction, &sender)?;
-                set_quiet_archived(&transaction, &sender, true)?;
+                let person = person(&transaction, &sender)?;
+                for address in &person {
+                    insert_blocked(&transaction, address)?;
+                }
+                for address in &person {
+                    set_quiet_archived(&transaction, address, true)?;
+                }
                 transaction.commit()?;
                 Ok(())
             })
@@ -46,12 +52,20 @@ impl BlockedSenderRepo for SqliteStore {
     }
 }
 
-fn unblock(conn: &Connection, sender: &EmailAddress) -> Result<(), StorageError> {
-    if is_blocked(conn, sender)? {
-        // First, while it still says which ones are quiet.
-        set_quiet_archived(conn, sender, false)?;
-        conn.prepare_cached("DELETE FROM blocked_senders WHERE address = ?1")?
-            .execute([sender.as_str()])?;
+/// Unblocks the person with the address `sender`, whose addresses are all
+/// blocked or none is.
+pub(super) fn unblock(conn: &Connection, sender: &EmailAddress) -> Result<(), StorageError> {
+    if !is_blocked(conn, sender)? {
+        return Ok(());
+    }
+    let person = person(conn, sender)?;
+    // First, while it still says which ones are quiet.
+    for address in &person {
+        set_quiet_archived(conn, address, false)?;
+    }
+    let mut delete = conn.prepare_cached("DELETE FROM blocked_senders WHERE address = ?1")?;
+    for address in &person {
+        delete.execute([address.as_str()])?;
     }
     Ok(())
 }

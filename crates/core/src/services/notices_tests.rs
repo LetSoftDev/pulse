@@ -260,6 +260,7 @@ async fn failed_and_uncertain_sends_notify() {
             draft_revision: None,
             send_at: None,
             from: None,
+            to: None,
             unsigned: false,
         })
         .await

@@ -6,6 +6,7 @@ use super::InMemoryStore;
 use super::state::to_usize;
 use crate::model::{Contact, Message};
 use crate::ports::ContactRepo;
+use crate::rules::main_address;
 use crate::views::{Correspondence, SharedFile};
 use crate::{CoreResult, EmailAddress};
 
@@ -30,6 +31,7 @@ impl ContactRepo for InMemoryStore {
         files: u32,
     ) -> CoreResult<Correspondence> {
         let state = self.lock();
+        let address = main_address(&state.joined, address);
         let with_them = |id| {
             state.conversations.iter().any(|c| {
                 c.id == id

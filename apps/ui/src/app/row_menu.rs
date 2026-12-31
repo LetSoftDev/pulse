@@ -6,8 +6,9 @@ use dioxus::prelude::*;
 use pulse_core::ConversationId;
 use pulse_core::facade::Pulse;
 use pulse_core::model::Direction;
+use pulse_core::views::ChatListItem;
 
-use super::chat_actions::{ask_delete_named, chat_handler};
+use super::chat_actions::{ask_delete_chat, chat_handler};
 use super::env::AppEnv;
 use super::state::AppState;
 use crate::components::{ChatContextMenu, MenuPoint};
@@ -57,7 +58,7 @@ fn OpenRowMenu(menu: RowMenu) -> Element {
     let s = use_strings();
     let pulse = env.pulse.clone();
     let loaded = use_resource(move || load(pulse.clone(), menu.chat));
-    let Some(Some((title, actions))) = loaded.read().clone() else {
+    let Some(Some((chat, actions))) = loaded.read().clone() else {
         return rsx! {};
     };
     let run = chat_handler(&env, state, menu.chat, s);
@@ -67,7 +68,7 @@ fn OpenRowMenu(menu: RowMenu) -> Element {
             at: menu.at,
             onaction: move |action| match action {
                 // The chat may not be the open one: the question names it.
-                ChatAction::Delete => ask_delete_named(state, menu.chat, title.clone()),
+                ChatAction::Delete => ask_delete_chat(state, &chat, chat.title.clone()),
                 _ => run.call(action),
             },
             onclose: move |()| close(state),
@@ -75,17 +76,17 @@ fn OpenRowMenu(menu: RowMenu) -> Element {
     }
 }
 
-/// The chat's title and what its menu offers: the same as the menu in the
+/// The chat and what its menu offers: the same as the menu in the
 /// open conversation. `None` if the chat is gone.
 pub(super) async fn load(
     pulse: Arc<dyn Pulse>,
     chat: ConversationId,
-) -> Option<(Option<String>, Vec<ChatAction>)> {
+) -> Option<(ChatListItem, Vec<ChatAction>)> {
     let item = pulse.chat(chat).await.ok()?;
     let newest = pulse.conversation_page(chat, None, PAGE_SIZE).await.ok()?;
     let has_incoming = newest
         .iter()
         .any(|view| view.message.direction == Direction::Incoming);
     let actions = chat_actions(&item, has_incoming);
-    Some((item.title, actions))
+    Some((item, actions))
 }

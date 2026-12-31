@@ -4,6 +4,7 @@ use async_trait::async_trait;
 
 use super::InMemoryStore;
 use super::blocked_senders::unblock_own;
+use super::joined_addresses::separate_own;
 use super::state::State;
 use crate::model::{Account, ArchivedContact, Contact, Draft, PendingChoice};
 use crate::ports::{ArchiveRepo, ArchiveRows, DraftRow, RestoreRows};
@@ -55,6 +56,7 @@ impl ArchiveRepo for InMemoryStore {
             choices: set.chain(pending).collect(),
             drafts,
             blocked: state.blocked.iter().cloned().collect(),
+            joined: state.joined.clone(),
         })
     }
 
@@ -68,7 +70,9 @@ impl ArchiveRepo for InMemoryStore {
         rows.check()?;
         state.settings = Some(rows.settings);
         state.blocked.extend(rows.blocked.iter().cloned());
+        state.joined.clone_from(&rows.joined);
         for account in &rows.accounts {
+            separate_own(&mut state, account)?;
             state.accounts.push(account.clone());
             unblock_own(&mut state, account)?;
         }
@@ -92,6 +96,7 @@ impl ArchiveRepo for InMemoryStore {
                 attachments: restored.attachments.clone(),
                 updated_at: now,
                 from: None,
+                to: None,
                 unsigned: false,
             };
             if draft.is_empty() {

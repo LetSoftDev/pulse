@@ -3,14 +3,15 @@
 use async_trait::async_trait;
 use pulse_core::model::{Account, DeletionStep};
 use pulse_core::ports::AccountRepo;
-use pulse_core::{AccountId, BlobId, CoreResult, MessageId};
+use pulse_core::{AccountId, BlobId, CoreResult, EmailAddress, MessageId};
 use rusqlite::{Connection, params};
 
 use super::SqliteStore;
 use super::blocked_senders::unblock_own;
-use super::codec::{encode_addresses, first_row, parse, text};
+use super::codec::{address, decode_addresses, encode_addresses, first_row, parse, text};
 use super::contacts::prune_contacts;
 use super::deletion::remove_messages;
+use super::joined_addresses::{prune_joined, separate_own};
 use super::refile::refile_account;
 use super::rows::{ACCOUNT_COLUMNS, account_from_row};
 use crate::StorageError;
@@ -150,12 +151,28 @@ fn delete_account_batch(
         blobs.extend(draft_blobs(conn, id)?);
         conn.execute("DELETE FROM accounts WHERE id = ?1", [id.to_string()])?;
         prune_contacts(conn)?;
+        prune_joined(conn)?;
     }
     Ok(DeletionStep {
         blobs,
         remaining,
         done: remaining == 0,
     })
+}
+
+/// Whether `wanted` is an address the user writes from, on any account.
+pub(super) fn is_own(conn: &Connection, wanted: &EmailAddress) -> Result<bool, StorageError> {
+    let mut accounts = conn.prepare_cached("SELECT address, aliases FROM accounts")?;
+    for row in accounts.query_and_then([], |row| -> Result<_, StorageError> {
+        let mut own = decode_addresses(&text(row, 1)?)?;
+        own.push(address(&text(row, 0)?)?);
+        Ok(own)
+    })? {
+        if row?.contains(wanted) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn message_count(conn: &Connection, id: AccountId) -> Result<u32, StorageError> {
@@ -215,6 +232,7 @@ pub(super) fn insert_account(conn: &Connection, a: &Account) -> Result<(), Stora
         };
         StorageError::conflict_or(error, what)
     })?;
+    separate_own(conn, a)?;
     unblock_own(conn, a)
 }
 
@@ -272,6 +290,7 @@ fn update_account(conn: &mut Connection, a: &Account) -> Result<(), StorageError
             encode_addresses(&a.aliases),
             a.signature,
         ])?;
+    separate_own(&transaction, a)?;
     unblock_own(&transaction, a)?;
     if stored.aliases != a.aliases {
         refile_account(&transaction, a, &stored.aliases)?;

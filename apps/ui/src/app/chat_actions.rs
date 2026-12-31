@@ -8,13 +8,14 @@ use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use pulse_core::facade::Pulse;
 use pulse_core::model::ConversationDeletion;
-use pulse_core::{ConversationId, CoreError, CoreResult, MessageId};
+use pulse_core::views::ChatListItem;
+use pulse_core::{ConversationId, CoreError, CoreResult, EmailAddress, MessageId};
 
 use super::chat_search;
 use super::env::AppEnv;
 use super::original;
 use super::state::{AppState, Pane};
-use super::{blocked, remind, unsubscribe};
+use super::{blocked, join, remind, unsubscribe};
 use crate::components::{Banner, BannerTone, ConfirmDialog, TextButton};
 use crate::context::use_strings;
 use crate::i18n::{Strings, error_text};
@@ -31,13 +32,15 @@ pub enum DeleteTarget {
 }
 
 /// The question before deleting on the server. No `Debug`: it holds a
-/// chat's title.
+/// chat's title and addresses.
 #[derive(Clone, PartialEq, Eq)]
 pub struct DeleteQuestion {
     /// What is deleted.
     pub target: DeleteTarget,
     /// The chat's title, when the question must say which chat it means.
     pub title: Option<String>,
+    /// Every address of the person the chat is with, if they have several.
+    pub addresses: Vec<EmailAddress>,
     /// The deletion runs (the dialog waits).
     pub busy: bool,
 }
@@ -97,6 +100,7 @@ pub async fn run(
                     let asked = blocked::Blocking {
                         chat: conversation,
                         sender: peer,
+                        joined: chat.joined,
                         in_thread: false,
                     };
                     blocked::ask(state, asked);
@@ -106,9 +110,16 @@ pub async fn run(
                 None => {}
             })
         }
+        ChatAction::Join => join::ask_in_chat(pulse, conversation, state, s).await,
         ChatAction::Delete => {
-            ask_delete(state, DeleteTarget::Chat(conversation));
-            Ok(())
+            let chat = pulse.chat(conversation).await;
+            // The question does not name the chat, so it must be the open one.
+            let is_open = state.open_conversation() == Some(conversation);
+            chat.map(|chat| {
+                if is_open {
+                    ask_delete_chat(state, &chat, None);
+                }
+            })
         }
     };
     if let Err(error) = outcome {
@@ -133,20 +144,23 @@ pub(super) fn report(state: AppState, chat: ConversationId, text: String) {
 
 /// *Delete from server…*: asks first.
 pub fn ask_delete(state: AppState, target: DeleteTarget) {
-    ask(state, target, None);
+    ask(state, target, None, Vec::new());
 }
 
-/// *Delete chat from server…* in the list: the question says which chat,
-/// by its `title` if it has one.
-pub fn ask_delete_named(state: AppState, chat: ConversationId, title: Option<String>) {
-    ask(state, DeleteTarget::Chat(chat), title);
+/// *Delete chat from server…*. In the list the question says which chat, by
+/// its `title` if it has one.
+pub fn ask_delete_chat(state: AppState, chat: &ChatListItem, title: Option<String>) {
+    let addresses = chat.peer.iter().chain(&chat.joined).cloned().collect();
+    let target = DeleteTarget::Chat(chat.conversation_id);
+    ask(state, target, title, addresses);
 }
 
-fn ask(state: AppState, target: DeleteTarget, title: Option<String>) {
+fn ask(state: AppState, target: DeleteTarget, title: Option<String>, addresses: Vec<EmailAddress>) {
     let mut question = state.delete_question;
     question.set(Some(DeleteQuestion {
         target,
         title,
+        addresses,
         busy: false,
     }));
 }
@@ -288,6 +302,7 @@ pub fn DeleteQuestionDialog() -> Element {
         ConfirmDialog {
             title,
             text,
+            detail: blocked::every_address(&asked.addresses, s),
             warning,
             confirm: s.delete,
             danger: true,

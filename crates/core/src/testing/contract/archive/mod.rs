@@ -4,8 +4,8 @@
 //! `pub` function is one case; the list lives in `archive_contract_tests!`.
 
 use crate::model::{
-    Account, ArchivedContact, Category, ConversationKey, DraftAttachment, LanguageSetting,
-    PendingChoice, Settings, Theme,
+    Account, ArchivedContact, Category, ConversationKey, DraftAttachment, JoinedAddress,
+    LanguageSetting, PendingChoice, Settings, Theme,
 };
 use crate::ports::{RestoreRows, RestoredDraft, Store};
 use crate::testing::fixtures::{account, addr, mailbox};
@@ -98,6 +98,10 @@ fn import_of(account: &Account) -> RestoreRows {
         drafts: vec![restored_draft(account.id, plan(), "Draft of the plan")],
         keys: Vec::new(),
         blocked: vec![addr("win@casino.example")],
+        joined: vec![JoinedAddress {
+            address: addr("anna@home.example"),
+            main: addr("anna@pulse.example"),
+        }],
     }
 }
 

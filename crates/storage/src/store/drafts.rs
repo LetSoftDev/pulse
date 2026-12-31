@@ -52,9 +52,10 @@ pub(super) fn load_draft(
     conversation: ConversationId,
 ) -> Result<Option<Draft>, StorageError> {
     let id = conversation.to_string();
-    let Some((account, body_text, reply_to, updated_at, from, unsigned)) = first_row(
+    let Some((account, body_text, reply_to, updated_at, from, unsigned, to)) = first_row(
         &mut conn.prepare_cached(
-            "SELECT account_id, body_text, reply_to, updated_at, from_address, unsigned
+            "SELECT account_id, body_text, reply_to, updated_at, from_address, unsigned,
+                 to_address
              FROM drafts
              WHERE conversation_id = ?1",
         )?,
@@ -67,6 +68,7 @@ pub(super) fn load_draft(
                 row.get::<_, i64>(3)?,
                 row.get::<_, Option<String>>(4)?,
                 row.get::<_, bool>(5)?,
+                row.get::<_, Option<String>>(6)?,
             ))
         },
     )?
@@ -81,6 +83,7 @@ pub(super) fn load_draft(
         bcc: bcc(conn, &id)?,
         attachments: attachments(conn, &id)?,
         from: from.map(|from| address(&from)).transpose()?,
+        to: to.map(|to| address(&to)).transpose()?,
         unsigned,
         updated_at: Timestamp::from_millis(updated_at),
     }))
@@ -162,8 +165,8 @@ pub(super) fn replace_draft(conn: &Connection, draft: &Draft) -> Result<Vec<Blob
         let id = draft.conversation_id.to_string();
         conn.prepare_cached(
             "INSERT INTO drafts (conversation_id, account_id, body_text, reply_to, updated_at,
-                 from_address, unsigned)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                 from_address, unsigned, to_address)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         )?
         .execute(params![
             id,
@@ -173,6 +176,7 @@ pub(super) fn replace_draft(conn: &Connection, draft: &Draft) -> Result<Vec<Blob
             draft.updated_at.as_millis(),
             draft.from.as_ref().map(EmailAddress::as_str),
             draft.unsigned,
+            draft.to.as_ref().map(EmailAddress::as_str),
         ])?;
         let mut insert = conn.prepare_cached(
             "INSERT INTO draft_attachments

@@ -56,6 +56,7 @@ fn mail_from_a_blocked_sender_comes_without_a_sound() {
             draft_revision: None,
             send_at: None,
             from: None,
+            to: None,
             unsigned: false,
         };
         let sent = her_pulse.send_message(request);

@@ -41,6 +41,7 @@ the way they are.
 - [0033. Pulse as the default mail app](0033-default-mail-app.md)
 - [0034. Blocking a sender](0034-blocking-a-sender.md)
 - [0035. Meeting invitations](0035-meeting-invitations.md)
+- [0036. One person with several addresses](0036-one-person-several-addresses.md)
 
 ## When to write one
 

@@ -2,9 +2,9 @@
 //! dropped.
 
 use async_trait::async_trait;
-use pulse_core::CoreResult;
 use pulse_core::model::Notice;
 use pulse_core::ports::Notifier;
+use pulse_core::{ConversationId, CoreResult};
 
 use crate::{OnNoticeResponse, SharedNoticeTexts};
 
@@ -29,6 +29,11 @@ impl Notifier for DesktopNotifier {
     }
 
     /// Nothing was shown, so nothing is withdrawn.
+    async fn withdraw(&self, _conversations: &[ConversationId]) -> CoreResult<()> {
+        Ok(())
+    }
+
+    /// Nothing was shown, so nothing is withdrawn.
     async fn withdraw_all(&self) -> CoreResult<()> {
         Ok(())
     }
@@ -49,6 +54,7 @@ mod tests {
             .notify(Notice::NewMessages { count: 2 })
             .await
             .unwrap();
+        notifier.withdraw(&[ConversationId::new()]).await.unwrap();
         notifier.withdraw_all().await.unwrap();
     }
 }

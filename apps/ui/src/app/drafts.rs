@@ -90,6 +90,11 @@ impl DraftKeeper {
     /// pending.
     pub async fn flush(&self, pulse: &dyn Pulse) -> CoreResult<()> {
         let _saving = self.lock.lock().await;
+        self.save_pending(pulse).await
+    }
+
+    /// [`flush`](Self::flush) for a caller that holds the lock.
+    pub(super) async fn save_pending(&self, pulse: &dyn Pulse) -> CoreResult<()> {
         let Some((generation, draft)) = self.pending().clone() else {
             return Ok(());
         };
@@ -129,6 +134,7 @@ impl DraftKeeper {
             bcc: Vec::new(),
             attachments: Vec::new(),
             from: None,
+            to: None,
             unsigned: false,
             updated_at: now,
         };
@@ -239,6 +245,7 @@ mod tests {
             attachments: Vec::new(),
             updated_at: Timestamp::from_millis(5_000),
             from: None,
+            to: None,
             unsigned: false,
         }
     }

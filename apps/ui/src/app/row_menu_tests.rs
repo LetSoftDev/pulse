@@ -36,7 +36,7 @@ async fn a_right_click_opens_the_chats_menu_and_leaves_the_chat_alone() {
 
     let menu = menu_of(&html);
     assert!(
-        menu.contains("--menu-x: 120px; --menu-y: 300px; --menu-items: 9"),
+        menu.contains("--menu-x: 120px; --menu-y: 300px; --menu-items: 10"),
         "{menu}"
     );
     for item in [
@@ -46,6 +46,7 @@ async fn a_right_click_opens_the_chats_menu_and_leaves_the_chat_alone() {
         EN.archive,
         EN.move_to_other,
         EN.move_to_newsletters,
+        EN.join_with,
         EN.delete_chat,
     ] {
         assert!(menu.contains(&format!(">{item}<")), "{item}: {menu}");
@@ -84,7 +85,8 @@ async fn deleting_from_the_list_names_the_chat_and_reports_above_the_list() {
     let mut app = Harness::running(&fake, true);
     open_with_composer(&mut app, boris).await;
 
-    app.act(|state| chat_actions::ask_delete_named(state, anna, Some("Anna".into())));
+    let chat = fake.core.chat(anna).await.unwrap();
+    app.act(|state| chat_actions::ask_delete_chat(state, &chat, Some("Anna".into())));
     let html = app
         .until("the question", |html| html.contains("alertdialog"))
         .await;

@@ -23,9 +23,9 @@ use crate::components::{Banner, BannerTone, TextButton};
 use crate::context::use_strings;
 use crate::i18n::{Strings, error_text};
 use crate::screens::ForwardPane;
+use crate::view::address_choice::address_choice;
 use crate::view::lock::{ForwardLock, forward_lock};
 use crate::view::people::new_chat_target;
-use crate::view::sender::sender_view;
 use crate::view::timeline::{QuoteView, quote};
 
 /// A forward: what the pane opens with, and what is sent. No `Debug`: it
@@ -177,7 +177,7 @@ pub fn ForwardContainer(forward: Forward, accounts: Vec<AccountView>) -> Element
     let chat = forward.from;
     rsx! {
         ForwardPane {
-            sender: sender_view(&own, &from.read()),
+            sender: address_choice(&own, &from.read()),
             to: to(),
             addressed: target.is_some(),
             people: people(),
@@ -309,6 +309,7 @@ async fn deliver(pulse: &dyn Pulse, forward: &Forward) -> CoreResult<Conversatio
             draft_revision: None,
             send_at: None,
             from: Some(forward.sender.clone()),
+            to: Some(EmailAddress::parse(&forward.to)?),
             unsigned: false,
         })
         .await?;

@@ -14,6 +14,7 @@ use super::env::{AppEnv, Launch};
 use super::events::use_core_events;
 use super::file_list::FilesContainer;
 use super::forward::ForwardContainer;
+use super::join::JoinContainer;
 use super::key_check::KeyCheckContainer;
 use super::lock::UnlockingDialog;
 use super::mail_links::{use_mail_links, use_waiting_link};
@@ -105,6 +106,7 @@ fn Running() -> Element {
                 SendLaterContainer {}
                 UnsubscribeContainer {}
                 BlockingDialog {}
+                JoinContainer {}
             }
             WipeDialog {}
         }
@@ -175,7 +177,7 @@ fn Main() -> Element {
                     list: rsx! { ChatsContainer { accounts: accounts.clone() } },
                     pane: match current {
                         Pane::Empty => rsx! { EmptyPane {} },
-                        Pane::Conversation(id) => rsx! { ConversationContainer { key: "{id}", id, accounts } },
+                        Pane::Conversation(id) => rsx! { ConversationContainer { key: "{id}-{state.regrouped}", id, accounts } },
                         Pane::Settings => rsx! { SettingsContainer { accounts } },
                         Pane::AddAccount => rsx! { AddAccountContainer {} },
                         Pane::EditAccount(id) => match accounts.iter().find(|view| view.account.id == id) {

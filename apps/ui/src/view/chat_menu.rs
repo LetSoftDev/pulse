@@ -41,6 +41,9 @@ pub enum ChatAction {
     MoveTo(Category),
     /// Let Pulse choose the category again.
     SortAutomatically,
+    /// Join it with the chat of another address of the same person (asks
+    /// which).
+    Join,
     /// Block the person the chat is with (asks first).
     Block,
     /// Take it back.
@@ -71,6 +74,7 @@ impl ChatAction {
             Self::MoveTo(Category::OtherMail) => s.move_to_other,
             Self::MoveTo(Category::Newsletter) => s.move_to_newsletters,
             Self::SortAutomatically => s.sort_automatically,
+            Self::Join => s.join_with,
             Self::Block => s.block,
             Self::Unblock => s.unblock,
             Self::Delete => s.delete_chat,
@@ -90,8 +94,8 @@ impl ChatAction {
 /// for the newsletters of one address (a thread belongs to several);
 /// *Remind me*, or for a chat put away *Change reminder*, and *Clear
 /// reminder* once it came; *Archive* or *Unarchive*, a move to each other category, *Sort
-/// automatically* when the category was chosen by hand, *Block* for one
-/// person who wrote, and *Delete chat from server* last. A chat with a
+/// automatically* when the category was chosen by hand, *Merge with…* for one
+/// person, *Block* if they wrote, and *Delete chat from server* last. A chat with a
 /// blocked person stays in the archive, so it offers *Unblock* in place of
 /// everything that would list it.
 #[must_use]
@@ -143,8 +147,9 @@ pub fn chat_actions(chat: &ChatListItem, has_incoming: bool) -> Vec<ChatAction> 
     if chat.manual_category {
         actions.push(ChatAction::SortAutomatically);
     }
-    if chat.peer.is_some() && has_incoming {
-        actions.push(ChatAction::Block);
+    if chat.peer.is_some() {
+        actions.push(ChatAction::Join);
+        actions.extend(has_incoming.then_some(ChatAction::Block));
     }
     actions.push(ChatAction::Delete);
     actions
@@ -163,6 +168,7 @@ mod tests {
             account_id: AccountId::new(),
             title: None,
             peer: None,
+            joined: Vec::new(),
             blocked: false,
             category,
             last_message_at: None,
@@ -272,12 +278,15 @@ mod tests {
         };
         let actions = chat_actions(&anna, true);
         assert_eq!(
-            actions[actions.len() - 2..],
-            [ChatAction::Block, ChatAction::Delete]
+            actions[actions.len() - 3..],
+            [ChatAction::Join, ChatAction::Block, ChatAction::Delete]
         );
-        assert!(!chat_actions(&anna, false).contains(&ChatAction::Block));
-        let thread = chat(Category::OtherMail, false, false);
-        assert!(!chat_actions(&thread, true).contains(&ChatAction::Block));
+        assert_eq!(
+            chat_actions(&anna, false)[actions.len() - 4..],
+            [ChatAction::Join, ChatAction::Delete]
+        );
+        let thread = chat_actions(&chat(Category::OtherMail, false, false), true);
+        assert!(!thread.contains(&ChatAction::Block) && !thread.contains(&ChatAction::Join));
 
         let blocked = ChatListItem {
             blocked: true,
@@ -332,6 +341,9 @@ mod tests {
             ChatAction::MoveTo(Category::OtherMail),
             ChatAction::MoveTo(Category::Newsletter),
             ChatAction::SortAutomatically,
+            ChatAction::Join,
+            ChatAction::Block,
+            ChatAction::Unblock,
             ChatAction::Delete,
         ];
         for action in all {

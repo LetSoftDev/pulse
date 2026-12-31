@@ -28,6 +28,8 @@ pub struct ShownLock {
     pub lock: Option<LockView>,
     /// The address the message goes out from, which the lock is about.
     pub from: EmailAddress,
+    /// The address of the person it goes to; `None` in a thread.
+    pub to: Option<EmailAddress>,
     /// What the composer held when the core was asked. The lock says nothing
     /// about a message that is addressed otherwise by now.
     pub asked: Addressed,
@@ -41,6 +43,8 @@ pub struct GoesOut {
     pub encrypted: bool,
     /// The address it goes out from.
     pub from: EmailAddress,
+    /// The address of the person it goes to; `None` in a thread.
+    pub to: Option<EmailAddress>,
 }
 
 /// How a message written in `chat` goes out. `None` if none may go out: the
@@ -56,6 +60,7 @@ pub fn goes_out(state: AppState, chat: ConversationId) -> Option<GoesOut> {
     (!held).then(|| GoesOut {
         encrypted: lock.is_some_and(|lock| lock.closed),
         from: shown.from.clone(),
+        to: shown.to.clone(),
     })
 }
 

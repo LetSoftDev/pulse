@@ -22,6 +22,7 @@ pub mod events;
 mod file_list;
 pub mod files;
 pub mod forward;
+pub mod join;
 pub mod key_check;
 pub mod lock;
 mod mail_links;
@@ -80,6 +81,8 @@ mod files_tests;
 mod forward_tests;
 #[cfg(test)]
 mod harness;
+#[cfg(test)]
+mod join_tests;
 #[cfg(test)]
 mod key_check_tests;
 #[cfg(test)]

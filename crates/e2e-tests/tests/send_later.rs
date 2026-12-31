@@ -55,6 +55,7 @@ fn a_message_for_later_arrives_at_its_time_and_dated_so() {
         draft_revision: None,
         send_at: Some(at),
         from: None,
+        to: None,
         unsigned: false,
     };
     handle.block_on(pulse.send_message(request)).unwrap();

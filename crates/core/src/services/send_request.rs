@@ -45,6 +45,10 @@ pub struct SendRequest {
     /// goes from there, or not at all. `None` for the one the conversation
     /// goes on with ([`sender`](crate::rules::sender)).
     pub from: Option<EmailAddress>,
+    /// Which address of the person the user saw it go to (ADR 0036): it goes
+    /// there, or not at all. `None` for the one the conversation goes on with
+    /// ([`receiver`](crate::rules::receiver)), and in a thread.
+    pub to: Option<EmailAddress>,
     /// Whether it goes without the signature it would have.
     pub unsigned: bool,
 }
@@ -100,6 +104,7 @@ mod tests {
             draft_revision: None,
             send_at: None,
             from: Some(crate::testing::fixtures::addr("secret@pulse.example")),
+            to: Some(crate::testing::fixtures::addr("secret@pulse.example")),
             unsigned: false,
         };
         let debug = format!("{request:?}");

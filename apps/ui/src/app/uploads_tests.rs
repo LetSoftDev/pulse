@@ -44,6 +44,7 @@ async fn waiting(fake: &FakeCore) -> (ConversationId, OutboxJobId) {
         draft_revision: None,
         send_at: None,
         from: None,
+        to: None,
         unsigned: false,
     };
     let job = fake.core.send_message(request).await.unwrap();

@@ -9,6 +9,7 @@ use pulse_core::views::{OriginalView, SenderImages};
 use super::encryption::encrypted_timeline;
 use super::fixtures::{address, anna_timeline, chat_rows, forwarded_timeline};
 use super::gallery::list;
+use super::joining::{joined_timeline, receivers};
 use super::meetings::meetings_timeline;
 use super::newsletter::{newsletter_header, newsletter_timeline};
 use super::photos::{draft_files, files_timeline, table};
@@ -19,6 +20,7 @@ use crate::components::{BlockedLine, Composer, ConfirmDialog};
 use crate::context::use_strings;
 use crate::i18n::Strings;
 use crate::screens::{ConversationPane, DesktopLayout, OriginalPane, Tab};
+use crate::view::address_choice::AddressChoice;
 use crate::view::blocked::without_reply;
 use crate::view::chat_menu::ChatAction;
 use crate::view::chat_rows::ChatRowView;
@@ -26,7 +28,6 @@ use crate::view::chat_search::{ChatSearchView, Highlight, HitRow};
 use crate::view::lock::LockView;
 use crate::view::original::{Pictures, original_screen};
 use crate::view::recipients::recipients_view;
-use crate::view::sender::SenderView;
 use crate::view::timeline::{QuoteView, TimelineItem};
 
 /// What a conversation screen of the gallery shows.
@@ -66,6 +67,8 @@ enum Shown {
     Blocked,
     /// Invitations from Anna instead.
     Meetings,
+    /// Mail with two addresses of Anna instead.
+    Joined,
 }
 
 pub(super) fn conversation() -> Element {
@@ -164,6 +167,10 @@ pub(super) fn conversation_meetings() -> Element {
     conversation_screen(Shown::Meetings)
 }
 
+pub(super) fn joined_screen() -> Element {
+    conversation_screen(Shown::Joined)
+}
+
 pub(super) fn conversation_drop() -> Element {
     conversation_screen(Shown::Drop)
 }
@@ -214,6 +221,7 @@ fn conversation_screen(shown: Shown) -> Element {
         Shown::Codes => codes,
         Shown::Later => later_timeline(s),
         Shown::Meetings => meetings_timeline(s),
+        Shown::Joined => joined_timeline(s),
         Shown::Encrypted | Shown::LockOpen | Shown::LockHeld | Shown::KeyChanged => {
             encrypted_timeline(s)
         }
@@ -238,7 +246,7 @@ fn conversation_screen(shown: Shown) -> Element {
     let annas = lock.is_none()
         && !matches!(
             shown,
-            Shown::Thread | Shown::Newsletter | Shown::Codes | Shown::Blocked
+            Shown::Thread | Shown::Newsletter | Shown::Codes | Shown::Blocked | Shown::Joined
         );
     let (replying_to, quote) = anna_quote(&items).filter(|_| annas).unzip();
     let header = match shown {
@@ -247,6 +255,10 @@ fn conversation_screen(shown: Shown) -> Element {
         Shown::Codes => codes_header(s),
         Shown::Blocked => ChatRowView {
             blocked: true,
+            ..rows[0].clone()
+        },
+        Shown::Joined => ChatRowView {
+            address: Some(receivers().options.join(", ")),
             ..rows[0].clone()
         },
         _ => rows[0].clone(),
@@ -259,6 +271,8 @@ fn conversation_screen(shown: Shown) -> Element {
         ChatAction::MoveTo(Category::OtherMail),
         ChatAction::MoveTo(Category::Newsletter),
         ChatAction::SortAutomatically,
+        ChatAction::Join,
+        ChatAction::Block,
         ChatAction::Delete,
     ];
     if shown == Shown::Newsletter {
@@ -290,6 +304,7 @@ fn conversation_screen(shown: Shown) -> Element {
                             reply: quote,
                             recipients: recipients_view(&thread_recipients(), thread, s),
                             sender: (shown == Shown::Sender).then(sample_sender),
+                            receiver: (shown == Shown::Joined).then(receivers),
                             signature: (shown == Shown::Sender).then(|| "Nina Weber\nStudio North".to_owned()),
                             answers_encrypted: lock.is_some(),
                             lock,
@@ -328,8 +343,8 @@ fn conversation_screen(shown: Shown) -> Element {
 }
 
 /// The user's addresses, the second one picked.
-fn sample_sender() -> SenderView {
-    SenderView {
+fn sample_sender() -> AddressChoice {
+    AddressChoice {
         options: vec!["nina@pulse.example".into(), "nina@studio.example".into()],
         selected: 1,
     }

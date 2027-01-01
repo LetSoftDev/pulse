@@ -24,7 +24,7 @@ pulse-notifications = { path = "crates/notifications" }
 pulse-openpgp = { path = "crates/openpgp" }
 # Reading the menu bar icon to fade its dot (ADR 0030), pulse-client on macOS
 # only; the version `tray-icon` uses.
-png = "0.17"
+png = "0.18"
 pulse-runtime = { path = "crates/runtime" }
 pulse-search = { path = "crates/search" }
 pulse-storage = { path = "crates/storage" }
